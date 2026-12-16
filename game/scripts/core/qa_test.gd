@@ -548,7 +548,9 @@ func _flows() -> void:
 	await _secs(0.5)
 	w.hud._close_overlay()
 	_check("overlays", not get_tree().paused, "")
-	# save, return to menu, continue
+	# save, return to menu, continue (saving is refused while wanted — clear it first)
+	w.police.reset_all()
+	await _secs(0.5)
 	Game.money = 777777
 	var saved := w.try_save(5)
 	_check("save_slot5", saved, "")

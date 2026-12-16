@@ -172,7 +172,10 @@ func _cut_at(m: Mission, ids: Array, npc: Node3D) -> bool:
 	var a := npc.global_position + Vector3(0, 1.6, 0)
 	var b := pl.global_position + Vector3(0, 1.6, 0)
 	var mid := (a + b) * 0.5
-	var side := (b - a).cross(Vector3.UP).normalized()
+	var side := (b - a).cross(Vector3.UP)
+	if side.length() < 0.2:
+		side = pl.global_basis.x
+	side = side.normalized()
 	if npc is Ped:
 		(npc as Ped)._face(pl.global_position - npc.global_position)
 	return await m.cutscene(ids, mid + side * 4.5 + Vector3(0, 0.4, 0), mid)
