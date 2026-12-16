@@ -81,7 +81,7 @@ static func heli(v: Vehicle, delta: float) -> void:
 	var t_pitch := (want_pitch - pitch) * k - v.angular_velocity.dot(right) * c
 	var t_roll := (want_roll - roll) * k - v.angular_velocity.dot(fwd) * c
 	var t_yaw := -v.steer * v.mass * 2.2 * spool - v.angular_velocity.dot(up) * c * 0.8
-	v.apply_torque(right * t_pitch + fwd * -t_roll + up * t_yaw)
+	v.apply_torque(right * t_pitch + fwd * t_roll + up * t_yaw)
 	v.apply_central_force(-v.linear_velocity * v.mass * 0.12)
 	v.rpm = clampf(0.5 + v.lift_input * 0.3 + v.throttle * 0.2, 0.2, 1.0)
 
@@ -114,7 +114,7 @@ static func plane(v: Vehicle, delta: float) -> void:
 	var eff := clampf(absf(airspeed) / 30.0, 0.0, 1.5)
 	var pitch_in := v.brake - v.throttle   # S = nose up, W = nose down
 	var c := v.mass * 1.6
-	var t := right * pitch_in * v.mass * 3.2 * eff + fwd * -v.steer * v.mass * 4.0 * eff + up * -v.roll_input * v.mass * 1.5 * eff
+	var t := right * pitch_in * v.mass * 3.2 * eff + fwd * v.steer * v.mass * 4.0 * eff + up * -v.roll_input * v.mass * 1.5 * eff
 	v.apply_torque(t - v.angular_velocity * c * (0.6 + eff))
 	v.rpm = clampf(0.3 + v.plane_throttle * 0.7, 0.2, 1.0)
 	v.throttle = 0.0 if not on else v.throttle
