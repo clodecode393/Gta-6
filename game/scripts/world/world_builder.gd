@@ -1,0 +1,715 @@
+class_name WorldBuilder
+extends Node3D
+## Turns WorldGen data into renderable, collidable geometry:
+## terrain (2 LODs), per-chunk roads/sidewalks/buildings (+collision, occluders), far HLOD skyline, water, landmarks.
+
+signal progress(fraction: float, text: String)
+
+const SUPER := 1024.0
+const TERRAIN_CHUNK := 400.0
+
+var gen: WorldGen
+var near_instances: Array[GeometryInstance3D] = []   # chunk-level detail meshes (end = draw distance)
+var hlod_instances: Array[GeometryInstance3D] = []   # skyline boxes (begin = draw distance)
+var terrain_lod0: Array[GeometryInstance3D] = []
+var terrain_lod1: Array[GeometryInstance3D] = []
+var colliders: Array[StaticCollider] = []
+var height_tex: ImageTexture
+var water: MeshInstance3D
+var chunk_roots := {}
+var occluders: Array[OccluderInstance3D] = []
+var chunk_data := {}
+var landmarks: Landmarks
+
+func _exit_tree() -> void:
+	for c in colliders:
+		c.free_all()
+	colliders.clear()
+
+func space() -> RID:
+	return get_world_3d().space
+
+func new_collider(owner: Object = null, layer := 1) -> StaticCollider:
+	var c := StaticCollider.new(space(), (owner if owner else self).get_instance_id(), layer)
+	colliders.append(c)
+	return c
+
+func build(g: WorldGen) -> void:
+	gen = g
+	progress.emit(0.30, "Рельеф острова...")
+	await get_tree().process_frame
+	_build_height_texture()
+	_build_terrain_collision()
+	await _build_terrain()
+	progress.emit(0.50, "Улицы и кварталы...")
+	await get_tree().process_frame
+	await _build_city_chunks()
+	progress.emit(0.78, "Силуэт города...")
+	await get_tree().process_frame
+	_build_hlod()
+	progress.emit(0.82, "Мосты, порт, аэропорт...")
+	await get_tree().process_frame
+	landmarks = Landmarks.new()
+	landmarks.name = "Landmarks"
+	add_child(landmarks)
+	landmarks.build(self, gen)
+	_build_water()
+	apply_settings()
+	Settings.changed.connect(apply_settings)
+
+func apply_settings() -> void:
+	var dd := Settings.draw_distance()
+	for gi in near_instances:
+		if is_instance_valid(gi):
+			gi.visibility_range_end = dd
+			gi.visibility_range_end_margin = 30.0
+	for gi in hlod_instances:
+		if is_instance_valid(gi):
+			gi.visibility_range_begin = dd - 120.0
+			gi.visibility_range_end = maxf(dd * 4.0, 3500.0)
+	for gi in terrain_lod0:
+		gi.visibility_range_end = minf(dd, 700.0)
+	for gi in terrain_lod1:
+		gi.visibility_range_begin = minf(dd, 700.0) - 20.0
+	var so := Settings.g("shadow_quality") as int
+	for gi in near_instances:
+		if is_instance_valid(gi) and gi.has_meta("shadow"):
+			gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if so > 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for o in occluders:
+		o.visible = bool(Settings.g("occlusion_culling"))
+
+# ===================================================================== terrain
+func _build_height_texture() -> void:
+	var img := Image.create_from_data(WorldGen.HM_N, WorldGen.HM_N, false, Image.FORMAT_RF, gen.height.to_byte_array())
+	height_tex = ImageTexture.create_from_image(img)
+
+func _build_terrain_collision() -> void:
+	var body := StaticBody3D.new()
+	body.name = "TerrainBody"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var hm := HeightMapShape3D.new()
+	hm.map_width = WorldGen.HM_N
+	hm.map_depth = WorldGen.HM_N
+	var data := PackedFloat32Array()
+	data.resize(gen.height.size())
+	var inv := 1.0 / WorldGen.HM_STEP
+	for k in gen.height.size():
+		data[k] = gen.height[k] * inv
+	hm.map_data = data
+	cs.shape = hm
+	cs.scale = Vector3.ONE * WorldGen.HM_STEP
+	body.add_child(cs)
+	add_child(body)
+
+func _terrain_color(x: float, z: float, h: float) -> Color:
+	# splat weights r=grass g=sand b=rock a=dirt
+	var d := WorldGen.district_at(x, z)
+	var dc := WorldGen.coast_dist(x, z)
+	var c := Color(1, 0, 0, 0)
+	if h < 2.5 or (dc < 150.0 and x > 1700.0 and z < 2500.0):
+		c = Color(0, 1, 0, 0)
+	if d == WorldGen.D.MOUNTAINS:
+		var rk := smoothstep(40.0, 160.0, h)
+		c = Color(1.0 - rk, 0, rk, 0.2)
+	elif d == WorldGen.D.FARMLAND:
+		var f := fposmod(floor(x / 90.0) * 7.0 + floor(z / 140.0) * 3.0, 5.0)
+		c = Color(0.7, 0, 0, 0.6) if f < 2.0 else Color(1, 0, 0, 0.1)
+	elif d == WorldGen.D.PORT or d == WorldGen.D.AIRPORT:
+		c = Color(0.6, 0, 0, 0.5)
+	if absf(x - WorldGen.RIVER_X) < 62.0:
+		c = Color(0.2, 0.3, 0.4, 0.4)
+	if h < -0.5:
+		c = Color(0, 1, 0.1, 0)
+	return c
+
+func _terrain_lowered(x: float, z: float) -> bool:
+	var d := WorldGen.district_at(x, z)
+	if not WorldGen.is_city(d):
+		return false
+	return gen.cells.has(Vector2i(floori(x / WorldGen.GRID), floori(z / WorldGen.GRID)))
+
+func _build_terrain() -> void:
+	var mat := Mats.get_mat("terrain")
+	var n := int(WorldGen.HALF * 2.0 / TERRAIN_CHUNK)
+	var per := int(TERRAIN_CHUNK / WorldGen.HM_STEP)  # samples per chunk side (50)
+	var root := Node3D.new()
+	root.name = "Terrain"
+	add_child(root)
+	for cz in n:
+		for cx in n:
+			var i0 := cx * per
+			var j0 := cz * per
+			var maxh := -100.0
+			for j in range(j0, j0 + per + 1, 5):
+				for i in range(i0, i0 + per + 1, 5):
+					maxh = maxf(maxh, gen.height[mini(j, WorldGen.HM_N - 1) * WorldGen.HM_N + mini(i, WorldGen.HM_N - 1)])
+			if maxh < -2.0:
+				continue
+			var origin := Vector3(-WorldGen.HALF + i0 * WorldGen.HM_STEP, 0, -WorldGen.HALF + j0 * WorldGen.HM_STEP)
+			for lod in [0, 1]:
+				var step := 1 if lod == 0 else 5
+				var cnt := per / step
+				var hs := PackedFloat32Array()
+				var ns := PackedVector3Array()
+				var cs := PackedColorArray()
+				hs.resize((cnt + 1) * (cnt + 1))
+				ns.resize(hs.size())
+				cs.resize(hs.size())
+				for j in cnt + 1:
+					for i in cnt + 1:
+						var gi := mini(i0 + i * step, WorldGen.HM_N - 1)
+						var gj := mini(j0 + j * step, WorldGen.HM_N - 1)
+						var x := -WorldGen.HALF + gi * WorldGen.HM_STEP
+						var z := -WorldGen.HALF + gj * WorldGen.HM_STEP
+						var h := gen.height[gj * WorldGen.HM_N + gi]
+						if _terrain_lowered(x, z):
+							h -= 0.35
+						var k := j * (cnt + 1) + i
+						hs[k] = h
+						ns[k] = gen.normal_at(x, z)
+						cs[k] = _terrain_color(x, z, h)
+				var mb := MeshBuilder.new()
+				mb.add_grid(0.0, 0.0, WorldGen.HM_STEP * step, cnt, cnt, hs, ns, cs)
+				var mi := MeshInstance3D.new()
+				mi.mesh = mb.commit(null, mat)
+				mi.position = origin
+				# UVs from add_grid are local; terrain shader uses world position so that's fine
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if lod == 1 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+				root.add_child(mi)
+				if lod == 0:
+					terrain_lod0.append(mi)
+				else:
+					mi.visibility_range_end = 9000.0
+					terrain_lod1.append(mi)
+		if cz % 4 == 3:
+			progress.emit(0.30 + 0.2 * float(cz) / n, "Рельеф острова...")
+			await get_tree().process_frame
+
+# ===================================================================== city chunks
+func _chunk_key(x: float, z: float) -> Vector2i:
+	return Vector2i(floori(x / WorldGen.CHUNK), floori(z / WorldGen.CHUNK))
+
+func _build_city_chunks() -> void:
+	var by_chunk := {}
+	var add := func(k: Vector2i, kind: String, v: Variant) -> void:
+		if not by_chunk.has(k):
+			by_chunk[k] = {"edges": [], "nodes": [], "cells": [], "buildings": []}
+		(by_chunk[k][kind] as Array).append(v)
+	for e in gen.edges.size():
+		if not gen.live_edge(e):
+			continue
+		var ed: Dictionary = gen.edges[e]
+		var m := (gen.nodes[ed["a"]] + gen.nodes[ed["b"]]) * 0.5
+		add.call(_chunk_key(m.x, m.z), "edges", e)
+	for n in gen.nodes.size():
+		if not (gen.node_edges[n] as Array).is_empty():
+			add.call(_chunk_key(gen.nodes[n].x, gen.nodes[n].z), "nodes", n)
+	for c in gen.cells.keys():
+		var cell: Dictionary = gen.cells[c]
+		var ctr := (cell["slab"] as Rect2).get_center()
+		add.call(_chunk_key(ctr.x, ctr.y), "cells", cell)
+	for i in gen.buildings.size():
+		var b: Dictionary = gen.buildings[i]
+		var ctr2 := (b["rect"] as Rect2).get_center()
+		add.call(_chunk_key(ctr2.x, ctr2.y), "buildings", i)
+	var root := Node3D.new()
+	root.name = "City"
+	add_child(root)
+	chunk_data = by_chunk
+	var keys := by_chunk.keys()
+	var done := 0
+	var t_last := Time.get_ticks_msec()
+	for k in keys:
+		_build_chunk(root, k, by_chunk[k])
+		done += 1
+		if Time.get_ticks_msec() - t_last > 60:
+			t_last = Time.get_ticks_msec()
+			progress.emit(0.50 + 0.28 * float(done) / keys.size(), "Улицы и кварталы... %d/%d" % [done, keys.size()])
+			await get_tree().process_frame
+
+func _add_mesh(parent: Node3D, mb: MeshBuilder, mat: Material, origin: Vector3, shadow := true, near := true) -> MeshInstance3D:
+	if mb.is_empty():
+		return null
+	for i in mb.verts.size():
+		mb.verts[i] -= origin
+	var mi := MeshInstance3D.new()
+	mi.mesh = mb.commit(null, mat)
+	mi.position = origin
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if shadow:
+		mi.set_meta("shadow", true)
+	parent.add_child(mi)
+	if near:
+		near_instances.append(mi)
+	return mi
+
+func _build_chunk(root: Node3D, key: Vector2i, data: Dictionary) -> void:
+	var node := Node3D.new()
+	node.name = "C_%d_%d" % [key.x, key.y]
+	root.add_child(node)
+	chunk_roots[key] = node
+	var origin := Vector3((key.x + 0.5) * WorldGen.CHUNK, WorldGen.CITY_Y, (key.y + 0.5) * WorldGen.CHUNK)
+	var col := new_collider(node)
+	var roads := MeshBuilder.new()
+	roads.use_uv2 = true
+	var ground := MeshBuilder.new()
+	ground.use_uv2 = true
+	var bld := MeshBuilder.new()
+	bld.use_uv2 = true
+	var deco := MeshBuilder.new()   # small vertex-coloured details (parapets, AC units, awnings)
+	var pools := MeshBuilder.new()
+	var occ_v := PackedVector3Array()
+	var occ_i := PackedInt32Array()
+	for e in data["edges"]:
+		_road_edge(roads, deco, col, e)
+	for n in data["nodes"]:
+		_road_node(roads, n)
+	for cell in data["cells"]:
+		_cell_slab(ground, col, cell)
+	for bi in data["buildings"]:
+		_building(bld, deco, pools, col, gen.buildings[bi], occ_v, occ_i)
+	_add_mesh(node, roads, Mats.get_mat("road"), origin, false)
+	_add_mesh(node, ground, Mats.get_mat("ground"), origin, false)
+	_add_mesh(node, bld, Mats.get_mat("building"), origin, true)
+	_add_mesh(node, deco, Mats.get_mat("vcolor"), origin, true)
+	_add_mesh(node, pools, Mats.get_mat("water_pool"), origin, false)
+	if not occ_i.is_empty():
+		var oi := OccluderInstance3D.new()
+		var ao := ArrayOccluder3D.new()
+		ao.set_arrays(occ_v, occ_i)
+		oi.occluder = ao
+		node.add_child(oi)
+		occluders.append(oi)
+
+# ----------------------------------------------------------------- roads
+func _edge_sloped(ed: Dictionary) -> bool:
+	var a: Vector3 = gen.nodes[ed["a"]]
+	var b: Vector3 = gen.nodes[ed["b"]]
+	if ed["bridge"] or ed["tunnel"]:
+		return false
+	var m := (a + b) * 0.5
+	return absf(a.y - WorldGen.CITY_Y) > 0.05 or absf(b.y - WorldGen.CITY_Y) > 0.05 or absf(gen.height_at(m.x, m.z) - WorldGen.CITY_Y) > 0.05
+
+func road_y(ed: Dictionary, p: Vector3) -> float:
+	if ed["bridge"] or ed["tunnel"]:
+		return WorldGen.CITY_Y
+	return gen.height_at(p.x, p.z)
+
+func _road_edge(mb: MeshBuilder, deco: MeshBuilder, col: StaticCollider, e: int) -> void:
+	var ed: Dictionary = gen.edges[e]
+	var a: Vector3 = gen.nodes[ed["a"]]
+	var b: Vector3 = gen.nodes[ed["b"]]
+	var dir := Vector3(b.x - a.x, 0, b.z - a.z).normalized()
+	var right := Vector3(-dir.z, 0, dir.x)
+	var w: float = ed["width"]
+	var ra := gen.node_radius(ed["a"])
+	var rb := gen.node_radius(ed["b"])
+	var p0 := Vector3(a.x, 0, a.z) + dir * ra
+	var p1 := Vector3(b.x, 0, b.z) - dir * rb
+	var length := Vector3(p0.x, 0, p0.z).distance_to(Vector3(p1.x, 0, p1.z))
+	if length < 0.5:
+		return
+	var type: int = ed["type"]
+	mb.uv2 = Vector2(type, length)
+	mb.col = Color(w / 40.0, 0, 0, 1)
+	var segs := 1
+	if _edge_sloped(ed):
+		segs = maxi(1, int(length / 10.0))
+	var hw := w * 0.5
+	for s in segs:
+		var t0 := float(s) / segs
+		var t1 := float(s + 1) / segs
+		var c0 := p0.lerp(p1, t0)
+		var c1 := p0.lerp(p1, t1)
+		c0.y = road_y(ed, c0) + 0.03
+		c1.y = road_y(ed, c1) + 0.03
+		var l0 := c0 - right * hw
+		var r0 := c0 + right * hw
+		var l1 := c1 - right * hw
+		var r1 := c1 + right * hw
+		var n := (c1 - c0).cross(right).normalized()
+		if n.y < 0:
+			n = -n
+		mb.add_quad(l0, r0, r1, l1, n, Vector2(0, t0 * length), Vector2(w, t0 * length), Vector2(w, t1 * length), Vector2(0, t1 * length))
+	if type == WorldGen.RT.HIGHWAY and not ed["bridge"]:
+		# central concrete barrier
+		deco.col = Color(0.72, 0.71, 0.68)
+		var y0 := road_y(ed, a)
+		var y1 := road_y(ed, b)
+		var q0 := Vector3(p0.x, y0, p0.z)
+		var q1 := Vector3(p1.x, y1, p1.z)
+		_wall_strip(deco, q0, q1, 0.5, 0.85)
+		var mid := (q0 + q1) * 0.5 + Vector3(0, 0.45, 0)
+		var xf := Transform3D(Basis.looking_at(dir, Vector3.UP), mid)
+		col.add_box(xf, Vector3(0.5, 0.9, length))
+	if type == WorldGen.RT.COUNTRY or (type == WorldGen.RT.HIGHWAY and not WorldGen.is_city(WorldGen.district_at((a.x + b.x) * 0.5, (a.z + b.z) * 0.5))):
+		if not ed["bridge"] and not ed["tunnel"]:
+			deco.col = Color(0.75, 0.76, 0.78)
+			for sd: float in [-1.0, 1.0]:
+				var o := right * (hw + 0.4) * sd
+				_wall_strip(deco, Vector3(p0.x, road_y(ed, a), p0.z) + o, Vector3(p1.x, road_y(ed, b), p1.z) + o, 0.12, 0.75, 0.45)
+
+## a thin wall/barrier strip from a to b (base at a.y/b.y), optional raised gap
+func _wall_strip(mb: MeshBuilder, a: Vector3, b: Vector3, thick: float, hgt: float, lift := 0.0) -> void:
+	var dir := (b - a)
+	dir.y = 0
+	dir = dir.normalized()
+	var r := Vector3(-dir.z, 0, dir.x) * thick * 0.5
+	var up0 := Vector3(0, lift, 0)
+	var up1 := Vector3(0, lift + hgt - (0.0 if lift == 0.0 else hgt * 0.6), 0)
+	var top := hgt if lift == 0.0 else hgt * 0.4
+	up1 = Vector3(0, lift + top, 0)
+	mb.add_quad(a - r + up0, b - r + up0, b - r + up1, a - r + up1, -r.normalized())
+	mb.add_quad(a + r + up0, b + r + up0, b + r + up1, a + r + up1, r.normalized())
+	mb.add_quad(a - r + up1, b - r + up1, b + r + up1, a + r + up1, Vector3.UP)
+
+func _road_node(mb: MeshBuilder, n: int) -> void:
+	var r := gen.node_radius(n)
+	if r <= 0.0:
+		return
+	var p := gen.nodes[n]
+	var y := p.y + 0.045
+	var deg: int = (gen.node_edges[n] as Array).size()
+	mb.uv2 = Vector2(4, 0)
+	mb.col = Color(r * 2.0 / 40.0, 0, 0, 1)
+	var axis_aligned := true
+	for e in gen.node_edges[n]:
+		var d := gen.edge_dir(e, n)
+		if absf(d.x) > 0.05 and absf(d.z) > 0.05:
+			axis_aligned = false
+	if deg >= 3 and axis_aligned:
+		mb.add_quad(Vector3(p.x - r, y, p.z - r), Vector3(p.x + r, y, p.z - r), Vector3(p.x + r, y, p.z + r), Vector3(p.x - r, y, p.z + r),
+			Vector3.UP, Vector2(0, 0), Vector2(2 * r, 0), Vector2(2 * r, 2 * r), Vector2(0, 2 * r))
+	else:
+		# octagon patch for bends / non-grid junctions
+		var rr := r * 1.12
+		var c := Vector3(p.x, y, p.z)
+		for k in 8:
+			var a0 := TAU * k / 8.0
+			var a1 := TAU * (k + 1) / 8.0
+			mb.add_tri(c, c + Vector3(cos(a0), 0, sin(a0)) * rr, c + Vector3(cos(a1), 0, sin(a1)) * rr, Vector3.UP,
+				Vector2(rr, rr), Vector2(rr + cos(a0) * rr, rr + sin(a0) * rr), Vector2(rr + cos(a1) * rr, rr + sin(a1) * rr))
+
+# ----------------------------------------------------------------- sidewalks / slabs
+func _ground_kind(cell: Dictionary) -> int:
+	match String(cell["kind"]):
+		"park": return 2
+		"parking", "gas": return 5
+		"containers": return 4
+	var d: int = cell["district"]
+	match d:
+		WorldGen.D.SUBURBS, WorldGen.D.HILLS: return 2
+		WorldGen.D.PORT: return 4
+		WorldGen.D.DOWNTOWN, WorldGen.D.BUSINESS: return 1
+	return 1 if String(cell["kind"]) == "special" else 2
+
+func _cell_slab(mb: MeshBuilder, col: StaticCollider, cell: Dictionary) -> void:
+	var s: Rect2 = cell["slab"]
+	var b: Rect2 = cell["build"]
+	var inner_kind := _ground_kind(cell)
+	var curb := 0.15
+	if cell["sloped"]:
+		# terrain-following slab: grid of quads; ring = sidewalk, rest = lawn
+		var step := 10.0
+		var nx := maxi(1, int(ceil(s.size.x / step)))
+		var nz := maxi(1, int(ceil(s.size.y / step)))
+		var start := mb.vcount()
+		var start_idx := mb.idx.size()
+		for j in nz:
+			for i in nx:
+				var x0 := s.position.x + s.size.x * i / nx
+				var x1 := s.position.x + s.size.x * (i + 1) / nx
+				var z0 := s.position.y + s.size.y * j / nz
+				var z1 := s.position.y + s.size.y * (j + 1) / nz
+				var ctr := Vector2((x0 + x1) * 0.5, (z0 + z1) * 0.5)
+				mb.uv2 = Vector2(inner_kind if b.has_point(ctr) else 0, 0)
+				var p: Array[Vector3] = [Vector3(x0, gen.height_at(x0, z0) + curb, z0), Vector3(x1, gen.height_at(x1, z0) + curb, z0),
+					Vector3(x1, gen.height_at(x1, z1) + curb, z1), Vector3(x0, gen.height_at(x0, z1) + curb, z1)]
+				var n := ((p[1] - p[0]).cross(p[3] - p[0])).normalized()
+				if n.y < 0:
+					n = -n
+				mb.add_quad(p[0], p[1], p[2], p[3], n, Vector2(x0, z0), Vector2(x1, z0), Vector2(x1, z1), Vector2(x0, z1))
+		var faces := PackedVector3Array()
+		for k in range(start_idx, mb.idx.size()):
+			faces.append(mb.verts[mb.idx[k]])
+		col.add_trimesh(faces)
+		return
+	var y: float = cell["y"]
+	var top := y + curb
+	var sw: float = cell["sidewalk"]
+	# ring (sidewalk) as up to 4 strips + interior
+	mb.uv2 = Vector2(0, 0)
+	_flat_rect(mb, Rect2(s.position.x, s.position.y, s.size.x, b.position.y - s.position.y), top)
+	_flat_rect(mb, Rect2(s.position.x, b.end.y, s.size.x, s.end.y - b.end.y), top)
+	_flat_rect(mb, Rect2(s.position.x, b.position.y, b.position.x - s.position.x, b.size.y), top)
+	_flat_rect(mb, Rect2(b.end.x, b.position.y, s.end.x - b.end.x, b.size.y), top)
+	mb.uv2 = Vector2(inner_kind, 0)
+	_flat_rect(mb, b, top)
+	# curb faces
+	mb.uv2 = Vector2(0, 0)
+	var c := [Vector3(s.position.x, 0, s.position.y), Vector3(s.end.x, 0, s.position.y), Vector3(s.end.x, 0, s.end.y), Vector3(s.position.x, 0, s.end.y)]
+	var ns := [Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0)]
+	for i in 4:
+		var a: Vector3 = c[i]
+		var bb: Vector3 = c[(i + 1) % 4]
+		mb.add_quad(Vector3(a.x, y - 0.3, a.z), Vector3(bb.x, y - 0.3, bb.z), Vector3(bb.x, top, bb.z), Vector3(a.x, top, a.z), ns[i])
+	col.add_aabb(Vector3(s.position.x, y - 0.6, s.position.y), Vector3(s.end.x, top, s.end.y))
+
+func _flat_rect(mb: MeshBuilder, r: Rect2, y: float) -> void:
+	if r.size.x <= 0.01 or r.size.y <= 0.01:
+		return
+	mb.add_quad(Vector3(r.position.x, y, r.position.y), Vector3(r.end.x, y, r.position.y), Vector3(r.end.x, y, r.end.y), Vector3(r.position.x, y, r.end.y),
+		Vector3.UP, Vector2(r.position.x, r.position.y), Vector2(r.end.x, r.position.y), Vector2(r.end.x, r.end.y), Vector2(r.position.x, r.end.y))
+
+# ----------------------------------------------------------------- buildings
+func building_parts(b: Dictionary) -> Array:
+	## returns [[Rect2, y_bottom, y_top], ...] — the massing boxes of a building
+	var rect: Rect2 = b["rect"]
+	var y0: float = b["y0"]
+	var h: float = b["h"]
+	var parts := []
+	var tiers: Array = b.get("tiers", [])
+	var tier_total := 0.0
+	for t in tiers:
+		tier_total += float(t[1])
+	var base_rect := rect
+	var y := y0
+	if b.has("podium"):
+		var ph: float = b["podium"]
+		parts.append([rect, y, y + ph])
+		y += ph
+		base_rect = rect.grow(-minf(rect.size.x, rect.size.y) * 0.12)
+	var base_h := maxf(h - tier_total - (y - y0), 3.0)
+	parts.append([base_rect, y, y + base_h])
+	y += base_h
+	for t in tiers:
+		parts.append([t[0], y, y + float(t[1])])
+		y += float(t[1])
+	if b.get("wing", false):
+		var w := Rect2(rect.position.x - rect.size.x * 0.45, rect.position.y + rect.size.y * 0.3, rect.size.x * 0.5, rect.size.y * 0.6)
+		var lot: Rect2 = b.get("lot", rect)
+		if lot.encloses(w):
+			parts.append([w, y0, y0 + 3.5])
+	return parts
+
+func _building(mb: MeshBuilder, deco: MeshBuilder, pools: MeshBuilder, col: StaticCollider, b: Dictionary,
+		occ_v: PackedVector3Array, occ_i: PackedInt32Array) -> void:
+	var style: int = b["style"]
+	var seed: float = b["seed"]
+	var tint: Color = b["color"]
+	var y0: float = b["y0"]
+	mb.col = tint
+	mb.uv2 = Vector2(seed, style)
+	var parts := building_parts(b)
+	var top_y := y0
+	for p in parts:
+		var r: Rect2 = p[0]
+		var yb: float = p[1]
+		var yt: float = p[2]
+		top_y = maxf(top_y, yt)
+		var gable: bool = String(b.get("roof", "flat")) == "gable" and p == parts[0]
+		var foundation := yb - (1.5 if b["district"] == WorldGen.D.HILLS else 0.2)
+		mb.add_box(Vector3(r.position.x, foundation, r.position.y), Vector3(r.end.x, yt, r.end.y), false, not gable, yb)
+		col.add_aabb(Vector3(r.position.x, foundation, r.position.y), Vector3(r.end.x, yt, r.end.y))
+		if gable:
+			_gable_roof(mb, r, yt, col)
+		elif yt - yb > 14.0:
+			# parapet
+			deco.col = tint.darkened(0.25)
+			_parapet(deco, r, yt)
+		if yt - yb > 12.0 and minf(r.size.x, r.size.y) > 12.0:
+			_occluder_box(occ_v, occ_i, Vector3(r.position.x + 0.6, yb, r.position.y + 0.6), Vector3(r.end.x - 0.6, yt - 0.5, r.end.y - 0.6))
+	var top_rect: Rect2 = parts[parts.size() - 1][0] if parts.size() > 0 else b["rect"]
+	if b.get("wing", false) and parts.size() > 1:
+		top_rect = parts[parts.size() - 2][0]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(seed * 100000.0)
+	# roof clutter
+	if String(b.get("roof", "flat")) == "flat" and style != WorldGen.BS.HOUSE:
+		var nitems := 0
+		if top_y - y0 > 9.0:
+			nitems = rng.randi_range(1, 4)
+		for k in nitems:
+			var s := Vector3(rng.randf_range(1.5, 4.0), rng.randf_range(1.0, 2.5), rng.randf_range(1.5, 4.0))
+			var px := rng.randf_range(top_rect.position.x + 2.0, maxf(top_rect.end.x - 2.0 - s.x, top_rect.position.x + 2.0))
+			var pz := rng.randf_range(top_rect.position.y + 2.0, maxf(top_rect.end.y - 2.0 - s.z, top_rect.position.y + 2.0))
+			deco.col = Color(0.55, 0.56, 0.58) if k % 2 == 0 else Color(0.4, 0.42, 0.45)
+			deco.add_box(Vector3(px, top_y, pz), Vector3(px + s.x, top_y + s.y, pz + s.z))
+		if rng.randf() < 0.25 and style in [WorldGen.BS.APARTMENT, WorldGen.BS.BRICK, WorldGen.BS.SHOP]:
+			# water tank on legs
+			var c := top_rect.get_center()
+			deco.col = Color(0.45, 0.33, 0.25)
+			deco.add_cylinder(Vector3(c.x, top_y + 2.5, c.y), Vector3(c.x, top_y + 5.5, c.y), 1.8, 1.8, 10)
+			deco.add_cylinder(Vector3(c.x, top_y + 5.5, c.y), Vector3(c.x, top_y + 6.6, c.y), 1.8, 0.2, 10, false)
+			deco.col = Color(0.3, 0.3, 0.3)
+			for lx: float in [-1.2, 1.2]:
+				for lz: float in [-1.2, 1.2]:
+					deco.add_box(Vector3(c.x + lx - 0.1, top_y, c.y + lz - 0.1), Vector3(c.x + lx + 0.1, top_y + 2.5, c.y + lz + 0.1))
+	if b.has("antenna"):
+		var c2 := top_rect.get_center()
+		deco.col = Color(0.75, 0.75, 0.78)
+		deco.add_cylinder(Vector3(c2.x + 3, top_y, c2.y + 3), Vector3(c2.x + 3, top_y + float(b["antenna"]), c2.y + 3), 0.35, 0.12, 6)
+		deco.col = Color(1, 0.1, 0.1, 0.0)  # emissive red beacon
+		deco.add_sphere(Vector3(c2.x + 3, top_y + float(b["antenna"]), c2.y + 3), Vector3(0.5, 0.5, 0.5), 6, 4)
+	if b.get("helipad", false):
+		var c3 := top_rect.get_center()
+		deco.col = Color(0.25, 0.27, 0.3)
+		deco.add_cylinder(Vector3(c3.x, top_y, c3.y), Vector3(c3.x, top_y + 0.25, c3.y), minf(top_rect.size.x, top_rect.size.y) * 0.4, minf(top_rect.size.x, top_rect.size.y) * 0.4, 16)
+		deco.col = Color(0.95, 0.85, 0.2)
+		var hs := 3.0
+		deco.add_box(Vector3(c3.x - hs, top_y + 0.26, c3.y - 0.5), Vector3(c3.x + hs, top_y + 0.3, c3.y + 0.5))
+		deco.add_box(Vector3(c3.x - hs, top_y + 0.26, c3.y - 4), Vector3(c3.x - hs + 1, top_y + 0.3, c3.y + 4))
+		deco.add_box(Vector3(c3.x + hs - 1, top_y + 0.26, c3.y - 4), Vector3(c3.x + hs, top_y + 0.3, c3.y + 4))
+		col.add_aabb(Vector3(c3.x - 8, top_y, c3.y - 8), Vector3(c3.x + 8, top_y + 0.25, c3.y + 8))
+	# storefront awnings
+	if style == WorldGen.BS.SHOP and b.has("face") and rng.randf() < 0.7:
+		var f: Vector2 = b["face"]
+		var r2: Rect2 = parts[0][0]
+		var aw := Color.from_hsv(rng.randf(), 0.6, 0.75)
+		deco.col = aw
+		var ay := y0 + 3.6
+		if absf(f.y) > 0.5:
+			var z := r2.position.y if f.y < 0 else r2.end.y
+			deco.add_box(Vector3(r2.position.x + 1, ay, minf(z, z + f.y * 2.0)), Vector3(r2.end.x - 1, ay + 0.25, maxf(z, z + f.y * 2.0)))
+		else:
+			var x := r2.position.x if f.x < 0 else r2.end.x
+			deco.add_box(Vector3(minf(x, x + f.x * 2.0), ay, r2.position.y + 1), Vector3(maxf(x, x + f.x * 2.0), ay + 0.25, r2.end.y - 1))
+	# mansion pool + garden walls
+	if b.get("pool", false):
+		var lot: Rect2 = b.get("lot", b["rect"])
+		var rr: Rect2 = b["rect"]
+		var f2: Vector2 = b.get("face", Vector2(0, -1))
+		var pz2 := rr.end.y + 3.0 if f2.y < 0 else rr.position.y - 11.0
+		var pr := Rect2(rr.get_center().x - 6.0, pz2, 12.0, 7.0)
+		if lot.encloses(pr):
+			deco.col = Color(0.9, 0.9, 0.88)
+			deco.add_box(Vector3(pr.position.x - 0.8, y0 - 0.1, pr.position.y - 0.8), Vector3(pr.end.x + 0.8, y0 + 0.1, pr.end.y + 0.8))
+			pools.add_quad(Vector3(pr.position.x, y0 + 0.12, pr.position.y), Vector3(pr.end.x, y0 + 0.12, pr.position.y),
+				Vector3(pr.end.x, y0 + 0.12, pr.end.y), Vector3(pr.position.x, y0 + 0.12, pr.end.y), Vector3.UP)
+
+func _gable_roof(mb: MeshBuilder, r: Rect2, y: float, col: StaticCollider) -> void:
+	var along_x := r.size.x >= r.size.y
+	var rise := minf(r.size.x, r.size.y) * 0.35
+	var o := 0.5
+	mb.uv2 = Vector2(mb.uv2.x, WorldGen.BS.TILEROOF)
+	var ry := y + rise
+	if along_x:
+		var zm := r.get_center().y
+		var a := Vector3(r.position.x - o, y - 0.2, r.position.y - o)
+		var bq := Vector3(r.end.x + o, y - 0.2, r.position.y - o)
+		var c := Vector3(r.end.x + o, ry, zm)
+		var d := Vector3(r.position.x - o, ry, zm)
+		var n1 := (bq - a).cross(d - a).normalized()
+		if n1.y < 0:
+			n1 = -n1
+		mb.add_quad(a, bq, c, d, n1)
+		var a2 := Vector3(r.position.x - o, y - 0.2, r.end.y + o)
+		var b2 := Vector3(r.end.x + o, y - 0.2, r.end.y + o)
+		var n2 := (b2 - a2).cross(d - a2).normalized()
+		if n2.y < 0:
+			n2 = -n2
+		mb.add_quad(a2, b2, c, d, n2)
+		mb.uv2 = Vector2(mb.uv2.x, WorldGen.BS.HOUSE)
+		mb.add_tri(Vector3(r.position.x, y, r.position.y), Vector3(r.position.x, y, r.end.y), Vector3(r.position.x, ry, zm), Vector3.LEFT,
+			Vector2(0, 0), Vector2(r.size.y, 0), Vector2(r.size.y * 0.5, rise))
+		mb.add_tri(Vector3(r.end.x, y, r.position.y), Vector3(r.end.x, y, r.end.y), Vector3(r.end.x, ry, zm), Vector3.RIGHT,
+			Vector2(0, 0), Vector2(r.size.y, 0), Vector2(r.size.y * 0.5, rise))
+	else:
+		var xm := r.get_center().x
+		var a3 := Vector3(r.position.x - o, y - 0.2, r.position.y - o)
+		var b3 := Vector3(r.position.x - o, y - 0.2, r.end.y + o)
+		var c3 := Vector3(xm, ry, r.end.y + o)
+		var d3 := Vector3(xm, ry, r.position.y - o)
+		var n3 := (b3 - a3).cross(d3 - a3).normalized()
+		if n3.y < 0:
+			n3 = -n3
+		mb.add_quad(a3, b3, c3, d3, n3)
+		var a4 := Vector3(r.end.x + o, y - 0.2, r.position.y - o)
+		var b4 := Vector3(r.end.x + o, y - 0.2, r.end.y + o)
+		var n4 := (b4 - a4).cross(d3 - a4).normalized()
+		if n4.y < 0:
+			n4 = -n4
+		mb.add_quad(a4, b4, c3, d3, n4)
+		mb.uv2 = Vector2(mb.uv2.x, WorldGen.BS.HOUSE)
+		mb.add_tri(Vector3(r.position.x, y, r.position.y), Vector3(r.end.x, y, r.position.y), Vector3(xm, ry, r.position.y), Vector3.FORWARD,
+			Vector2(0, 0), Vector2(r.size.x, 0), Vector2(r.size.x * 0.5, rise))
+		mb.add_tri(Vector3(r.position.x, y, r.end.y), Vector3(r.end.x, y, r.end.y), Vector3(xm, ry, r.end.y), Vector3.BACK,
+			Vector2(0, 0), Vector2(r.size.x, 0), Vector2(r.size.x * 0.5, rise))
+	mb.uv2 = Vector2(mb.uv2.x, WorldGen.BS.HOUSE)
+	col.add_aabb(Vector3(r.position.x, y, r.position.y), Vector3(r.end.x, y + rise * 0.5, r.end.y))
+
+func _parapet(mb: MeshBuilder, r: Rect2, y: float) -> void:
+	var t := 0.35
+	var h := 1.1
+	mb.add_box(Vector3(r.position.x, y, r.position.y), Vector3(r.end.x, y + h, r.position.y + t))
+	mb.add_box(Vector3(r.position.x, y, r.end.y - t), Vector3(r.end.x, y + h, r.end.y))
+	mb.add_box(Vector3(r.position.x, y, r.position.y + t), Vector3(r.position.x + t, y + h, r.end.y - t))
+	mb.add_box(Vector3(r.end.x - t, y, r.position.y + t), Vector3(r.end.x, y + h, r.end.y - t))
+
+func _occluder_box(v: PackedVector3Array, ind: PackedInt32Array, mn: Vector3, mx: Vector3) -> void:
+	var b := v.size()
+	for z in [mn.z, mx.z]:
+		for y in [mn.y, mx.y]:
+			for x in [mn.x, mx.x]:
+				v.append(Vector3(x, y, z))
+	# 12 triangles (corner index = xi + yi*2 + zi*4)
+	var f := [0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3, 2, 3, 7, 2, 7, 6, 0, 4, 5, 0, 5, 1]
+	for i in f:
+		ind.append(b + i)
+
+# ===================================================================== far skyline (HLOD)
+func _build_hlod() -> void:
+	var root := Node3D.new()
+	root.name = "HLOD"
+	add_child(root)
+	var groups := {}
+	for b in gen.buildings:
+		var c := (b["rect"] as Rect2).get_center()
+		var k := Vector2i(floori(c.x / SUPER), floori(c.y / SUPER))
+		if not groups.has(k):
+			var mb := MeshBuilder.new()
+			mb.use_uv2 = true
+			groups[k] = mb
+		var mbk: MeshBuilder = groups[k]
+		mbk.col = b["color"]
+		mbk.uv2 = Vector2(float(b["seed"]), float(b["style"]))
+		for p in building_parts(b):
+			var r: Rect2 = (p[0] as Rect2).grow(-0.35)
+			mbk.add_box(Vector3(r.position.x, float(p[1]), r.position.y), Vector3(r.end.x, float(p[2]) - 0.3, r.end.y), false, true, float(p[1]))
+	for k in groups.keys():
+		var origin := Vector3((k.x + 0.5) * SUPER, 0, (k.y + 0.5) * SUPER)
+		var mi := _add_mesh(root, groups[k], Mats.get_mat("building"), origin, false, false)
+		if mi:
+			hlod_instances.append(mi)
+
+# ===================================================================== water
+func _build_water() -> void:
+	var mat := Mats.shader_mat("water", {"height_tex": height_tex, "noise_tex": Mats.tex("noise"), "world_half": WorldGen.HALF})
+	water = MeshInstance3D.new()
+	water.name = "Water"
+	# dense centre grid + coarse skirt so the ocean reaches the horizon
+	var mb := MeshBuilder.new()
+	var n := 96
+	var step := 12.0
+	var hs := PackedFloat32Array()
+	var ns := PackedVector3Array()
+	var cs := PackedColorArray()
+	hs.resize((n + 1) * (n + 1)); hs.fill(0.0)
+	ns.resize(hs.size()); ns.fill(Vector3.UP)
+	cs.resize(hs.size()); cs.fill(Color.WHITE)
+	mb.add_grid(-n * step * 0.5, -n * step * 0.5, step, n, n, hs, ns, cs)
+	var inner := n * step * 0.5
+	var outer := 9000.0
+	var y := 0.0
+	for q in [[-outer, -outer, outer, -inner], [-outer, inner, outer, outer], [-outer, -inner, -inner, inner], [inner, -inner, outer, inner]]:
+		mb.add_quad(Vector3(q[0], y, q[1]), Vector3(q[2], y, q[1]), Vector3(q[2], y, q[3]), Vector3(q[0], y, q[3]), Vector3.UP)
+	water.mesh = mb.commit(null, mat)
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	water.custom_aabb = AABB(Vector3(-outer, -5, -outer), Vector3(outer * 2, 10, outer * 2))
+	add_child(water)
+
+func update_water(cam_pos: Vector3) -> void:
+	if water:
+		water.global_position = Vector3(snappedf(cam_pos.x, 12.0), 0.0, snappedf(cam_pos.z, 12.0))

@@ -1,0 +1,583 @@
+class_name Streamer
+extends Node3D
+## Streams small detail (street furniture, trees, signs, collision for props) around the camera with a
+## per-frame time budget, keeps cheap far-forest impostors elsewhere, and handles breakable props.
+
+var gen: WorldGen
+var wb: WorldBuilder
+var loaded := {}          # key -> detail dict
+var queue: Array[Vector2i] = []
+var far_nodes := {}       # key -> MultiMeshInstance3D
+var obj_to_key := {}
+var center := Vector3.ZERO
+var _timer := 0.0
+var _tl_timer := 0.0
+var rural_segments := {}  # key -> Array[[a, b, half_width]]
+var debris: Array[RigidBody3D] = []
+var parking := {}         # key -> Array[[pos, yaw]] street-side parking slots
+var budget_usec := 3000
+
+func setup(g: WorldGen, w: WorldBuilder) -> void:
+	gen = g
+	wb = w
+	# bucket non-city road segments so forests can avoid them cheaply
+	for e in gen.edges.size():
+		if not gen.live_edge(e):
+			continue
+		var ed: Dictionary = gen.edges[e]
+		var a: Vector3 = gen.nodes[ed["a"]]
+		var b: Vector3 = gen.nodes[ed["b"]]
+		var k0 := gen.chunk_of(minf(a.x, b.x) - 30.0, minf(a.z, b.z) - 30.0)
+		var k1 := gen.chunk_of(maxf(a.x, b.x) + 30.0, maxf(a.z, b.z) + 30.0)
+		for kz in range(k0.y, k1.y + 1):
+			for kx in range(k0.x, k1.x + 1):
+				var k := Vector2i(kx, kz)
+				if not rural_segments.has(k):
+					rural_segments[k] = []
+				(rural_segments[k] as Array).append([Vector2(a.x, a.z), Vector2(b.x, b.z), float(ed["width"]) * 0.5])
+	_build_far_forest()
+	Settings.changed.connect(_on_settings)
+	_on_settings()
+
+func _on_settings() -> void:
+	var dd := Settings.draw_distance()
+	for k in far_nodes.keys():
+		var n: MultiMeshInstance3D = far_nodes[k]
+		n.visibility_range_end = clampf(dd * 2.0, 700.0, 2600.0)
+	budget_usec = 2000 if Settings.is_lowend() else 3500
+
+func _chunk_center(k: Vector2i) -> Vector3:
+	return Vector3((k.x + 0.5) * WorldGen.CHUNK, 0, (k.y + 0.5) * WorldGen.CHUNK)
+
+func _chunk_dist(k: Vector2i, p: Vector3) -> float:
+	var r := Rect2(k.x * WorldGen.CHUNK, k.y * WorldGen.CHUNK, WorldGen.CHUNK, WorldGen.CHUNK)
+	var q := Vector2(clampf(p.x, r.position.x, r.end.x), clampf(p.z, r.position.y, r.end.y))
+	return q.distance_to(Vector2(p.x, p.z))
+
+func _process(delta: float) -> void:
+	_timer -= delta
+	if _timer <= 0.0:
+		_timer = 0.25
+		_refresh()
+	var t0 := Time.get_ticks_usec()
+	while not queue.is_empty() and Time.get_ticks_usec() - t0 < budget_usec:
+		var k: Vector2i = queue.pop_front()
+		if not loaded.has(k) and _chunk_dist(k, center) < Settings.detail_radius() + 40.0:
+			_load(k)
+	_tl_timer -= delta
+	if _tl_timer <= 0.0:
+		_tl_timer = 0.3
+		_update_traffic_lights()
+
+## Loads everything around p immediately (used at spawn / teleport).
+func force_load(p: Vector3) -> void:
+	center = p
+	_refresh()
+	while not queue.is_empty():
+		var k: Vector2i = queue.pop_front()
+		if not loaded.has(k):
+			_load(k)
+
+func _refresh() -> void:
+	var R := Settings.detail_radius()
+	var k0 := gen.chunk_of(center.x - R, center.z - R)
+	var k1 := gen.chunk_of(center.x + R, center.z + R)
+	var want := []
+	for kz in range(k0.y, k1.y + 1):
+		for kx in range(k0.x, k1.x + 1):
+			var k := Vector2i(kx, kz)
+			var d := _chunk_dist(k, center)
+			if d < R and not loaded.has(k) and not queue.has(k):
+				want.append([d, k])
+	want.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for w in want:
+		queue.append(w[1])
+	for k in loaded.keys():
+		if _chunk_dist(k, center) > R + 90.0:
+			_unload(k)
+
+# ------------------------------------------------------------------ prop placement
+func _add(lists: Dictionary, type: String, xf: Transform3D) -> void:
+	if not lists.has(type):
+		lists[type] = []
+	(lists[type] as Array).append(xf)
+
+func _xf_face(pos: Vector3, toward: Vector3, scale := 1.0) -> Transform3D:
+	var b := Basis.looking_at(toward.normalized(), Vector3.UP) if toward.length() > 0.001 else Basis()
+	return Transform3D(b.scaled(Vector3.ONE * scale), pos)
+
+func _xf_rand(pos: Vector3, rng: RandomNumberGenerator, s0 := 0.85, s1 := 1.2) -> Transform3D:
+	var s := rng.randf_range(s0, s1)
+	return Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s, s)), pos)
+
+func _gen_props(key: Vector2i) -> Dictionary:
+	var lists := {}
+	var tls := []      # [xform, node, axis]
+	var signs := []
+	var lamps := []
+	var slots := []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(key) + 17
+	var cd: Dictionary = wb.chunk_data.get(key, {})
+	for e in cd.get("edges", []):
+		_edge_props(e, lists, lamps, slots, rng)
+	for n in cd.get("nodes", []):
+		if gen.node_signal[n] == 1:
+			for e in gen.node_edges[n]:
+				var ed: Dictionary = gen.edges[e]
+				var d_in := -gen.edge_dir(e, n)
+				var right := Vector3(-d_in.z, 0, d_in.x)
+				var r := gen.node_radius(n)
+				var p := gen.nodes[n] - d_in * (r + 1.0) + right * (float(ed["width"]) * 0.5 + 0.8)
+				p.y = gen.height_at(p.x, p.z) + 0.15
+				var b := Basis(right, Vector3.UP, -d_in)
+				tls.append([Transform3D(b, p), n, Signals.axis_of(d_in)])
+	for cell in cd.get("cells", []):
+		_cell_props(cell, lists, rng)
+	for bi in cd.get("buildings", []):
+		var b2: Dictionary = gen.buildings[bi]
+		if b2.has("lot") and rng.randf() < 0.6:
+			var lot: Rect2 = b2["lot"]
+			var rect: Rect2 = b2["rect"]
+			var f: Vector2 = b2.get("face", Vector2(0, -1))
+			var tp := Vector2(lot.position.x + rng.randf_range(2.0, lot.size.x - 2.0), rect.position.y - 3.0 if f.y < 0 else rect.end.y + 3.0)
+			var y := gen.height_at(tp.x, tp.y) + 0.15
+			_add(lists, "palm" if int(b2["district"]) == WorldGen.D.HILLS and rng.randf() < 0.5 else "tree", _xf_rand(Vector3(tp.x, y, tp.y), rng))
+			var mp := Vector2(lot.position.x + 1.5, (lot.position.y + 0.8) if f.y < 0 else (lot.end.y - 0.8))
+			_add(lists, "mailbox", _xf_face(Vector3(mp.x, gen.height_at(mp.x, mp.y) + 0.15, mp.y), Vector3(f.x, 0, f.y)))
+			_add(lists, "hedge", _xf_face(Vector3(lot.get_center().x + rng.randf_range(-3, 3), gen.height_at(mp.x, mp.y) + 0.15, mp.y), Vector3(0, 0, 1)))
+	# beach furniture
+	var cc := _chunk_center(key)
+	if WorldGen.coast_x(cc.z) - cc.x < 260.0 and cc.z < 2500.0 and cc.z > -2900.0:
+		var z0 := key.y * WorldGen.CHUNK
+		var z := z0 + 4.0
+		while z < z0 + WorldGen.CHUNK:
+			var bx := WorldGen.coast_x(z) - 128.0
+			if gen.chunk_of(bx, z) == key:
+				_add(lists, "palm", _xf_rand(Vector3(bx, gen.height_at(bx, z), z), rng, 0.9, 1.3))
+			for k in 2:
+				var sx := WorldGen.coast_x(z) - rng.randf_range(30.0, 100.0)
+				if gen.chunk_of(sx, z) == key and rng.randf() < 0.5:
+					var sy := gen.height_at(sx, z)
+					if sy > 0.6:
+						_add(lists, "umbrella", _xf_rand(Vector3(sx, sy, z), rng, 1.0, 1.0))
+						_add(lists, "sunbed", _xf_face(Vector3(sx + 1.2, sy, z + 0.5), Vector3(1, 0, 0)))
+						_add(lists, "sunbed", _xf_face(Vector3(sx + 1.2, sy, z - 1.0), Vector3(1, 0, 0)))
+			if posmod(int(z), 300) < 20:
+				var lx := WorldGen.coast_x(z) - 55.0
+				if gen.chunk_of(lx, z) == key:
+					_add(lists, "lifeguard", _xf_face(Vector3(lx, gen.height_at(lx, z), z), Vector3(1, 0, 0)))
+			z += 20.0
+	# POI signs
+	for p in gen.pois:
+		var pp: Vector3 = p["pos"]
+		if gen.chunk_of(pp.x, pp.z) == key and p.has("building"):
+			signs.append([pp, float(p["yaw"]), String(p["name"]), String(p["type"])])
+	# forest
+	for t in _forest(key):
+		_add(lists, t[0], t[1])
+	return {"lists": lists, "tls": tls, "signs": signs, "lamps": lamps, "slots": slots}
+
+func _edge_props(e: int, lists: Dictionary, lamps: Array, slots: Array, rng: RandomNumberGenerator) -> void:
+	var ed: Dictionary = gen.edges[e]
+	if ed["tunnel"]:
+		return
+	var a: Vector3 = gen.nodes[ed["a"]]
+	var b: Vector3 = gen.nodes[ed["b"]]
+	var dir := Vector3(b.x - a.x, 0, b.z - a.z).normalized()
+	var right := Vector3(-dir.z, 0, dir.x)
+	var w: float = ed["width"]
+	var len: float = ed["len"]
+	var type: int = ed["type"]
+	var mid := (a + b) * 0.5
+	var d := WorldGen.district_at(mid.x, mid.z)
+	var city := WorldGen.is_city(d)
+	var ra := gen.node_radius(ed["a"]) + 6.0
+	var rb := gen.node_radius(ed["b"]) + 6.0
+	var y_of := func(p: Vector3) -> float: return (WorldGen.CITY_Y if ed["bridge"] else gen.height_at(p.x, p.z)) + (0.15 if city or ed["bridge"] else 0.0)
+	if type == WorldGen.RT.COUNTRY or (type == WorldGen.RT.HIGHWAY and not city):
+		var s := 20.0
+		while s < len - 10.0:
+			var p := a + dir * s + right * (w * 0.5 + 6.0)
+			_add(lists, "power_pole" if type == WorldGen.RT.COUNTRY else "lamp_tall", _xf_face(Vector3(p.x, y_of.call(p) - 0.1, p.z), -right))
+			if type == WorldGen.RT.HIGHWAY:
+				lamps.append(Vector3(p.x, y_of.call(p) + 10.0, p.z) - right * 2.4)
+			s += 48.0 if type == WorldGen.RT.HIGHWAY else 45.0
+		return
+	var spacing := 30.0 if type != WorldGen.RT.HIGHWAY else 45.0
+	var both: bool = type != WorldGen.RT.STREET or bool(ed["bridge"])
+	var s2 := ra
+	var side := 1.0
+	var off := w * 0.5 + (1.5 if ed["bridge"] else 0.6)
+	while s2 < len - rb:
+		for sd: float in ([-1.0, 1.0] if both else [side]):
+			var p2 := a + dir * s2 + right * off * sd
+			var lt := "lamp_tall" if type == WorldGen.RT.HIGHWAY else "lamp"
+			_add(lists, lt, _xf_face(Vector3(p2.x, y_of.call(p2), p2.z), -right * sd))
+			lamps.append(Vector3(p2.x, y_of.call(p2) + (8.0 if lt == "lamp" else 11.0), p2.z) - right * sd * 2.4)
+		side = -side
+		s2 += spacing
+	if ed["bridge"] or not city:
+		return
+	# street trees
+	var tree_d := [WorldGen.D.MIDTOWN, WorldGen.D.SOUTHSIDE, WorldGen.D.SUBURBS, WorldGen.D.HILLS, WorldGen.D.RUSTSIDE, WorldGen.D.DOWNTOWN, WorldGen.D.BUSINESS]
+	if d in tree_d and (type == WorldGen.RT.AVENUE or d != WorldGen.D.DOWNTOWN):
+		var ts := ra + 7.0
+		var step := 15.0 if d != WorldGen.D.RUSTSIDE else 30.0
+		var palms := mid.x > 1400.0 or d == WorldGen.D.HILLS
+		while ts < len - rb - 4.0:
+			for sd2: float in [-1.0, 1.0]:
+				if rng.randf() < 0.85:
+					var tp := a + dir * ts + right * (w * 0.5 + 3.0) * sd2
+					_add(lists, "palm" if palms and rng.randf() < 0.8 else "tree", _xf_rand(Vector3(tp.x, y_of.call(tp), tp.z), rng))
+			ts += step
+	# hydrant, trash, bench, bus stop
+	for sd3: float in [-1.0, 1.0]:
+		if rng.randf() < 0.6:
+			var hp := a + dir * rng.randf_range(ra, maxf(ra, len - rb)) + right * (w * 0.5 + 0.5) * sd3
+			_add(lists, "hydrant", _xf_face(Vector3(hp.x, y_of.call(hp), hp.z), -right * sd3))
+		if d in [WorldGen.D.DOWNTOWN, WorldGen.D.MIDTOWN, WorldGen.D.BUSINESS, WorldGen.D.SOUTHSIDE] and rng.randf() < 0.7:
+			var tp2 := a + dir * (ra + 1.0) + right * (w * 0.5 + 1.0) * sd3
+			_add(lists, "trash", _xf_face(Vector3(tp2.x, y_of.call(tp2), tp2.z), -right * sd3))
+			if rng.randf() < 0.5:
+				var bp := a + dir * (len * 0.5 + rng.randf_range(-15, 15)) + right * (w * 0.5 + 3.2) * sd3
+				_add(lists, "bench", _xf_face(Vector3(bp.x, y_of.call(bp), bp.z), -right * sd3))
+	if type == WorldGen.RT.AVENUE and rng.randf() < 0.35:
+		var sd4 := 1.0 if rng.randf() < 0.5 else -1.0
+		var bs := a + dir * len * 0.5 + right * (w * 0.5 + 1.8) * sd4
+		_add(lists, "bus_stop", _xf_face(Vector3(bs.x, y_of.call(bs), bs.z), right * sd4))
+	# street-side parking slots for parked cars (streets only)
+	if type == WorldGen.RT.STREET and len > 50.0:
+		var ps := ra + 4.0
+		while ps < len - rb - 4.0:
+			for sd5: float in [-1.0, 1.0]:
+				if rng.randf() < 0.35:
+					var pp := a + dir * ps + right * (w * 0.5 - 1.3) * sd5
+					pp.y = gen.height_at(pp.x, pp.z) + 0.05
+					var fwd := dir * sd5
+					slots.append([pp, atan2(-fwd.x, -fwd.z)])
+			ps += 7.0
+
+func _cell_props(cell: Dictionary, lists: Dictionary, rng: RandomNumberGenerator) -> void:
+	var kind := String(cell["kind"])
+	var b: Rect2 = cell["build"]
+	var y: float = float(cell["y"]) + 0.15
+	if kind == "park":
+		var c := b.get_center()
+		if b.size.x > 50.0:
+			_add(lists, "fountain", Transform3D(Basis(), Vector3(c.x, y, c.y)))
+		for k in int(b.size.x * b.size.y / 260.0):
+			var p := Vector2(rng.randf_range(b.position.x + 3, b.end.x - 3), rng.randf_range(b.position.y + 3, b.end.y - 3))
+			if p.distance_to(c) < 7.0 or absf(p.x - c.x) < 2.0 or absf(p.y - c.y) < 2.0:
+				continue
+			_add(lists, "tree" if rng.randf() < 0.75 else "bush", _xf_rand(Vector3(p.x, y, p.y), rng, 0.9, 1.4))
+		for k in 4:
+			var ang := TAU * k / 4.0
+			var bp := c + Vector2(cos(ang), sin(ang)) * 12.0
+			_add(lists, "bench", _xf_face(Vector3(bp.x, y, bp.y), Vector3(c.x - bp.x, 0, c.y - bp.y)))
+	elif kind == "containers" or int(cell["district"]) == WorldGen.D.PORT:
+		for k in 6:
+			var p2 := Vector2(rng.randf_range(b.position.x, b.end.x), rng.randf_range(b.position.y, b.position.y + 3))
+			_add(lists, "cone" if k % 2 == 0 else "barrel", _xf_rand(Vector3(p2.x, y, p2.y), rng, 1.0, 1.0))
+	elif kind == "block" and int(cell["district"]) in [WorldGen.D.DOWNTOWN, WorldGen.D.BUSINESS] and rng.randf() < 0.3:
+		for k in 3:
+			var p3 := Vector2(rng.randf_range(b.position.x + 2, b.end.x - 2), b.position.y + 1.5)
+			_add(lists, "bush", _xf_rand(Vector3(p3.x, y, p3.y), rng, 0.6, 0.8))
+
+func _near_road(p: Vector2, key: Vector2i) -> bool:
+	for s in rural_segments.get(key, []):
+		var q := Geometry2D.get_closest_point_to_segment(p, s[0], s[1])
+		if q.distance_to(p) < float(s[2]) + 5.0:
+			return true
+	return false
+
+func _forest(key: Vector2i) -> Array:
+	var out := []
+	var cc := _chunk_center(key)
+	var d := WorldGen.district_at(cc.x, cc.z)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(key) * 3 + 5
+	var mult := Settings.vegetation_mult()
+	var spacing := 16.0 / sqrt(mult)
+	var x0 := key.x * WorldGen.CHUNK
+	var z0 := key.y * WorldGen.CHUNK
+	var n := int(WorldGen.CHUNK / spacing)
+	for j in n:
+		for i in n:
+			var x := x0 + (i + rng.randf()) * spacing
+			var z := z0 + (j + rng.randf()) * spacing
+			var dd := WorldGen.district_at(x, z)
+			if dd in [WorldGen.D.OCEAN, WorldGen.D.RIVER, WorldGen.D.BEACH, WorldGen.D.AIRPORT, WorldGen.D.PORT]:
+				continue
+			var dens := 0.0
+			var type := "tree"
+			var nz := gen.noise_det.get_noise_2d(x * 0.15, z * 0.15)
+			match dd:
+				WorldGen.D.MOUNTAINS:
+					dens = 0.75 + nz * 0.3
+					type = "pine"
+				WorldGen.D.FARMLAND:
+					dens = 0.6 if nz > 0.15 else 0.03
+					type = "tree" if nz < 0.4 else "pine"
+				WorldGen.D.HILLS, WorldGen.D.SUBURBS:
+					dens = 0.25
+					type = "tree"
+				_:
+					dens = 0.0
+			if dens <= 0.0 or rng.randf() > dens:
+				continue
+			if gen.cells.has(Vector2i(floori(x / WorldGen.GRID), floori(z / WorldGen.GRID))):
+				continue
+			var h := gen.height_at(x, z)
+			if h < 1.5 or h > 230.0:
+				continue
+			if gen.normal_at(x, z).y < 0.72:
+				continue
+			if _near_road(Vector2(x, z), key):
+				continue
+			out.append([type, _xf_rand(Vector3(x, h - 0.2, z), rng, 0.8, 1.5)])
+	return out
+
+func _build_far_forest() -> void:
+	var root := Node3D.new()
+	root.name = "FarForest"
+	add_child(root)
+	var keys := {}
+	for kz in range(-13, 13):
+		for kx in range(-13, 13):
+			var k := Vector2i(kx, kz)
+			var c := _chunk_center(k)
+			var d := WorldGen.district_at(c.x, c.z)
+			if d in [WorldGen.D.MOUNTAINS, WorldGen.D.FARMLAND, WorldGen.D.HILLS, WorldGen.D.SUBURBS] or WorldGen.coast_dist(c.x, c.z) > 0.0:
+				keys[k] = true
+	for k in keys.keys():
+		var trees := _forest(k)
+		if trees.is_empty():
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		var single := MeshBuilder.new()
+		mm.mesh = PropLib.mesh("far_pine") if WorldGen.district_at(_chunk_center(k).x, _chunk_center(k).z) == WorldGen.D.MOUNTAINS else PropLib.mesh("far_tree")
+		mm.instance_count = trees.size()
+		var c2 := _chunk_center(k)
+		for i in trees.size():
+			var xf: Transform3D = trees[i][1]
+			xf.origin -= c2
+			mm.set_instance_transform(i, xf)
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = Mats.get_mat("foliage")
+		mmi.position = c2
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mmi)
+		far_nodes[k] = mmi
+
+# ------------------------------------------------------------------ load / unload
+func _load(key: Vector2i) -> void:
+	var data := _gen_props(key)
+	var node := Node3D.new()
+	node.name = "D_%d_%d" % [key.x, key.y]
+	add_child(node)
+	var col := StaticCollider.new(get_world_3d().space, node.get_instance_id(), Layers.PROP)
+	var origin := _chunk_center(key)
+	var shape_map := {}
+	var mms := {}
+	var lists: Dictionary = data["lists"]
+	var shadows := int(Settings.g("shadow_quality")) >= 2
+	for type in lists.keys():
+		var arr: Array = lists[type]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = PropLib.mesh(type)
+		mm.instance_count = arr.size()
+		for i in arr.size():
+			var xf: Transform3D = arr[i]
+			mm.set_instance_transform(i, Transform3D(xf.basis, xf.origin - origin))
+			var base := String(type).trim_suffix("_tall")
+			if PropLib.COLLIDE.has(base):
+				var c: Array = PropLib.COLLIDE[base]
+				var si := -1
+				var sc := xf.basis.get_scale().x
+				if c[0] == "cyl":
+					si = col.add_cyl(xf.origin, float(c[1]) * sc, float(c[2]) * sc)
+				else:
+					var sz: Vector3 = c[1]
+					si = col.add_box(Transform3D(xf.basis.orthonormalized(), xf.origin + Vector3(0, sz.y * 0.5, 0)), sz)
+				shape_map[si] = [type, mm, i, xf]
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = PropLib.material(type)
+		mmi.position = origin
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows and type in ["tree", "pine", "palm", "lamp", "lamp_tall", "bus_stop"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.add_child(mmi)
+		mms[type] = mm
+	# traffic lights with per-instance state
+	var tls: Array = data["tls"]
+	var tl_mm: MultiMesh = null
+	if not tls.is_empty():
+		tl_mm = MultiMesh.new()
+		tl_mm.transform_format = MultiMesh.TRANSFORM_3D
+		tl_mm.use_custom_data = true
+		tl_mm.mesh = PropLib.mesh("traffic_light")
+		tl_mm.instance_count = tls.size()
+		for i in tls.size():
+			var xf2: Transform3D = tls[i][0]
+			tl_mm.set_instance_transform(i, Transform3D(xf2.basis, xf2.origin - origin))
+			var si2 := col.add_cyl(xf2.origin, 0.2, 6.0)
+			shape_map[si2] = ["traffic_light", tl_mm, i, xf2]
+		var tmi := MultiMeshInstance3D.new()
+		tmi.multimesh = tl_mm
+		tmi.material_override = PropLib.material("traffic_light")
+		tmi.position = origin
+		node.add_child(tmi)
+	for s in data["signs"]:
+		var l := Label3D.new()
+		l.text = s[2]
+		l.font_size = 64
+		l.pixel_size = 0.012
+		l.outline_size = 12
+		l.modulate = Color(1.0, 0.95, 0.8)
+		l.outline_modulate = Color(0.1, 0.05, 0.1)
+		l.position = (s[0] as Vector3) + Vector3(0, 4.6, 0) + Vector3(sin(float(s[1])), 0, cos(float(s[1]))) * 0.3
+		l.rotation.y = float(s[1])
+		l.visibility_range_end = 160.0
+		l.double_sided = false
+		node.add_child(l)
+	if far_nodes.has(key):
+		(far_nodes[key] as Node3D).visible = false
+	loaded[key] = {"node": node, "col": col, "shapes": shape_map, "tls": tls, "tl_mm": tl_mm, "lamps": data["lamps"]}
+	parking[key] = data["slots"]
+	obj_to_key[node.get_instance_id()] = key
+
+func _unload(key: Vector2i) -> void:
+	var d: Dictionary = loaded[key]
+	(d["col"] as StaticCollider).free_all()
+	obj_to_key.erase((d["node"] as Node).get_instance_id())
+	(d["node"] as Node).queue_free()
+	loaded.erase(key)
+	parking.erase(key)
+	if far_nodes.has(key):
+		(far_nodes[key] as Node3D).visible = true
+
+func _update_traffic_lights() -> void:
+	for k in loaded.keys():
+		var d: Dictionary = loaded[k]
+		var mm: MultiMesh = d["tl_mm"]
+		if mm == null:
+			continue
+		var tls: Array = d["tls"]
+		for i in tls.size():
+			mm.set_instance_custom_data(i, Color(Signals.state(int(tls[i][1]), int(tls[i][2])), 0, 0, 0))
+
+func nearest_lamps(p: Vector3, n: int) -> Array:
+	var all := []
+	var k0 := gen.chunk_of(p.x, p.z)
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			var k := k0 + Vector2i(dx, dz)
+			if loaded.has(k):
+				for l in loaded[k]["lamps"]:
+					var ds := (l as Vector3).distance_squared_to(p)
+					if ds < 90.0 * 90.0:
+						all.append([ds, l])
+	all.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var out := []
+	for i in mini(n, all.size()):
+		out.append(all[i][1])
+	return out
+
+func parking_slots_near(p: Vector3, radius: float) -> Array:
+	var out := []
+	for k in parking.keys():
+		for s in parking[k]:
+			if (s[0] as Vector3).distance_to(p) < radius:
+				out.append(s)
+	return out
+
+# ------------------------------------------------------------------ breakables
+func is_prop_body(obj_id: int) -> bool:
+	return obj_to_key.has(obj_id)
+
+func break_prop(obj_id: int, shape_idx: int, impulse: Vector3) -> String:
+	if not obj_to_key.has(obj_id):
+		return ""
+	var d: Dictionary = loaded[obj_to_key[obj_id]]
+	var shapes: Dictionary = d["shapes"]
+	if not shapes.has(shape_idx):
+		return ""
+	var e: Array = shapes[shape_idx]
+	var type: String = e[0]
+	if not String(type).trim_suffix("_tall") in PropLib.BREAKABLE:
+		return type
+	shapes.erase(shape_idx)
+	(d["col"] as StaticCollider).set_disabled(shape_idx, true)
+	var mm: MultiMesh = e[1]
+	mm.set_instance_transform(int(e[2]), Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0, -1000, 0)))
+	_spawn_debris(type, e[3], impulse)
+	if type == "hydrant":
+		_water_jet((e[3] as Transform3D).origin)
+	return type
+
+func _spawn_debris(type: String, xf: Transform3D, impulse: Vector3) -> void:
+	var rb: RigidBody3D
+	if debris.size() >= 12:
+		rb = debris.pop_front()
+		rb.queue_free()
+	rb = RigidBody3D.new()
+	rb.collision_layer = Layers.DEBRIS
+	rb.collision_mask = Layers.WORLD | Layers.VEHICLE | Layers.DEBRIS | Layers.PROP
+	var base := type.trim_suffix("_tall")
+	var c: Array = PropLib.COLLIDE.get(base, ["cyl", 0.3, 1.0])
+	var cs := CollisionShape3D.new()
+	var sc := xf.basis.get_scale().x
+	if c[0] == "cyl":
+		var cyl := CylinderShape3D.new()
+		cyl.radius = float(c[1]) * sc
+		cyl.height = float(c[2]) * sc
+		cs.shape = cyl
+		cs.position.y = cyl.height * 0.5
+		rb.mass = 30.0 + cyl.height * 15.0
+	else:
+		var bx := BoxShape3D.new()
+		bx.size = c[1]
+		cs.shape = bx
+		cs.position.y = bx.size.y * 0.5
+		rb.mass = 60.0
+	rb.add_child(cs)
+	var mi := MeshInstance3D.new()
+	mi.mesh = PropLib.mesh(type)
+	mi.material_override = PropLib.material(type)
+	rb.add_child(mi)
+	add_child(rb)
+	rb.global_transform = Transform3D(xf.basis.orthonormalized(), xf.origin + Vector3(0, 0.05, 0))
+	rb.apply_impulse(impulse * rb.mass * 0.6 + Vector3(0, 2.0, 0) * rb.mass, Vector3(0, 1.5, 0))
+	debris.append(rb)
+	get_tree().create_timer(25.0).timeout.connect(func() -> void:
+		if is_instance_valid(rb):
+			debris.erase(rb)
+			rb.queue_free())
+	Audio.play_at("crash_light", xf.origin, -4.0, randf_range(1.1, 1.4))
+
+func _water_jet(p: Vector3) -> void:
+	var g := GPUParticles3D.new()
+	g.amount = 120
+	g.lifetime = 1.2
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3(0, 1, 0)
+	pm.spread = 8.0
+	pm.initial_velocity_min = 7.0
+	pm.initial_velocity_max = 9.0
+	pm.scale_min = 0.2
+	pm.scale_max = 0.4
+	g.process_material = pm
+	var q := SphereMesh.new()
+	q.radius = 0.08
+	q.height = 0.16
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.8, 0.9, 1.0, 0.6)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	q.material = m
+	g.draw_pass_1 = q
+	add_child(g)
+	g.global_position = p + Vector3(0, 0.5, 0)
+	get_tree().create_timer(20.0).timeout.connect(g.queue_free)

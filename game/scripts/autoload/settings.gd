@@ -1,0 +1,424 @@
+extends Node
+## Global settings: graphics presets (incl. LOW-END PC mode), audio, controls, paths.
+## Config lives next to the executable in config/settings.cfg (falls back to user://).
+
+signal changed
+
+const PRESETS := ["very_low", "low", "medium", "high", "ultra", "lowend"]
+const PRESET_NAMES := {
+	"very_low": "Очень низкие", "low": "Низкие", "medium": "Средние",
+	"high": "Высокие", "ultra": "Ультра", "lowend": "LOW-END PC", "custom": "Свои"}
+const DRAW_DIST := [350.0, 550.0, 900.0, 1400.0, 2200.0]
+const PED_COUNT := [8, 16, 26, 38, 52]
+const CAR_COUNT := [6, 12, 20, 30, 42]
+const SHADOW_SIZE := [0, 1024, 2048, 4096, 8192]
+const SHADOW_DIST := [0.0, 60.0, 110.0, 180.0, 300.0]
+const STREET_LIGHTS := [0, 3, 6, 10, 16]
+const RESOLUTIONS := ["1024x576", "1280x720", "1366x768", "1600x900", "1920x1080", "2560x1440", "3840x2160"]
+const FPS_LIMITS := [30, 45, 60, 75, 120, 144, 0]
+
+var base_dir := "user://"
+var saves_dir := "user://saves"
+var config_dir := "user://config"
+var music_dir := "user://assets/music"
+
+var data := {}
+var first_run := false
+var current_renderer := "forward_plus"
+
+func _defaults() -> Dictionary:
+	return {
+		"preset": "medium",
+		"fullscreen": 0,
+		"resolution": "1280x720",
+		"render_scale": 1.0,
+		"vsync": true,
+		"fps_limit": 60,
+		"shadow_quality": 2,
+		"draw_distance": 2,
+		"texture_quality": 2,
+		"npc_density": 2,
+		"traffic_density": 2,
+		"reflection_quality": 2,
+		"lighting_quality": 2,
+		"effects_quality": 2,
+		"vegetation_density": 2,
+		"antialiasing": 1,
+		"occlusion_culling": true,
+		"renderer": "forward_plus",
+		"fov": 70.0,
+		"mouse_sens": 0.25,
+		"invert_y": false,
+		"show_fps": false,
+		"vol_master": 0.9,
+		"vol_music": 0.6,
+		"vol_sfx": 0.9,
+		"vol_radio": 0.7,
+		"vol_voice": 1.0,
+		"vol_ambient": 0.8,
+		"subtitles": true,
+		"auto_lowend_checked": false,
+		"bindings": {},
+	}
+
+func _preset_values(p: String) -> Dictionary:
+	match p:
+		"very_low":
+			return {"render_scale": 0.75, "shadow_quality": 0, "draw_distance": 0, "texture_quality": 0, "npc_density": 0,
+				"traffic_density": 0, "reflection_quality": 0, "lighting_quality": 0, "effects_quality": 0,
+				"vegetation_density": 0, "antialiasing": 0}
+		"low":
+			return {"render_scale": 0.85, "shadow_quality": 1, "draw_distance": 1, "texture_quality": 1, "npc_density": 1,
+				"traffic_density": 1, "reflection_quality": 0, "lighting_quality": 1, "effects_quality": 1,
+				"vegetation_density": 1, "antialiasing": 1}
+		"medium":
+			return {"render_scale": 1.0, "shadow_quality": 2, "draw_distance": 2, "texture_quality": 2, "npc_density": 2,
+				"traffic_density": 2, "reflection_quality": 1, "lighting_quality": 2, "effects_quality": 2,
+				"vegetation_density": 2, "antialiasing": 1}
+		"high":
+			return {"render_scale": 1.0, "shadow_quality": 3, "draw_distance": 3, "texture_quality": 3, "npc_density": 3,
+				"traffic_density": 3, "reflection_quality": 2, "lighting_quality": 3, "effects_quality": 3,
+				"vegetation_density": 3, "antialiasing": 2}
+		"ultra":
+			return {"render_scale": 1.0, "shadow_quality": 4, "draw_distance": 4, "texture_quality": 3, "npc_density": 4,
+				"traffic_density": 4, "reflection_quality": 3, "lighting_quality": 4, "effects_quality": 4,
+				"vegetation_density": 4, "antialiasing": 3}
+		"lowend":
+			# Special mode for weak PCs: minimal GPU/CPU load, OpenGL renderer, all gameplay intact.
+			return {"render_scale": 0.7, "shadow_quality": 0, "draw_distance": 0, "texture_quality": 0, "npc_density": 0,
+				"traffic_density": 0, "reflection_quality": 0, "lighting_quality": 0, "effects_quality": 0,
+				"vegetation_density": 0, "antialiasing": 0, "fps_limit": 60}
+	return {}
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_setup_paths()
+	current_renderer = RenderingServer.get_current_rendering_method()
+	data = _defaults()
+	load_config()
+	_setup_input_map()
+	_setup_audio_buses()
+	apply()
+
+# ---------------------------------------------------------------- paths
+func _setup_paths() -> void:
+	if OS.has_feature("editor"):
+		base_dir = "user://"
+	else:
+		base_dir = OS.get_executable_path().get_base_dir() + "/"
+		# make sure we can write next to the exe (e.g. not in Program Files)
+		var probe := base_dir + "config/.probe"
+		DirAccess.make_dir_recursive_absolute(base_dir + "config")
+		var f := FileAccess.open(probe, FileAccess.WRITE)
+		if f == null:
+			base_dir = "user://"
+		else:
+			f.close()
+			DirAccess.remove_absolute(probe)
+	saves_dir = base_dir + "saves"
+	config_dir = base_dir + "config"
+	music_dir = base_dir + "assets/music"
+	for d in [saves_dir, config_dir, music_dir]:
+		DirAccess.make_dir_recursive_absolute(d)
+
+func config_path() -> String:
+	return config_dir + "/settings.cfg"
+
+func load_config() -> void:
+	var cf := ConfigFile.new()
+	if cf.load(config_path()) != OK:
+		first_run = true
+		return
+	for k in data.keys():
+		if cf.has_section_key("settings", k):
+			data[k] = cf.get_value("settings", k)
+
+func save_config() -> void:
+	var cf := ConfigFile.new()
+	for k in data.keys():
+		cf.set_value("settings", k, data[k])
+	cf.save(config_path())
+
+func g(key: String) -> Variant:
+	return data.get(key, _defaults().get(key))
+
+func set_value(key: String, value: Variant, mark_custom := true) -> void:
+	data[key] = value
+	if mark_custom and key in ["render_scale", "shadow_quality", "draw_distance", "texture_quality", "npc_density",
+			"traffic_density", "reflection_quality", "lighting_quality", "effects_quality", "vegetation_density", "antialiasing"]:
+		data["preset"] = "custom"
+
+func apply_preset(p: String) -> void:
+	var vals := _preset_values(p)
+	for k in vals.keys():
+		data[k] = vals[k]
+	data["preset"] = p
+	if p == "lowend":
+		data["renderer"] = "gl_compatibility"
+	apply()
+	save_config()
+
+## Called on first run: pick a sensible default for the detected GPU.
+func auto_detect() -> String:
+	var adapter := RenderingServer.get_video_adapter_name().to_lower()
+	var t := RenderingServer.get_video_adapter_type()
+	var preset := "medium"
+	if t == RenderingDevice.DEVICE_TYPE_INTEGRATED_GPU or adapter.contains("intel") or adapter.contains("llvmpipe") \
+			or adapter.contains("hd graphics") or adapter.contains("uhd"):
+		preset = "low"
+	if adapter.contains("llvmpipe") or adapter.contains("swiftshader"):
+		preset = "very_low"
+	data["auto_lowend_checked"] = true
+	apply_preset(preset)
+	return preset
+
+# ------------------------------------------------------------- derived
+func draw_distance() -> float:
+	return DRAW_DIST[clampi(int(g("draw_distance")), 0, 4)]
+
+func ped_count() -> int:
+	return PED_COUNT[clampi(int(g("npc_density")), 0, 4)]
+
+func car_count() -> int:
+	return CAR_COUNT[clampi(int(g("traffic_density")), 0, 4)]
+
+func street_light_count() -> int:
+	return STREET_LIGHTS[clampi(int(g("lighting_quality")), 0, 4)]
+
+func shadow_distance() -> float:
+	return SHADOW_DIST[clampi(int(g("shadow_quality")), 0, 4)]
+
+func is_lowend() -> bool:
+	return g("preset") == "lowend" or current_renderer == "gl_compatibility"
+
+func detail_radius() -> float:
+	# radius in which small props/trees are streamed in
+	return [220.0, 300.0, 420.0, 560.0, 750.0][clampi(int(g("draw_distance")), 0, 4)]
+
+func vegetation_mult() -> float:
+	return [0.35, 0.55, 0.8, 1.0, 1.25][clampi(int(g("vegetation_density")), 0, 4)]
+
+# ------------------------------------------------------------- apply
+func apply() -> void:
+	var win := get_window()
+	# window mode
+	var fs := int(g("fullscreen"))
+	if not DisplayServer.get_name().contains("headless"):
+		match fs:
+			0:
+				if win.mode != Window.MODE_WINDOWED:
+					win.mode = Window.MODE_WINDOWED
+				var r: PackedStringArray = String(g("resolution")).split("x")
+				if r.size() == 2:
+					var sz := Vector2i(int(r[0]), int(r[1]))
+					var scr := DisplayServer.screen_get_size()
+					if scr.x > 0:
+						sz = Vector2i(mini(sz.x, scr.x), mini(sz.y, scr.y))
+					if win.size != sz:
+						win.size = sz
+						win.move_to_center()
+			1:
+				win.mode = Window.MODE_FULLSCREEN
+			2:
+				win.mode = Window.MODE_EXCLUSIVE_FULLSCREEN
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if g("vsync") else DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = int(g("fps_limit"))
+	var vp := get_viewport()
+	var rs := float(g("render_scale"))
+	vp.scaling_3d_scale = rs
+	if current_renderer == "gl_compatibility":
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	else:
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if rs < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
+	var aa := int(g("antialiasing"))
+	vp.msaa_3d = Viewport.MSAA_DISABLED
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+	vp.use_taa = false
+	match aa:
+		1: vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+		2: vp.msaa_3d = Viewport.MSAA_2X
+		3:
+			if current_renderer == "forward_plus":
+				vp.use_taa = true
+			else:
+				vp.msaa_3d = Viewport.MSAA_4X
+	var tq := int(g("texture_quality"))
+	vp.texture_mipmap_bias = [1.5, 0.75, 0.0, -0.25][clampi(tq, 0, 3)]
+	vp.anisotropic_filtering_level = [Viewport.ANISOTROPY_DISABLED, Viewport.ANISOTROPY_2X, Viewport.ANISOTROPY_4X, Viewport.ANISOTROPY_16X][clampi(tq, 0, 3)]
+	vp.use_occlusion_culling = bool(g("occlusion_culling"))
+	var sq := clampi(int(g("shadow_quality")), 0, 4)
+	if sq > 0:
+		RenderingServer.directional_shadow_atlas_set_size(SHADOW_SIZE[sq], true)
+	RenderingServer.directional_soft_shadow_filter_set_quality(
+		[RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW,
+		RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][sq])
+	_write_renderer_override()
+	_apply_audio()
+	changed.emit()
+
+## The renderer can only change at startup; we write override.cfg next to the exe.
+func _write_renderer_override() -> void:
+	if OS.has_feature("editor"):
+		return
+	var want := String(g("renderer"))
+	var path := OS.get_executable_path().get_base_dir() + "/override.cfg"
+	var cf := ConfigFile.new()
+	cf.load(path)
+	var cur := String(cf.get_value("rendering", "renderer/rendering_method", "forward_plus"))
+	if cur == want and FileAccess.file_exists(path):
+		return
+	cf.set_value("rendering", "renderer/rendering_method", want)
+	cf.save(path)
+
+func renderer_restart_needed() -> bool:
+	return String(g("renderer")) != current_renderer
+
+# ------------------------------------------------------------- audio
+func _setup_audio_buses() -> void:
+	for b in ["Music", "SFX", "Radio", "Voice", "Ambient"]:
+		if AudioServer.get_bus_index(b) == -1:
+			AudioServer.add_bus()
+			var i := AudioServer.bus_count - 1
+			AudioServer.set_bus_name(i, b)
+			AudioServer.set_bus_send(i, "Master")
+	# a little reverb/compression for the radio feel inside cars
+	var ri := AudioServer.get_bus_index("Radio")
+	if AudioServer.get_bus_effect_count(ri) == 0:
+		var eq := AudioEffectLowPassFilter.new()
+		eq.cutoff_hz = 9000.0
+		AudioServer.add_bus_effect(ri, eq)
+	var mi := AudioServer.get_bus_index("Master")
+	if AudioServer.get_bus_effect_count(mi) == 0:
+		var lim := AudioEffectLimiter.new()
+		lim.ceiling_db = -0.5
+		AudioServer.add_bus_effect(mi, lim)
+
+func _lin(v: float) -> float:
+	return linear_to_db(maxf(v, 0.0001))
+
+func _apply_audio() -> void:
+	AudioServer.set_bus_volume_db(0, _lin(float(g("vol_master"))))
+	var map := {"Music": "vol_music", "SFX": "vol_sfx", "Radio": "vol_radio", "Voice": "vol_voice", "Ambient": "vol_ambient"}
+	for b in map.keys():
+		var i := AudioServer.get_bus_index(b)
+		if i >= 0:
+			AudioServer.set_bus_volume_db(i, _lin(float(g(map[b]))))
+
+# ------------------------------------------------------------- input
+const ACTIONS := [
+	# [action, label, default keys/buttons]
+	["move_forward", "Вперёд / газ", [KEY_W, KEY_UP]],
+	["move_back", "Назад / тормоз", [KEY_S, KEY_DOWN]],
+	["move_left", "Влево", [KEY_A, KEY_LEFT]],
+	["move_right", "Вправо", [KEY_D, KEY_RIGHT]],
+	["sprint", "Бег / вертолёт вверх", [KEY_SHIFT]],
+	["walk", "Шаг (медленно)", [KEY_ALT]],
+	["jump", "Прыжок / ручной тормоз", [KEY_SPACE]],
+	["crouch", "Присесть / вертолёт вниз", [KEY_C, KEY_CTRL]],
+	["enter_vehicle", "Сесть / выйти из транспорта", [KEY_F]],
+	["interact", "Действие / разговор", [KEY_E]],
+	["attack", "Атака / стрельба", ["mouse_left"]],
+	["aim", "Прицел", ["mouse_right"]],
+	["reload", "Перезарядка", [KEY_R]],
+	["weapon_next", "След. оружие", ["mouse_wheel_down", KEY_3]],
+	["weapon_prev", "Пред. оружие", ["mouse_wheel_up", KEY_1]],
+	["horn", "Сигнал / сирена", [KEY_H]],
+	["headlights", "Фары", [KEY_L]],
+	["indicator_left", "Поворотник влево", [KEY_Z]],
+	["indicator_right", "Поворотник вправо", [KEY_X]],
+	["radio_next", "Радио: след. станция", [KEY_PERIOD, KEY_N]],
+	["radio_prev", "Радио: пред. станция", [KEY_COMMA]],
+	["roll_left", "Крен влево (авиа)", [KEY_Q]],
+	["roll_right", "Крен вправо (авиа)", [KEY_E]],
+	["camera_toggle", "Смена камеры", [KEY_V]],
+	["look_back", "Взгляд назад", [KEY_B]],
+	["phone", "Телефон", [KEY_TAB, KEY_P]],
+	["map", "Карта", [KEY_M]],
+	["pause", "Пауза / меню", [KEY_ESCAPE]],
+	["quicksave", "Быстрое сохранение", [KEY_F5]],
+	["mission_start", "Начать миссию / работу", [KEY_E]],
+	["cancel_job", "Прервать подработку", [KEY_J]],
+	["toggle_fps", "Показать FPS", [KEY_F3]],
+]
+
+func _make_event(spec: Variant) -> InputEvent:
+	if spec is String:
+		var mb := InputEventMouseButton.new()
+		match spec:
+			"mouse_left": mb.button_index = MOUSE_BUTTON_LEFT
+			"mouse_right": mb.button_index = MOUSE_BUTTON_RIGHT
+			"mouse_middle": mb.button_index = MOUSE_BUTTON_MIDDLE
+			"mouse_wheel_up": mb.button_index = MOUSE_BUTTON_WHEEL_UP
+			"mouse_wheel_down": mb.button_index = MOUSE_BUTTON_WHEEL_DOWN
+		return mb
+	var k := InputEventKey.new()
+	k.physical_keycode = int(spec)
+	return k
+
+func _setup_input_map() -> void:
+	var custom: Dictionary = g("bindings")
+	for a in ACTIONS:
+		var name: String = a[0]
+		if not InputMap.has_action(name):
+			InputMap.add_action(name, 0.2)
+		InputMap.action_erase_events(name)
+		var specs: Array = a[2]
+		if custom.has(name):
+			specs = [custom[name]] + specs.slice(1)
+		for s in specs:
+			InputMap.action_add_event(name, _make_event(s))
+	_add_joy("move_forward", JOY_AXIS_LEFT_Y, -1.0)
+	_add_joy("move_back", JOY_AXIS_LEFT_Y, 1.0)
+	_add_joy("move_left", JOY_AXIS_LEFT_X, -1.0)
+	_add_joy("move_right", JOY_AXIS_LEFT_X, 1.0)
+	_add_joy_btn("jump", JOY_BUTTON_A)
+	_add_joy_btn("enter_vehicle", JOY_BUTTON_Y)
+	_add_joy_btn("interact", JOY_BUTTON_X)
+	_add_joy_btn("sprint", JOY_BUTTON_B)
+	_add_joy_btn("pause", JOY_BUTTON_START)
+	_add_joy_btn("map", JOY_BUTTON_BACK)
+	_add_joy_btn("crouch", JOY_BUTTON_LEFT_STICK)
+	_add_joy_btn("horn", JOY_BUTTON_RIGHT_STICK)
+
+func _add_joy(action: String, axis: int, val: float) -> void:
+	var e := InputEventJoypadMotion.new()
+	e.axis = axis
+	e.axis_value = val
+	InputMap.action_add_event(action, e)
+
+func _add_joy_btn(action: String, btn: int) -> void:
+	var e := InputEventJoypadButton.new()
+	e.button_index = btn
+	InputMap.action_add_event(action, e)
+
+func rebind(action: String, ev: InputEvent) -> void:
+	var b: Dictionary = data["bindings"]
+	if ev is InputEventKey:
+		b[action] = int((ev as InputEventKey).physical_keycode)
+	elif ev is InputEventMouseButton:
+		var names := {MOUSE_BUTTON_LEFT: "mouse_left", MOUSE_BUTTON_RIGHT: "mouse_right", MOUSE_BUTTON_MIDDLE: "mouse_middle",
+			MOUSE_BUTTON_WHEEL_UP: "mouse_wheel_up", MOUSE_BUTTON_WHEEL_DOWN: "mouse_wheel_down"}
+		var bi := (ev as InputEventMouseButton).button_index
+		if names.has(bi):
+			b[action] = names[bi]
+	data["bindings"] = b
+	_setup_input_map()
+	save_config()
+
+func reset_bindings() -> void:
+	data["bindings"] = {}
+	_setup_input_map()
+	save_config()
+
+func binding_text(action: String) -> String:
+	for e in InputMap.action_get_events(action):
+		if e is InputEventKey:
+			return OS.get_keycode_string((e as InputEventKey).physical_keycode)
+		if e is InputEventMouseButton:
+			match (e as InputEventMouseButton).button_index:
+				MOUSE_BUTTON_LEFT: return "ЛКМ"
+				MOUSE_BUTTON_RIGHT: return "ПКМ"
+				MOUSE_BUTTON_MIDDLE: return "СКМ"
+				MOUSE_BUTTON_WHEEL_UP: return "Колесо вверх"
+				MOUSE_BUTTON_WHEEL_DOWN: return "Колесо вниз"
+	return "—"

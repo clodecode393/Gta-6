@@ -1,0 +1,255 @@
+extends Node
+## Persistent game state: money, ownership, progress, time/weather and save/load.
+
+signal money_changed(amount: int, delta: int)
+signal notify(text: String, duration: float)
+signal wanted_changed(level: int)
+signal health_changed(hp: float, armor: float)
+signal time_changed(hours: float)
+signal mission_state_changed
+
+const SAVE_VERSION := 3
+const DAY_LENGTH_SEC := 2880.0  # 48 real minutes per game day
+
+var money := 0
+var health := 100.0
+var armor := 0.0
+var max_health := 100.0
+var wanted := 0
+var time_hours := 9.0
+var day := 1
+var weather := "clear"
+var time_scale := 1.0
+var paused_time := false
+
+var appearance := {}          # body, skin, hair, hair_color, face
+var outfit := {}              # shirt, shirt_color, pants, pants_color, shoes_color, hat, jacket
+var owned_clothes: Array = [] # ids
+var owned_vehicles: Array = []  # [{id, model, color, color2, rim, tint, upgrades{}, garage, health}]
+var owned_properties: Array = []  # property ids
+var weapons := {"fists": 1}   # weapon id -> owned
+var ammo := {}                # weapon id -> rounds
+var current_weapon := "fists"
+var story_index := 0          # next story mission index
+var missions_done: Array = []
+var collectibles: Array = []  # found ids
+var stunts_done: Array = []
+var races_won: Array = []
+var stats := {"distance_walked": 0.0, "distance_driven": 0.0, "cars_stolen": 0, "money_earned": 0, "wanted_max": 0,
+	"missions": 0, "deaths": 0, "arrests": 0, "jobs": 0, "play_time": 0.0}
+var transactions: Array = []  # [{t, amount, reason}]
+var player_pos := Vector3(-1500.0, 4.5, 300.0)
+var player_yaw := 0.0
+var spawn_point := "safehouse_rustside"
+var fuel := 1.0
+var last_vehicle_id := -1
+var playing := false
+var is_new_game := true
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+
+func _process(delta: float) -> void:
+	if not playing or get_tree().paused:
+		return
+	stats["play_time"] = float(stats["play_time"]) + delta
+	if paused_time:
+		return
+	time_hours += delta * 24.0 / DAY_LENGTH_SEC * time_scale
+	if time_hours >= 24.0:
+		time_hours -= 24.0
+		day += 1
+		_daily_income()
+	time_changed.emit(time_hours)
+
+func reset_new_game(app: Dictionary, outf: Dictionary) -> void:
+	money = 1500
+	health = 100.0
+	armor = 0.0
+	wanted = 0
+	time_hours = 10.0
+	day = 1
+	weather = "clear"
+	appearance = app.duplicate(true)
+	outfit = outf.duplicate(true)
+	owned_clothes = []
+	owned_vehicles = []
+	owned_properties = ["safehouse_rustside"]
+	weapons = {"fists": 1}
+	ammo = {}
+	current_weapon = "fists"
+	story_index = 0
+	missions_done = []
+	collectibles = []
+	stunts_done = []
+	races_won = []
+	transactions = []
+	for k in stats.keys():
+		stats[k] = 0 if stats[k] is int else 0.0
+	player_pos = Vector3.INF  # let the world choose the start point
+	player_yaw = 0.0
+	spawn_point = "safehouse_rustside"
+	fuel = 1.0
+	is_new_game = true
+
+# ----------------------------------------------------------- money
+func add_money(amount: int, reason := "") -> void:
+	if amount == 0:
+		return
+	money += amount
+	if amount > 0:
+		stats["money_earned"] = int(stats["money_earned"]) + amount
+	transactions.push_front({"d": day, "t": snappedf(time_hours, 0.01), "a": amount, "r": reason})
+	if transactions.size() > 60:
+		transactions.resize(60)
+	money_changed.emit(money, amount)
+
+func can_afford(amount: int) -> bool:
+	return money >= amount
+
+func spend(amount: int, reason := "") -> bool:
+	if money < amount:
+		notify.emit("Недостаточно денег: нужно $%d" % amount, 3.0)
+		Audio.play("ui_error")
+		return false
+	add_money(-amount, reason)
+	Audio.play("cash")
+	return true
+
+func _daily_income() -> void:
+	var income := 0
+	for pid in owned_properties:
+		income += PropertyCatalog.daily_income(String(pid))
+	if income > 0:
+		add_money(income, "Доход от бизнеса")
+		notify.emit("Доход от недвижимости: +$%d" % income, 5.0)
+
+# ----------------------------------------------------------- wanted/health
+func set_wanted(level: int) -> void:
+	level = clampi(level, 0, 5)
+	if level != wanted:
+		wanted = level
+		stats["wanted_max"] = maxi(int(stats["wanted_max"]), level)
+		wanted_changed.emit(level)
+
+func set_health(hp: float, arm: float) -> void:
+	health = clampf(hp, 0.0, max_health)
+	armor = clampf(arm, 0.0, 100.0)
+	health_changed.emit(health, armor)
+
+# ----------------------------------------------------------- vehicles
+func add_owned_vehicle(model: String, color: Color, color2: Color) -> Dictionary:
+	var id := 1
+	for v in owned_vehicles:
+		id = maxi(id, int(v["id"]) + 1)
+	var v := {"id": id, "model": model, "color": color.to_html(false), "color2": color2.to_html(false),
+		"rim": "c0c0c0", "tint": 0.0, "upgrades": {"engine": 0, "brakes": 0, "suspension": 0, "armor": 0, "turbo": 0},
+		"health": 1000.0, "plate": "SM%04d" % (randi() % 10000)}
+	owned_vehicles.append(v)
+	return v
+
+func get_owned_vehicle(id: int) -> Dictionary:
+	for v in owned_vehicles:
+		if int(v["id"]) == id:
+			return v
+	return {}
+
+func has_property(pid: String) -> bool:
+	return pid in owned_properties
+
+# ----------------------------------------------------------- weapons
+func give_weapon(id: String, rounds: int) -> void:
+	weapons[id] = 1
+	ammo[id] = int(ammo.get(id, 0)) + rounds
+
+# ----------------------------------------------------------- time
+func time_string() -> String:
+	var h := int(time_hours)
+	var m := int((time_hours - h) * 60.0)
+	return "%02d:%02d" % [h, m]
+
+func is_night() -> bool:
+	return time_hours < 6.0 or time_hours > 20.5
+
+# ----------------------------------------------------------- save/load
+func save_path(slot: int) -> String:
+	return Settings.saves_dir + "/save_%d.json" % slot
+
+func to_dict() -> Dictionary:
+	return {
+		"version": SAVE_VERSION, "money": money, "health": health, "armor": armor, "time": time_hours, "day": day,
+		"weather": weather, "appearance": appearance, "outfit": outfit, "owned_clothes": owned_clothes,
+		"owned_vehicles": owned_vehicles, "owned_properties": owned_properties, "weapons": weapons, "ammo": ammo,
+		"current_weapon": current_weapon, "story_index": story_index, "missions_done": missions_done,
+		"collectibles": collectibles, "stunts_done": stunts_done, "races_won": races_won, "stats": stats,
+		"transactions": transactions, "player_pos": [player_pos.x, player_pos.y, player_pos.z], "player_yaw": player_yaw,
+		"spawn_point": spawn_point, "fuel": fuel,
+		"saved_at": Time.get_datetime_string_from_system(false, true),
+	}
+
+func save_game(slot: int) -> bool:
+	var f := FileAccess.open(save_path(slot), FileAccess.WRITE)
+	if f == null:
+		notify.emit("Ошибка сохранения!", 3.0)
+		return false
+	f.store_string(JSON.stringify(to_dict(), "\t"))
+	f.close()
+	notify.emit("Игра сохранена (слот %d)" % slot, 3.0)
+	return true
+
+func read_save(slot: int) -> Dictionary:
+	if not FileAccess.file_exists(save_path(slot)):
+		return {}
+	var txt := FileAccess.get_file_as_string(save_path(slot))
+	var d: Variant = JSON.parse_string(txt)
+	if d is Dictionary:
+		return d
+	return {}
+
+func latest_slot() -> int:
+	var best := -1
+	var best_t := 0
+	for s in range(0, 6):
+		var p := save_path(s)
+		if FileAccess.file_exists(p):
+			var t := FileAccess.get_modified_time(p)
+			if t > best_t:
+				best_t = t
+				best = s
+	return best
+
+func load_game(slot: int) -> bool:
+	var d := read_save(slot)
+	if d.is_empty():
+		return false
+	money = int(d.get("money", 0))
+	health = float(d.get("health", 100.0))
+	armor = float(d.get("armor", 0.0))
+	time_hours = float(d.get("time", 12.0))
+	day = int(d.get("day", 1))
+	weather = String(d.get("weather", "clear"))
+	appearance = d.get("appearance", {})
+	outfit = d.get("outfit", {})
+	owned_clothes = d.get("owned_clothes", [])
+	owned_vehicles = d.get("owned_vehicles", [])
+	owned_properties = d.get("owned_properties", ["safehouse_rustside"])
+	weapons = d.get("weapons", {"fists": 1})
+	ammo = d.get("ammo", {})
+	current_weapon = String(d.get("current_weapon", "fists"))
+	story_index = int(d.get("story_index", 0))
+	missions_done = d.get("missions_done", [])
+	collectibles = d.get("collectibles", [])
+	stunts_done = d.get("stunts_done", [])
+	races_won = d.get("races_won", [])
+	var st: Dictionary = d.get("stats", {})
+	for k in st.keys():
+		stats[k] = st[k]
+	transactions = d.get("transactions", [])
+	var pp: Array = d.get("player_pos", [])
+	player_pos = Vector3(float(pp[0]), float(pp[1]), float(pp[2])) if pp.size() == 3 else Vector3.INF
+	player_yaw = float(d.get("player_yaw", 0.0))
+	spawn_point = String(d.get("spawn_point", "safehouse_rustside"))
+	fuel = float(d.get("fuel", 1.0))
+	wanted = 0
+	is_new_game = false
+	return true

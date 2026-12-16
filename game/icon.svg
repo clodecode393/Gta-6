@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff5f6d"/><stop offset="0.55" stop-color="#ffc371"/><stop offset="0.56" stop-color="#1b1035"/><stop offset="1" stop-color="#0b0620"/></linearGradient></defs>
+<rect width="128" height="128" rx="22" fill="url(#g)"/>
+<circle cx="64" cy="66" r="26" fill="#fff2c4" opacity="0.9"/>
+<g fill="#120a26"><rect x="14" y="52" width="12" height="40"/><rect x="28" y="38" width="14" height="54"/><rect x="44" y="58" width="10" height="34"/><rect x="74" y="30" width="16" height="62"/><rect x="92" y="48" width="12" height="44"/><rect x="106" y="60" width="10" height="32"/></g>
+<path d="M0 92 Q32 86 64 92 T128 92 V128 H0Z" fill="#1d6fa3"/>
+<text x="64" y="118" font-family="Arial" font-weight="bold" font-size="18" fill="#fff" text-anchor="middle">SM</text>
+</svg>

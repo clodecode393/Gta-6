@@ -1,0 +1,44 @@
+// Sidewalks, plazas, lawns, sand, gravel, parking (UV = world xz, UV2.x = kind).
+shader_type spatial;
+render_mode diffuse_lambert;
+global uniform float wetness;
+uniform sampler2D concrete_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D grass_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D sand_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D dirt_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D asphalt_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D noise_tex : hint_default_white, filter_linear_mipmap, repeat_enable;
+varying vec3 wpos;
+varying vec3 wn;
+void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz; }
+void fragment() {
+	int kind = int(UV2.x + 0.5);
+	vec2 p = wpos.xz;
+	vec3 col;
+	float rough = 0.9;
+	vec4 nz = texture(noise_tex, p * 0.01);
+	if (wn.y < 0.5) {
+		col = vec3(0.62, 0.61, 0.58) * texture(concrete_tex, wpos.xy * 0.2 + wpos.zy * 0.2).rgb * 1.5;
+	} else if (kind == 0 || kind == 1) {
+		float s = kind == 0 ? 1.25 : 2.5;
+		vec2 f = fract(p / s);
+		vec2 fw = fwidth(p / s);
+		float joint = 1.0 - (smoothstep(0.0, fw.x * 2.0 + 0.02, f.x) * smoothstep(0.0, fw.y * 2.0 + 0.02, f.y));
+		col = texture(concrete_tex, p * 0.25).rgb * (kind == 0 ? 1.0 : 1.08);
+		col *= 1.0 - joint * 0.25;
+		col *= 0.9 + 0.2 * nz.g;
+	} else if (kind == 2) {
+		col = texture(grass_tex, p * 0.18).rgb * (0.8 + 0.3 * nz.r);
+		col = mix(col, vec3(dot(col, vec3(0.33))), 0.15);
+		col = mix(col, col * vec3(1.1, 1.0, 0.7), nz.g * 0.5);
+	} else if (kind == 3) {
+		col = texture(sand_tex, p * 0.15).rgb;
+	} else if (kind == 4) {
+		col = texture(dirt_tex, p * 0.2).rgb * vec3(0.9, 0.92, 0.95) * 1.2;
+	} else {
+		col = texture(asphalt_tex, p * 0.12).rgb * 1.05;
+	}
+	col *= 1.0 - wetness * (kind == 2 ? 0.15 : 0.3);
+	ALBEDO = col;
+	ROUGHNESS = mix(rough, kind == 2 ? 0.7 : 0.3, wetness);
+}

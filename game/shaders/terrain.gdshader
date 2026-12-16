@@ -1,0 +1,36 @@
+// Terrain splat by vertex colour weights (r=grass, g=sand, b=rock, a=dirt) with slope-based rock.
+shader_type spatial;
+render_mode diffuse_lambert;
+global uniform float wetness;
+uniform sampler2D grass_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D sand_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D rock_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D dirt_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D noise_tex : hint_default_white, filter_linear_mipmap, repeat_enable;
+varying vec3 wpos;
+varying vec3 wn;
+void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); }
+void fragment() {
+	vec2 p = wpos.xz;
+	vec4 w = COLOR;
+	float slope = 1.0 - wn.y;
+	w.b += smoothstep(0.25, 0.45, slope) * 2.0;
+	vec4 nz = texture(noise_tex, p * 0.003);
+	w.a += smoothstep(0.62, 0.75, nz.g) * w.r * 0.8;
+	w = max(w, vec4(0.0));
+	w /= (w.r + w.g + w.b + w.a + 0.0001);
+	vec3 g = texture(grass_tex, p * 0.09).rgb * (0.75 + 0.35 * nz.r);
+	g = mix(g, vec3(dot(g, vec3(0.33))), 0.18);
+	g = mix(g, g * vec3(1.15, 1.05, 0.6), smoothstep(0.4, 0.8, nz.b));
+	vec3 s = texture(sand_tex, p * 0.07).rgb;
+	vec3 r = texture(rock_tex, vec2(p.x + wpos.y, p.y - wpos.y) * 0.05).rgb;
+	vec3 d = texture(dirt_tex, p * 0.08).rgb;
+	vec3 col = g * w.r + s * w.g + r * w.b + d * w.a;
+	// far-distance colour variation to break tiling
+	col *= 0.85 + 0.3 * texture(noise_tex, p * 0.0007).g;
+	// underwater darkening
+	col *= mix(0.55, 1.0, smoothstep(-3.0, 0.2, wpos.y));
+	float wet = wetness * (1.0 - w.b * 0.5);
+	ALBEDO = col * (1.0 - wet * 0.25);
+	ROUGHNESS = mix(0.95, 0.55, wet);
+}

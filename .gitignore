@@ -1,0 +1,9 @@
+# Godot
+game/.godot/
+game/*.translation
+*.import.tmp
+# build outputs (zipped release is committed separately)
+build/
+Game/
+__pycache__/
+*.pyc
