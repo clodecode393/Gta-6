@@ -25,11 +25,13 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--autotest="):
 			autotest = a.split("=")[1]
+		elif a == "--lowend" and Settings.g("preset") != "lowend":
+			Settings.apply_preset("lowend")
 	if Settings.first_run and not bool(Settings.g("auto_lowend_checked")):
 		var p := Settings.auto_detect()
 		print("[settings] first run, auto preset: ", p)
 	if autotest != "":
-		var t: Node = load("res://tests/autotest.gd").new()
+		var t: Node = load("res://scripts/core/autotest.gd").new()
 		add_child(t)
 		return
 	show_menu()

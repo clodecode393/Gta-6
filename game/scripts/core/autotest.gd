@@ -4,16 +4,23 @@ extends Node
 var main: Node
 var w: GameWorld
 var results := []
-var shots := "/tmp/claude-0/s/706041016735/scratchpad/auto/"
+var shots := ""
 var mode := ""
 
 func _ready() -> void:
 	main = get_parent()
 	mode = main.autotest
+	shots = OS.get_environment("AUTOTEST_SHOTS") if OS.get_environment("AUTOTEST_SHOTS") != "" else Settings.base_dir + "autotest_shots/"
+	if not shots.ends_with("/"):
+		shots += "/"
 	DirAccess.make_dir_recursive_absolute(shots)
 	if OS.get_environment("PRESET") != "":
 		Settings.apply_preset(OS.get_environment("PRESET"))
 	await get_tree().process_frame
+	if mode == "ui":
+		await _ui()
+		get_tree().quit()
+		return
 	Game.reset_new_game({"body": "m", "skin": "d9a37a", "hair": "short", "hair_color": "1a120c"}, {"shirt_color": "2a4fa0", "pants_color": "262a40", "shoes_color": "eeeeee", "sleeves": 1, "legs": 1})
 	Game.is_new_game = mode == "mission"
 	var t0 := Time.get_ticks_msec()
@@ -28,6 +35,7 @@ func _ready() -> void:
 		"perf": await _perf()
 		"mission": await _mission()
 		"shots": await _shots()
+		"profile": await _profile()
 	print("==== AUTOTEST RESULTS ====")
 	var fails := 0
 	for r in results:
@@ -54,7 +62,11 @@ func _secs(s: float) -> void:
 func _shot(name: String) -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_jpg(shots + name + ".jpg", 0.85)
+	if DisplayServer.get_name() == "headless":
+		return
+	var img := get_viewport().get_texture().get_image()
+	if img and not img.is_empty():
+		img.save_jpg(shots + name + ".jpg", 0.85)
 
 func _hold(action: String, s: float) -> void:
 	Input.action_press(action)
@@ -317,3 +329,61 @@ func _shots() -> void:
 		w.teleport(v[2], 0.0)
 		await _secs(3.0)
 		await _shot(v[0])
+
+func _measure(frames: int) -> Array:
+	var proc := 0.0
+	var phys := 0.0
+	for k in frames:
+		await get_tree().process_frame
+		proc += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+		phys += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+	return [proc / frames, phys / frames]
+
+func _profile() -> void:
+	w.teleport(Vector3(-150, 5, 410), 0.0)
+	await _secs(4.0)
+	var base: Array = await _measure(240)
+	print("PROFILE base process %.2f physics %.2f" % [base[0], base[1]])
+	for sys in ["traffic", "peds", "police", "streamer", "activities", "spawner", "hud", "interactions", "sky", "missions", "player"]:
+		var n: Node = w.get(sys)
+		n.process_mode = Node.PROCESS_MODE_DISABLED
+		await _secs(0.5)
+		var r: Array = await _measure(180)
+		n.process_mode = Node.PROCESS_MODE_INHERIT
+		print("PROFILE without %-12s process %.2f (-%.2f) physics %.2f (-%.2f)" % [sys, r[0], base[0] - r[0], r[1], base[1] - r[1]])
+		await _secs(0.5)
+
+func _ui() -> void:
+	main.show_menu()
+	await _secs(1.5)
+	await _shot("u1_menu")
+	main._new_game()
+	await _secs(1.5)
+	await _shot("u2_creator")
+	for c in main.get_children():
+		if c is CharCreator:
+			(c as CharCreator).done.emit(c.app, c.outf)
+	while main.world == null or not main.world.ready_done:
+		await get_tree().process_frame
+	w = main.world
+	await _secs(3.0)
+	w.hud.open_map()
+	await _secs(1.0)
+	await _shot("u3_map")
+	w.hud._close_overlay()
+	w.hud.open_phone()
+	await _secs(0.5)
+	await _shot("u4_phone")
+	w.hud._close_overlay()
+	w.hud.open_pause()
+	await _secs(0.5)
+	await _shot("u5_pause")
+	var sp := SettingsPanel.new()
+	sp.position = Vector2(420, 60)
+	w.hud.overlay.add_child(sp)
+	await _secs(0.5)
+	await _shot("u6_settings")
+	w.hud._close_overlay()
+	w.interactions._clothes_menu({"id": "clothes_midtown"})
+	await _secs(0.5)
+	await _shot("u7_shop")

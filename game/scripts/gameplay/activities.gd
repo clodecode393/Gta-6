@@ -19,6 +19,8 @@ var _stunt := {}
 var _t := 0.0
 var _race_running := false
 var shell_mat: StandardMaterial3D
+var _race_cache := {}
+var _deliv_cache := Vector3.INF
 
 func setup(w: GameWorld) -> void:
 	world = w
@@ -113,6 +115,13 @@ func phone_items() -> Array:
 	return items
 
 func _race_start(r: Dictionary) -> Array:
+	if _race_cache.has(r["id"]):
+		return _race_cache[r["id"]]
+	var res := _race_start_calc(r)
+	_race_cache[r["id"]] = res
+	return res
+
+func _race_start_calc(r: Dictionary) -> Array:
 	var rp := world.gen.nearest_road_point(r["start"])
 	var e: int = rp[0]
 	var yaw := 0.0
@@ -125,9 +134,12 @@ func _race_start(r: Dictionary) -> Array:
 	return [p, yaw]
 
 func _delivery_start() -> Vector3:
+	if _deliv_cache != Vector3.INF:
+		return _deliv_cache
 	var p: Dictionary = world.gen.poi_by_id.get("food_0", {})
 	var f: Vector2 = p.get("face", Vector2(0, 1))
-	return (p.get("pos", Vector3.ZERO) as Vector3) + Vector3(f.x, 0, f.y) * 4.0
+	_deliv_cache = (p.get("pos", Vector3.ZERO) as Vector3) + Vector3(f.x, 0, f.y) * 4.0
+	return _deliv_cache
 
 func _physics_process(delta: float) -> void:
 	var pl := world.player

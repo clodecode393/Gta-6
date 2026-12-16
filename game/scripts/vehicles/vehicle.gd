@@ -252,13 +252,14 @@ func is_wrecked() -> bool:
 	return health <= 0.0
 
 ## called by the traffic manager each frame for kinematic AI cars
-func traffic_pose(xf: Transform3D, spd: float, braking: bool, ind: int) -> void:
+func traffic_pose(xf: Transform3D, spd: float, braking: bool, ind: int, near := true) -> void:
 	global_transform = xf
 	traffic_speed = spd
 	speed = spd
 	brake = 1.0 if braking else 0.0
 	indicator = ind
-	_spin_wheels(spd, get_physics_process_delta_time())
+	if near:
+		_spin_wheels(spd, get_physics_process_delta_time())
 
 func _spin_wheels(spd: float, dt: float) -> void:
 	for i in wheel_nodes.size():
@@ -278,6 +279,12 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 func _physics_process(delta: float) -> void:
 	_blink += delta
 	_siren_phase += delta * 2.5
+	if mode == Mode.PARKED and not siren_on:
+		_snd_timer -= delta
+		if _snd_timer <= 0.0:
+			_update_lights()
+			_update_sounds(delta)
+		return
 	_update_lights()
 	_update_sounds(delta)
 	if mode == Mode.TRAFFIC or mode == Mode.PARKED:
@@ -618,16 +625,23 @@ func _update_lights() -> void:
 	var blink := 1.0 if fmod(_blink, 0.7) < 0.35 else 0.0
 	var il := blink if indicator == -1 or indicator == 2 else 0.0
 	var ir := blink if indicator == 1 or indicator == 2 else 0.0
-	body_mi.set_instance_shader_parameter("headlights", head)
-	body_mi.set_instance_shader_parameter("brake", 1.0 if brake > 0.1 and speed > -0.5 and mode != Mode.PARKED else 0.0)
-	body_mi.set_instance_shader_parameter("reverse", 1.0 if gear == -1 and mode == Mode.DRIVEN else 0.0)
-	body_mi.set_instance_shader_parameter("ind_l", il)
-	body_mi.set_instance_shader_parameter("ind_r", ir)
-	body_mi.set_instance_shader_parameter("siren", 1.0 if siren_on else 0.0)
-	body_mi.set_instance_shader_parameter("siren_phase", _siren_phase)
+	var br := 1.0 if brake > 0.1 and speed > -0.5 and mode != Mode.PARKED else 0.0
+	var rv := 1.0 if gear == -1 and mode == Mode.DRIVEN else 0.0
+	var key := Vector4i(int(head * 10.0) + int(br) * 100 + int(rv) * 1000, int(il) + int(ir) * 2, int(siren_on), 0)
+	if key != _light_key:
+		_light_key = key
+		body_mi.set_instance_shader_parameter("headlights", head)
+		body_mi.set_instance_shader_parameter("brake", br)
+		body_mi.set_instance_shader_parameter("reverse", rv)
+		body_mi.set_instance_shader_parameter("ind_l", il)
+		body_mi.set_instance_shader_parameter("ind_r", ir)
+		body_mi.set_instance_shader_parameter("siren", 1.0 if siren_on else 0.0)
+	if siren_on:
+		body_mi.set_instance_shader_parameter("siren_phase", _siren_phase)
 	_headlight_beams(head > 0.5)
 
 var _beams: Array[SpotLight3D] = []
+var _light_key := Vector4i(-1, -1, -1, -1)
 func _headlight_beams(on: bool) -> void:
 	# real spot lights only for the player's car / nearby police (cheap emissive otherwise)
 	var want := on and (driver != null or (siren_on and _near_camera(60.0))) and Settings.street_light_count() > 0

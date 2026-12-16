@@ -43,6 +43,9 @@ var _big_t := 0.0
 var _sub_t := 0.0
 var extra_markers: Array = []   # [pos, color, label, name]
 var cine := false
+var _star_state := ""
+var _markers_cache: Array = []
+var _markers_t := 0.0
 
 func setup(w: GameWorld) -> void:
 	world = w
@@ -265,8 +268,11 @@ func _process(delta: float) -> void:
 	weapon_l.text = String(wd["name"]) + ("" if not wd.has("mag") else "   %d / %d" % [pl.mag_ammo(w), int(Game.ammo.get(w, 0))])
 	weapon_l.visible = pl.vehicle == null
 	var flashing := world.police.flashing() and fmod(Time.get_ticks_msec() / 1000.0, 0.6) < 0.3
-	for i in 5:
-		stars[i].add_theme_color_override("font_color", (Color(1, 0.85, 0.2) if not flashing else Color(1, 1, 1, 0.4)) if i < Game.wanted else Color(1, 1, 1, 0.12))
+	var st := "%d%s" % [Game.wanted, "f" if flashing else ""]
+	if st != _star_state:
+		_star_state = st
+		for i in 5:
+			stars[i].add_theme_color_override("font_color", (Color(1, 0.85, 0.2) if not flashing else Color(1, 1, 1, 0.4)) if i < Game.wanted else Color(1, 1, 1, 0.12))
 	hp_bar.value = Game.health
 	armor_bar.value = Game.armor
 	armor_bar.visible = Game.armor > 0.5
@@ -309,8 +315,8 @@ func _process(delta: float) -> void:
 	var indoor := world.interactions.inside != null
 	minimap.visible = (overlay == null or not overlay.visible) and not indoor and not cine
 	veh_panel.visible = veh_panel.visible and not cine
-	for c in [money_l, time_l, weather_l, weapon_l]:
-		c.get_parent().visible = not cine
+	if money_l.get_parent().visible == cine:
+		money_l.get_parent().visible = not cine
 	district_l.visible = not indoor
 
 func set_prompt(text: String) -> void:
@@ -355,11 +361,16 @@ func set_waypoint(p: Vector3) -> void:
 		notify("Метка установлена", 1.5)
 
 func markers() -> Array:
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - _markers_t < 0.25:
+		return _markers_cache
+	_markers_t = now
 	var out: Array = extra_markers.duplicate()
 	if world.missions:
 		out.append_array(world.missions.map_markers())
 	if world.activities:
 		out.append_array(world.activities.map_markers())
+	_markers_cache = out
 	return out
 
 func letterbox_on(on: bool) -> void:

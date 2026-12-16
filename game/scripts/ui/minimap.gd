@@ -20,6 +20,7 @@ var route := PackedVector3Array()
 var _route_t := 0.0
 var font: Font
 var hover_text := ""
+var _redraw_t := 0.0
 
 func _ready() -> void:
 	clip_contents = true
@@ -37,7 +38,10 @@ func _process(delta: float) -> void:
 		route = world.gen.route(world.player.global_position, tgt) if tgt != Vector3.INF else PackedVector3Array()
 		if tgt != Vector3.INF and not route.is_empty():
 			route.append(tgt)
-	queue_redraw()
+	_redraw_t -= delta
+	if _redraw_t <= 0.0 or full_map:
+		_redraw_t = 1.0 / 30.0
+		queue_redraw()
 
 func _to_screen(p: Vector3, center_map: Vector2, rot: float) -> Vector2:
 	var m := MapRenderer.world_to_map(p)

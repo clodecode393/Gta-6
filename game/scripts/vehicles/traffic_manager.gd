@@ -13,6 +13,8 @@ var center := Vector3.ZERO
 var dyn_obstacles: Array = [] # [pos, radius] of player & dynamic vehicles
 var police_ratio := 0.06
 var _rng := RandomNumberGenerator.new()
+var _tick := 0
+var _obs_t := 0
 
 func setup(g: WorldGen) -> void:
 	gen = g
@@ -31,8 +33,8 @@ func _lane_offset(ed: Dictionary, lane: int) -> float:
 		WorldGen.RT.COUNTRY: return 2.0
 	return 1.75 + lane * 3.5
 
-func _key(e: int, from: int) -> String:
-	return "%d:%d" % [e, from]
+func _key(e: int, from: int) -> int:
+	return e * 2 + (0 if int(gen.edges[e]["a"]) == from else 1)
 
 func _edge_y(ed: Dictionary, p: Vector3) -> float:
 	if ed["bridge"] or ed["tunnel"]:
@@ -50,7 +52,11 @@ func _physics_process(delta: float) -> void:
 		spawn_timer = 0.25
 		if cars.size() < max_cars():
 			_try_spawn()
-	_collect_obstacles()
+	_tick += 1
+	_obs_t -= 1
+	if _obs_t <= 0:
+		_obs_t = 3
+		_collect_obstacles()
 	var R := radius()
 	var i := cars.size() - 1
 	while i >= 0:
@@ -58,10 +64,20 @@ func _physics_process(delta: float) -> void:
 		var v: Vehicle = c["v"]
 		if not is_instance_valid(v) or v.mode != Vehicle.Mode.TRAFFIC:
 			_remove(i, false)
-		elif v.global_position.distance_to(center) > R + 60.0:
-			_remove(i, true)
 		else:
-			_update_car(c, delta)
+			var d2 := v.global_position.distance_squared_to(center)
+			if d2 > (R + 60.0) * (R + 60.0):
+				_remove(i, true)
+			elif d2 > 160.0 * 160.0:
+				# far cars: half update rate
+				c["acc"] = float(c.get("acc", 0.0)) + delta
+				if (_tick + i) % 2 == 0:
+					c["near"] = false
+					_update_car(c, float(c["acc"]))
+					c["acc"] = 0.0
+			else:
+				c["near"] = true
+				_update_car(c, delta)
 		i -= 1
 
 func _collect_obstacles() -> void:
@@ -373,4 +389,4 @@ func _apply_pose(c: Dictionary, dt: float) -> void:
 	if dir.length() < 0.5:
 		dir = -v.global_basis.z
 	var basis := Basis.looking_at(dir, Vector3.UP)
-	v.traffic_pose(Transform3D(basis, pos), float(c["spd"]), float(c["spd"]) < 2.0 or c.get("braking", false), ind)
+	v.traffic_pose(Transform3D(basis, pos), float(c["spd"]), float(c["spd"]) < 2.0 or c.get("braking", false), ind, bool(c.get("near", true)))
