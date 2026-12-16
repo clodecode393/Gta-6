@@ -22,14 +22,25 @@ var autotest := ""
 func _ready() -> void:
 	add_to_group("main")
 	get_tree().root.theme = UIStyle.theme()
+	var lowend_arg := false
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--autotest="):
 			autotest = a.split("=")[1]
-		elif a == "--lowend" and Settings.g("preset") != "lowend":
+		elif a == "--lowend":
+			lowend_arg = true
+	if lowend_arg:
+		if Settings.g("preset") != "lowend":
 			Settings.apply_preset("lowend")
-	if Settings.first_run and not bool(Settings.g("auto_lowend_checked")):
+		Settings.data["auto_lowend_checked"] = true
+		Settings.save_config()
+	elif Settings.first_run and not bool(Settings.g("auto_lowend_checked")):
 		var p := Settings.auto_detect()
-		print("[settings] first run, auto preset: ", p)
+		print("[settings] first run, auto preset: ", p, " renderer: ", Settings.g("renderer"))
+		if Settings.g("renderer") == "gl_compatibility" and Settings.current_renderer == "forward_plus" and not OS.has_feature("editor") and autotest == "":
+			# override.cfg was written next to the exe: restart once so the faster renderer is used
+			OS.set_restart_on_exit(true, OS.get_cmdline_args())
+			get_tree().quit()
+			return
 	if autotest != "":
 		var t: Node = load("res://scripts/core/autotest.gd").new()
 		add_child(t)

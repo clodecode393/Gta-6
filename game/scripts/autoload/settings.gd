@@ -160,16 +160,24 @@ func apply_preset(p: String) -> void:
 
 ## Called on first run: pick a sensible default for the detected GPU.
 func auto_detect() -> String:
+	## Picks a preset for the detected GPU. Weak integrated GPUs get the OpenGL renderer (needs one restart).
 	var adapter := RenderingServer.get_video_adapter_name().to_lower()
 	var t := RenderingServer.get_video_adapter_type()
 	var preset := "medium"
-	if t == RenderingDevice.DEVICE_TYPE_INTEGRATED_GPU or adapter.contains("intel") or adapter.contains("llvmpipe") \
-			or adapter.contains("hd graphics") or adapter.contains("uhd"):
+	var integrated := t == RenderingDevice.DEVICE_TYPE_INTEGRATED_GPU or adapter.contains("intel") or adapter.contains("hd graphics") \
+		or adapter.contains("uhd") or adapter.contains("iris") or adapter.contains("vega 8") or adapter.contains("radeon(tm) graphics")
+	if integrated:
 		preset = "low"
-	if adapter.contains("llvmpipe") or adapter.contains("swiftshader"):
+	if adapter.contains("llvmpipe") or adapter.contains("swiftshader") or adapter.contains("microsoft basic"):
 		preset = "very_low"
 	data["auto_lowend_checked"] = true
 	apply_preset(preset)
+	if integrated and (adapter.contains("intel") or adapter.contains("hd graphics") or adapter.contains("uhd")):
+		# Intel iGPU (e.g. HD 630 in i5-7500): OpenGL Compatibility renderer is much faster there
+		data["renderer"] = "gl_compatibility"
+		data["preset"] = "custom"
+	apply()
+	save_config()
 	return preset
 
 # ------------------------------------------------------------- derived

@@ -1,0 +1,78 @@
+name: Build & self-test (Windows)
+
+on:
+  push:
+    paths: ["game/**", "dist/**", ".github/workflows/**"]
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: "4.8"
+
+jobs:
+  export:
+    name: Export Windows build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-win
+
+      - name: Download Godot + Windows export templates
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot
+          curl -sSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q godot.zip -d ~/godot && mv ~/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64 ~/godot/godot
+          curl -sSL -o tpl.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          T=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p "$T"
+          unzip -q -j tpl.tpz templates/version.txt templates/windows_release_x86_64.exe templates/windows_release_x86_64_console.exe -d "$T"
+
+      - name: Import & export
+        run: |
+          ~/godot/godot --headless --path game --import || true
+          mkdir -p build/Game
+          ~/godot/godot --headless --path game --export-release "Windows Desktop" ../build/Game/SanMirado.exe
+          cp dist/README.txt dist/START_LOW_END_PC.bat build/Game/
+          mkdir -p build/Game/saves build/Game/config build/Game/assets/music build/Game/data
+          cp game/data/*.json build/Game/data/
+          ls -la build/Game
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SanMirado-Windows-x64
+          path: build/Game
+
+  selftest-windows:
+    name: Run self-test on Windows
+    needs: export
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: SanMirado-Windows-x64
+          path: Game
+
+      - name: Self-test (headless, exercises all game mechanics)
+        shell: pwsh
+        timeout-minutes: 20
+        run: |
+          cd Game
+          ./SanMirado.console.exe --headless -- --autotest=full 2>&1 | Tee-Object -FilePath selftest.log
+          if (-not (Select-String -Path selftest.log -Pattern "==== \d+ passed, 0 failed ====")) {
+            Write-Error "Self-test failed"
+            exit 1
+          }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: selftest-log
+          path: Game/selftest.log

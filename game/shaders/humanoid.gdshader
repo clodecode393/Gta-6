@@ -11,7 +11,7 @@ instance uniform vec4 hat_color : source_color = vec4(0.6, 0.1, 0.1, 1.0);
 instance uniform float sleeves = 1.0;   // 0 tank, 1 short, 2 long
 instance uniform float legs = 1.0;      // 0 shorts, 1 trousers
 instance uniform float flash = 0.0;     // damage flash
-varying float zone;
+varying flat float zone;
 varying vec3 lpos;
 void vertex() {
 	zone = floor(COLOR.r * 20.0 + 0.5);
@@ -20,7 +20,7 @@ void vertex() {
 void fragment() {
 	vec3 c = skin_color.rgb;
 	float rough = 0.6;
-	int z = int(zone);
+	int z = int(zone + 0.5);
 	if (z == 1) { c = hair_color.rgb; rough = 0.5; }
 	else if (z == 2) { c = shirt_color.rgb; rough = 0.85; }
 	else if (z == 3) { c = sleeves >= 0.5 ? shirt_color.rgb : skin_color.rgb; rough = sleeves >= 0.5 ? 0.85 : 0.6; }

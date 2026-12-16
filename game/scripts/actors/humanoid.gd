@@ -165,7 +165,7 @@ static func _build_mesh(f: bool, hair: String, hat: bool) -> ArrayMesh:
 	# abdomen (shirt)
 	_zone(mb, Z.SHIRT)
 	s = mb.vcount(); mb.bone = 2
-	mb.add_sphere(Vector3(0, 1.13, 0), Vector3(hipw * 0.95, 0.13, 0.11), 12, 6)
+	mb.add_sphere(Vector3(0, 1.17, 0), Vector3(hipw * 1.02, 0.19, 0.112), 12, 7)
 	_part_weights(mb, s, 2, 1, Vector3(0, 1.0, 0), 0.12)
 	# chest
 	s = mb.vcount(); mb.bone = 3
