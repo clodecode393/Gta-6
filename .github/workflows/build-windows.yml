@@ -71,8 +71,21 @@ jobs:
             exit 1
           }
 
+      - name: Extended QA (auto-plays all 10 story missions, jobs, shops, flows, stress)
+        shell: pwsh
+        timeout-minutes: 30
+        run: |
+          cd Game
+          ./SanMirado.console.exe --headless -- --autotest=qa_all 2>&1 | Tee-Object -FilePath qa.log
+          if (-not (Select-String -Path qa.log -Pattern "==== \d+ passed, 0 failed ====")) {
+            Write-Error "Extended QA failed"
+            exit 1
+          }
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: selftest-log
-          path: Game/selftest.log
+          path: |
+            Game/selftest.log
+            Game/qa.log

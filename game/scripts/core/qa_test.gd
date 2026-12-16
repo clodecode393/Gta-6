@@ -31,6 +31,8 @@ func _ready() -> void:
 		await _flows()
 	if mode in ["qa_stress", "qa_all"]:
 		await _stress()
+	if mode == "qa_visual":
+		await _visual()
 	print("==== QA RESULTS ====")
 	var fails := 0
 	for r in results:
@@ -406,12 +408,17 @@ func _economy() -> void:
 		ip._store_in_garage(house)
 		await _secs(0.5)
 		_check("garage_store", pl.vehicle == null and not is_instance_valid(ov), "")
-		# mechanic delivery via phone
+		# mechanic delivery via phone (first car in the list)
+		var first_id := -1
+		for ovr in Game.owned_vehicles:
+			if String(VehicleCatalog.spec(String(ovr["model"]))["kind"]) in ["car", "bike"]:
+				first_id = int(ovr["id"])
+				break
 		w.hud._phone_mechanic()
 		await _menu_activate(0)
 		await _secs(1.0)
-		var dv: Vehicle = w.spawner.owned_spawned.get(owned_id)
-		_check("mechanic_delivery", dv != null and is_instance_valid(dv), "")
+		var dv: Vehicle = w.spawner.owned_spawned.get(first_id)
+		_check("mechanic_delivery", dv != null and is_instance_valid(dv) and dv.global_position.distance_to(pl.global_position) < 80.0, "id %d" % first_id)
 	# clothes / hair / guns
 	var clothes := _poi("clothes")
 	w.teleport(clothes["pos"], 0.0)
@@ -584,3 +591,61 @@ func _stress() -> void:
 	var mem1 := OS.get_static_memory_usage()
 	_check("stress_no_node_leak", nodes1 < nodes0 * 1.6 + 500, "nodes %d -> %d" % [nodes0, nodes1])
 	_check("stress_memory", mem1 < mem0 + 250 * 1048576, "mem %d -> %d MB" % [mem0 / 1048576, mem1 / 1048576])
+
+func _shot(name: String) -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var dir := OS.get_environment("AUTOTEST_SHOTS")
+	if dir == "" or DisplayServer.get_name() == "headless":
+		return
+	var img := get_viewport().get_texture().get_image()
+	if img and not img.is_empty():
+		img.save_jpg(dir + "/" + name + ".jpg", 0.85)
+
+func _visual() -> void:
+	Game.time_hours = 12.0
+	w.sky.set_weather("clear", true)
+	w.teleport(Vector3(1150, 5, 120), 0.0)
+	pl.yaw = PI
+	await _secs(1.5)
+	Input.action_press("move_forward")
+	await _secs(1.0)
+	await _shot("v1_female_walk")
+	Input.action_release("move_forward")
+	for id in ["bar_neon", "dealer_midtown", "safehouse_rustside", "food_0"]:
+		var poi: Dictionary = w.gen.poi_by_id.get(id, {})
+		if poi.is_empty():
+			continue
+		w.teleport(poi["pos"], 0.0)
+		await _secs(0.5)
+		await w.interactions.enter_interior(poi)
+		pl.yaw = PI
+		await _secs(1.5)
+		await _shot("v2_interior_" + id)
+		await w.interactions.leave_interior()
+	var kt: Dictionary = w.gen.poi_by_id["kane_tower"]
+	w.teleport((kt["roof"] as Vector3) + Vector3(10, 0.5, 10), 0.0)
+	await _secs(3.0)
+	pl.yaw = PI * 0.75
+	await _secs(1.0)
+	await _shot("v3_roof")
+	Game.time_hours = 22.0
+	w.sky.set_weather("heavy_rain", true)
+	w.sky.wetness = 1.0
+	var rp := w.gen.nearest_road_point(Vector3(300, 5, -300))
+	var car := w.spawner.spawn("vesper", (rp[2] as Vector3) + Vector3(0, 1, 0), 0.0, Vehicle.Mode.PARKED)
+	w.teleport(car.global_position + Vector3(3, 0, 0), 0.0)
+	await _secs(0.5)
+	pl.enter_vehicle(car)
+	Input.action_press("move_forward")
+	for k in 6:
+		await _secs(0.5)
+		var wg := 0
+		for wd in car.wheels:
+			if wd["ground"]:
+				wg += 1
+		print("DRIVE t=%.1f kmh=%.1f thr=%.2f input=%s cut=%s dead=%s mode=%d frozen=%s wheels_ground=%d pos=%s fuel=%.2f contacts=%d" % [k * 0.5, car.kmh(), car.throttle,
+			str(pl.input_enabled), str(pl.cutscene), str(pl.dead), car.mode, str(car.freeze), wg, str(car.global_position), Game.fuel, car._contacts.size()])
+	await _shot("v4_night_rain_drive")
+	Input.action_release("move_forward")
+	_check("visual_done", true, "")
