@@ -187,7 +187,7 @@ func shoot(shooter: Node, from: Vector3, dir: Vector3, range: float, dmg: float)
 		if col is Ped:
 			var p := col as Ped
 			p.take_hit(dmg, from, shooter == player)
-			if shooter == player:
+			if shooter == player and p.mission_tag != "event_thief":
 				report_crime("cop_assault" if p.cop else "assault", p.global_position, 0.8)
 		elif col is Vehicle:
 			var v := col as Vehicle
@@ -227,7 +227,7 @@ func melee_hit(attacker: Node, pos: Vector3, range: float, dmg: float) -> void:
 	if p:
 		p.take_hit(dmg, attacker.global_position if attacker is Node3D else pos, attacker == player)
 		Audio.play_at("punch", pos, 0.0)
-		if attacker == player:
+		if attacker == player and p.mission_tag != "event_thief":
 			report_crime("cop_assault" if p.cop else "assault", pos, 0.5)
 			if p.health > 0.0 and dmg >= 14.0:
 				p.knock((p.global_position - player.global_position).normalized() * 2.5, true)

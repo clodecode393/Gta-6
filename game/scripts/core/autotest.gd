@@ -375,6 +375,12 @@ func _ui() -> void:
 	await _shot("u1_menu")
 	main._new_game()
 	await _secs(1.5)
+	for c in main.get_children():
+		if c is CharCreator:
+			print("CREATOR size=", c.size, " anchors=", c.anchor_right, ",", c.anchor_bottom, " vp=", get_viewport().get_visible_rect().size)
+			for ch in c.get_children():
+				if ch is Control:
+					print("   child ", ch.get_class(), " pos=", ch.position, " size=", ch.size)
 	await _shot("u2_creator")
 	for c in main.get_children():
 		if c is CharCreator:

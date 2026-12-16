@@ -170,9 +170,6 @@ func _rocky_profile(dc: float) -> float:
 	return maxf(-1.0 + dc * 0.08, -18.0)
 
 # ================================================================= heightmap
-func hm_index(i: int, j: int) -> int:
-	return j * HM_N + i
-
 func height_at(x: float, z: float) -> float:
 	var fx := (x + HALF) / HM_STEP
 	var fz := (z + HALF) / HM_STEP
@@ -210,9 +207,6 @@ func build_heightmap(cache_path: String) -> void:
 			height[j * HM_N + i] = h
 	# tunnel: restore the mountain above the tunnel tube (canyon is covered by the tunnel mesh)
 	_save_heightmap(cache_path)
-
-func raw_height_tunnel_cover(x: float, z: float) -> float:
-	return raw_height(x, z)
 
 func _load_heightmap(path: String) -> bool:
 	if path.is_empty() or not FileAccess.file_exists(path):
@@ -753,10 +747,6 @@ func _fill_houses(cell: Dictionary, r: RandomNumberGenerator, lot_w: float, size
 				bd["wing"] = r.randf() < 0.6
 
 # ================================================================= landmarks & POIs
-func _cell_at(x: float, z: float) -> Dictionary:
-	var c := Vector2i(floori(x / GRID), floori(z / GRID))
-	return cells.get(c, {})
-
 func _find_cell(pred: Callable, r: RandomNumberGenerator) -> Dictionary:
 	var keys := cells.keys()
 	keys.sort()
@@ -830,7 +820,7 @@ func _place_landmarks() -> void:
 		var face := Vector2(0, 1)
 		var door := kb.get_center() + Vector2(0, kb.size.y * 0.5 + 1.5)
 		add_poi("kane_tower", "tower", "Башня Кейна", Vector3(door.x, float(bd["y0"]), door.y), 0.0, {"building": buildings.size() - 1,
-			"roof": Vector3(kb.get_center().x, float(bd["y0"]) + 390.0, kb.get_center().y)})
+			"roof": Vector3(kb.get_center().x, float(bd["y0"]) + 310.3, kb.get_center().y)})
 	# City hall plaza / central park
 	for pk in [Vector2i(-2, 1), Vector2i(-1, 1), Vector2i(-2, 2), Vector2i(-1, 2), Vector2i(8, -4), Vector2i(-4, 7), Vector2i(-14, 3), Vector2i(10, 9)]:
 		if cells.has(pk):
@@ -974,7 +964,7 @@ func build_gameplay_points() -> void:
 				var c := rect.get_center()
 				var door := Vector2(c.x + face.x * rect.size.x * 0.5, c.y + face.y * rect.size.y * 0.5) + face * 1.2
 				add_poi(s[0], "property", s[1], Vector3(door.x, float(b2["y0"]), door.y), atan2(face.x, face.y),
-					{"price": s[2], "garage": 3 if s[2] > 500000 else 2, "building": bi})
+					{"price": s[2], "garage": 3 if s[2] > 500000 else 2, "building": bi, "face": face, "lot": b2.get("lot", rect)})
 				break
 	# player start (near the bus station in Rustside, by Castillo Customs)
 	var cc: Dictionary = poi_by_id.get("autoshop_castillo", {})

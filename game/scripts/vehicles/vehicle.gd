@@ -248,10 +248,6 @@ func set_mode(m: int) -> void:
 func kmh() -> float:
 	return absf(speed) * 3.6
 
-func is_wrecked() -> bool:
-	return health <= 0.0
-
-## called by the traffic manager each frame for kinematic AI cars
 func traffic_pose(xf: Transform3D, spd: float, braking: bool, ind: int, near := true) -> void:
 	global_transform = xf
 	traffic_speed = spd

@@ -15,6 +15,7 @@ var checks: Array[Callable] = []
 var timer_left := -1.0
 var target_node: Node3D = null
 var cam: Camera3D
+var skip := false
 
 func tree() -> SceneTree:
 	return world.get_tree()
@@ -32,12 +33,16 @@ func frame() -> bool:
 	await tree().process_frame
 	return not failed
 
-func wait(sec: float) -> bool:
+func wait(sec: float, skippable := false) -> bool:
 	var t := 0.0
 	while t < sec:
 		await tree().process_frame
 		if failed:
 			return false
+		if skippable and skip:
+			skip = false
+			Audio.stop_voice()
+			return true
 		t += world.get_process_delta_time()
 	return true
 
@@ -60,7 +65,8 @@ func say(line_id: String) -> bool:
 	if dur <= 0.0:
 		dur = 1.5 + String(lt[1]).length() * 0.06
 	world.hud.subtitle(lt[0], lt[1], lt[2], dur + 0.3)
-	return await wait(dur + 0.35)
+	skip = false
+	return await wait(dur + 0.35, player().cutscene)
 
 func say_all(ids: Array) -> bool:
 	for i in ids:
@@ -104,10 +110,26 @@ func goto(pos: Vector3, radius: float, text: String, need_vehicle := false, labe
 	markers = [[pos, Color(1.0, 0.85, 0.2), label, text]]
 	var ok := await wait_until(func() -> bool:
 		var p := player()
+		if need_vehicle and p.vehicle == null:
+			var near := _nearest_free_vehicle()
+			world.hud.set_objective("Сядьте в транспорт (F), затем: " + text, near.global_position if near else pos)
+		else:
+			world.hud.set_objective(text, pos)
 		var at := p.global_position.distance_to(pos) < radius
-		return at and (not need_vehicle or p.vehicle != null), text, pos)
+		return at and (not need_vehicle or p.vehicle != null), "", pos)
 	markers = []
 	return ok
+
+func _nearest_free_vehicle() -> Vehicle:
+	var best: Vehicle = null
+	var bd := 1e9
+	for s in spawned:
+		if s is Vehicle and is_instance_valid(s) and (s as Vehicle).health > 0.0:
+			var d := (s as Vehicle).global_position.distance_to(player().global_position)
+			if d < bd:
+				bd = d
+				best = s
+	return best
 
 func spawn_vehicle(model: String, pos: Vector3, yaw: float, color := Color(-1, 0, 0)) -> Vehicle:
 	var v := world.spawner.spawn(model, pos, yaw, Vehicle.Mode.DRIVEN, color)

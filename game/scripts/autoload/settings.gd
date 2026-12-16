@@ -29,7 +29,7 @@ var current_renderer := "forward_plus"
 func _defaults() -> Dictionary:
 	return {
 		"preset": "medium",
-		"fullscreen": 0,
+		"fullscreen": 1,
 		"resolution": "1280x720",
 		"render_scale": 1.0,
 		"vsync": true,
@@ -99,6 +99,15 @@ func _ready() -> void:
 	_setup_input_map()
 	_setup_audio_buses()
 	apply()
+
+func _unhandled_input(event: InputEvent) -> void:
+	# Alt+Enter: toggle fullscreen anywhere
+	if event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).alt_pressed \
+			and (event as InputEventKey).physical_keycode in [KEY_ENTER, KEY_KP_ENTER]:
+		get_viewport().set_input_as_handled()
+		data["fullscreen"] = 0 if int(g("fullscreen")) != 0 else 1
+		apply()
+		save_config()
 
 # ---------------------------------------------------------------- paths
 func _setup_paths() -> void:
@@ -175,6 +184,7 @@ func auto_detect() -> String:
 	if integrated and (adapter.contains("intel") or adapter.contains("hd graphics") or adapter.contains("uhd")):
 		# Intel iGPU (e.g. HD 630 in i5-7500): OpenGL Compatibility renderer is much faster there
 		data["renderer"] = "gl_compatibility"
+		data["render_scale"] = 0.75
 		data["preset"] = "custom"
 	apply()
 	save_config()

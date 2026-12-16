@@ -407,7 +407,7 @@ func _jobs(pl: Player, delta: float) -> void:
 
 # ----------------------------------------------------------------- random events
 func _events(pl: Player, delta: float) -> void:
-	if world.missions.active != null or job != "" or Game.wanted > 0:
+	if event.is_empty() and (world.missions.active != null or job != "" or Game.wanted > 0):
 		return
 	if event.is_empty():
 		_event_t -= delta
@@ -459,7 +459,7 @@ func _spawn_event() -> void:
 		var pos := _random_sidewalk(pl.global_position, 30.0, 70.0)
 		var victim := world.peds.spawn_npc(pos, Humanoid.random_look(RandomNumberGenerator.new(), 1.0), "event")
 		victim.play("cower")
-		var thief := world.peds.spawn_npc(pos + Vector3(2, 0, 0), Humanoid.random_look(RandomNumberGenerator.new(), 0.0), "event")
+		var thief := world.peds.spawn_npc(pos + Vector3(2, 0, 0), Humanoid.random_look(RandomNumberGenerator.new(), 0.0), "event_thief")
 		thief.state = Ped.S.FLEE
 		thief.threat = pos
 		thief.timer = 9999.0

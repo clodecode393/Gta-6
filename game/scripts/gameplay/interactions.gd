@@ -88,7 +88,7 @@ func _process(delta: float) -> void:
 			if d > 40.0:
 				continue
 			if pl.vehicle:
-				if t in ["autoshop", "gas", "property", "carwash"]:
+				if t in ["autoshop", "gas", "property", "carwash"] and pl.vehicle.kind in ["car", "bike"]:
 					var dd := d
 					if t == "gas":
 						dd = _nearest_pump(p)
@@ -98,6 +98,11 @@ func _process(delta: float) -> void:
 			elif d < 2.2 and d < best:
 				best = d
 				current = {"text": _door_text(t, poi), "action": "door", "poi": poi}
+		# talk to pedestrians
+		if current.is_empty() and pl.vehicle == null and not pl.aiming:
+			var ped := world().peds.nearest_ped(p, 2.0)
+			if ped and not ped.cop and ped.mission_tag == "" and ped.state in [Ped.S.WALK, Ped.S.IDLE, Ped.S.CHAT, Ped.S.WAIT_CROSS, Ped.S.TALK, Ped.S.BEACH]:
+				current = {"text": "Поговорить", "action": "talk", "ped": ped}
 	world().hud.set_prompt(current.get("text", ""))
 
 func _nearest_pump(p: Vector3) -> float:
@@ -187,6 +192,13 @@ func _unhandled_input(event: InputEvent) -> void:
 # =============================================================== actions
 func _do(action: String, poi: Dictionary) -> void:
 	var hud := world().hud
+	if action == "talk":
+		var ped: Ped = current.get("ped")
+		if is_instance_valid(ped):
+			var txt := world().peds.talk_to(ped)
+			world().player.body.play("talk", 0.2)
+			hud.subtitle("Прохожий" if not ped.female else "Прохожая", txt, Color(0.85, 0.85, 0.9), 3.0)
+		return
 	match action:
 		"door":
 			var t := String(poi["type"])
@@ -410,7 +422,7 @@ func _tier(poi: Dictionary) -> float:
 
 func _clothes_menu(poi: Dictionary) -> void:
 	var tier := _tier(poi)
-	var orig := Game.outfit.duplicate()
+	var st := {"orig": Game.outfit.duplicate()}  # shared state (lambdas capture locals by value)
 	var items := []
 	var parts := [["shirt_color", "Верх", 80], ["pants_color", "Низ", 60], ["shoes_color", "Обувь", 50], ["hat_color", "Головной убор", 30]]
 	for part in parts:
@@ -428,8 +440,12 @@ func _clothes_menu(poi: Dictionary) -> void:
 						Game.outfit["hat"] = true
 					world().player.apply_look(),
 				"act": func() -> void:
+					Game.outfit[key] = hex
+					if key == "hat_color":
+						Game.outfit["hat"] = true
 					if price == 0 or Game.spend(price, "Одежда"):
-						orig = Game.outfit.duplicate()
+						st["orig"] = Game.outfit.duplicate()
+						world().player.apply_look()
 						Game.notify.emit("Отлично смотрится!", 1.5)})
 	var styles := [["Майка", "sleeves", 0], ["Футболка", "sleeves", 1], ["Рубашка с длинным рукавом", "sleeves", 2], ["Шорты", "legs", 0], ["Брюки", "legs", 1],
 		["Без головного убора", "hat", false], ["Кепка", "hat", true]]
@@ -443,14 +459,16 @@ func _clothes_menu(poi: Dictionary) -> void:
 				Game.outfit[k2] = val
 				world().player.apply_look(),
 			"act": func() -> void:
+				Game.outfit[k2] = val
 				if price2 == 0 or Game.spend(price2, "Одежда"):
-					orig = Game.outfit.duplicate()})
+					st["orig"] = Game.outfit.duplicate()
+					world().player.apply_look()})
 	world().hud.open_menu("Одежда", items, func() -> void:
-		Game.outfit = orig
+		Game.outfit = st["orig"]
 		world().player.apply_look())
 
 func _hair_menu() -> void:
-	var orig := Game.appearance.duplicate()
+	var st := {"orig": Game.appearance.duplicate()}
 	var items := []
 	var names := {"short": "Короткая", "long": "Длинные волосы", "bald": "Налысо", "bun": "Пучок", "buzz": "Ёжик", "curly": "Кудри"}
 	for h in Humanoid.HAIRS:
@@ -460,8 +478,10 @@ func _hair_menu() -> void:
 				Game.appearance["hair"] = hh
 				world().player.apply_look(),
 			"act": func() -> void:
+				Game.appearance["hair"] = hh
 				if Game.spend(60, "Парикмахер"):
-					orig = Game.appearance.duplicate()})
+					st["orig"] = Game.appearance.duplicate()
+					world().player.apply_look()})
 	for i in Humanoid.HAIR_COLORS.size():
 		var hc: Color = Humanoid.HAIR_COLORS[i]
 		items.append({"text": "Цвет волос #%d" % (i + 1), "price": 40, "color": hc,
@@ -469,10 +489,12 @@ func _hair_menu() -> void:
 				Game.appearance["hair_color"] = hc.to_html(false)
 				world().player.apply_look(),
 			"act": func() -> void:
+				Game.appearance["hair_color"] = hc.to_html(false)
 				if Game.spend(40, "Окрашивание"):
-					orig = Game.appearance.duplicate()})
+					st["orig"] = Game.appearance.duplicate()
+					world().player.apply_look()})
 	world().hud.open_menu("Парикмахерская", items, func() -> void:
-		Game.appearance = orig
+		Game.appearance = st["orig"]
 		world().player.apply_look())
 
 func _dealer_menu(poi: Dictionary, stock: Array) -> void:

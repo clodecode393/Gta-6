@@ -42,7 +42,7 @@ func _ready() -> void:
 			get_tree().quit()
 			return
 	if autotest != "":
-		var t: Node = load("res://scripts/core/autotest.gd").new()
+		var t: Node = load("res://scripts/core/qa_test.gd" if autotest.begins_with("qa_") else "res://scripts/core/autotest.gd").new()
 		add_child(t)
 		return
 	show_menu()
@@ -93,8 +93,8 @@ void fragment() {
 	sub.position = Vector2(78, 185)
 	menu.add_child(sub)
 	var v := VBoxContainer.new()
-	v.position = Vector2(80, 260)
-	v.add_theme_constant_override("separation", 12)
+	v.position = Vector2(80, 235)
+	v.add_theme_constant_override("separation", 8)
 	menu.add_child(v)
 	var has_save := Game.latest_slot() >= 0
 	var btns := [["Новая игра", _new_game]]
@@ -107,8 +107,8 @@ void fragment() {
 	btns.append(["Выход", func() -> void: get_tree().quit()])
 	for b in btns:
 		var cb: Callable = b[1]
-		var btn := UIStyle.button(String(b[0]), cb, 30)
-		btn.custom_minimum_size = Vector2(360, 56)
+		var btn := UIStyle.button(String(b[0]), cb, 28)
+		btn.custom_minimum_size = Vector2(360, 50)
 		v.add_child(btn)
 	var info := UIStyle.label("Версия 1.0  •  Графика: %s  •  %s" % [Settings.PRESET_NAMES.get(Settings.g("preset"), "?"), RenderingServer.get_video_adapter_name()], 16, Color(1, 1, 1, 0.7))
 	info.anchor_top = 1.0

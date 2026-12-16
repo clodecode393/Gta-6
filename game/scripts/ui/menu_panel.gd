@@ -28,7 +28,7 @@ func open(title: String, its: Array, close_cb := Callable()) -> void:
 	money_label = UIStyle.label("$%d" % Game.money, 24, UIStyle.MONEY, true)
 	head.add_child(money_label)
 	scroll = ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(460, mini(its.size(), 12) * 40 + 10)
+	scroll.custom_minimum_size = Vector2(460, mini(its.size() * 40 + 10, 450))
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	v.add_child(scroll)
 	list = VBoxContainer.new()
@@ -72,6 +72,8 @@ func _select(i: int) -> void:
 		return
 	sel = clampi(i, 0, buttons.size() - 1)
 	buttons[sel].grab_focus()
+	if scroll:
+		scroll.ensure_control_visible(buttons[sel])
 	var it: Dictionary = items[sel]
 	if it.has("hover"):
 		(it["hover"] as Callable).call()

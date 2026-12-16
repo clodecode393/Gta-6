@@ -375,6 +375,9 @@ func markers() -> Array:
 
 func letterbox_on(on: bool) -> void:
 	cine = on
+	set_prompt("")
+	if on:
+		notify("Пробел / E — пропустить реплику", 3.0, Color(0.8, 0.8, 0.85))
 	for i in 2:
 		var lb := letterbox[i]
 		var tw := lb.create_tween()
@@ -400,7 +403,7 @@ func open_menu(title: String, items: Array, on_close := Callable()) -> void:
 	menu.anchor_left = 1.0
 	menu.anchor_right = 1.0
 	menu.offset_left = -520
-	menu.offset_top = 150
+	menu.offset_top = 110
 	root.add_child(menu)
 	menu.open(title, items, on_close)
 	menu.closed.connect(_on_menu_closed)
@@ -612,10 +615,10 @@ func open_pause() -> void:
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	o.add_child(bg)
 	var v := VBoxContainer.new()
-	v.position = Vector2(80, 120)
-	v.add_theme_constant_override("separation", 10)
+	v.position = Vector2(80, 70)
+	v.add_theme_constant_override("separation", 8)
 	o.add_child(v)
-	v.add_child(UIStyle.label("ПАУЗА", 56, UIStyle.ACCENT, true, 8))
+	v.add_child(UIStyle.label("ПАУЗА", 52, UIStyle.ACCENT, true, 8))
 	v.add_child(UIStyle.label(WorldGen.DISTRICT_NAMES[WorldGen.district_at(world.player.global_position.x, world.player.global_position.z)] + "  •  " + Game.time_string(), 22))
 	for b in [["Продолжить", _close_overlay], ["Карта", func() -> void: open_map()], ["Сохранить игру", func() -> void:
 				get_tree().paused = false
@@ -631,12 +634,16 @@ func open_pause() -> void:
 				get_tree().call_group("main", "return_to_menu")],
 			["Выйти из игры", func() -> void: get_tree().quit()]]:
 		var cb: Callable = b[1]
-		var btn := UIStyle.button(String(b[0]), cb, 26)
-		btn.custom_minimum_size = Vector2(320, 48)
+		var btn := UIStyle.button(String(b[0]), cb, 24)
+		btn.custom_minimum_size = Vector2(320, 44)
 		btn.process_mode = Node.PROCESS_MODE_ALWAYS
 		v.add_child(btn)
-	var help := UIStyle.label(_controls_help(), 17, Color(0.85, 0.85, 0.9))
-	help.position = Vector2(80, 560)
+	var help := UIStyle.label(_controls_help(), 16, Color(0.85, 0.85, 0.9))
+	help.anchor_top = 1.0
+	help.anchor_bottom = 1.0
+	help.offset_left = 80
+	help.offset_top = -70
+	help.offset_bottom = -16
 	o.add_child(help)
 
 func _controls_help() -> String:

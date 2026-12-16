@@ -200,9 +200,8 @@ func _spawn_unit_car(model: String) -> void:
 	add_child(v)
 	var pos: Vector3 = sp[2]
 	v.global_position = pos + Vector3(0, 0.6, 0)
-	v.look_at(player.global_position, Vector3.UP)
-	v.rotation.x = 0
-	v.rotation.z = 0
+	var to := player.global_position - v.global_position
+	v.rotation = Vector3(0, atan2(-to.x, -to.z), 0)
 	v.set_mode(Vehicle.Mode.DRIVEN)
 	v.npc_driver = true
 	v.siren_on = true
@@ -401,7 +400,9 @@ func _tick_heli(delta: float) -> void:
 	heli.rotation.x = lerpf(heli.rotation.x, -clampf(vel.length() / 30.0, 0.0, 1.0) * 0.2, delta * 2.0)
 	heli_light.visible = Game.is_night() or Game.weather in ["storm", "heavy_rain", "fog"]
 	if heli_light.visible:
-		heli_light.look_at(player.global_position, Vector3.UP)
+		var ld := player.global_position - heli_light.global_position
+		if ld.length() > 0.5:
+			heli_light.look_at(player.global_position, Vector3.FORWARD if absf(ld.normalized().y) > 0.98 else Vector3.UP)
 	if stars() >= 4:
 		_heli_shoot -= delta
 		if _heli_shoot <= 0.0:

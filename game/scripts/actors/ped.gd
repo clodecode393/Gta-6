@@ -176,6 +176,10 @@ func take_hit(dmg: float, from: Vector3, by_player: bool) -> void:
 	if cop:
 		state = S.COP_CHASE
 		return
+	if mission_tag == "event_thief":
+		state = S.COWER
+		timer = 999.0
+		return
 	if by_player and not female and randf() < 0.3 and dmg < 20.0:
 		state = S.FIGHT
 		bark("angry")

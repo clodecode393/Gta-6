@@ -36,14 +36,6 @@ func add_vert(p: Vector3, n: Vector3, uv: Vector2) -> int:
 		weights.append(1.0); weights.append(0.0); weights.append(0.0); weights.append(0.0)
 	return verts.size() - 1
 
-func add_vert_w(p: Vector3, n: Vector3, uv: Vector2, b0: int, b1: int, w0: float) -> int:
-	verts.append(p); norms.append(n); uvs.append(uv); cols.append(col)
-	if use_uv2:
-		uv2s.append(uv2)
-	bones.append(b0); bones.append(b1); bones.append(0); bones.append(0)
-	weights.append(w0); weights.append(1.0 - w0); weights.append(0.0); weights.append(0.0)
-	return verts.size() - 1
-
 func tri_idx(a: int, b: int, c: int, n: Vector3) -> void:
 	# Godot front faces are clockwise; flip if the geometric normal disagrees with n.
 	var cr := (verts[b] - verts[a]).cross(verts[c] - verts[a])
@@ -68,11 +60,6 @@ func add_quad(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, n: Vector3,
 		idx.append_array([a, b, c, a, c, d])
 
 ## Quad with UVs in metres (u along p0->p1, v along p0->p3), offset by uv_off.
-func add_quad_m(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, n: Vector3, uv_off := Vector2.ZERO) -> void:
-	var w := p0.distance_to(p1)
-	var h := p0.distance_to(p3)
-	add_quad(p0, p1, p2, p3, n, uv_off, uv_off + Vector2(w, 0), uv_off + Vector2(w, h), uv_off + Vector2(0, h))
-
 func add_tri(p0: Vector3, p1: Vector3, p2: Vector3, n: Vector3, uv0 := Vector2.ZERO, uv1 := Vector2.ZERO, uv2v := Vector2.ZERO) -> void:
 	var a := add_vert(p0, n, uv0)
 	var b := add_vert(p1, n, uv1)

@@ -93,6 +93,10 @@ func _process(delta: float) -> void:
 		world.hud.set_prompt("Начать миссию «%s»" % n["title"])
 
 func _unhandled_input(event: InputEvent) -> void:
+	if active and world.player and world.player.cutscene and (event.is_action_pressed("jump") or event.is_action_pressed("interact") or event.is_action_pressed("attack")):
+		get_viewport().set_input_as_handled()
+		active.skip = true
+		return
 	if active == null and near_giver and event.is_action_pressed("interact") and world.interactions.current.is_empty() and not world.hud.menu_open():
 		get_viewport().set_input_as_handled()
 		near_giver = false
@@ -139,6 +143,7 @@ func _failed(m: Mission) -> void:
 	m.cleanup()
 	active = null
 	suppress_police = false
+	Audio.stop_voice()
 	world.hud.big_message("МИССИЯ ПРОВАЛЕНА", Color(1.0, 0.3, 0.3), 4.0)
 	world.hud.notify(reason, 4.0, Color(1, 0.6, 0.6))
 	Audio.play("mission_fail", -2.0)
@@ -345,11 +350,27 @@ func run_race(m: Mission, start: Vector3, yaw: float, cps: Array, rivals: Array,
 		car.global_transform = Transform3D(Basis(Vector3.UP, yaw), start + right * 2.5 + Vector3(0, 0.6, 0))
 	var racers: Array[Vehicle] = []
 	for i in rivals.size():
-		var v := m.spawn_vehicle(rivals[i], start - right * 2.5 - fwd * (i * 7.0) + Vector3(0, 0.1, 0), yaw)
+		var model: String = rivals[i]
+		if model == player_model:
+			model = ["vesper", "bison", "kronos", "volt"][i % 4]
+		var v := m.spawn_vehicle(model, start - right * 2.5 - fwd * (i * 7.0) + Vector3(0, 0.1, 0), yaw)
 		v.npc_driver = true
 		racers.append(v)
 	if pl.vehicle != car:
-		if not await m.wait_until(func() -> bool: return pl.vehicle == car, "Сядьте в машину", car.global_position): return 0
+		m.markers = [[car.global_position, Color(0.3, 0.8, 1.0), "М", "Ваша машина"]]
+		if not await m.wait_until(func() -> bool: return pl.vehicle != null and pl.vehicle.kind in ["car", "bike"], "Сядьте в машину (F)", car.global_position): return 0
+		m.markers = []
+		if pl.vehicle != car:
+			# the player took another car (maybe a rival's): race with it, the spare car takes the rival slot
+			var taken := pl.vehicle
+			if racers.has(taken):
+				racers.erase(taken)
+				racers.append(car)
+				car.npc_driver = true
+			car = taken
+		# line up on the start
+		car.global_transform = Transform3D(Basis(Vector3.UP, yaw), start + right * 2.5 + Vector3(0, 0.6, 0))
+		car.linear_velocity = Vector3.ZERO
 	pl.input_enabled = false
 	for k in [3, 2, 1]:
 		world.hud.big_message(str(k), Color.WHITE, 0.9)
@@ -442,10 +463,19 @@ func _m7(m: Mission) -> bool:
 	var pl := m.player()
 	if not await m.say("m7_01"): return false
 	var marina := m.poi_pos("marina")
-	var boat_pos: Vector3 = world.builder.landmarks.boat_spawns[0][0] if not world.builder.landmarks.boat_spawns.is_empty() else marina + Vector3(40, 0, 0)
+	var boat_pos := marina + Vector3(70, 0, 16)
+	var bd := 1e9
+	for b in world.builder.landmarks.boat_spawns:
+		var d := (b[0] as Vector3).distance_to(marina)
+		if d < bd:
+			bd = d
+			boat_pos = b[0]
+	boat_pos.y = 0.6
 	var boat := m.spawn_vehicle("mako", boat_pos, PI * 0.5, Color(0.9, 0.9, 0.95))
 	boat.set_mode(Vehicle.Mode.WRECK)
-	if not await m.wait_until(func() -> bool: return pl.vehicle == boat, "Доберитесь до катера в яхт-клубе и сядьте в него", boat.global_position): return false
+	m.markers = [[boat.global_position, Color(0.3, 0.8, 1.0), "К", "Катер"]]
+	if not await m.wait_until(func() -> bool: return pl.vehicle == boat, "Сядьте в катер у причала яхт-клуба (F)", boat.global_position): return false
+	m.markers = []
 	var ship := Vector3(WorldGen.coast_x(-900.0) + 700.0, 0.5, -900.0)
 	var crate := MeshInstance3D.new()
 	var bm := BoxMesh.new()

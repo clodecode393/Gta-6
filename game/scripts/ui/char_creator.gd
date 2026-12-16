@@ -13,15 +13,19 @@ var rot := 0.0
 
 func _ready() -> void:
 	theme = UIStyle.theme()
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var bg := ColorRect.new()
 	bg.color = Color(0.05, 0.04, 0.08)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 	var svc := SubViewportContainer.new()
 	svc.stretch = true
-	svc.position = Vector2(560, 40)
-	svc.size = Vector2(620, 640)
+	svc.anchor_right = 1.0
+	svc.anchor_bottom = 1.0
+	svc.offset_left = 560
+	svc.offset_top = 20
+	svc.offset_right = -20
+	svc.offset_bottom = -100
 	add_child(svc)
 	vp = SubViewport.new()
 	vp.size = Vector2i(620, 640)
@@ -55,15 +59,27 @@ func _ready() -> void:
 	preview = Humanoid.new()
 	root3d.add_child(preview)
 	preview.play("idle", 0.0)
+	# left panel: always fits the window (options scroll, buttons stay visible at the bottom)
 	var panel := PanelContainer.new()
-	panel.position = Vector2(40, 40)
-	panel.custom_minimum_size = Vector2(480, 640)
+	panel.anchor_bottom = 1.0
+	panel.offset_left = 30
+	panel.offset_top = 20
+	panel.offset_right = 540
+	panel.offset_bottom = -20
 	add_child(panel)
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 8)
+	panel.add_child(outer)
+	outer.add_child(UIStyle.label("СОЗДАНИЕ ПЕРСОНАЖА", 30, UIStyle.ACCENT, true))
+	outer.add_child(UIStyle.label("Алекс Вега — только что вышел(ла) на свободу.", 17, Color(0.8, 0.8, 0.85)))
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	outer.add_child(scroll)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	panel.add_child(v)
-	v.add_child(UIStyle.label("СОЗДАНИЕ ПЕРСОНАЖА", 30, UIStyle.ACCENT, true))
-	v.add_child(UIStyle.label("Алекс Вега — только что вышел(ла) на свободу.", 17, Color(0.8, 0.8, 0.85)))
+	v.add_theme_constant_override("separation", 6)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(v)
 	_choice(v, "Телосложение", [["Мужское", "m"], ["Женское", "f"]], func(x: String) -> void:
 		app["body"] = x
 		app["hair"] = "short" if x == "m" else "long")
@@ -83,11 +99,41 @@ func _ready() -> void:
 	_choice(v, "Обувь", [["Белые", "eeeeee"], ["Чёрные", "151515"], ["Красные", "b3261e"]], func(x: String) -> void: outf["shoes_color"] = x)
 	_choice(v, "Кепка", [["Нет", "0"], ["Да", "1"]], func(x: String) -> void: outf["hat"] = x == "1")
 	var hb := HBoxContainer.new()
-	v.add_child(hb)
+	hb.add_theme_constant_override("separation", 12)
+	outer.add_child(hb)
 	hb.add_child(UIStyle.button("← Назад", func() -> void: cancelled.emit()))
-	var go := UIStyle.button("НАЧАТЬ ИГРУ →", func() -> void: done.emit(app, outf), 26)
+	var go := UIStyle.button("НАЧАТЬ ИГРУ →", _start, 26)
+	go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	go.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hb.add_child(go)
+	# second, large start button under the 3D preview
+	var big := UIStyle.button("▶  НАЧАТЬ ИГРУ  (Enter)", _start, 30)
+	big.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	big.anchor_left = 1.0
+	big.anchor_right = 1.0
+	big.anchor_top = 1.0
+	big.anchor_bottom = 1.0
+	big.offset_left = -470
+	big.offset_right = -40
+	big.offset_top = -90
+	big.offset_bottom = -30
+	add_child(big)
 	_refresh()
+
+var _started := false
+func _start() -> void:
+	if _started:
+		return
+	_started = true
+	done.emit(app, outf)
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).physical_keycode in [KEY_ENTER, KEY_KP_ENTER]:
+		get_viewport().set_input_as_handled()
+		_start()
+	elif event.is_action_pressed("pause"):
+		get_viewport().set_input_as_handled()
+		cancelled.emit()
 
 func _choice(parent: Control, label: String, opts: Array, cb: Callable) -> void:
 	parent.add_child(UIStyle.label(label, 18, Color(0.85, 0.85, 0.9)))
