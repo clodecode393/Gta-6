@@ -1,0 +1,632 @@
+class_name HUD
+extends CanvasLayer
+## In-game interface: minimap, stats, vehicle gauges, objectives, subtitles, menus, phone, map, pause.
+
+var world: GameWorld
+var root: Control
+var minimap: Minimap
+var map_tex: Texture2D
+var map_renderer: MapRenderer
+var money_l: Label
+var time_l: Label
+var weather_l: Label
+var weapon_l: Label
+var stars: Array[Label] = []
+var hp_bar: ProgressBar
+var armor_bar: ProgressBar
+var stamina_bar: ProgressBar
+var veh_panel: PanelContainer
+var speed_l: Label
+var gear_l: Label
+var fuel_bar: ProgressBar
+var vhp_bar: ProgressBar
+var veh_name_l: Label
+var objective_l: Label
+var subtitle_l: RichTextLabel
+var prompt_l: Label
+var big_l: Label
+var notify_box: VBoxContainer
+var fade_rect: ColorRect
+var letterbox: Array[ColorRect] = []
+var crosshair: Label
+var fps_l: Label
+var district_l: Label
+var timer_l: Label
+var menu: MenuPanel
+var overlay: Control      # map / phone / pause container
+var waypoint := Vector3.INF
+var objective_target := Vector3.INF
+var _money_shown := 0.0
+var _district_t := 0.0
+var _last_district := -1
+var _big_t := 0.0
+var _sub_t := 0.0
+var extra_markers: Array = []   # [pos, color, label, name]
+var cine := false
+
+func setup(w: GameWorld) -> void:
+	world = w
+	layer = 10
+	root = Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = UIStyle.theme()
+	add_child(root)
+	map_renderer = MapRenderer.new()
+	add_child(map_renderer)
+	map_tex = map_renderer.build(w.gen, w.builder.height_tex)
+	_build()
+	Game.notify.connect(notify)
+	Game.money_changed.connect(func(_m: int, d: int) -> void:
+		if d != 0:
+			notify(("+$%d" % d) if d > 0 else ("-$%d" % -d), 2.0, UIStyle.MONEY if d > 0 else Color(1, 0.4, 0.4)))
+	_money_shown = Game.money
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _build() -> void:
+	# minimap (bottom-left)
+	minimap = Minimap.new()
+	minimap.world = world
+	minimap.tex = map_tex
+	minimap.size = Vector2(300, 190)
+	minimap.anchor_top = 1.0
+	minimap.anchor_bottom = 1.0
+	minimap.position = Vector2(24, -250)
+	minimap.offset_top = -250
+	minimap.offset_bottom = -60
+	minimap.offset_left = 24
+	minimap.offset_right = 324
+	root.add_child(minimap)
+	var bars := VBoxContainer.new()
+	bars.anchor_top = 1.0
+	bars.anchor_bottom = 1.0
+	bars.offset_left = 24
+	bars.offset_top = -54
+	bars.offset_right = 324
+	bars.offset_bottom = -24
+	bars.add_theme_constant_override("separation", 3)
+	root.add_child(bars)
+	var hb := HBoxContainer.new()
+	bars.add_child(hb)
+	hp_bar = UIStyle.bar(Color(0.3, 0.85, 0.35), 148, 10)
+	armor_bar = UIStyle.bar(Color(0.35, 0.65, 1.0), 148, 10)
+	hb.add_child(hp_bar)
+	hb.add_child(armor_bar)
+	stamina_bar = UIStyle.bar(Color(0.95, 0.85, 0.3), 300, 5)
+	bars.add_child(stamina_bar)
+	district_l = UIStyle.label("", 22, Color.WHITE, true, 6)
+	district_l.anchor_top = 1.0
+	district_l.anchor_bottom = 1.0
+	district_l.offset_left = 336
+	district_l.offset_top = -64
+	root.add_child(district_l)
+	# top-right stats
+	var tr := VBoxContainer.new()
+	tr.anchor_left = 1.0
+	tr.anchor_right = 1.0
+	tr.offset_left = -360
+	tr.offset_right = -24
+	tr.offset_top = 18
+	tr.alignment = BoxContainer.ALIGNMENT_BEGIN
+	root.add_child(tr)
+	var star_row := HBoxContainer.new()
+	star_row.alignment = BoxContainer.ALIGNMENT_END
+	tr.add_child(star_row)
+	for i in 5:
+		var s := UIStyle.label("★", 34, Color(1, 1, 1, 0.15), false, 6)
+		star_row.add_child(s)
+		stars.append(s)
+	money_l = UIStyle.label("$0", 40, UIStyle.MONEY, true, 8)
+	money_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	tr.add_child(money_l)
+	weapon_l = UIStyle.label("", 22, Color.WHITE, false, 6)
+	weapon_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	tr.add_child(weapon_l)
+	time_l = UIStyle.label("", 24, Color.WHITE, true, 6)
+	time_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	tr.add_child(time_l)
+	weather_l = UIStyle.label("", 18, Color(0.85, 0.9, 1.0), false, 5)
+	weather_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	tr.add_child(weather_l)
+	timer_l = UIStyle.label("", 30, Color(1, 0.9, 0.4), true, 6)
+	timer_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	tr.add_child(timer_l)
+	# vehicle panel (bottom-right)
+	veh_panel = PanelContainer.new()
+	veh_panel.anchor_left = 1.0
+	veh_panel.anchor_right = 1.0
+	veh_panel.anchor_top = 1.0
+	veh_panel.anchor_bottom = 1.0
+	veh_panel.offset_left = -290
+	veh_panel.offset_right = -24
+	veh_panel.offset_top = -170
+	veh_panel.offset_bottom = -24
+	root.add_child(veh_panel)
+	var vv := VBoxContainer.new()
+	veh_panel.add_child(vv)
+	veh_name_l = UIStyle.label("", 18, Color(0.8, 0.85, 0.95))
+	vv.add_child(veh_name_l)
+	var sp := HBoxContainer.new()
+	vv.add_child(sp)
+	speed_l = UIStyle.label("0", 54, Color.WHITE, true)
+	sp.add_child(speed_l)
+	var kmh := UIStyle.label(" км/ч", 20, Color(0.8, 0.8, 0.85))
+	sp.add_child(kmh)
+	gear_l = UIStyle.label("", 26, UIStyle.ACCENT2, true)
+	gear_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gear_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	sp.add_child(gear_l)
+	var fr := HBoxContainer.new()
+	vv.add_child(fr)
+	fr.add_child(UIStyle.label("⛽", 16))
+	fuel_bar = UIStyle.bar(Color(1.0, 0.7, 0.2), 90, 8)
+	fr.add_child(fuel_bar)
+	fr.add_child(UIStyle.label("  🔧", 16))
+	vhp_bar = UIStyle.bar(Color(0.9, 0.3, 0.3), 90, 8)
+	fr.add_child(vhp_bar)
+	# objective (top-center)
+	objective_l = UIStyle.label("", 24, Color(1, 0.95, 0.75), false, 7)
+	objective_l.anchor_left = 0.5
+	objective_l.anchor_right = 0.5
+	objective_l.offset_left = -400
+	objective_l.offset_right = 400
+	objective_l.offset_top = 16
+	objective_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	objective_l.autowrap_mode = TextServer.AUTOWRAP_WORD
+	root.add_child(objective_l)
+	# notifications (top-left)
+	notify_box = VBoxContainer.new()
+	notify_box.offset_left = 24
+	notify_box.offset_top = 20
+	notify_box.offset_right = 520
+	root.add_child(notify_box)
+	# subtitle (bottom-center)
+	subtitle_l = RichTextLabel.new()
+	subtitle_l.bbcode_enabled = true
+	subtitle_l.fit_content = true
+	subtitle_l.scroll_active = false
+	subtitle_l.anchor_left = 0.5
+	subtitle_l.anchor_right = 0.5
+	subtitle_l.anchor_top = 1.0
+	subtitle_l.anchor_bottom = 1.0
+	subtitle_l.offset_left = -520
+	subtitle_l.offset_right = 520
+	subtitle_l.offset_top = -150
+	subtitle_l.offset_bottom = -60
+	subtitle_l.add_theme_font_size_override("normal_font_size", 24)
+	subtitle_l.add_theme_constant_override("outline_size", 7)
+	subtitle_l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	subtitle_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(subtitle_l)
+	# interaction prompt
+	prompt_l = UIStyle.label("", 22, Color.WHITE, false, 7)
+	prompt_l.anchor_left = 0.5
+	prompt_l.anchor_right = 0.5
+	prompt_l.anchor_top = 1.0
+	prompt_l.anchor_bottom = 1.0
+	prompt_l.offset_left = -400
+	prompt_l.offset_right = 400
+	prompt_l.offset_top = -210
+	prompt_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	root.add_child(prompt_l)
+	# big centre message
+	big_l = UIStyle.label("", 72, Color.WHITE, true, 14)
+	big_l.anchor_left = 0.5
+	big_l.anchor_right = 0.5
+	big_l.anchor_top = 0.5
+	big_l.anchor_bottom = 0.5
+	big_l.offset_left = -600
+	big_l.offset_right = 600
+	big_l.offset_top = -80
+	big_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	root.add_child(big_l)
+	crosshair = UIStyle.label("+", 30, Color(1, 1, 1, 0.9), false, 4)
+	crosshair.anchor_left = 0.5
+	crosshair.anchor_top = 0.5
+	crosshair.anchor_right = 0.5
+	crosshair.anchor_bottom = 0.5
+	crosshair.offset_left = -8
+	crosshair.offset_top = -22
+	root.add_child(crosshair)
+	fps_l = UIStyle.label("", 16, Color(0.6, 1, 0.6), false, 4)
+	fps_l.anchor_left = 0.5
+	fps_l.offset_top = 2
+	root.add_child(fps_l)
+	for i in 2:
+		var lb := ColorRect.new()
+		lb.color = Color.BLACK
+		lb.anchor_right = 1.0
+		if i == 0:
+			lb.offset_bottom = 0
+		else:
+			lb.anchor_top = 1.0
+			lb.anchor_bottom = 1.0
+		lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(lb)
+		letterbox.append(lb)
+	fade_rect = ColorRect.new()
+	fade_rect.color = Color(0, 0, 0, 0)
+	fade_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(fade_rect)
+
+func _process(delta: float) -> void:
+	var pl := world.player
+	if pl == null:
+		return
+	_money_shown = lerpf(_money_shown, float(Game.money), clampf(delta * 6.0, 0.0, 1.0))
+	if absf(_money_shown - Game.money) < 1.0:
+		_money_shown = Game.money
+	money_l.text = "$" + world.interactions._fmt(int(round(_money_shown)))
+	time_l.text = "%s  •  день %d" % [Game.time_string(), Game.day]
+	weather_l.text = world.sky.weather_name()
+	var w := Game.current_weapon
+	var wd: Dictionary = Weapons.DATA[w]
+	weapon_l.text = String(wd["name"]) + ("" if not wd.has("mag") else "   %d / %d" % [pl.mag_ammo(w), int(Game.ammo.get(w, 0))])
+	weapon_l.visible = pl.vehicle == null
+	var flashing := world.police.flashing() and fmod(Time.get_ticks_msec() / 1000.0, 0.6) < 0.3
+	for i in 5:
+		stars[i].add_theme_color_override("font_color", (Color(1, 0.85, 0.2) if not flashing else Color(1, 1, 1, 0.4)) if i < Game.wanted else Color(1, 1, 1, 0.12))
+	hp_bar.value = Game.health
+	armor_bar.value = Game.armor
+	armor_bar.visible = Game.armor > 0.5
+	stamina_bar.value = pl.stamina * 100.0
+	stamina_bar.visible = pl.stamina < 0.99
+	var v := pl.vehicle
+	veh_panel.visible = v != null
+	if v:
+		veh_name_l.text = String(v.spec["name"]) + ("   📻 " + Audio.station_name(Audio.radio_station) if Audio.radio_on else "")
+		if v.kind in ["heli", "plane"]:
+			speed_l.text = str(int(v.linear_velocity.length() * 3.6))
+			gear_l.text = "ВЫС %d м" % int(v.global_position.y)
+			if v.kind == "plane":
+				gear_l.text += "  ТЯГА %d%%" % int(v.plane_throttle * 100.0)
+		else:
+			speed_l.text = str(int(v.kmh()))
+			gear_l.text = "R" if v.gear == -1 else ("N" if absf(v.speed) < 0.3 else str(v.gear))
+		fuel_bar.value = Game.fuel * 100.0
+		vhp_bar.value = v.health / v.max_health * 100.0
+	crosshair.visible = pl.aiming and Game.current_weapon != "fists" and pl.vehicle == null
+	fps_l.visible = bool(Settings.g("show_fps"))
+	if fps_l.visible:
+		fps_l.text = "FPS %d  |  %.1f мс  |  объектов %d" % [Engine.get_frames_per_second(), 1000.0 / maxf(Engine.get_frames_per_second(), 1.0),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)]
+	# district name on entering a new district
+	_district_t -= delta
+	var d := WorldGen.district_at(pl.global_position.x, pl.global_position.z)
+	if d != _last_district:
+		_last_district = d
+		district_l.text = WorldGen.DISTRICT_NAMES[d]
+		_district_t = 4.0
+	district_l.modulate.a = clampf(_district_t, 0.0, 1.0)
+	_big_t -= delta
+	big_l.modulate.a = clampf(_big_t, 0.0, 1.0)
+	_sub_t -= delta
+	if _sub_t <= 0.0:
+		subtitle_l.text = ""
+	var mission_timer := world.missions.timer_text() if world.missions else ""
+	timer_l.text = mission_timer
+	var indoor := world.interactions.inside != null
+	minimap.visible = (overlay == null or not overlay.visible) and not indoor and not cine
+	veh_panel.visible = veh_panel.visible and not cine
+	for c in [money_l, time_l, weather_l, weapon_l]:
+		c.get_parent().visible = not cine
+	district_l.visible = not indoor
+
+func set_prompt(text: String) -> void:
+	prompt_l.text = ("[%s] %s" % [Settings.binding_text("interact"), text]) if text != "" else ""
+
+func notify(text: String, duration := 3.0, color := Color.WHITE) -> void:
+	var l := UIStyle.label(text, 20, color, false, 6)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD
+	l.custom_minimum_size = Vector2(480, 0)
+	notify_box.add_child(l)
+	if notify_box.get_child_count() > 5:
+		notify_box.get_child(0).queue_free()
+	var tw := l.create_tween()
+	tw.tween_interval(duration)
+	tw.tween_property(l, "modulate:a", 0.0, 0.5)
+	tw.tween_callback(l.queue_free)
+	Audio.play("notify", -14.0)
+
+func big_message(text: String, color := Color.WHITE, duration := 3.0) -> void:
+	big_l.text = text
+	big_l.add_theme_color_override("font_color", color)
+	_big_t = duration
+
+func subtitle(speaker: String, text: String, color: Color, duration: float) -> void:
+	if not bool(Settings.g("subtitles")):
+		return
+	subtitle_l.text = "[center][color=#%s]%s:[/color] %s[/center]" % [color.to_html(false), speaker, text] if speaker != "" else "[center]%s[/center]" % text
+	_sub_t = duration
+
+func set_objective(text: String, target := Vector3.INF) -> void:
+	objective_l.text = text
+	objective_target = target
+
+func gps_target() -> Vector3:
+	if objective_target != Vector3.INF:
+		return objective_target
+	return waypoint
+
+func set_waypoint(p: Vector3) -> void:
+	waypoint = p
+	if p != Vector3.INF:
+		notify("Метка установлена", 1.5)
+
+func markers() -> Array:
+	var out: Array = extra_markers.duplicate()
+	if world.missions:
+		out.append_array(world.missions.map_markers())
+	if world.activities:
+		out.append_array(world.activities.map_markers())
+	return out
+
+func letterbox_on(on: bool) -> void:
+	cine = on
+	for i in 2:
+		var lb := letterbox[i]
+		var tw := lb.create_tween()
+		if i == 0:
+			tw.tween_property(lb, "offset_bottom", 90.0 if on else 0.0, 0.5)
+		else:
+			tw.tween_property(lb, "offset_top", -90.0 if on else 0.0, 0.5)
+	for c in [minimap, veh_panel, prompt_l]:
+		c.visible = not on
+
+func fade(alpha: float, dur: float) -> void:
+	var tw := fade_rect.create_tween()
+	tw.tween_property(fade_rect, "color:a", alpha, dur)
+	await tw.finished
+
+# ---------------------------------------------------------------- menus / overlays
+func menu_open() -> bool:
+	return is_instance_valid(menu) or (overlay != null and overlay.visible)
+
+func open_menu(title: String, items: Array, on_close := Callable()) -> void:
+	close_menu()
+	menu = MenuPanel.new()
+	menu.anchor_left = 1.0
+	menu.anchor_right = 1.0
+	menu.offset_left = -520
+	menu.offset_top = 150
+	root.add_child(menu)
+	menu.open(title, items, on_close)
+	menu.closed.connect(_on_menu_closed)
+	world.player.input_enabled = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+func close_menu() -> void:
+	if is_instance_valid(menu):
+		menu.close()
+
+func _on_menu_closed() -> void:
+	menu = null
+	if overlay == null or not overlay.visible:
+		world.player.input_enabled = true
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _unhandled_input(event: InputEvent) -> void:
+	if is_instance_valid(menu):
+		return
+	if event.is_action_pressed("pause"):
+		get_viewport().set_input_as_handled()
+		if overlay and overlay.visible:
+			_close_overlay()
+		else:
+			open_pause()
+	elif event.is_action_pressed("map") and (overlay == null or not overlay.visible):
+		get_viewport().set_input_as_handled()
+		open_map()
+	elif event.is_action_pressed("map") and overlay and overlay.has_meta("map"):
+		_close_overlay()
+	elif event.is_action_pressed("phone") and (overlay == null or not overlay.visible):
+		get_viewport().set_input_as_handled()
+		open_phone()
+	elif event.is_action_pressed("quicksave"):
+		if world.try_save(0):
+			notify("Быстрое сохранение выполнено", 2.0)
+	elif event.is_action_pressed("toggle_fps"):
+		Settings.set_value("show_fps", not bool(Settings.g("show_fps")), false)
+
+func _open_overlay(pause_tree: bool) -> Control:
+	_close_overlay()
+	overlay = Control.new()
+	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay.process_mode = Node.PROCESS_MODE_ALWAYS
+	root.add_child(overlay)
+	get_tree().paused = pause_tree
+	world.player.input_enabled = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	return overlay
+
+func _close_overlay() -> void:
+	if overlay:
+		overlay.queue_free()
+		overlay = null
+	get_tree().paused = false
+	if world and world.player:
+		world.player.input_enabled = true
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func open_map() -> void:
+	var o := _open_overlay(true)
+	o.set_meta("map", true)
+	var bg := ColorRect.new()
+	bg.color = Color(0, 0, 0, 0.85)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	o.add_child(bg)
+	var m := Minimap.new()
+	m.full_map = true
+	m.world = world
+	m.tex = map_tex
+	m.set_anchors_preset(Control.PRESET_FULL_RECT)
+	m.offset_left = 40
+	m.offset_top = 70
+	m.offset_right = -40
+	m.offset_bottom = -40
+	m.pan = MapRenderer.world_to_map(world.player.global_position)
+	m.zoom = 1.0
+	m.process_mode = Node.PROCESS_MODE_ALWAYS
+	o.add_child(m)
+	var t := UIStyle.label("КАРТА САН-МИРАДО", 34, UIStyle.ACCENT, true, 6)
+	t.position = Vector2(40, 18)
+	o.add_child(t)
+	var h := UIStyle.label("Колесо — масштаб • Перетаскивание — сдвиг • Двойной клик — метка • ПКМ — убрать метку • M/Esc — закрыть", 17, Color(0.8, 0.8, 0.85))
+	h.position = Vector2(420, 30)
+	o.add_child(h)
+
+func open_phone() -> void:
+	var o := _open_overlay(false)
+	var ph := PanelContainer.new()
+	ph.anchor_left = 1.0
+	ph.anchor_right = 1.0
+	ph.anchor_top = 1.0
+	ph.anchor_bottom = 1.0
+	ph.offset_left = -360
+	ph.offset_right = -30
+	ph.offset_top = -560
+	ph.offset_bottom = -30
+	o.add_child(ph)
+	var v := VBoxContainer.new()
+	ph.add_child(v)
+	v.add_child(UIStyle.label("📱  %s" % Game.time_string(), 22, UIStyle.ACCENT2, true))
+	var apps := [
+		["Механик (доставить мою машину)", _phone_mechanic],
+		["Такси (поездка к метке)", _phone_taxi],
+		["Кошелёк", _phone_wallet],
+		["Задания", _phone_jobs],
+		["Недвижимость", _phone_property],
+		["Статистика", _phone_stats],
+		["Сохранить игру", open_save_menu],
+		["Закрыть телефон", _close_overlay],
+	]
+	for a in apps:
+		var cb: Callable = a[1]
+		var b := UIStyle.button(String(a[0]), func() -> void: cb.call(), 20)
+		v.add_child(b)
+	Audio.play("phone_beep", -6.0)
+
+func _phone_mechanic() -> void:
+	_close_overlay()
+	var items := []
+	for ov in Game.owned_vehicles:
+		var id := int(ov["id"])
+		var name := String(VehicleCatalog.spec(String(ov["model"]))["name"])
+		var kind := String(VehicleCatalog.spec(String(ov["model"]))["kind"])
+		if kind in ["boat", "heli", "plane"]:
+			continue
+		items.append({"text": "%s (%s)" % [name, ov.get("plate", "")], "price": 50, "act": func() -> void:
+			if Game.spend(50, "Механик"):
+				close_menu()
+				world.spawner.deliver_owned(id, world.player.global_position)
+				notify("Механик: «Машина ждёт на ближайшей дороге!»", 4.0)})
+	if items.is_empty():
+		items.append({"text": "У вас пока нет своих машин", "act": func() -> void: close_menu()})
+	open_menu("Механик", items)
+
+func _phone_taxi() -> void:
+	_close_overlay()
+	if waypoint == Vector3.INF:
+		notify("Сначала поставьте метку на карте (M)", 3.0)
+		return
+	var dist := world.player.global_position.distance_to(waypoint)
+	var cost := 20 + int(dist * 0.03)
+	open_menu("Такси «Жёлтый»", [{"text": "Поехать к метке (%d м)" % int(dist), "price": cost, "act": func() -> void:
+		if Game.wanted > 0:
+			notify("Таксист: «С копами на хвосте не повезу!»", 3.0)
+			return
+		if Game.spend(cost, "Такси"):
+			close_menu()
+			await fade(1.0, 0.5)
+			var rp := world.gen.nearest_road_point(waypoint)
+			world.teleport((rp[2] as Vector3) + Vector3(5, 0.5, 5), world.player.yaw)
+			Game.time_hours = fmod(Game.time_hours + dist / 8000.0, 24.0)
+			await fade(0.0, 0.5)}])
+
+func _phone_wallet() -> void:
+	_close_overlay()
+	var items := [{"text": "Баланс: $%s" % world.interactions._fmt(Game.money), "act": func() -> void: pass}]
+	for t in Game.transactions.slice(0, 14):
+		items.append({"text": "День %d  %s   %s$%d" % [int(t["d"]), String(t["r"]), "+" if int(t["a"]) > 0 else "-", absi(int(t["a"]))], "act": func() -> void: pass})
+	open_menu("Кошелёк", items)
+
+func _phone_jobs() -> void:
+	_close_overlay()
+	open_menu("Задания", world.missions.phone_items() + world.activities.phone_items())
+
+func _phone_property() -> void:
+	_close_overlay()
+	var items := []
+	for id in Game.owned_properties:
+		var info := PropertyCatalog.info(String(id))
+		items.append({"text": "%s%s" % [info.get("name", id), ("  (+$%d/день)" % int(info.get("income", 0))) if int(info.get("income", 0)) > 0 else ""],
+			"act": func() -> void:
+				close_menu()
+				set_waypoint(info.get("pos", Vector3.INF))})
+	for ov in Game.owned_vehicles:
+		items.append({"text": "🚗 " + String(VehicleCatalog.spec(String(ov["model"]))["name"]), "act": func() -> void: pass})
+	open_menu("Моя собственность", items)
+
+func _phone_stats() -> void:
+	_close_overlay()
+	var s := Game.stats
+	var items := []
+	var lines := [["Сюжетных миссий", "%d / 10" % Game.missions_done.filter(func(m: String) -> bool: return m.begins_with("story_")).size()],
+		["Ракушек найдено", "%d / %d" % [Game.collectibles.size(), world.gen.collectibles.size()]], ["Трюков выполнено", "%d / %d" % [Game.stunts_done.size(), world.gen.stunt_jumps.size()]],
+		["Выиграно гонок", str(Game.races_won.size())], ["Пройдено пешком, км", "%.1f" % (float(s["distance_walked"]) / 1000.0)],
+		["Проехано, км", "%.1f" % (float(s["distance_driven"]) / 1000.0)], ["Угнано машин", str(s["cars_stolen"])], ["Заработано всего", "$%d" % int(s["money_earned"])],
+		["Макс. розыск", "%d★" % int(s["wanted_max"])], ["Смертей", str(s["deaths"])], ["Арестов", str(s["arrests"])], ["Время в игре", "%d мин" % int(float(s["play_time"]) / 60.0)]]
+	for l in lines:
+		items.append({"text": "%s: %s" % [l[0], l[1]], "act": func() -> void: pass})
+	open_menu("Статистика", items)
+
+func open_save_menu() -> void:
+	_close_overlay()
+	var items := []
+	for slot in range(1, 6):
+		var d := Game.read_save(slot)
+		var desc := "пусто" if d.is_empty() else "%s, $%d, %s" % [String(d.get("saved_at", "")).replace("T", " "), int(d.get("money", 0)), "миссия %d" % (int(d.get("story_index", 0)) + 1)]
+		var sl := slot
+		items.append({"text": "Слот %d: %s" % [slot, desc], "act": func() -> void:
+			if world.try_save(sl):
+				close_menu()})
+	open_menu("Сохранение", items)
+
+func open_pause() -> void:
+	var o := _open_overlay(true)
+	var bg := ColorRect.new()
+	bg.color = Color(0.02, 0.02, 0.05, 0.75)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	o.add_child(bg)
+	var v := VBoxContainer.new()
+	v.position = Vector2(80, 120)
+	v.add_theme_constant_override("separation", 10)
+	o.add_child(v)
+	v.add_child(UIStyle.label("ПАУЗА", 56, UIStyle.ACCENT, true, 8))
+	v.add_child(UIStyle.label(WorldGen.DISTRICT_NAMES[WorldGen.district_at(world.player.global_position.x, world.player.global_position.z)] + "  •  " + Game.time_string(), 22))
+	for b in [["Продолжить", _close_overlay], ["Карта", func() -> void: open_map()], ["Сохранить игру", func() -> void:
+				get_tree().paused = false
+				open_save_menu()],
+			["Настройки", func() -> void:
+				var sp := SettingsPanel.new()
+				sp.position = Vector2(420, 60)
+				sp.process_mode = Node.PROCESS_MODE_ALWAYS
+				o.add_child(sp)],
+			["Выйти в главное меню", func() -> void:
+				_close_overlay()
+				get_tree().paused = false
+				get_tree().call_group("main", "return_to_menu")],
+			["Выйти из игры", func() -> void: get_tree().quit()]]:
+		var cb: Callable = b[1]
+		var btn := UIStyle.button(String(b[0]), cb, 26)
+		btn.custom_minimum_size = Vector2(320, 48)
+		btn.process_mode = Node.PROCESS_MODE_ALWAYS
+		v.add_child(btn)
+	var help := UIStyle.label(_controls_help(), 17, Color(0.85, 0.85, 0.9))
+	help.position = Vector2(80, 560)
+	o.add_child(help)
+
+func _controls_help() -> String:
+	return "WASD — движение/газ • Shift — бег • Пробел — прыжок/ручник • C — присесть • F — сесть/выйти • E — действие • ЛКМ/ПКМ — атака/прицел\nH — сигнал/сирена • L — фары • Z/X — поворотники • N/колесо — радио • V — камера • M — карта • Tab — телефон • F5 — сохранение"

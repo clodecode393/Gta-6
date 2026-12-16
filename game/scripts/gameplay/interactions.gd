@@ -1,0 +1,609 @@
+class_name Interactions
+extends Node3D
+## Doors, markers, interiors, shops and services.
+
+const DOOR_TYPES := ["food", "store", "bar", "club", "clothes", "guns", "dealer", "hotel", "hospital", "police", "bank", "mall", "tower",
+	"property", "airport", "marina", "hangar", "carwash", "taxi_co", "autoshop", "gas"]
+const DEALER_STOCK := {
+	"dealer_midtown": ["kronos", "bison", "strela", "vesper", "volt", "phantom", "grizzly", "skat", "chopper"],
+	"dealer_rust": ["bee", "mirado", "farmer", "courier", "ranger", "taxi", "bmx"],
+	"marina": ["jetski", "mako"],
+	"hangar": ["kolibri", "albatros"],
+}
+const FOOD := [["Бургер «Двойной»", 9, 30], ["Пицца «Маргарита»", 12, 40], ["Суши-сет", 22, 55], ["Тако", 6, 25], ["Кофе", 4, 10], ["Газировка", 2, 5]]
+const STORE := [["Сэндвич", 5, 20], ["Энергетик", 4, 8], ["Аптечка", 120, 100], ["Чипсы", 2, 5], ["Вода", 1, 4]]
+const BAR := [["Лимонад", 4, 5], ["Мохито (б/а)", 8, 10], ["Фирменный коктейль", 15, 15]]
+const COLORS := [["Красный", "b3261e"], ["Чёрный", "151515"], ["Белый", "eeeeee"], ["Синий", "2a4fa0"], ["Зелёный", "2e7d32"], ["Жёлтый", "f2c12e"],
+	["Оранжевый", "e8741a"], ["Фиолетовый", "6a2f8f"], ["Розовый", "e05a9b"], ["Серый", "777a80"], ["Бежевый", "c8b48a"], ["Бирюзовый", "1f9e9e"]]
+
+var gen: WorldGen
+var inside = null           # current interior dict
+var _interior_cache := {}
+var _interior_npcs: Array = []
+var _markers: Array[MeshInstance3D] = []
+var _t := 0.0
+var current: Dictionary = {}  # current interactable {text, action, poi}
+var _return_pos := Vector3.ZERO
+var _return_yaw := 0.0
+var _marker_mat: StandardMaterial3D
+
+func setup(g: WorldGen) -> void:
+	gen = g
+	PropertyCatalog.gen = g
+	_marker_mat = StandardMaterial3D.new()
+	_marker_mat.albedo_color = Color(1.0, 0.85, 0.2, 0.55)
+	_marker_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_marker_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_marker_mat.emission_enabled = true
+	_marker_mat.emission = Color(1.0, 0.8, 0.2)
+	for i in 12:
+		var m := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.9
+		cyl.bottom_radius = 0.9
+		cyl.height = 0.12
+		m.mesh = cyl
+		m.material_override = _marker_mat
+		m.visible = false
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(m)
+		_markers.append(m)
+
+func _exit_tree() -> void:
+	for k in _interior_cache.keys():
+		var root: Node = _interior_cache[k]["root"]
+		if root.has_meta("collider"):
+			(root.get_meta("collider") as StaticCollider).free_all()
+		if root.get_parent() == null:
+			root.free()
+
+func world() -> GameWorld:
+	return GameWorld.instance
+
+func _process(delta: float) -> void:
+	_t -= delta
+	if _t > 0.0:
+		return
+	_t = 0.15
+	var pl := world().player
+	if pl == null:
+		return
+	current = {}
+	var p := pl.global_position
+	if inside != null:
+		for pt in inside["points"]:
+			if (pt["pos"] as Vector3).distance_to(p) < 1.8:
+				current = {"text": pt["text"], "action": pt["action"], "poi": inside["poi"]}
+				break
+		_place_markers_interior()
+	else:
+		_place_markers(p, pl)
+		var best := 99.0
+		for poi in gen.pois:
+			var t := String(poi["type"])
+			if not t in DOOR_TYPES:
+				continue
+			var pp: Vector3 = poi["pos"]
+			var d := pp.distance_to(p)
+			if d > 40.0:
+				continue
+			if pl.vehicle:
+				if t in ["autoshop", "gas", "property", "carwash"]:
+					var dd := d
+					if t == "gas":
+						dd = _nearest_pump(p)
+					if dd < (9.0 if t != "gas" else 5.0) and dd < best:
+						best = dd
+						current = {"text": _vehicle_text(t, poi), "action": "veh_" + t, "poi": poi}
+			elif d < 2.2 and d < best:
+				best = d
+				current = {"text": _door_text(t, poi), "action": "door", "poi": poi}
+	world().hud.set_prompt(current.get("text", ""))
+
+func _nearest_pump(p: Vector3) -> float:
+	var best := 999.0
+	for pp in world().builder.landmarks.pump_points:
+		best = minf(best, (pp as Vector3).distance_to(p))
+	return best
+
+func _door_text(t: String, poi: Dictionary) -> String:
+	var name := String(poi["name"])
+	match t:
+		"property":
+			if Game.has_property(String(poi["id"])):
+				return "Войти: " + name + " (ваше)"
+			return "%s — купить за $%s" % [name, _fmt(int(poi.get("price", 0)))]
+		"carwash", "taxi_co":
+			if Game.has_property(String(poi["id"])):
+				return name + " (ваш бизнес, доход $%d/день)" % int(poi.get("income", 0))
+			return "Купить бизнес «%s» за $%s (доход $%d/день)" % [name, _fmt(int(poi.get("price", 0))), int(poi.get("income", 0))]
+		"club":
+			if not Game.has_property(String(poi["id"])):
+				return "Войти: %s   [Q — купить клуб за $%s]" % [name, _fmt(int(poi.get("price", 0)))]
+		"gas":
+			return "Магазин при заправке"
+		"autoshop":
+			return name + " (заезжайте на машине)"
+	return "Войти: " + name
+
+func _vehicle_text(t: String, poi: Dictionary) -> String:
+	match t:
+		"autoshop": return "Тюнинг и ремонт: " + String(poi["name"])
+		"gas": return "Заправиться (бак %d%%)" % int(Game.fuel * 100.0)
+		"property":
+			if Game.has_property(String(poi["id"])) and int(poi.get("garage", 0)) > 0:
+				return "Поставить машину в гараж"
+			return ""
+		"carwash": return "Помыть машину ($20)"
+	return ""
+
+func _place_markers(p: Vector3, pl: Player) -> void:
+	var list := []
+	for poi in gen.pois:
+		if not String(poi["type"]) in DOOR_TYPES:
+			continue
+		var d := (poi["pos"] as Vector3).distance_to(p)
+		if d < 70.0:
+			list.append([d, poi])
+	list.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for i in _markers.size():
+		var m := _markers[i]
+		if i < list.size():
+			var poi: Dictionary = list[i][1]
+			m.visible = true
+			var pp: Vector3 = poi["pos"]
+			if String(poi["type"]) == "gas":
+				m.visible = false
+				continue
+			m.global_position = pp + Vector3(0, 0.08, 0)
+			var big := String(poi["type"]) in ["autoshop"] and pl.vehicle != null
+			m.scale = Vector3.ONE * (3.0 if big else 1.0)
+		else:
+			m.visible = false
+
+func _place_markers_interior() -> void:
+	var pts: Array = inside["points"]
+	for i in _markers.size():
+		var m := _markers[i]
+		if i < pts.size():
+			m.visible = true
+			m.global_position = (pts[i]["pos"] as Vector3) + Vector3(0, 0.08, 0)
+			m.scale = Vector3.ONE * 0.6
+		else:
+			m.visible = false
+
+func _unhandled_input(event: InputEvent) -> void:
+	var pl := world().player
+	if pl == null or not pl.input_enabled or world().hud.menu_open():
+		return
+	if event.is_action_pressed("interact") and not current.is_empty():
+		get_viewport().set_input_as_handled()
+		_do(String(current["action"]), current.get("poi", {}))
+	elif event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).physical_keycode == KEY_Q and not current.is_empty():
+		var poi: Dictionary = current.get("poi", {})
+		if String(poi.get("type", "")) == "club" and not Game.has_property(String(poi["id"])):
+			_buy_business(poi)
+
+# =============================================================== actions
+func _do(action: String, poi: Dictionary) -> void:
+	var hud := world().hud
+	match action:
+		"door":
+			var t := String(poi["type"])
+			if t == "property" and not Game.has_property(String(poi["id"])):
+				_buy_property(poi)
+			elif t in ["carwash", "taxi_co"]:
+				if not Game.has_property(String(poi["id"])):
+					_buy_business(poi)
+				else:
+					Game.notify.emit("Это ваш бизнес. Доход поступает каждый день.", 3.0)
+			elif t == "autoshop":
+				Game.notify.emit("Заезжайте в мастерскую на машине.", 3.0)
+			else:
+				enter_interior(poi)
+		"exit":
+			leave_interior()
+		"shop_food": _food_menu("Меню", FOOD)
+		"shop_store": _food_menu("Магазин", STORE)
+		"shop_bar": _food_menu("Бар", BAR)
+		"dance":
+			world().player.body.play("dance", 0.2)
+			Game.notify.emit("Вы танцуете! (двигайтесь, чтобы остановиться)", 3.0)
+		"shop_clothes": _clothes_menu(poi)
+		"shop_hair": _hair_menu()
+		"shop_guns": _guns_menu()
+		"shop_dealer": _dealer_menu(poi, DEALER_STOCK.get(String(poi["id"]), DEALER_STOCK["dealer_midtown"]))
+		"shop_marina": _dealer_menu(poi, DEALER_STOCK["marina"])
+		"shop_hangar": _dealer_menu(poi, DEALER_STOCK["hangar"])
+		"hotel":
+			if Game.spend(250, "Номер в отеле"):
+				_sleep_and_save()
+		"bed":
+			_sleep_and_save()
+		"wardrobe": _clothes_menu({"id": "home", "tier": 0.0})
+		"tv":
+			Game.notify.emit("Новости: «Застройщик Виктор Кейн обещает «новое лицо» Ржавого квартала. Жители протестуют.»", 6.0)
+		"heal":
+			if Game.health >= Game.max_health:
+				Game.notify.emit("Вы здоровы.", 2.0)
+			elif Game.spend(150, "Лечение"):
+				Game.set_health(Game.max_health, Game.armor)
+		"police_desk":
+			if Game.wanted > 0:
+				var fine := 1000 * Game.wanted
+				if Game.spend(fine, "Штраф"):
+					world().police.reset_all()
+					Game.notify.emit("Штраф оплачен. Розыск снят.", 3.0)
+			else:
+				Game.notify.emit("Дежурный: «У нас к вам вопросов нет. Пока.»", 3.0)
+		"bank":
+			hud.open_menu("Банк «Сан-Мирадо Траст»", [
+				{"text": "Баланс: $%s" % _fmt(Game.money), "act": func() -> void: pass},
+				{"text": "Всего заработано: $%s" % _fmt(int(Game.stats["money_earned"])), "act": func() -> void: pass},
+				{"text": "Дневной доход от бизнеса: $%s" % _fmt(_income_total()), "act": func() -> void: pass},
+			])
+		"info":
+			Game.notify.emit("Аэропорт: самолёты и вертолёты продаются в Ангаре №3.", 4.0)
+		"elevator":
+			var kt: Dictionary = gen.poi_by_id.get("kane_tower", {})
+			if kt.has("roof"):
+				leave_interior(true)
+				world().teleport((kt["roof"] as Vector3) + Vector3(6, 0.5, 6), 0.0)
+		"veh_autoshop": _tuning_menu(poi)
+		"veh_gas": _refuel()
+		"veh_property": _store_in_garage(poi)
+		"veh_carwash":
+			if Game.spend(20, "Автомойка"):
+				for mi in [world().player.vehicle.body_mi, world().player.vehicle.lod_mi]:
+					mi.set_instance_shader_parameter("dirt", 0.0)
+				Game.notify.emit("Машина сияет!", 2.0)
+
+func _fmt(n: int) -> String:
+	var s := str(absi(n))
+	var out := ""
+	while s.length() > 3:
+		out = " " + s.substr(s.length() - 3) + out
+		s = s.substr(0, s.length() - 3)
+	return ("-" if n < 0 else "") + s + out
+
+func _income_total() -> int:
+	var t := 0
+	for id in Game.owned_properties:
+		t += PropertyCatalog.daily_income(String(id))
+	return t
+
+# =============================================================== interiors
+func enter_interior(poi: Dictionary) -> void:
+	var t := String(poi["type"])
+	var itype := t
+	if t == "gas":
+		itype = "store"
+	var pl := world().player
+	_return_pos = (poi["pos"] as Vector3) + Vector3((poi.get("face", Vector2(0, 1)) as Vector2).x, 0.3, (poi.get("face", Vector2(0, 1)) as Vector2).y) * 2.0
+	_return_yaw = float(poi["yaw"]) + PI
+	await world().hud.fade(1.0, 0.35)
+	var key := String(poi["id"])
+	var it: Dictionary
+	if _interior_cache.has(key):
+		it = _interior_cache[key]
+	else:
+		it = Interiors.build(itype, poi)
+		it["poi"] = poi
+		_interior_cache[key] = it
+	if (it["root"] as Node).get_parent() == null:
+		add_child(it["root"])
+	inside = it
+	Audio.play("door_open", -6.0)
+	pl.indoor = true
+	world().teleport(it["spawn"], 0.0)
+	pl.global_position = it["spawn"]
+	pl.yaw = 0.0
+	_spawn_interior_npcs(it)
+	world().sky.indoor = true
+	world().sky.sun.visible = false
+	world().traffic.process_mode = Node.PROCESS_MODE_DISABLED
+	world().peds.process_mode = Node.PROCESS_MODE_DISABLED
+	if itype in ["club", "bar"]:
+		Audio.radio_station = 0
+		Audio.radio_enable(true)
+	elif itype in ["store", "food", "mall", "clothes"]:
+		Audio.radio_station = 3
+		Audio.radio_enable(true)
+	await world().hud.fade(0.0, 0.35)
+
+func _spawn_interior_npcs(it: Dictionary) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	for n in it["npcs"]:
+		var look := Humanoid.random_look(rng)
+		if n[3] == "cop":
+			pass
+		var p := world().peds.spawn_npc(n[0], look, "interior")
+		p.rotation.y = float(n[1])
+		p.play(String(n[2]))
+		p.y_off = 0.0
+		if n[3] == "cop":
+			p.set_cop(true)
+			p.armed = false
+		_interior_npcs.append(p)
+
+func leave_interior(silent := false) -> void:
+	if inside == null:
+		return
+	if not silent:
+		await world().hud.fade(1.0, 0.3)
+	for p in _interior_npcs:
+		if is_instance_valid(p):
+			world().peds.recycle(p)
+	_interior_npcs.clear()
+	var root: Node = inside["root"]
+	if root.get_parent():
+		remove_child(root)
+	inside = null
+	var pl := world().player
+	pl.indoor = false
+	world().sky.indoor = false
+	world().sky.sun.visible = true
+	world().traffic.process_mode = Node.PROCESS_MODE_INHERIT
+	world().peds.process_mode = Node.PROCESS_MODE_INHERIT
+	Audio.radio_enable(false)
+	if not silent:
+		world().teleport(_return_pos, _return_yaw)
+		Audio.play("door_open", -6.0)
+		await world().hud.fade(0.0, 0.3)
+
+func _sleep_and_save() -> void:
+	var hud := world().hud
+	await hud.fade(1.0, 0.6)
+	Game.time_hours = fmod(Game.time_hours + 8.0, 24.0)
+	Game.set_health(Game.max_health, Game.armor)
+	await get_tree().create_timer(0.5).timeout
+	await hud.fade(0.0, 0.6)
+	hud.open_save_menu()
+
+# =============================================================== shops
+func _food_menu(title: String, list: Array) -> void:
+	var items := []
+	for f in list:
+		var price: int = f[1]
+		var hp: int = f[2]
+		var name: String = f[0]
+		items.append({"text": "%s  (+%d здоровья)" % [name, hp], "price": price, "act": func() -> void:
+			if Game.spend(price, name):
+				Game.set_health(minf(Game.health + hp, Game.max_health), Game.armor)
+				Game.notify.emit("Вкусно! +%d здоровья" % hp, 2.0)})
+	world().hud.open_menu(title, items)
+
+func _guns_menu() -> void:
+	var items := []
+	for id in Weapons.ORDER:
+		if id == "fists":
+			continue
+		var d: Dictionary = Weapons.DATA[id]
+		var wid: String = id
+		if not Game.weapons.has(id):
+			items.append({"text": "Купить: " + String(d["name"]), "price": int(d["price"]), "act": func() -> void:
+				if Game.spend(int(d["price"]), String(d["name"])):
+					Game.give_weapon(wid, int(d.get("ammo_pack", 0)) * 2)
+					Game.current_weapon = wid
+					world().player._update_weapon_mesh()
+					Game.notify.emit("Куплено: " + String(d["name"]), 2.0)
+					_guns_menu()})
+		elif d.has("ammo_price"):
+			items.append({"text": "Патроны: %s (+%d)" % [d["name"], int(d["ammo_pack"])], "price": int(d["ammo_price"]), "act": func() -> void:
+				if Game.spend(int(d["ammo_price"]), "Патроны"):
+					Game.ammo[wid] = int(Game.ammo.get(wid, 0)) + int(d["ammo_pack"])})
+	items.append({"text": "Бронежилет (100 брони)", "price": 500, "act": func() -> void:
+		if Game.spend(500, "Бронежилет"):
+			Game.set_health(Game.health, 100.0)})
+	world().hud.open_menu("Оружейный магазин", items)
+
+func _tier(poi: Dictionary) -> float:
+	var id := String(poi.get("id", ""))
+	if id.contains("downtown"):
+		return 3.0
+	if id.contains("rust"):
+		return 0.5
+	if id == "home":
+		return 0.0
+	return 1.0
+
+func _clothes_menu(poi: Dictionary) -> void:
+	var tier := _tier(poi)
+	var orig := Game.outfit.duplicate()
+	var items := []
+	var parts := [["shirt_color", "Верх", 80], ["pants_color", "Низ", 60], ["shoes_color", "Обувь", 50], ["hat_color", "Головной убор", 30]]
+	for part in parts:
+		var key: String = part[0]
+		var label: String = part[1]
+		var base: int = part[2]
+		items.append({"text": "— %s —" % label, "act": func() -> void: pass})
+		for c in COLORS:
+			var hex: String = c[1]
+			var price := int(base * tier)
+			items.append({"text": "%s: %s" % [label, c[0]], "price": price, "color": Color(hex),
+				"hover": func() -> void:
+					Game.outfit[key] = hex
+					if key == "hat_color":
+						Game.outfit["hat"] = true
+					world().player.apply_look(),
+				"act": func() -> void:
+					if price == 0 or Game.spend(price, "Одежда"):
+						orig = Game.outfit.duplicate()
+						Game.notify.emit("Отлично смотрится!", 1.5)})
+	var styles := [["Майка", "sleeves", 0], ["Футболка", "sleeves", 1], ["Рубашка с длинным рукавом", "sleeves", 2], ["Шорты", "legs", 0], ["Брюки", "legs", 1],
+		["Без головного убора", "hat", false], ["Кепка", "hat", true]]
+	items.append({"text": "— Фасон —", "act": func() -> void: pass})
+	for s in styles:
+		var k2: String = s[1]
+		var val = s[2]
+		var price2 := int(40 * tier)
+		items.append({"text": String(s[0]), "price": price2,
+			"hover": func() -> void:
+				Game.outfit[k2] = val
+				world().player.apply_look(),
+			"act": func() -> void:
+				if price2 == 0 or Game.spend(price2, "Одежда"):
+					orig = Game.outfit.duplicate()})
+	world().hud.open_menu("Одежда", items, func() -> void:
+		Game.outfit = orig
+		world().player.apply_look())
+
+func _hair_menu() -> void:
+	var orig := Game.appearance.duplicate()
+	var items := []
+	var names := {"short": "Короткая", "long": "Длинные волосы", "bald": "Налысо", "bun": "Пучок", "buzz": "Ёжик", "curly": "Кудри"}
+	for h in Humanoid.HAIRS:
+		var hh: String = h
+		items.append({"text": "Стрижка: " + String(names.get(h, h)), "price": 60,
+			"hover": func() -> void:
+				Game.appearance["hair"] = hh
+				world().player.apply_look(),
+			"act": func() -> void:
+				if Game.spend(60, "Парикмахер"):
+					orig = Game.appearance.duplicate()})
+	for i in Humanoid.HAIR_COLORS.size():
+		var hc: Color = Humanoid.HAIR_COLORS[i]
+		items.append({"text": "Цвет волос #%d" % (i + 1), "price": 40, "color": hc,
+			"hover": func() -> void:
+				Game.appearance["hair_color"] = hc.to_html(false)
+				world().player.apply_look(),
+			"act": func() -> void:
+				if Game.spend(40, "Окрашивание"):
+					orig = Game.appearance.duplicate()})
+	world().hud.open_menu("Парикмахерская", items, func() -> void:
+		Game.appearance = orig
+		world().player.apply_look())
+
+func _dealer_menu(poi: Dictionary, stock: Array) -> void:
+	var items := []
+	for m in stock:
+		var s := VehicleCatalog.spec(m)
+		var model: String = m
+		items.append({"text": "%s — %d км/ч" % [s["name"], int(s["top"])], "price": int(s["price"]), "act": func() -> void:
+			if Game.spend(int(s["price"]), "Покупка: " + String(s["name"])):
+				var c: Color = VehicleCatalog.PALETTE[randi() % VehicleCatalog.PALETTE.size()]
+				var rec := Game.add_owned_vehicle(model, c, Color(0.9, 0.9, 0.9))
+				world().hud.close_menu()
+				leave_interior()
+				await get_tree().create_timer(1.0).timeout
+				var pos: Vector3 = (poi["pos"] as Vector3) + Vector3((poi.get("face", Vector2(0, 1)) as Vector2).x, 0.6, (poi.get("face", Vector2(0, 1)) as Vector2).y) * 9.0
+				if s["kind"] == "boat":
+					var bs: Array = world().builder.landmarks.boat_spawns
+					pos = bs[0][0] if not bs.is_empty() else pos
+				elif s["kind"] in ["heli", "plane"]:
+					var ps: Array = world().builder.landmarks.plane_spawns if s["kind"] == "plane" else world().builder.landmarks.heli_spawns
+					pos = ps[0][0] if not ps.is_empty() else pos
+				world().spawner.spawn_owned(int(rec["id"]), pos, 0.0)
+				Game.notify.emit("Поздравляем с покупкой! %s ждёт вас снаружи." % s["name"], 5.0)
+				Game.save_game(0)})
+	world().hud.open_menu(String(poi.get("name", "Салон")), items)
+
+func _tuning_menu(poi: Dictionary) -> void:
+	var v := world().player.vehicle
+	if v == null:
+		return
+	var items := []
+	var dmg := v.max_health - v.health
+	items.append({"text": "Ремонт", "price": int(dmg * 1.5) + 50, "act": func() -> void:
+		if Game.spend(int(dmg * 1.5) + 50, "Ремонт"):
+			v.repair()
+			Game.notify.emit("Машина как новая!", 2.0)})
+	items.append({"text": "Перекраска (сбросит розыск, если вас не видят)", "price": 250, "act": func() -> void:
+		if Game.spend(250, "Перекраска"):
+			v.set_colors(Color(COLORS[randi() % COLORS.size()][1]), v.color2)
+			if Game.wanted > 0 and not world().police.seen:
+				world().police.clear_wanted()
+				Game.notify.emit("Перекрашено. Полиция вас потеряла!", 3.0)
+			else:
+				Game.notify.emit("Перекрашено.", 2.0)})
+	for c in COLORS:
+		var hex: String = c[1]
+		items.append({"text": "Основной цвет: " + String(c[0]), "price": 150, "color": Color(hex), "act": func() -> void:
+			if Game.spend(150, "Покраска"):
+				v.set_colors(Color(hex), v.color2)
+				_persist(v)})
+	for c2 in COLORS.slice(0, 6):
+		var hex2: String = c2[1]
+		items.append({"text": "Второй цвет: " + String(c2[0]), "price": 100, "color": Color(hex2), "act": func() -> void:
+			if Game.spend(100, "Покраска"):
+				v.set_colors(v.color1, Color(hex2))
+				_persist(v)})
+	var ups := [["engine", "Двигатель", [2500, 6000, 11000]], ["brakes", "Тормоза", [1200, 3000, 6000]], ["suspension", "Подвеска", [1500, 3500, 7000]],
+		["armor", "Броня", [3000, 7000, 12000]], ["turbo", "Турбонаддув", [15000]]]
+	for u in ups:
+		var key: String = u[0]
+		var prices: Array = u[2]
+		var lvl := int(v.upgrades.get(key, 0))
+		if lvl < prices.size():
+			var pr: int = prices[lvl]
+			items.append({"text": "%s: уровень %d" % [u[1], lvl + 1], "price": pr, "act": func() -> void:
+				if Game.spend(pr, String(u[1])):
+					var up := v.upgrades.duplicate()
+					up[key] = int(up.get(key, 0)) + 1
+					v.apply_upgrades(up)
+					_persist(v)
+					world().hud.close_menu()
+					_tuning_menu(poi)})
+		else:
+			items.append({"text": "%s: максимум" % u[1], "disabled": true, "act": func() -> void: pass})
+	world().hud.open_menu(String(poi["name"]), items)
+
+func _persist(v: Vehicle) -> void:
+	if v.owned_id >= 0:
+		var d := Game.get_owned_vehicle(v.owned_id)
+		d["color"] = v.color1.to_html(false)
+		d["color2"] = v.color2.to_html(false)
+		d["upgrades"] = v.upgrades.duplicate()
+
+func _refuel() -> void:
+	var need := 1.0 - Game.fuel
+	var cost := maxi(1, int(need * 60.0))
+	if need < 0.02:
+		Game.notify.emit("Бак полон.", 2.0)
+		return
+	if Game.spend(cost, "Топливо"):
+		Game.fuel = 1.0
+		Game.notify.emit("Заправлено на $%d" % cost, 2.0)
+
+func _buy_property(poi: Dictionary) -> void:
+	var price := int(poi.get("price", 0))
+	world().hud.open_menu(String(poi["name"]), [
+		{"text": "Купить недвижимость (точка сохранения, гараж на %d мест)" % int(poi.get("garage", 0)), "price": price, "act": func() -> void:
+			if Game.spend(price, "Недвижимость: " + String(poi["name"])):
+				Game.owned_properties.append(String(poi["id"]))
+				Game.spawn_point = String(poi["id"])
+				world().hud.close_menu()
+				world().hud.big_message("НЕДВИЖИМОСТЬ КУПЛЕНА", Color(0.3, 0.9, 0.4), 3.0)},
+		{"text": "Отказаться", "act": func() -> void: world().hud.close_menu()}])
+
+func _buy_business(poi: Dictionary) -> void:
+	var price := int(poi.get("price", 0))
+	world().hud.open_menu(String(poi["name"]), [
+		{"text": "Купить бизнес (доход $%d в день)" % int(poi.get("income", 0)), "price": price, "act": func() -> void:
+			if Game.spend(price, "Бизнес: " + String(poi["name"])):
+				Game.owned_properties.append(String(poi["id"]))
+				world().hud.close_menu()
+				world().hud.big_message("БИЗНЕС КУПЛЕН", Color(0.3, 0.9, 0.4), 3.0)},
+		{"text": "Отказаться", "act": func() -> void: world().hud.close_menu()}])
+
+func _store_in_garage(poi: Dictionary) -> void:
+	var v := world().player.vehicle
+	if v == null:
+		return
+	if v.owned_id < 0:
+		if v.kind != "car" and v.kind != "bike":
+			return
+		var garage_count := 0
+		for ov in Game.owned_vehicles:
+			garage_count += 1
+		var rec := Game.add_owned_vehicle(v.model_id, v.color1, v.color2)
+		rec["upgrades"] = v.upgrades.duplicate()
+		v.owned_id = int(rec["id"])
+		world().spawner.owned_spawned[v.owned_id] = v
+		Game.notify.emit("Машина теперь ваша и хранится в гараже!", 4.0)
+	world().spawner.save_owned_state()
+	world().player.exit_vehicle(true)
+	world().spawner.owned_spawned.erase(v.owned_id)
+	v.queue_free()
+	Game.notify.emit("Машина поставлена в гараж. Вызвать её можно через телефон (Механик).", 4.0)

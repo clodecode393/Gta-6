@@ -17,6 +17,11 @@ var debris: Array[RigidBody3D] = []
 var parking := {}         # key -> Array[[pos, yaw]] street-side parking slots
 var budget_usec := 3000
 
+func _exit_tree() -> void:
+	for k in loaded.keys():
+		(loaded[k]["col"] as StaticCollider).free_all()
+	loaded.clear()
+
 func setup(g: WorldGen, w: WorldBuilder) -> void:
 	gen = g
 	wb = w

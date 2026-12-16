@@ -71,23 +71,22 @@ func _ready() -> void:
 	sun.shadow_bias = 0.04
 	sun.shadow_normal_bias = 1.5
 	add_child(sun)
-	_make_rain()
-	weather = Game.weather if Game.weather in WEATHERS else "clear"
-	_set_target(weather)
-	cur = target.duplicate()
-	apply_settings()
-	Settings.changed.connect(apply_settings)
 	for i in 16:
 		var l := OmniLight3D.new()
 		l.light_color = Color(1.0, 0.82, 0.55)
-		l.omni_range = 22.0
+		l.omni_range = 26.0
 		l.light_energy = 0.0
 		l.omni_attenuation = 1.2
 		l.shadow_enabled = false
 		l.visible = false
 		add_child(l)
 		street_lights.append(l)
-
+	_make_rain()
+	weather = Game.weather if Game.weather in WEATHERS else "clear"
+	_set_target(weather)
+	cur = target.duplicate()
+	apply_settings()
+	Settings.changed.connect(apply_settings)
 func apply_settings() -> void:
 	var sq := int(Settings.g("shadow_quality"))
 	var lq := int(Settings.g("lighting_quality"))
@@ -232,7 +231,9 @@ func _update_sun() -> void:
 	sky_mat.set_shader_parameter("moon_dir", Vector3(0.3, 0.6, -0.7))
 	env.fog_light_color = hz
 	env.fog_density = float(cur["fog"]) * (1.0 + night * 0.5)
-	env.ambient_light_energy = lerpf(1.0, 0.5, night) * (1.0 - dark * 0.2) + flash
+	env.ambient_light_energy = lerpf(1.0, 0.9, night) * (1.0 - dark * 0.2) + flash
+	env.ambient_light_sky_contribution = lerpf(0.75, 0.25, night)
+	env.ambient_light_color = Color(0.11, 0.13, 0.21)
 	env.tonemap_exposure = lerpf(0.95, 1.15, night)
 	var lights := clampf(smoothstep(0.25, -0.02, elev) + dark * 0.6, 0.0, 1.0)
 	lights_on = lights
@@ -292,6 +293,6 @@ func _update_street_lights(delta: float) -> void:
 		if i < lamps.size() and bool(l.get_meta("allowed", false)):
 			l.visible = true
 			l.global_position = lamps[i]
-			l.light_energy = 1.6 * on
+			l.light_energy = 2.4 * on
 		else:
 			l.visible = false

@@ -1,0 +1,193 @@
+class_name VehicleSpawner
+extends Node3D
+## Parked cars, special vehicles (boats, aircraft, bikes), player-owned vehicles and abandoned-car cleanup.
+
+var gen: WorldGen
+var streamer: Streamer
+var landmarks: Landmarks
+var parked := {}          # slot key -> Vehicle
+var loose: Array[Vehicle] = []
+var specials := {}        # key -> Vehicle
+var owned_spawned := {}   # owned id -> Vehicle
+var _t := 0.0
+var _rng := RandomNumberGenerator.new()
+var special_points: Array = []
+
+func setup(g: WorldGen, s: Streamer, lm: Landmarks) -> void:
+	gen = g
+	streamer = s
+	landmarks = lm
+	_rng.randomize()
+	# fixed special vehicle points
+	for i in lm.boat_spawns.size():
+		var b: Array = lm.boat_spawns[i]
+		special_points.append(["boat_%d" % i, b[0], b[1], "mako" if i % 3 != 2 else "jetski"])
+	for i in lm.plane_spawns.size():
+		var p: Array = lm.plane_spawns[i]
+		special_points.append(["plane_%d" % i, p[0], p[1], "albatros"])
+	for i in lm.heli_spawns.size():
+		var h: Array = lm.heli_spawns[i]
+		special_points.append(["heli_%d" % i, h[0], h[1], "kolibri"])
+	var kt: Dictionary = gen.poi_by_id.get("kane_tower", {})
+	if kt.has("roof"):
+		special_points.append(["heli_kane", (kt["roof"] as Vector3) + Vector3(0, 0.6, 0), 0.0, "kolibri"])
+	# bicycles & scooters along the beach and in parks
+	for k in 6:
+		var z := -1500.0 + k * 520.0
+		special_points.append(["bmx_%d" % k, Vector3(WorldGen.coast_x(z) - 132.0, gen.height_at(WorldGen.coast_x(z) - 132.0, z) + 0.3, z), PI * 0.5, "bmx"])
+	# a few bikes / off-roaders at the mountain & farm roads
+	special_points.append(["ranger_mtn", Vector3(-2880, gen.height_at(-2880, -1200) + 0.6, -1200), 0.0, "ranger"])
+	special_points.append(["skat_farm", Vector3(10, gen.height_at(10, -1800) + 0.6, -1800), 0.0, "skat"])
+
+func _physics_process(delta: float) -> void:
+	_t -= delta
+	if _t > 0.0:
+		return
+	_t = 0.6
+	var pl := get_tree().get_first_node_in_group("player") as Player
+	if pl == null:
+		return
+	var c := pl.global_position
+	_update_parked(c)
+	_update_specials(c, pl)
+	_cleanup_loose(c, pl)
+
+func _update_parked(c: Vector3) -> void:
+	var limit := int(Settings.car_count() * 0.6) + 4
+	var cam := get_viewport().get_camera_3d()
+	# despawn far ones
+	for k in parked.keys():
+		var v: Vehicle = parked[k]
+		if not is_instance_valid(v):
+			parked.erase(k)
+			continue
+		if v.mode != Vehicle.Mode.PARKED:
+			parked.erase(k)
+			track_loose(v)
+			continue
+		if v.global_position.distance_to(c) > 170.0:
+			v.queue_free()
+			parked.erase(k)
+	if parked.size() >= limit:
+		return
+	var slots := streamer.parking_slots_near(c, 140.0)
+	for s in gen.parking_spots:
+		if (s["pos"] as Vector3).distance_to(c) < 140.0:
+			slots.append([s["pos"], s["yaw"]])
+	slots.shuffle()
+	var added := 0
+	for s in slots:
+		if parked.size() >= limit or added >= 3:
+			break
+		var pos: Vector3 = s[0]
+		var key := "%d_%d" % [roundi(pos.x * 2.0), roundi(pos.z * 2.0)]
+		if parked.has(key):
+			continue
+		var d := pos.distance_to(c)
+		if d < 35.0:
+			continue
+		if cam and d < 90.0 and (pos - cam.global_position).normalized().dot(-cam.global_basis.z) > 0.4:
+			continue
+		if _rng.randf() < 0.45:
+			parked[key] = null
+			continue
+		var model: String = VehicleCatalog.TRAFFIC_COMMON[_rng.randi() % VehicleCatalog.TRAFFIC_COMMON.size()]
+		var dist := WorldGen.district_at(pos.x, pos.z)
+		if dist == WorldGen.D.HILLS or dist == WorldGen.D.BUSINESS:
+			model = VehicleCatalog.TRAFFIC_RICH[_rng.randi() % VehicleCatalog.TRAFFIC_RICH.size()]
+		if model == "taxi":
+			model = "mirado"
+		var v2 := spawn(model, pos + Vector3(0, 0.05, 0), float(s[1]), Vehicle.Mode.PARKED)
+		parked[key] = v2
+		added += 1
+
+func _update_specials(c: Vector3, pl: Player) -> void:
+	for sp in special_points:
+		var key: String = sp[0]
+		var pos: Vector3 = sp[1]
+		var d := pos.distance_to(c)
+		if d < 220.0 and not specials.has(key):
+			var v := spawn(sp[3], pos, float(sp[2]), Vehicle.Mode.PARKED if VehicleCatalog.spec(sp[3])["kind"] != "boat" else Vehicle.Mode.WRECK)
+			v.set_meta("free", sp[3] == "bmx")
+			specials[key] = v
+		elif d > 320.0 and specials.has(key):
+			var v2: Vehicle = specials[key]
+			if is_instance_valid(v2) and v2.driver == null and v2.global_position.distance_to(c) > 300.0:
+				v2.queue_free()
+			specials.erase(key)
+
+func spawn(model: String, pos: Vector3, yaw: float, mode: int, c1 := Color(-1, 0, 0), c2 := Color(0.9, 0.9, 0.9)) -> Vehicle:
+	var v := Vehicle.new()
+	var col: Color = c1 if c1.r >= 0.0 else VehicleCatalog.PALETTE[_rng.randi() % VehicleCatalog.PALETTE.size()]
+	v.setup(model, col, c2)
+	v.add_to_group("vehicles")
+	add_child(v)
+	v.global_transform = Transform3D(Basis(Vector3.UP, yaw), pos)
+	v.set_mode(mode)
+	return v
+
+func track_loose(v: Vehicle) -> void:
+	if not loose.has(v) and v.owned_id < 0:
+		loose.append(v)
+	if v.get_parent() != self and v.get_parent() != null and not v.is_in_group("police_units"):
+		pass
+
+func _cleanup_loose(c: Vector3, pl: Player) -> void:
+	for i in range(loose.size() - 1, -1, -1):
+		var v := loose[i]
+		if not is_instance_valid(v):
+			loose.remove_at(i)
+			continue
+		if v.driver != null:
+			continue
+		if v.mode == Vehicle.Mode.DRIVEN and v.ai == null:
+			v.throttle = 0.0
+			v.brake = 0.5
+		if v.global_position.distance_to(c) > 280.0 and not v.has_meta("mission"):
+			v.queue_free()
+			loose.remove_at(i)
+
+# ------------------------------------------------------------------ owned vehicles
+func spawn_owned(id: int, pos: Vector3, yaw: float) -> Vehicle:
+	var d := Game.get_owned_vehicle(id)
+	if d.is_empty():
+		return null
+	if owned_spawned.has(id) and is_instance_valid(owned_spawned[id]):
+		var old: Vehicle = owned_spawned[id]
+		if old.driver == null:
+			old.queue_free()
+		else:
+			return old
+	var v := spawn(String(d["model"]), pos, yaw, Vehicle.Mode.DRIVEN, Color(String(d["color"])), Color(String(d["color2"])))
+	v.owned_id = id
+	v.apply_upgrades(d.get("upgrades", {}))
+	v.health = float(d.get("health", 1000.0))
+	v.set_meta("plate", d.get("plate", ""))
+	owned_spawned[id] = v
+	v.brake = 1.0
+	return v
+
+func save_owned_state() -> void:
+	for id in owned_spawned.keys():
+		var v: Vehicle = owned_spawned[id]
+		if is_instance_valid(v):
+			var d := Game.get_owned_vehicle(int(id))
+			if not d.is_empty():
+				d["health"] = maxf(v.health, 300.0)
+				d["color"] = v.color1.to_html(false)
+				d["color2"] = v.color2.to_html(false)
+				d["upgrades"] = v.upgrades.duplicate()
+
+## Mechanic delivers an owned car to the nearest road near the player
+func deliver_owned(id: int, near: Vector3) -> Vehicle:
+	var rp := gen.nearest_road_point(near + Vector3(15, 0, 15))
+	var pos: Vector3 = rp[2]
+	var e: int = rp[0]
+	var yaw := 0.0
+	if e >= 0:
+		var ed: Dictionary = gen.edges[e]
+		var dir := gen.edge_dir(e, ed["a"])
+		pos += Vector3(-dir.z, 0, dir.x) * 4.0
+		yaw = atan2(-dir.x, -dir.z)
+	pos.y = gen.height_at(pos.x, pos.z) + 0.6
+	return spawn_owned(id, pos, yaw)

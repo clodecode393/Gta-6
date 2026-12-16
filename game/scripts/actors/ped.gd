@@ -1,0 +1,421 @@
+class_name Ped
+extends AnimatableBody3D
+## A pedestrian (or police officer on foot). Logic is driven by PedManager/PoliceManager at LOD-dependent rates.
+
+enum S {WALK, WAIT_CROSS, CROSS, IDLE, CHAT, FLEE, COWER, DEAD, KNOCKED, FIGHT, CALL, TALK, GOTO, HANDS_UP, BEACH, COP_CHASE, COP_SHOOT, VANISH}
+
+var body: Humanoid
+var look := {}
+var female := false
+var state := S.WALK
+var cell := {}
+var rect := Rect2()
+var t := 0.0
+var dir := 1.0
+var speed := 1.3
+var timer := 0.0
+var health := 100.0
+var threat := Vector3.ZERO
+var target := Vector3.ZERO
+var cross_to := {}
+var partner: Ped = null
+var vel := Vector3.ZERO
+var cop := false
+var armed := false
+var fire_cd := 0.0
+var bust_t := 0.0
+var umbrella: MeshInstance3D
+var _dt_acc := 0.0
+var gen: WorldGen
+var mgr: Node
+var y_off := 0.15
+var last_bark := 0.0
+var flee_from_player := false
+var crime_reported := false
+var mission_tag := ""
+var face_dir := Vector3.FORWARD
+
+func _init() -> void:
+	sync_to_physics = false
+	collision_layer = Layers.PED
+	collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.3
+	cap.height = 1.75
+	cs.shape = cap
+	cs.position.y = 0.88
+	add_child(cs)
+	body = Humanoid.new()
+	body.rotation.y = PI
+	add_child(body)
+	add_to_group("peds")
+	add_to_group("damageable")
+
+func setup(l: Dictionary) -> void:
+	look = l
+	female = String(l.get("body", "m")) == "f"
+	body.set_look(l)
+	health = 100.0
+	vel = Vector3.ZERO
+	body.rotation = Vector3(0, PI, 0)
+	body.position = Vector3.ZERO
+	partner = null
+	crime_reported = false
+	flee_from_player = false
+	set_umbrella(false)
+	collision_layer = Layers.PED
+	visible = true
+
+func set_umbrella(on: bool) -> void:
+	if on and umbrella == null:
+		var ba := BoneAttachment3D.new()
+		ba.bone_name = "hand_l"
+		body.skeleton.add_child(ba)
+		umbrella = MeshInstance3D.new()
+		umbrella.mesh = PropLib.mesh("umbrella")
+		umbrella.material_override = PropLib.material("umbrella")
+		umbrella.scale = Vector3(0.55, 0.45, 0.55)
+		umbrella.position = Vector3(0, -0.05, 0)
+		ba.add_child(umbrella)
+	if umbrella:
+		umbrella.visible = on
+
+func set_cop(on: bool) -> void:
+	cop = on
+	armed = on
+	if on:
+		var l := look.duplicate()
+		l["shirt"] = Color(0.12, 0.16, 0.32)
+		l["pants"] = Color(0.08, 0.09, 0.15)
+		l["hat"] = true
+		l["hat_color"] = Color(0.08, 0.09, 0.15)
+		l["sleeves"] = 1
+		l["legs"] = 1
+		l["shoes"] = Color(0.05, 0.05, 0.05)
+		body.set_look(l)
+
+func walk_point(tt: float) -> Vector3:
+	var w := rect.size.x
+	var h := rect.size.y
+	var per := 2.0 * (w + h)
+	tt = fposmod(tt, per)
+	var p: Vector2
+	if tt < w:
+		p = rect.position + Vector2(tt, 0)
+	elif tt < w + h:
+		p = Vector2(rect.end.x, rect.position.y + (tt - w))
+	elif tt < 2.0 * w + h:
+		p = Vector2(rect.end.x - (tt - w - h), rect.end.y)
+	else:
+		p = Vector2(rect.position.x, rect.end.y - (tt - 2.0 * w - h))
+	return Vector3(p.x, ground_y(p.x, p.y), p.y)
+
+func ground_y(x: float, z: float) -> float:
+	if not cell.is_empty() and not bool(cell.get("sloped", false)):
+		return float(cell["y"]) + y_off
+	return gen.height_at(x, z) + y_off
+
+func perimeter() -> float:
+	return 2.0 * (rect.size.x + rect.size.y)
+
+func corner_t(k: int) -> float:
+	return [0.0, rect.size.x, rect.size.x + rect.size.y, 2.0 * rect.size.x + rect.size.y][k]
+
+func near_corner() -> int:
+	for k in 4:
+		var d := fposmod(t - corner_t(k), perimeter())
+		if d < 0.6 or perimeter() - d < 0.6:
+			return k
+	return -1
+
+func move_to(p: Vector3, spd: float, dt: float) -> bool:
+	var d := p - global_position
+	d.y = 0
+	var dist := d.length()
+	if dist < 0.3:
+		return true
+	var step := minf(spd * dt, dist)
+	var np := global_position + d / dist * step
+	np.y = gen.height_at(np.x, np.z) + y_off if cell.is_empty() or bool(cell.get("sloped", true)) else ground_y(np.x, np.z)
+	_face(d)
+	global_position = np
+	return false
+
+func _face(d: Vector3) -> void:
+	if d.length_squared() > 0.0001:
+		face_dir = d.normalized()
+		rotation.y = atan2(-d.x, -d.z)
+
+func play(anim: String, spd := 1.0) -> void:
+	body.play(anim, 0.25, spd)
+
+func bark(cat: String) -> String:
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - last_bark < 4.0:
+		return ""
+	last_bark = now
+	return Audio.bark(cat, female, global_position + Vector3(0, 1.6, 0))
+
+func is_alive() -> bool:
+	return state != S.DEAD and health > 0.0
+
+func take_hit(dmg: float, from: Vector3, by_player: bool) -> void:
+	if state == S.DEAD:
+		return
+	health -= dmg
+	body.set_flash(0.6)
+	get_tree().create_timer(0.1).timeout.connect(func() -> void:
+		if is_instance_valid(self): body.set_flash(0.0))
+	threat = from
+	flee_from_player = by_player
+	if health <= 0.0:
+		die(by_player)
+		return
+	Audio.play_at("hit_body", global_position, -4.0)
+	if cop:
+		state = S.COP_CHASE
+		return
+	if by_player and not female and randf() < 0.3 and dmg < 20.0:
+		state = S.FIGHT
+		bark("angry")
+	else:
+		state = S.FLEE
+		timer = randf_range(8.0, 15.0)
+		bark("scared")
+
+func die(by_player: bool) -> void:
+	state = S.DEAD
+	health = 0.0
+	collision_layer = 0
+	body.play("dead", 0.15)
+	body.rotation.x = -PI * 0.5
+	body.position.y = 0.2
+	timer = 40.0
+	if mgr and mgr.has_method("on_ped_died"):
+		mgr.on_ped_died(self, by_player)
+
+func knock(v: Vector3, by_player: bool) -> void:
+	if state == S.DEAD or state == S.KNOCKED:
+		return
+	var impact := v.length()
+	vel = v * 0.8 + Vector3(0, 3.0 + impact * 0.15, 0)
+	state = S.KNOCKED
+	flee_from_player = by_player
+	timer = 0.0
+	body.play("fall", 0.05)
+	Audio.play_at("hit_body", global_position, 0.0)
+	health -= impact * 7.0
+	set_meta("impact", impact)
+
+func on_explosion(pos: Vector3, radius: float, _src: Node) -> void:
+	var d := global_position.distance_to(pos)
+	if d < radius and state != S.DEAD:
+		knock((global_position - pos).normalized() * (radius - d) * 3.0 + Vector3(0, 4, 0), true)
+
+func on_horn(pos: Vector3) -> void:
+	if state in [S.WALK, S.IDLE, S.CHAT, S.WAIT_CROSS] and global_position.distance_to(pos) < 12.0 and not cop:
+		if randf() < 0.4:
+			bark("driver")
+
+## per-tick behaviour (dt already accumulated for far peds)
+func tick(dt: float, player: Player) -> void:
+	timer -= dt
+	match state:
+		S.WALK:
+			t += dir * speed * dt
+			var p := walk_point(t)
+			_face(p - global_position)
+			global_position = p
+			var k := near_corner()
+			if k >= 0 and randf() < 0.012 and not get_meta("no_cross", false):
+				_try_cross(k)
+			elif randf() < 0.0015 * dt * 60.0:
+				_start_idle()
+		S.WAIT_CROSS:
+			play("idle")
+			var ok := true
+			if int(cross_to["node"]) >= 0 and gen.node_signal[int(cross_to["node"])] == 1:
+				ok = Signals.ped_can_cross(int(cross_to["node"]), int(cross_to["axis"]))
+			elif timer > 0.0:
+				ok = false
+			if ok:
+				state = S.CROSS
+				play("walk", speed / 1.3)
+		S.CROSS:
+			if move_to(cross_to["pos"], speed * 1.15, dt):
+				cell = cross_to["cell"]
+				rect = (cell["slab"] as Rect2).grow(-1.8)
+				t = corner_t(int(cross_to["corner"]))
+				state = S.WALK
+				play("walk", speed / 1.3)
+		S.IDLE, S.CHAT, S.CALL, S.TALK:
+			if state == S.CHAT and is_instance_valid(partner):
+				_face(partner.global_position - global_position)
+				if randf() < 0.004 and player and player.global_position.distance_to(global_position) < 18.0:
+					var txt := bark("chat")
+					if txt != "" and mgr and mgr.has_method("show_bubble"):
+						mgr.show_bubble(self, txt)
+			if state == S.TALK and player:
+				_face(player.global_position - global_position)
+			if state == S.CALL and timer <= 0.0:
+				if mgr and mgr.has_method("on_police_called"):
+					mgr.on_police_called(self, threat)
+				state = S.FLEE
+				timer = 10.0
+				return
+			if timer <= 0.0:
+				if state == S.CHAT and is_instance_valid(partner):
+					partner.partner = null
+				partner = null
+				state = S.WALK
+				play("walk", speed / 1.3)
+		S.FLEE:
+			var away := global_position - threat
+			away.y = 0
+			if away.length() < 0.1:
+				away = Vector3(randf() - 0.5, 0, randf() - 0.5)
+			var tp := global_position + away.normalized() * 6.0
+			play("sprint" if global_position.distance_to(threat) < 25.0 else "run")
+			move_to(tp, 6.0 if global_position.distance_to(threat) < 25.0 else 4.0, dt)
+			if timer <= 0.0:
+				_return_to_sidewalk()
+		S.COWER:
+			play("cower")
+			if timer <= 0.0:
+				state = S.FLEE
+				timer = 8.0
+		S.HANDS_UP:
+			play("hands_up")
+			if timer <= 0.0:
+				state = S.FLEE
+				timer = 8.0
+		S.FIGHT:
+			if player == null or player.dead:
+				state = S.WALK
+				return
+			var d := player.global_position.distance_to(global_position)
+			if d > 25.0 or timer < -20.0:
+				_return_to_sidewalk()
+			elif d > 1.4:
+				play("run")
+				move_to(player.global_position, 4.5, dt)
+			else:
+				_face(player.global_position - global_position)
+				if fire_cd <= 0.0:
+					fire_cd = 1.0
+					play("punch")
+					body.anim.seek(0.0)
+					body.current = "punch"
+					if player.vehicle == null:
+						player.take_damage(6.0, self)
+						Audio.play_at("punch", global_position, -4.0)
+			fire_cd -= dt
+		S.KNOCKED:
+			vel.y -= 18.0 * dt
+			var np := global_position + vel * dt
+			var gy := gen.height_at(np.x, np.z) + 0.1
+			if not cell.is_empty():
+				gy = maxf(gy, ground_y(np.x, np.z) - 0.05)
+			if np.y <= gy and vel.y < 0.0:
+				np.y = gy
+				vel = Vector3.ZERO
+				body.play("dead", 0.1)
+				body.rotation.x = -PI * 0.5
+				body.position.y = 0.2
+				if health <= 0.0 or float(get_meta("impact", 0.0)) > 16.0:
+					die(flee_from_player)
+				else:
+					state = S.COWER
+					timer = 3.0
+					get_tree().create_timer(2.5).timeout.connect(func() -> void:
+						if is_instance_valid(self) and state != S.DEAD:
+							body.rotation.x = 0.0
+							body.position.y = 0.0)
+			global_position = np
+		S.DEAD:
+			if timer <= 0.0 and mgr and mgr.has_method("recycle"):
+				mgr.recycle(self)
+		S.GOTO:
+			play("walk", speed / 1.3)
+			if move_to(target, speed, dt):
+				state = S.IDLE
+				timer = randf_range(5.0, 30.0)
+				play("idle")
+		S.BEACH:
+			t += dir * speed * dt
+			var z := float(get_meta("bz0", 0.0)) + t
+			var x := WorldGen.coast_x(z) - float(get_meta("boff", 70.0))
+			var p2 := Vector3(x, gen.height_at(x, z) + 0.02, z)
+			_face(p2 - global_position)
+			global_position = p2
+			if absf(t) > 600.0:
+				dir = -dir
+		S.VANISH:
+			if move_to(target, speed, dt):
+				if mgr and mgr.has_method("recycle"):
+					mgr.recycle(self)
+
+func _start_idle() -> void:
+	state = S.IDLE
+	timer = randf_range(5.0, 18.0)
+	var r := randf()
+	if r < 0.4:
+		play("phone")
+	elif r < 0.6:
+		play("lean")
+	else:
+		play("idle")
+
+func _try_cross(k: int) -> void:
+	var key: Vector2i = cell["key"]
+	var roads: Array = cell["roads"]
+	var opts := []
+	match k:
+		0: opts = [[Vector2i(0, -1), 3, roads[0], 1, Vector2i(0, 0)], [Vector2i(-1, 0), 1, roads[2], 0, Vector2i(0, 0)]]
+		1: opts = [[Vector2i(0, -1), 2, roads[0], 1, Vector2i(1, 0)], [Vector2i(1, 0), 0, roads[3], 0, Vector2i(1, 0)]]
+		2: opts = [[Vector2i(0, 1), 1, roads[1], 1, Vector2i(1, 1)], [Vector2i(1, 0), 3, roads[3], 0, Vector2i(1, 1)]]
+		3: opts = [[Vector2i(0, 1), 0, roads[1], 1, Vector2i(0, 1)], [Vector2i(-1, 0), 2, roads[2], 0, Vector2i(0, 1)]]
+	opts.shuffle()
+	for o in opts:
+		if int(o[2]) < 0:
+			continue
+		var nk: Vector2i = key + (o[0] as Vector2i)
+		if not gen.cells.has(nk):
+			continue
+		var ncell: Dictionary = gen.cells[nk]
+		var nrect := (ncell["slab"] as Rect2).grow(-1.8)
+		var cs := [nrect.position, Vector2(nrect.end.x, nrect.position.y), nrect.end, Vector2(nrect.position.x, nrect.end.y)]
+		var cp: Vector2 = cs[int(o[1])]
+		var gk: Vector2i = key + (o[4] as Vector2i)
+		var node: int = gen.node_grid.get(gk, -1)
+		var y := float(ncell["y"]) + y_off if not bool(ncell["sloped"]) else gen.height_at(cp.x, cp.y) + y_off
+		cross_to = {"cell": ncell, "corner": o[1], "pos": Vector3(cp.x, y, cp.y), "node": node, "axis": o[3]}
+		state = S.WAIT_CROSS
+		timer = randf_range(1.0, 3.0)
+		return
+
+func _return_to_sidewalk() -> void:
+	if cell.is_empty():
+		state = S.IDLE
+		timer = 20.0
+		return
+	# find nearest param on own rect
+	var best := 0.0
+	var bd := 1e9
+	var per := perimeter()
+	var steps := 24
+	for k in steps:
+		var tt := per * k / steps
+		var d := walk_point(tt).distance_squared_to(global_position)
+		if d < bd:
+			bd = d
+			best = tt
+	if bd > 60.0 * 60.0:
+		if mgr and mgr.has_method("recycle"):
+			mgr.recycle(self)
+		return
+	target = walk_point(best)
+	t = best
+	state = S.GOTO
+	speed = 1.4

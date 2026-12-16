@@ -1,0 +1,561 @@
+class_name MissionManager
+extends Node
+## Story campaign: mission givers, start/fail/pass flow and the 10 scripted missions.
+
+const STORY := [
+	{"id": "story_1", "title": "Возвращение домой", "giver": "ray", "reward": 500},
+	{"id": "story_2", "title": "Чистая работа", "giver": "ray", "reward": 2000},
+	{"id": "story_3", "title": "Должники", "giver": "ray", "reward": 1500},
+	{"id": "story_4", "title": "Хвост", "giver": "ray", "reward": 1000},
+	{"id": "story_5", "title": "Ночная гонка", "giver": "nina", "reward": 3000},
+	{"id": "story_6", "title": "Высота", "giver": "nina", "reward": 5000},
+	{"id": "story_7", "title": "Груз с моря", "giver": "nina", "reward": 4000},
+	{"id": "story_8", "title": "Предательство", "giver": "ray", "reward": 0},
+	{"id": "story_9", "title": "Компромат", "giver": "nina", "reward": 8000},
+	{"id": "story_10", "title": "Последний рейс", "giver": "nina", "reward": 25000},
+]
+
+var world: GameWorld
+var active: Mission = null
+var suppress_police := false
+var _prompt_t := 0.0
+var near_giver := false
+
+func setup(w: GameWorld) -> void:
+	world = w
+
+func giver_pos(g: String) -> Vector3:
+	if g == "ray":
+		return _front("autoshop_castillo")
+	return _front("beach_hideout", 0.0)
+
+func _front(id: String, d := 4.0) -> Vector3:
+	var p: Dictionary = world.gen.poi_by_id.get(id, {})
+	var f: Vector2 = p.get("face", Vector2(0, 1))
+	return (p.get("pos", Vector3.ZERO) as Vector3) + Vector3(f.x, 0, f.y) * d
+
+func next_story() -> Dictionary:
+	if Game.story_index >= STORY.size():
+		return {}
+	return STORY[Game.story_index]
+
+func map_markers() -> Array:
+	var out := []
+	if active:
+		out.append_array(active.markers)
+		return out
+	var n := next_story()
+	if not n.is_empty():
+		var g := String(n["giver"])
+		out.append([giver_pos(g), Color(1.0, 0.55, 0.2) if g == "ray" else Color(1.0, 0.45, 0.85), "Р" if g == "ray" else "Н", "Миссия: " + String(n["title"])])
+	return out
+
+func timer_text() -> String:
+	if active and active.timer_left >= 0.0:
+		return "%d:%02d" % [int(active.timer_left) / 60, int(active.timer_left) % 60]
+	return ""
+
+func phone_items() -> Array:
+	var items := []
+	for i in STORY.size():
+		var s: Dictionary = STORY[i]
+		var st := "✓ " if i < Game.story_index else ("▶ " if i == Game.story_index else "• ")
+		items.append({"text": "%sСюжет %d: %s" % [st, i + 1, s["title"]], "act": func() -> void:
+			if i == Game.story_index:
+				world.hud.close_menu()
+				world.hud.set_waypoint(giver_pos(String(s["giver"])))})
+	return items
+
+func start_story_if_needed() -> void:
+	if Game.story_index == 0 and active == null:
+		await get_tree().create_timer(2.0).timeout
+		start(0)
+
+func _process(delta: float) -> void:
+	if active:
+		if active.timer_left >= 0.0:
+			active.timer_left -= delta
+			if active.timer_left <= 0.0:
+				active.fail("Время вышло")
+		for c in active.checks:
+			var r: String = c.call()
+			if r != "":
+				active.fail(r)
+				break
+		return
+	var n := next_story()
+	if n.is_empty() or world.player == null or world.player.dead:
+		return
+	var gp := giver_pos(String(n["giver"]))
+	var d := world.player.global_position.distance_to(gp)
+	near_giver = d < 5.0
+	if near_giver and world.interactions.current.is_empty():
+		world.hud.set_prompt("Начать миссию «%s»" % n["title"])
+
+func _unhandled_input(event: InputEvent) -> void:
+	if active == null and near_giver and event.is_action_pressed("interact") and world.interactions.current.is_empty() and not world.hud.menu_open():
+		get_viewport().set_input_as_handled()
+		near_giver = false
+		start(Game.story_index)
+
+func start(index: int) -> void:
+	if active != null or index >= STORY.size():
+		return
+	var s: Dictionary = STORY[index]
+	var m := Mission.new()
+	m.id = s["id"]
+	m.title = s["title"]
+	m.mm = self
+	m.world = world
+	active = m
+	world.hud.big_message(String(s["title"]).to_upper(), Color(1.0, 0.85, 0.4), 3.0)
+	Audio.play("notify", -4.0)
+	var ok: bool = await call("_m%d" % (index + 1), m)
+	if m.failed or not ok:
+		_failed(m)
+	else:
+		_passed(m, s)
+
+func _passed(m: Mission, s: Dictionary) -> void:
+	m.done = true
+	m.cleanup()
+	active = null
+	suppress_police = false
+	Game.story_index += 1
+	Game.missions_done.append(m.id)
+	Game.stats["missions"] = int(Game.stats["missions"]) + 1
+	world.hud.big_message("МИССИЯ ВЫПОЛНЕНА", Color(1.0, 0.8, 0.2), 4.0)
+	Audio.play("mission_pass", -2.0)
+	if int(s["reward"]) > 0:
+		Game.add_money(int(s["reward"]), "Миссия: " + String(s["title"]))
+	await get_tree().create_timer(1.0).timeout
+	if world.try_save(0):
+		pass
+
+func _failed(m: Mission) -> void:
+	var reason := m.fail_reason if m.fail_reason != "" else "Миссия провалена"
+	if is_instance_valid(m.cam):
+		m.end_cutscene()
+	m.cleanup()
+	active = null
+	suppress_police = false
+	world.hud.big_message("МИССИЯ ПРОВАЛЕНА", Color(1.0, 0.3, 0.3), 4.0)
+	world.hud.notify(reason, 4.0, Color(1, 0.6, 0.6))
+	Audio.play("mission_fail", -2.0)
+
+func fail_active(reason: String) -> void:
+	if active:
+		active.fail(reason)
+
+# ====================================================================== missions
+func _ray_npc(m: Mission) -> Ped:
+	var look := {"body": "m", "skin": Humanoid.SKIN_TONES[2], "hair": "bald", "hair_color": Color(0.3, 0.3, 0.3), "shirt": Color(0.35, 0.3, 0.25),
+		"pants": Color(0.2, 0.22, 0.3), "shoes": Color(0.1, 0.1, 0.1), "sleeves": 2, "legs": 1, "hat": true, "hat_color": Color(0.6, 0.15, 0.1), "height": 1.0}
+	var p := m.spawn_npc(_front("autoshop_castillo", 2.0), look)
+	p.play("talk")
+	return p
+
+func _nina_npc(m: Mission, pos: Vector3) -> Ped:
+	var look := {"body": "f", "skin": Humanoid.SKIN_TONES[3], "hair": "bun", "hair_color": Color(0.08, 0.06, 0.05), "shirt": Color(0.9, 0.3, 0.55),
+		"pants": Color(0.1, 0.1, 0.12), "shoes": Color(0.9, 0.9, 0.9), "sleeves": 0, "legs": 1, "hat": false, "height": 1.0}
+	var p := m.spawn_npc(pos, look)
+	p.play("talk")
+	return p
+
+func _cut_at(m: Mission, ids: Array, npc: Node3D) -> bool:
+	var pl := m.player()
+	var a := npc.global_position + Vector3(0, 1.6, 0)
+	var b := pl.global_position + Vector3(0, 1.6, 0)
+	var mid := (a + b) * 0.5
+	var side := (b - a).cross(Vector3.UP).normalized()
+	if npc is Ped:
+		(npc as Ped)._face(pl.global_position - npc.global_position)
+	return await m.cutscene(ids, mid + side * 4.5 + Vector3(0, 0.4, 0), mid)
+
+func _m1(m: Mission) -> bool:
+	var pl := m.player()
+	Audio.play("phone_ring", -4.0)
+	if not await m.wait(1.5): return false
+	if not await m.say_all(["m1_01", "m1_02", "m1_03"]): return false
+	var rp := m.road_near(pl.global_position + Vector3(8, 0, 8))
+	var car := m.spawn_vehicle("mirado", rp[0], rp[1], Color(0.15, 0.3, 0.55))
+	car.set_meta("free", true)
+	m.markers = [[car.global_position, Color(0.3, 0.8, 1.0), "М", "Ваша машина"]]
+	if not await m.wait_until(func() -> bool: return pl.vehicle == car, "Сядьте в машину у обочины (F)", car.global_position): return false
+	m.markers = []
+	m.checks.append(func() -> String: return "Машина уничтожена" if not is_instance_valid(car) or car.health <= 0.0 else "")
+	if not await m.goto(giver_pos("ray"), 12.0, "Езжайте в мастерскую «Кастильо Кастомс»", true): return false
+	if not await m.wait_until(func() -> bool: return pl.vehicle == null or absf(pl.vehicle.speed) < 1.5, "Остановитесь"): return false
+	var ray := _ray_npc(m)
+	if not await _cut_at(m, ["m1_04", "m1_05", "m1_06"], ray): return false
+	if not Game.has_property("safehouse_rustside"):
+		Game.owned_properties.append("safehouse_rustside")
+	car.owned_id = -1
+	var rec := Game.add_owned_vehicle("mirado", car.color1, car.color2)
+	car.owned_id = int(rec["id"])
+	world.spawner.owned_spawned[car.owned_id] = car
+	m.spawned.erase(car)
+	Game.notify.emit("Машина «Мирадо Седан» теперь ваша. Квартира рядом — точка сохранения.", 5.0)
+	return true
+
+func _m2(m: Mission) -> bool:
+	var pl := m.player()
+	var ray := _ray_npc(m)
+	if not await _cut_at(m, ["m2_01", "m2_02", "m2_03"], ray): return false
+	# pick a mansion in the hills
+	var target := Vector3(1300, 0, -2000)
+	for b in world.gen.buildings:
+		if int(b["district"]) == WorldGen.D.HILLS and b.get("pool", false):
+			var r: Rect2 = b["rect"]
+			target = Vector3(r.get_center().x, float(b["y0"]), r.end.y + 5.0 if (b.get("face", Vector2(0, 1)) as Vector2).y > 0 else r.position.y - 5.0)
+			break
+	var rp := m.road_near(target)
+	var car := m.spawn_vehicle("vesper", rp[0], rp[1], Color(0.75, 0.05, 0.05))
+	car.set_mode(Vehicle.Mode.PARKED)
+	m.checks.append(func() -> String: return "Машина разбита!" if not is_instance_valid(car) or car.health < 550.0 else "")
+	if not await m.goto(car.global_position, 40.0, "Найдите красный «Веспер GT» в Эльдорадо-Хиллз", false, "А"): return false
+	m.markers = [[car.global_position, Color(0.3, 0.8, 1.0), "А", "Веспер GT"]]
+	if not await m.wait_until(func() -> bool: return pl.vehicle == car, "Угоните машину (F)", car.global_position): return false
+	m.markers = []
+	world.police.crime("car_theft", car.global_position, 1.0)
+	Game.set_wanted(2)
+	world.hud.notify("Соседи вызвали полицию!", 3.0)
+	if not await m.wait_until(func() -> bool: return Game.wanted == 0, "Оторвитесь от полиции (без серьёзных повреждений)"): return false
+	if not await m.goto(giver_pos("ray"), 12.0, "Пригоните «Веспер» в мастерскую Рэя", true): return false
+	if not await m.wait_until(func() -> bool: return pl.vehicle == null, "Выйдите из машины (F)"): return false
+	ray = _ray_npc(m)
+	if not await _cut_at(m, ["m2_04"], ray): return false
+	return true
+
+func _m3(m: Mission) -> bool:
+	var pl := m.player()
+	if not await m.say("m3_01"): return false
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 33
+	var spots := []
+	var keys := world.gen.cells.keys()
+	keys.sort()
+	for k in keys:
+		var c: Dictionary = world.gen.cells[k]
+		if int(c["district"]) in [WorldGen.D.RUSTSIDE, WorldGen.D.SOUTHSIDE] and String(c["kind"]) == "block" and rng.randf() < 0.02:
+			var r: Rect2 = (c["slab"] as Rect2).grow(-1.8)
+			spots.append(Vector3(r.position.x, float(c["y"]) + 0.15, r.get_center().y))
+		if spots.size() >= 3:
+			break
+	for i in 3:
+		var pos: Vector3 = spots[i] if i < spots.size() else pl.global_position + Vector3(50 * (i + 1), 0, 0)
+		var npc := m.spawn_npc(pos, Humanoid.random_look(rng, 0.0))
+		npc.play("phone")
+		if not await m.goto(pos, 14.0 if i == 2 else 3.0, "Найдите должника №%d" % (i + 1), false, "$"): return false
+		if i < 2:
+			npc._face(pl.global_position - npc.global_position)
+			npc.play("talk")
+			if not await m.say("m3_02"): return false
+			world.hud.notify("Долг собран (для Рэя)", 2.0)
+		else:
+			if not await m.say("m3_03"): return false
+			npc.state = Ped.S.FLEE
+			npc.threat = pl.global_position
+			npc.timer = 9999.0
+			npc.speed = 4.0
+			m.checks.append(func() -> String: return "Должник погиб! Рэю он нужен живым." if npc.state == Ped.S.DEAD else "")
+			m.checks.append(func() -> String: return "Должник скрылся" if npc.global_position.distance_to(pl.global_position) > 180.0 else "")
+			if not await m.wait_until(func() -> bool:
+				m.markers = [[npc.global_position, Color(1, 0.3, 0.3), "!", "Должник"]]
+				return npc.health < 100.0, "Догоните должника и проучите его (ЛКМ)"): return false
+			m.checks.clear()
+			npc.state = Ped.S.HANDS_UP
+			npc.timer = 9999.0
+			if not await m.say("m3_04"): return false
+	m.markers = []
+	if not await m.goto(giver_pos("ray"), 6.0, "Вернитесь к Рэю"): return false
+	if not await m.say("m3_05"): return false
+	return true
+
+func _m4(m: Mission) -> bool:
+	var pl := m.player()
+	var ray := _ray_npc(m)
+	if not await _cut_at(m, ["m4_01"], ray): return false
+	var dest := m.poi_front("port_warehouse", 4.0)
+	var rp := m.road_near(_front("autoshop_castillo", 30.0), 0.0)
+	var truck := m.spawn_vehicle("courier", rp[0], rp[1], Color(0.85, 0.85, 0.82))
+	var ai := VehicleAI.new()
+	ai.set_goto(dest, 12.0)
+	truck.ai = ai
+	truck.npc_driver = true
+	if pl.vehicle == null:
+		var rp2 := m.road_near(_front("autoshop_castillo", 14.0), 2.0)
+		m.spawn_vehicle("bee", rp2[0], rp2[1])
+	var close_t := [0.0]
+	m.checks.append(func() -> String:
+		if not is_instance_valid(truck) or truck.health <= 0.0:
+			return "Фургон уничтожен"
+		var d := truck.global_position.distance_to(pl.global_position)
+		if d < 14.0:
+			close_t[0] += world.get_process_delta_time()
+		else:
+			close_t[0] = 0.0
+		if close_t[0] > 3.0:
+			Audio.play_voice("m4_fail_close")
+			return "Водитель вас заметил"
+		if d > 260.0:
+			Audio.play_voice("m4_fail_lost")
+			return "Вы упустили фургон"
+		return "")
+	if not await m.wait_until(func() -> bool:
+		m.markers = [[truck.global_position, Color(0.3, 0.8, 1.0), "Ф", "Фургон"]]
+		var d2 := truck.global_position.distance_to(pl.global_position)
+		world.hud.set_objective("Следуйте за фургоном на расстоянии (%d м)" % int(d2), truck.global_position)
+		return ai.arrived or truck.global_position.distance_to(dest) < 25.0, ""): return false
+	m.checks.clear()
+	m.markers = []
+	var holt_look := {"body": "m", "skin": Humanoid.SKIN_TONES[0], "hair": "short", "hair_color": Color(0.5, 0.35, 0.2), "shirt": Color(0.6, 0.6, 0.55),
+		"pants": Color(0.15, 0.15, 0.17), "shoes": Color(0.1, 0.06, 0.04), "sleeves": 2, "legs": 1, "hat": false, "height": 1.05}
+	if not await m.wait_until(func() -> bool: return pl.global_position.distance_to(dest) < 30.0, "Подойдите к складу", dest): return false
+	var holt := m.spawn_npc(pl.global_position + (dest - pl.global_position).normalized() * 3.0 + Vector3(0, 0.1, 0), holt_look)
+	if not await _cut_at(m, ["m4_02", "m4_03", "m4_04", "m4_05"], holt): return false
+	return true
+
+func _race_route(points: Array) -> Array:
+	var cps := []
+	for i in points.size():
+		var a: Vector3 = points[i]
+		var b: Vector3 = points[(i + 1) % points.size()]
+		var path := world.gen.route(a, b)
+		var acc := 999.0
+		var prev := Vector3.INF
+		for p in path:
+			if prev != Vector3.INF:
+				acc += prev.distance_to(p)
+			prev = p
+			if acc > 140.0:
+				cps.append(p + Vector3(0, 1, 0))
+				acc = 0.0
+	return cps
+
+## shared race runner (story & street races). Returns finishing place (1 = win) or 0 if failed.
+func run_race(m: Mission, start: Vector3, yaw: float, cps: Array, rivals: Array, player_model: String) -> int:
+	var pl := m.player()
+	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
+	var right := Vector3(-fwd.z, 0, fwd.x)
+	var car: Vehicle = pl.vehicle
+	if car == null or car.kind != "car":
+		car = m.spawn_vehicle(player_model, start + right * 2.5, yaw)
+	else:
+		car.global_transform = Transform3D(Basis(Vector3.UP, yaw), start + right * 2.5 + Vector3(0, 0.6, 0))
+	var racers: Array[Vehicle] = []
+	for i in rivals.size():
+		var v := m.spawn_vehicle(rivals[i], start - right * 2.5 - fwd * (i * 7.0) + Vector3(0, 0.1, 0), yaw)
+		v.npc_driver = true
+		racers.append(v)
+	if pl.vehicle != car:
+		if not await m.wait_until(func() -> bool: return pl.vehicle == car, "Сядьте в машину", car.global_position): return 0
+	pl.input_enabled = false
+	for k in [3, 2, 1]:
+		world.hud.big_message(str(k), Color.WHITE, 0.9)
+		Audio.play("beep_low", -2.0)
+		if not await m.wait(1.0): return 0
+	world.hud.big_message("СТАРТ!", Color(0.3, 1.0, 0.4), 1.2)
+	Audio.play("beep_high", -2.0)
+	pl.input_enabled = true
+	for v in racers:
+		var ai := VehicleAI.new()
+		ai.set_race(cps, 75.0)
+		ai.aggressive = 0.7
+		v.ai = ai
+	var idx := 0
+	var finished_rivals := 0
+	var rival_done := {}
+	while idx < cps.size():
+		var cp: Vector3 = cps[idx]
+		var nxt: Vector3 = cps[mini(idx + 1, cps.size() - 1)]
+		m.markers = [[cp, Color(1.0, 0.85, 0.2), str(idx + 1), "Чекпоинт"], [nxt, Color(1.0, 0.85, 0.2, 0.5), "", ""]]
+		world.hud.set_objective("Гонка: чекпоинт %d / %d" % [idx + 1, cps.size()], cp)
+		await m.tree().process_frame
+		if m.failed:
+			return 0
+		if pl.vehicle == null:
+			m.fail("Вы покинули машину")
+			return 0
+		if pl.global_position.distance_to(cp) < 16.0:
+			idx += 1
+			Audio.play("checkpoint", -4.0)
+		for v in racers:
+			if is_instance_valid(v) and v.ai and v.ai.cp_index >= cps.size() and not rival_done.has(v):
+				rival_done[v] = true
+				finished_rivals += 1
+	m.markers = []
+	for v in racers:
+		if is_instance_valid(v) and v.ai:
+			v.ai.goal = VehicleAI.Goal.STOP
+	return finished_rivals + 1
+
+func _m5(m: Mission) -> bool:
+	var pl := m.player()
+	var nina := _nina_npc(m, giver_pos("nina") + Vector3(0, 0.1, 1.5))
+	if not await _cut_at(m, ["m5_01", "m5_02", "m5_03"], nina): return false
+	if Game.time_hours > 6.0 and Game.time_hours < 20.0:
+		Game.time_hours = 21.5
+	var start := m.road_near(Vector3(2040, 0, 400))
+	var cps := _race_route([start[0], Vector3(1200, 0, -600), Vector3(240, 0, -240), Vector3(600, 0, 840), Vector3(1800, 0, 900)])
+	cps.append(start[0])
+	var place := await run_race(m, start[0], start[1], cps, ["vesper", "bison", "kronos"], "strela")
+	if place == 0:
+		return false
+	if place > 1:
+		Audio.play_voice("m5_fail")
+		m.fail("Вы пришли %d-м" % place)
+		return false
+	nina.global_position = pl.global_position + Vector3(3, 0, 3)
+	if not await _cut_at(m, ["m5_04"], nina): return false
+	return true
+
+func _m6(m: Mission) -> bool:
+	var pl := m.player()
+	if not await m.say_all(["m6_01", "m6_02"]): return false
+	var kt: Dictionary = world.gen.poi_by_id.get("kane_tower", {})
+	var roof: Vector3 = kt.get("roof", pl.global_position)
+	var heli: Vehicle = null
+	for k in world.spawner.specials.keys():
+		if k == "heli_kane" and is_instance_valid(world.spawner.specials[k]):
+			heli = world.spawner.specials[k]
+	if heli == null:
+		heli = m.spawn_vehicle("kolibri", roof + Vector3(0, 0.6, 0), 0.0, Color(0.1, 0.1, 0.12))
+	heli.set_meta("free", true)
+	if not await m.goto(m.poi_pos("kane_tower"), 3.0, "Войдите в башню Кейна и поднимитесь на крышу (E)", false, "К"): return false
+	if not await m.wait_until(func() -> bool: return pl.global_position.y > roof.y - 20.0, "Лифт на крышу внутри (E)"): return false
+	if not is_instance_valid(heli):
+		heli = m.spawn_vehicle("kolibri", roof + Vector3(0, 0.6, 0), 0.0, Color(0.1, 0.1, 0.12))
+	m.markers = [[heli.global_position, Color(0.3, 0.8, 1.0), "В", "Вертолёт"]]
+	if not await m.wait_until(func() -> bool: return pl.vehicle == heli, "Сядьте в вертолёт (F). Shift — вверх, Ctrl — вниз, WASD — полёт", heli.global_position): return false
+	Game.set_wanted(1)
+	var hangar := m.poi_pos("hangar")
+	m.checks.append(func() -> String: return "Вертолёт уничтожен" if not is_instance_valid(heli) or heli.health <= 0.0 else "")
+	if not await m.goto(hangar, 40.0, "Летите к ангару в аэропорту", true, "В"): return false
+	if not await m.wait_until(func() -> bool:
+		var h := heli.global_position.y - world.gen.height_at(heli.global_position.x, heli.global_position.z)
+		return h < 2.5 and heli.linear_velocity.length() < 2.0, "Посадите вертолёт у ангара", hangar): return false
+	if not await m.say("m6_03"): return false
+	return true
+
+func _m7(m: Mission) -> bool:
+	var pl := m.player()
+	if not await m.say("m7_01"): return false
+	var marina := m.poi_pos("marina")
+	var boat_pos: Vector3 = world.builder.landmarks.boat_spawns[0][0] if not world.builder.landmarks.boat_spawns.is_empty() else marina + Vector3(40, 0, 0)
+	var boat := m.spawn_vehicle("mako", boat_pos, PI * 0.5, Color(0.9, 0.9, 0.95))
+	boat.set_mode(Vehicle.Mode.WRECK)
+	if not await m.wait_until(func() -> bool: return pl.vehicle == boat, "Доберитесь до катера в яхт-клубе и сядьте в него", boat.global_position): return false
+	var ship := Vector3(WorldGen.coast_x(-900.0) + 700.0, 0.5, -900.0)
+	var crate := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(1.5, 1.0, 1.5)
+	crate.mesh = bm
+	world.add_child(crate)
+	crate.global_position = ship
+	m.spawned.append(crate)
+	if not await m.goto(ship, 10.0, "Заберите груз в открытом море", true, "Г"): return false
+	crate.visible = false
+	Audio.play("pickup", -2.0)
+	if not await m.say("m7_02"): return false
+	Game.set_wanted(2)
+	if not await m.goto(m.poi_pos("beach_hideout"), 25.0, "Доставьте груз Нине на пляж", false, "Н"): return false
+	if not await m.say("m7_03"): return false
+	return true
+
+func _m8(m: Mission) -> bool:
+	var pl := m.player()
+	if not await m.say("m8_01"): return false
+	if not await m.goto(giver_pos("ray"), 6.0, "Приезжайте в мастерскую Рэя"): return false
+	var ray := _ray_npc(m)
+	if not await _cut_at(m, ["m8_02"], ray): return false
+	var holt_look := {"body": "m", "skin": Humanoid.SKIN_TONES[0], "hair": "short", "hair_color": Color(0.5, 0.35, 0.2), "shirt": Color(0.6, 0.6, 0.55),
+		"pants": Color(0.15, 0.15, 0.17), "shoes": Color(0.1, 0.06, 0.04), "sleeves": 2, "legs": 1, "hat": false, "height": 1.05}
+	var holt := m.spawn_npc(ray.global_position + Vector3(2, 0, 1), holt_look)
+	if not await _cut_at(m, ["m8_03", "m8_04"], holt): return false
+	Game.set_wanted(4)
+	world.police.last_seen = pl.global_position
+	if not await m.wait_until(func() -> bool: return Game.wanted == 0, "Уйдите от полиции!"): return false
+	if not await m.goto(m.poi_pos("beach_hideout"), 8.0, "Доберитесь до убежища Нины на пляже", false, "Н"): return false
+	var nina := _nina_npc(m, pl.global_position + Vector3(2, 0, 2))
+	if not await _cut_at(m, ["m8_05"], nina): return false
+	return true
+
+func _m9(m: Mission) -> bool:
+	var pl := m.player()
+	var nina := _nina_npc(m, giver_pos("nina") + Vector3(0, 0.1, 1.5))
+	if not await _cut_at(m, ["m9_01"], nina): return false
+	nina.visible = false
+	if pl.vehicle == null:
+		var rp := m.road_near(pl.global_position + Vector3(-20, 0, 0))
+		m.spawn_vehicle("kronos", rp[0], rp[1], Color(0.1, 0.1, 0.1))
+	m.timer_left = 420.0
+	var targets := [["bank", 20.0, "Банк"], ["police_downtown", 25.0, "Полицейский участок"], ["kane_tower", 30.0, "Башня Кейна"]]
+	var lines := ["m9_02", "m9_03", "m9_04"]
+	for i in targets.size():
+		var t: Array = targets[i]
+		var pos := m.poi_front(String(t[0]), 10.0)
+		if not await m.goto(pos, 25.0, "Отвезите Нину к цели: %s" % t[2], true, str(i + 1)): return false
+		if i == 1:
+			Game.set_wanted(maxi(Game.wanted, 1))
+		var need: float = t[1]
+		var prog := [0.0]
+		if not await m.wait_until(func() -> bool:
+			if pl.global_position.distance_to(pos) < 40.0:
+				prog[0] += world.get_process_delta_time()
+			world.hud.set_objective("Нина взламывает сервер: %d%% (оставайтесь рядом)" % int(prog[0] / need * 100.0), pos)
+			return prog[0] >= need, ""): return false
+		if not await m.say(lines[i]): return false
+	m.timer_left = -1.0
+	return true
+
+func _m10(m: Mission) -> bool:
+	var pl := m.player()
+	if not await m.say_all(["m10_01", "m10_02"]): return false
+	var hangar := m.poi_pos("hangar")
+	var start := m.road_near(pl.global_position + (Vector3(-1800, 0, 1700) - pl.global_position).normalized() * 320.0)
+	var suv := m.spawn_vehicle("armored", start[0], start[1], Color(0.05, 0.05, 0.06))
+	suv.npc_driver = true
+	var ai := VehicleAI.new()
+	ai.set_goto(hangar, 21.0)
+	suv.ai = ai
+	var escorts := []
+	for k in 2:
+		var e := m.spawn_vehicle("police", (start[0] as Vector3) + Vector3(0, 0, (k + 1) * 9.0), start[1])
+		e.npc_driver = true
+		e.siren_on = true
+		var eai := VehicleAI.new()
+		eai.goal = VehicleAI.Goal.FOLLOW
+		eai.target = suv
+		eai.desired = 24.0
+		e.ai = eai
+		escorts.append(e)
+	if pl.vehicle == null:
+		var rp := m.road_near(pl.global_position + Vector3(6, 0, 6))
+		m.spawn_vehicle("vesper", rp[0], rp[1], Color(0.95, 0.95, 0.95))
+	suppress_police = true
+	m.checks.append(func() -> String:
+		if is_instance_valid(suv) and suv.global_position.distance_to(hangar) < 70.0:
+			Audio.play_voice("m10_fail")
+			return "Кейн добрался до самолёта"
+		return "")
+	if not await m.wait_until(func() -> bool:
+		m.markers = [[suv.global_position, Color(1, 0.25, 0.25), "!", "Кейн"]]
+		world.hud.set_objective("Уничтожьте бронированный внедорожник Кейна (%d%%)" % int(suv.health / suv.max_health * 100.0), suv.global_position)
+		for e in escorts:
+			if is_instance_valid(e) and e.ai and e.global_position.distance_to(pl.global_position) < 60.0 and e.ai.goal == VehicleAI.Goal.FOLLOW:
+				e.ai.set_pursue(pl.vehicle if pl.vehicle else pl, 40.0)
+		return not is_instance_valid(suv) or suv.health <= 0.0, ""): return false
+	m.checks.clear()
+	m.markers = []
+	suppress_police = false
+	world.police.reset_all()
+	var kane_look := {"body": "m", "skin": Humanoid.SKIN_TONES[1], "hair": "short", "hair_color": Color(0.6, 0.6, 0.6), "shirt": Color(0.1, 0.1, 0.12),
+		"pants": Color(0.1, 0.1, 0.12), "shoes": Color(0.05, 0.05, 0.05), "sleeves": 2, "legs": 1, "hat": false, "height": 1.02}
+	var kane := m.spawn_npc(suv.exit_position() if is_instance_valid(suv) else pl.global_position + Vector3(3, 0, 0), kane_look)
+	kane.play("hands_up")
+	if not await m.wait_until(func() -> bool: return pl.global_position.distance_to(kane.global_position) < 12.0, "Подойдите к Кейну", kane.global_position): return false
+	if not await _cut_at(m, ["m10_03", "m10_04", "m10_05", "m10_06", "m10_07"], kane): return false
+	world.hud.big_message("КОНЕЦ?", Color(1.0, 0.85, 0.4), 5.0)
+	world.hud.notify("Сюжет пройден! Сан-Мирадо открыт для свободной игры: гонки, работы, тайники, трюки, недвижимость.", 8.0, Color(1, 0.9, 0.5))
+	return true

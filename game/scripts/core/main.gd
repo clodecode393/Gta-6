@@ -1,3 +1,248 @@
 extends Node
+## Entry point: main menu, character creation, loading screen, game session lifecycle.
+
+const TIPS := [
+	"Совет: в режиме LOW-END PC игра использует OpenGL и минимальную нагрузку — для слабых видеокарт.",
+	"Совет: оторваться от полиции проще в переулках и туннелях — уйдите из зоны поиска.",
+	"Совет: перекраска в мастерской сбрасывает розыск, если полиция вас не видит.",
+	"Совет: купленная недвижимость — новая точка сохранения, а бизнесы приносят доход каждый день.",
+	"Совет: 30 золотых ракушек спрятаны по всему острову. Каждая — $500.",
+	"Совет: положите свои MP3/OGG в папку assets/music рядом с игрой — это «Своё радио».",
+	"Совет: в такси нажмите J, чтобы подработать таксистом.",
+	"Совет: телефон (Tab) — вызов механика, такси, кошелёк и задания.",
+]
+
+var menu: Control
+var world: GameWorld
+var loading: Control
+var load_bar: ProgressBar
+var load_label: Label
+var autotest := ""
+
 func _ready() -> void:
-	pass
+	add_to_group("main")
+	get_tree().root.theme = UIStyle.theme()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--autotest="):
+			autotest = a.split("=")[1]
+	if Settings.first_run and not bool(Settings.g("auto_lowend_checked")):
+		var p := Settings.auto_detect()
+		print("[settings] first run, auto preset: ", p)
+	if autotest != "":
+		var t: Node = load("res://tests/autotest.gd").new()
+		add_child(t)
+		return
+	show_menu()
+
+func show_menu() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Audio.play_music("menu_theme", -6.0)
+	Audio.stop_all_ambient()
+	Audio.radio_enable(false)
+	menu = Control.new()
+	menu.set_anchors_preset(Control.PRESET_FULL_RECT)
+	menu.theme = UIStyle.theme()
+	add_child(menu)
+	var bg := ColorRect.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var sh := Shader.new()
+	sh.code = """shader_type canvas_item;
+void fragment() {
+	vec2 uv = UV;
+	float t = TIME * 0.05;
+	vec3 top = vec3(0.08, 0.03, 0.18);
+	vec3 mid = vec3(0.95, 0.35, 0.45);
+	vec3 low = vec3(1.0, 0.72, 0.35);
+	vec3 c = mix(top, mid, smoothstep(0.0, 0.62, uv.y));
+	c = mix(c, low, smoothstep(0.55, 0.75, uv.y));
+	float sun = smoothstep(0.17, 0.16, distance(uv * vec2(1.78, 1.0), vec2(1.25, 0.62)));
+	c = mix(c, vec3(1.0, 0.9, 0.6), sun * step(uv.y, 0.7));
+	// skyline silhouette
+	float x = uv.x * 40.0 + t * 8.0;
+	float h = 0.55 + 0.12 * fract(sin(floor(x) * 12.9898) * 43758.5453) + 0.08 * step(0.85, fract(sin(floor(x * 0.5) * 78.233) * 43758.5453));
+	float win = step(0.6, fract(sin(dot(floor(uv * vec2(160.0, 90.0)), vec2(12.9898, 78.233))) * 43758.5453)) * 0.6;
+	if (uv.y > h && uv.y < 0.78) c = mix(vec3(0.05, 0.02, 0.09), vec3(1.0, 0.85, 0.5), win * step(0.0, sin(TIME * 0.3 + x)) * 0.25 + win * 0.15);
+	// sea
+	if (uv.y > 0.78) {
+		float w = sin(uv.x * 80.0 + TIME * 2.0 + uv.y * 200.0) * 0.5 + 0.5;
+		c = mix(vec3(0.1, 0.06, 0.2), vec3(0.95, 0.5, 0.45), w * 0.25 * (1.0 - (uv.y - 0.78) * 3.0));
+	}
+	COLOR = vec4(c, 1.0);
+}"""
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	bg.material = m
+	menu.add_child(bg)
+	var title := UIStyle.label("САН-МИРАДО", 110, Color(1, 1, 1), true, 18)
+	title.position = Vector2(70, 50)
+	menu.add_child(title)
+	var sub := UIStyle.label("ОТКРЫТЫЙ МИР  •  ГОРОД ВОЗМОЖНОСТЕЙ", 26, Color(1.0, 0.85, 0.6), false, 6)
+	sub.position = Vector2(78, 185)
+	menu.add_child(sub)
+	var v := VBoxContainer.new()
+	v.position = Vector2(80, 260)
+	v.add_theme_constant_override("separation", 12)
+	menu.add_child(v)
+	var has_save := Game.latest_slot() >= 0
+	var btns := [["Новая игра", _new_game]]
+	if has_save:
+		btns.insert(0, ["Продолжить", func() -> void: _continue(Game.latest_slot())])
+		btns.append(["Загрузить", _load_menu])
+	btns.append(["Настройки", _open_settings])
+	btns.append(["Управление", _controls])
+	btns.append(["Об игре", _about])
+	btns.append(["Выход", func() -> void: get_tree().quit()])
+	for b in btns:
+		var cb: Callable = b[1]
+		var btn := UIStyle.button(String(b[0]), cb, 30)
+		btn.custom_minimum_size = Vector2(360, 56)
+		v.add_child(btn)
+	var info := UIStyle.label("Версия 1.0  •  Графика: %s  •  %s" % [Settings.PRESET_NAMES.get(Settings.g("preset"), "?"), RenderingServer.get_video_adapter_name()], 16, Color(1, 1, 1, 0.7))
+	info.anchor_top = 1.0
+	info.offset_top = -36
+	info.offset_left = 20
+	menu.add_child(info)
+
+func _clear_menu() -> void:
+	if is_instance_valid(menu):
+		menu.queue_free()
+	menu = null
+
+func _open_settings() -> void:
+	var sp := SettingsPanel.new()
+	sp.position = Vector2(440, 60)
+	menu.add_child(sp)
+
+func _controls() -> void:
+	var p := PanelContainer.new()
+	p.position = Vector2(460, 120)
+	menu.add_child(p)
+	var v := VBoxContainer.new()
+	p.add_child(v)
+	v.add_child(UIStyle.label("УПРАВЛЕНИЕ", 30, UIStyle.ACCENT, true))
+	var lines := ["Пешком: WASD — ходьба, Shift — бег/спринт, Alt — шаг, Пробел — прыжок, C — присесть",
+		"ЛКМ — атака/выстрел, ПКМ — прицел, R — перезарядка, колесо/1/3 — оружие",
+		"F — сесть/выйти из транспорта (угон, если внутри водитель), E — действие/разговор/вход",
+		"Машина: W — газ, S — тормоз/назад, A/D — руль, Пробел — ручник, H — сигнал (сирена у полиции)",
+		"L — фары, Z/X — поворотники, N/. — радио, V — камера, B — взгляд назад",
+		"Вертолёт: Shift/Ctrl — вверх/вниз, W/S — наклон, A/D — поворот, Q/E — крен",
+		"Самолёт: Shift/Ctrl — тяга, W/S — тангаж, A/D — крен, Q/E — руль направления",
+		"M — карта, Tab — телефон, Esc — пауза, F5 — быстрое сохранение, F3 — FPS, J — подработка",
+		"Геймпад поддерживается (левый стик, A — прыжок, Y — транспорт, X — действие)",
+		"Переназначить клавиши: Настройки → Управление"]
+	for l in lines:
+		v.add_child(UIStyle.label(l, 19))
+	v.add_child(UIStyle.button("Закрыть", p.queue_free))
+
+func _about() -> void:
+	var p := PanelContainer.new()
+	p.position = Vector2(460, 140)
+	menu.add_child(p)
+	var v := VBoxContainer.new()
+	p.add_child(v)
+	v.add_child(UIStyle.label("ОБ ИГРЕ", 30, UIStyle.ACCENT, true))
+	for l in ["«Сан-Мирадо» — открытый мир на движке Godot 4 (бесплатно, MIT).",
+		"Весь город, модели, текстуры, музыка и звуки сгенерированы процедурно.",
+		"Озвучка: синтезатор речи RHVoice. Шрифты: Russo One, Oswald (SIL OFL).",
+		"Все совпадения с реальными людьми и компаниями случайны."]:
+		v.add_child(UIStyle.label(l, 19))
+	v.add_child(UIStyle.button("Закрыть", p.queue_free))
+
+func _load_menu() -> void:
+	var p := PanelContainer.new()
+	p.position = Vector2(460, 200)
+	menu.add_child(p)
+	var v := VBoxContainer.new()
+	p.add_child(v)
+	v.add_child(UIStyle.label("ЗАГРУЗКА", 30, UIStyle.ACCENT, true))
+	for slot in range(0, 6):
+		var d := Game.read_save(slot)
+		if d.is_empty():
+			continue
+		var s := slot
+		var txt := "%s  —  %s  —  $%d  —  миссия %d" % ["Автосохранение" if slot == 0 else "Слот %d" % slot, String(d.get("saved_at", "")).replace("T", " "), int(d.get("money", 0)), int(d.get("story_index", 0)) + 1]
+		v.add_child(UIStyle.button(txt, func() -> void: _continue(s), 20))
+	v.add_child(UIStyle.button("Закрыть", p.queue_free))
+
+func _new_game() -> void:
+	_clear_menu()
+	var cc := CharCreator.new()
+	add_child(cc)
+	cc.cancelled.connect(func() -> void:
+		cc.queue_free()
+		show_menu())
+	cc.done.connect(func(a: Dictionary, o: Dictionary) -> void:
+		cc.queue_free()
+		Game.reset_new_game(a, o)
+		start_game())
+
+func _continue(slot: int) -> void:
+	if Game.load_game(slot):
+		_clear_menu()
+		start_game()
+
+func start_game() -> void:
+	_clear_menu()
+	Audio.stop_music()
+	_show_loading()
+	world = GameWorld.new()
+	world.name = "GameWorld"
+	world.loading.connect(_on_loading)
+	add_child(world)
+	await world.build_world()
+	if is_instance_valid(loading):
+		var tw := loading.create_tween()
+		tw.tween_property(loading, "modulate:a", 0.0, 0.6)
+		tw.tween_callback(loading.queue_free)
+
+func _show_loading() -> void:
+	loading = Control.new()
+	loading.set_anchors_preset(Control.PRESET_FULL_RECT)
+	loading.theme = UIStyle.theme()
+	var cl := CanvasLayer.new()
+	cl.layer = 50
+	add_child(cl)
+	cl.add_child(loading)
+	var bg := ColorRect.new()
+	bg.color = Color(0.04, 0.03, 0.07)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	loading.add_child(bg)
+	var t := UIStyle.label("САН-МИРАДО", 80, UIStyle.ACCENT, true, 12)
+	t.position = Vector2(70, 80)
+	loading.add_child(t)
+	load_label = UIStyle.label("Загрузка...", 24)
+	load_label.anchor_top = 1.0
+	load_label.offset_top = -130
+	load_label.offset_left = 70
+	loading.add_child(load_label)
+	load_bar = UIStyle.bar(UIStyle.ACCENT, 600, 10)
+	load_bar.anchor_top = 1.0
+	load_bar.anchor_right = 1.0
+	load_bar.offset_top = -90
+	load_bar.offset_left = 70
+	load_bar.offset_right = -70
+	load_bar.max_value = 1.0
+	loading.add_child(load_bar)
+	var tip := UIStyle.label(TIPS[randi() % TIPS.size()], 20, Color(0.85, 0.85, 0.9))
+	tip.anchor_top = 1.0
+	tip.offset_top = -60
+	tip.offset_left = 70
+	loading.add_child(tip)
+
+func _on_loading(f: float, text: String) -> void:
+	if is_instance_valid(load_bar):
+		load_bar.value = f
+		load_label.text = text
+
+func return_to_menu() -> void:
+	Game.playing = false
+	Engine.time_scale = 1.0
+	if is_instance_valid(world):
+		world.queue_free()
+		world = null
+	for c in get_children():
+		if c is CanvasLayer:
+			c.queue_free()
+	Mats.clear()
+	await get_tree().process_frame
+	show_menu()

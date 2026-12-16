@@ -1,0 +1,319 @@
+extends Node
+## Automated gameplay test: runs the real game and exercises the main mechanics, printing PASS/FAIL lines.
+
+var main: Node
+var w: GameWorld
+var results := []
+var shots := "/tmp/claude-0/s/706041016735/scratchpad/auto/"
+var mode := ""
+
+func _ready() -> void:
+	main = get_parent()
+	mode = main.autotest
+	DirAccess.make_dir_recursive_absolute(shots)
+	if OS.get_environment("PRESET") != "":
+		Settings.apply_preset(OS.get_environment("PRESET"))
+	await get_tree().process_frame
+	Game.reset_new_game({"body": "m", "skin": "d9a37a", "hair": "short", "hair_color": "1a120c"}, {"shirt_color": "2a4fa0", "pants_color": "262a40", "shoes_color": "eeeeee", "sleeves": 1, "legs": 1})
+	Game.is_new_game = mode == "mission"
+	var t0 := Time.get_ticks_msec()
+	main.start_game()
+	while main.world == null or not main.world.ready_done:
+		await get_tree().process_frame
+	w = main.world
+	_check("world_load", true, "%d ms" % (Time.get_ticks_msec() - t0))
+	await _frames(30)
+	match mode:
+		"full": await _full()
+		"perf": await _perf()
+		"mission": await _mission()
+		"shots": await _shots()
+	print("==== AUTOTEST RESULTS ====")
+	var fails := 0
+	for r in results:
+		print(("PASS " if r[1] else "FAIL ") + String(r[0]) + "  " + String(r[2]))
+		if not r[1]:
+			fails += 1
+	print("==== %d passed, %d failed ====" % [results.size() - fails, fails])
+	get_tree().quit()
+
+func _check(name: String, ok: bool, info := "") -> void:
+	results.append([name, ok, info])
+	print(("[PASS] " if ok else "[FAIL] ") + name + "  " + info)
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
+
+func _secs(s: float) -> void:
+	var t := 0.0
+	while t < s:
+		await get_tree().process_frame
+		t += get_process_delta_time()
+
+func _shot(name: String) -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_jpg(shots + name + ".jpg", 0.85)
+
+func _hold(action: String, s: float) -> void:
+	Input.action_press(action)
+	await _secs(s)
+	Input.action_release(action)
+
+func _full() -> void:
+	var pl := w.player
+	# --- on foot
+	await _shot("01_spawn")
+	w.teleport(Vector3(-120, 5, 240), 0.0)
+	pl.yaw = 0.0
+	await _secs(1.0)
+	var p0 := pl.global_position
+	await _hold("move_forward", 2.0)
+	_check("walk_run", pl.global_position.distance_to(p0) > 4.0, "moved %.1f m" % pl.global_position.distance_to(p0))
+	Input.action_press("sprint")
+	p0 = pl.global_position
+	await _hold("move_forward", 1.5)
+	Input.action_release("sprint")
+	_check("sprint", pl.global_position.distance_to(p0) > 6.0, "moved %.1f m, stamina %.2f" % [pl.global_position.distance_to(p0), pl.stamina])
+	var y0 := pl.global_position.y
+	Input.action_press("jump")
+	await _frames(12)
+	Input.action_release("jump")
+	_check("jump", pl.global_position.y > y0 + 0.3, "dy %.2f" % (pl.global_position.y - y0))
+	await _secs(1.0)
+	_check("animation_walk", pl.body.anim.current_animation != "", pl.body.anim.current_animation)
+	# --- peds & traffic present
+	await _secs(3.0)
+	_check("pedestrians", w.peds.peds.size() > 0, "%d peds" % w.peds.peds.size())
+	_check("traffic", w.traffic.cars.size() > 0, "%d cars" % w.traffic.cars.size())
+	var moving := 0
+	for c in w.traffic.cars:
+		if float(c["spd"]) > 1.0:
+			moving += 1
+	_check("traffic_moving", moving > 0, "%d moving" % moving)
+	_check("parked_cars", w.spawner.parked.size() > 0, "%d slots" % w.spawner.parked.size())
+	# --- car driving
+	var rp := w.gen.nearest_road_point(pl.global_position)
+	var e: int = rp[0]
+	var ed: Dictionary = w.gen.edges[e]
+	var dir := w.gen.edge_dir(e, ed["a"])
+	var car := w.spawner.spawn("vesper", (rp[2] as Vector3) + Vector3(0, 0.8, 0), atan2(-dir.x, -dir.z), Vehicle.Mode.PARKED)
+	car.set_meta("free", true)
+	w.teleport(car.global_position + Vector3(-dir.z, 0, dir.x) * 3.0, 0.0)
+	await _frames(5)
+	pl.try_enter_vehicle()
+	_check("enter_vehicle", pl.vehicle == car, "")
+	await _secs(1.0)
+	p0 = car.global_position
+	await _hold("move_forward", 4.0)
+	var kmh := car.kmh()
+	_check("car_accelerates", kmh > 40.0, "%.0f km/h after 4s" % kmh)
+	await _shot("02_driving")
+	Input.action_press("move_right")
+	var yaw0 := car.global_rotation.y
+	await _hold("move_forward", 1.0)
+	Input.action_release("move_right")
+	_check("car_steers", absf(wrapf(car.global_rotation.y - yaw0, -PI, PI)) > 0.1, "yaw change %.2f" % wrapf(car.global_rotation.y - yaw0, -PI, PI))
+	await _hold("move_back", 3.0)
+	_check("car_brakes", car.kmh() < kmh, "%.0f km/h" % car.kmh())
+	_check("car_upright", car.global_basis.y.y > 0.7, "up.y %.2f" % car.global_basis.y.y)
+	var wheels_ok := true
+	for wd in car.wheels:
+		if not wd["ground"]:
+			wheels_ok = false
+	_check("wheels_on_ground", wheels_ok, "")
+	pl.exit_vehicle(true)
+	await _secs(0.3)
+	car.damage(car.health - 200.0)
+	_check("car_damage_smoke", car.smoke != null, "health %.0f" % car.health)
+	w.teleport(car.global_position + Vector3(30, 2, 30), 0.0)
+	await _secs(0.5)
+	car.damage(500.0)
+	_check("car_explodes", car.health <= 0.0, "")
+	_check("player_alive", not pl.dead, "hp %.0f" % Game.health)
+	await _secs(1.0)
+	_check("exit_vehicle", pl.vehicle == null, "")
+	Game.set_health(100.0, 0.0)
+	# --- helicopter
+	var hp := Vector3(-1700.0, WorldGen.CITY_Y + 0.6, 1930.0)
+	w.teleport(hp + Vector3(5, 1, 0), 0.0)
+	var heli := w.spawner.spawn("kolibri", hp, 0.0, Vehicle.Mode.PARKED)
+	pl.enter_vehicle(heli)
+	await _secs(3.0)
+	Input.action_press("sprint")
+	await _secs(4.0)
+	Input.action_release("sprint")
+	_check("heli_flies", heli.global_position.y > hp.y + 3.0 and heli.global_basis.y.y > 0.7, "dy %.1f up %.2f" % [heli.global_position.y - hp.y, heli.global_basis.y.y])
+	await _hold("move_forward", 2.0)
+	_check("heli_moves_forward", heli.linear_velocity.length() > 3.0, "%.1f m/s" % heli.linear_velocity.length())
+	await _shot("03_heli")
+	pl.exit_vehicle(true)
+	heli.queue_free()
+	# --- boat
+	var bs: Array = w.builder.landmarks.boat_spawns
+	if not bs.is_empty():
+		var bpos: Vector3 = bs[0][0]
+		var boat := w.spawner.spawn("mako", bpos + Vector3(0, 0.5, 0), PI * 0.5, Vehicle.Mode.WRECK)
+		w.teleport(bpos + Vector3(0, 2, 0), 0.0)
+		pl.enter_vehicle(boat)
+		await _secs(1.5)
+		_check("boat_floats", absf(boat.global_position.y) < 2.5, "y %.2f" % boat.global_position.y)
+		p0 = boat.global_position
+		await _hold("move_forward", 4.0)
+		_check("boat_moves", boat.global_position.distance_to(p0) > 10.0, "moved %.1f m" % boat.global_position.distance_to(p0))
+		await _shot("04_boat")
+		pl.exit_vehicle(true)
+		boat.queue_free()
+	# --- plane
+	var ps: Array = w.builder.landmarks.plane_spawns
+	if not ps.is_empty():
+		var rw := Vector3(-2800, WorldGen.CITY_Y + 1.2, 2160)
+		var plane := w.spawner.spawn("albatros", rw, -PI * 0.5, Vehicle.Mode.PARKED)
+		w.teleport(rw + Vector3(0, 0, 8), 0.0)
+		pl.enter_vehicle(plane)
+		Input.action_press("sprint")
+		await _secs(2.5)
+		Input.action_release("sprint")
+		await _secs(6.0)
+		var spd := plane.linear_velocity.length()
+		Input.action_press("move_back")
+		await _secs(2.5)
+		Input.action_release("move_back")
+		_check("plane_takeoff", plane.global_position.y > rw.y + 2.0 or spd > 25.0, "speed %.1f m/s, alt %.1f" % [spd, plane.global_position.y - rw.y])
+		await _shot("05_plane")
+		pl.exit_vehicle(true)
+		plane.queue_free()
+	# --- combat & police
+	w.teleport(Vector3(-150, 5, 410), 0.0)
+	await _secs(3.0)
+	Game.give_weapon("pistol", 48)
+	Game.current_weapon = "pistol"
+	pl._update_weapon_mesh()
+	var target := w.peds.nearest_ped(pl.global_position, 80.0)
+	if target:
+		w.shoot(pl, target.global_position + Vector3(0, 1.2, 2.0), Vector3(0, 0, -1), 5.0, 30.0)
+		var hits := 0
+		for k in 4:
+			if target.is_alive():
+				target.take_hit(30.0, pl.global_position, true)
+				hits += 1
+		_check("ped_damage_death", not target.is_alive(), "hits %d" % hits)
+	Game.set_wanted(3)
+	w.police.last_seen = pl.global_position
+	await _secs(10.0)
+	_check("police_dispatch", w.police.cars.size() > 0, "%d cars, heli=%s" % [w.police.cars.size(), str(w.police.heli != null)])
+	await _shot("06_police")
+	w.police.reset_all()
+	_check("wanted_reset", Game.wanted == 0, "")
+	# --- interior + shop
+	var store: Dictionary = {}
+	for p in w.gen.pois:
+		if String(p["type"]) == "store":
+			store = p
+			break
+	if not store.is_empty():
+		w.teleport(store["pos"], 0.0)
+		await _secs(1.0)
+		await w.interactions.enter_interior(store)
+		await _secs(1.0)
+		_check("enter_interior", w.interactions.inside != null, "")
+		await _shot("07_interior")
+		var m0 := Game.money
+		Game.set_health(50.0, 0.0)
+		w.interactions._do("shop_store", store)
+		await _frames(3)
+		var menu: MenuPanel = w.hud.menu
+		_check("shop_menu_open", is_instance_valid(menu), "")
+		if is_instance_valid(menu):
+			menu._activate(0)
+			_check("purchase", Game.money < m0 and Game.health > 50.0, "money %d -> %d, hp %.0f" % [m0, Game.money, Game.health])
+			menu.close()
+		await w.interactions.leave_interior()
+		_check("leave_interior", w.interactions.inside == null, "")
+	# --- save / load
+	Game.money = 12345
+	var saved := w.try_save(4)
+	var d := Game.read_save(4)
+	_check("save_game", saved and int(d.get("money", 0)) == 12345, "")
+	Game.money = 1
+	Game.load_game(4)
+	_check("load_game", Game.money == 12345, "")
+	# --- day/night & weather
+	Game.time_hours = 22.5
+	w.sky.set_weather("clear", true)
+	w.teleport(Vector3(500, 5, 130), 0.0)
+	await _secs(2.0)
+	await _shot("08_night")
+	_check("night_lights", w.sky.lights_on > 0.5, "lights %.2f" % w.sky.lights_on)
+	Game.time_hours = 13.0
+	w.sky.set_weather("heavy_rain", true)
+	await _secs(2.0)
+	_check("rain", w.sky.rain.emitting, "")
+	await _shot("09_rain")
+	w.sky.set_weather("clear", true)
+
+func _perf() -> void:
+	## CPU-side frame timing while flying low over downtown in a fast car path
+	var pl := w.player
+	var pts := [Vector3(-150, 5, 410), Vector3(300, 5, 0), Vector3(-600, 5, -300), Vector3(1200, 5, 300), Vector3(-1500, 5, 300), Vector3(-2500, 5, 600)]
+	var proc := 0.0
+	var phys := 0.0
+	var n := 0
+	var worst := 0.0
+	for p in pts:
+		w.teleport(p, 0.0)
+		await _secs(2.0)
+		for k in 120:
+			await get_tree().process_frame
+			var tp := Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+			var tf := Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+			proc += tp
+			phys += tf
+			worst = maxf(worst, tp + tf)
+			n += 1
+	print("PERF cpu process avg %.2f ms, physics avg %.2f ms, worst %.2f ms, peds %d, cars %d, objects %d" % [proc / n, phys / n, worst,
+		w.peds.peds.size(), w.traffic.cars.size(), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME)])
+	print("PERF static memory %d MB, video %d MB" % [OS.get_static_memory_usage() / 1048576, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576])
+	_check("perf_measured", n > 0, "process %.2f ms + physics %.2f ms per frame" % [proc / n, phys / n])
+
+func _mission() -> void:
+	var pl := w.player
+	await _secs(4.0)
+	_check("mission1_started", w.missions.active != null, w.missions.active.title if w.missions.active else "")
+	# wait for intro call & car spawn
+	var car: Vehicle = null
+	for k in 600:
+		await get_tree().process_frame
+		if w.missions.active:
+			for s in w.missions.active.spawned:
+				if s is Vehicle:
+					car = s
+		if car:
+			break
+	_check("mission1_car_spawned", car != null, "")
+	if car == null:
+		return
+	await _secs(1.0)
+	pl.enter_vehicle(car)
+	await _secs(1.0)
+	var gp := w.missions.giver_pos("ray")
+	car.global_position = gp + Vector3(0, 1.0, 0)
+	car.linear_velocity = Vector3.ZERO
+	pl.global_position = car.global_position
+	await _secs(3.0)
+	await _shot("10_mission_cutscene")
+	for k in 60:
+		await _secs(0.5)
+		if w.missions.active == null:
+			break
+	_check("mission1_complete", Game.story_index == 1, "story_index %d, money %d" % [Game.story_index, Game.money])
+
+func _shots() -> void:
+	var views := [["s_street", 14.0, Vector3(-150, 5, 410)], ["s_beach", 17.0, Vector3(2150, 5, -300)], ["s_suburbs", 10.0, Vector3(-2450, 5, 650)],
+		["s_night", 23.0, Vector3(300, 5, 130)], ["s_sunset", 19.5, Vector3(1200, 5, -1700)]]
+	for v in views:
+		Game.time_hours = v[1]
+		w.teleport(v[2], 0.0)
+		await _secs(3.0)
+		await _shot(v[0])
