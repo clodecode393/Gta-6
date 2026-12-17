@@ -72,14 +72,59 @@ const MODELS := {
 }
 const PALETTE := [Color(0.75, 0.08, 0.08), Color(0.05, 0.05, 0.06), Color(0.92, 0.92, 0.94), Color(0.55, 0.57, 0.6), Color(0.1, 0.22, 0.55),
 	Color(0.08, 0.35, 0.18), Color(0.9, 0.55, 0.1), Color(0.95, 0.8, 0.15), Color(0.35, 0.1, 0.35), Color(0.15, 0.4, 0.6), Color(0.45, 0.3, 0.2), Color(0.6, 0.62, 0.65)]
-const TRAFFIC_COMMON := ["mirado", "mirado", "bee", "bee", "kronos", "grizzly", "farmer", "courier", "taxi", "bison", "ranger"]
-const TRAFFIC_RICH := ["kronos", "vesper", "strela", "grizzly", "phantom", "volt", "kronos"]
-const TRAFFIC_POOR := ["bee", "mirado", "farmer", "courier", "bee", "bison", "chopper"]
+## everyday traffic: popular real models (weights by repetition); rich districts add premium & exotic cars
+const TRAFFIC_COMMON := ["mirado", "mirado", "bee", "bee", "taxi", "courier", "farmer", "grizzly", "toyota_corolla", "toyota_corolla",
+	"toyota_rav4", "honda_civic", "honda_civic", "honda_crv", "honda_accord", "vw_passat", "vw_tiguan", "nissan_qashqai", "mazda_3", "mazda_cx5",
+	"subaru_impreza", "subaru_forester", "ford_explorer", "ford_mustang", "chevy_malibu", "chevy_tahoe", "chevy_silverado", "hyundai_elantra",
+	"hyundai_tucson", "kia_rio", "kia_sportage", "kia_sorento", "skoda_octavia", "skoda_kodiaq", "skoda_fabia", "renault_clio", "renault_captur",
+	"peugeot_208", "peugeot_308", "peugeot_3008", "opel_corsa", "opel_astra", "opel_mokka", "tesla_m3", "tesla_my", "vw_id4", "toyota_prius",
+	"volvo_xc60", "bmw_330i", "mb_c300", "audi_a4", "dodge_durango", "ranger", "bison", "nissan_leaf", "hyundai_ioniq5", "toyota_hilux"]
+const TRAFFIC_RICH := ["kronos", "vesper", "strela", "grizzly", "volt", "bmw_m5", "bmw_x5", "bmw_m4", "mb_e350", "mb_g63", "mb_amg_gt",
+	"audi_rs6", "audi_rs7", "audi_q7", "audi_etron_gt", "porsche_911", "porsche_cayenne", "porsche_panamera", "porsche_taycan", "tesla_mx",
+	"bentley_conti", "bentley_bentayga", "rr_ghost", "rr_cullinan", "maserati_ghibli", "maserati_levante", "aston_db12", "lambo_urus",
+	"ferrari_roma", "volvo_xc90", "mb_sl63", "toyota_supra", "chevy_corvette", "lambo_huracan", "ferrari_f8", "mclaren_720s", "phantom"]
+const TRAFFIC_POOR := ["bee", "mirado", "farmer", "courier", "bee", "bison", "chopper", "kia_rio", "skoda_fabia", "opel_corsa", "peugeot_208",
+	"renault_clio", "toyota_corolla", "nissan_370z", "mazda_mx5", "subaru_wrx", "ford_focus_rs", "toyota_hilux", "chevy_silverado", "renault_kangoo"]
 
 static var _cache := {}
 
+## fuel tank volume in litres (0 = no fuel: bicycles, boats and aircraft are not refuelled at pumps)
+const TANK_BY_CLASS := {"compact": 40.0, "sedan": 55.0, "suv": 75.0, "offroad": 70.0, "pickup": 80.0, "muscle": 65.0,
+	"sport": 60.0, "super": 70.0, "van": 80.0, "truck": 300.0, "bus": 250.0, "emergency": 75.0, "moto": 15.0}
+
+static func tank_of(id: String) -> float:
+	var s := spec(id)
+	if s.has("tank"):
+		return float(s["tank"])
+	if String(s.get("kind", "")) not in ["car", "bike"]:
+		return 0.0
+	return float(TANK_BY_CLASS.get(String(s.get("cls", "")), 0.0))
+
+static var _all := {}
+
+## every vehicle model: the base MODELS with real makes/models applied (RealCars)
+static func all() -> Dictionary:
+	if _all.is_empty():
+		_all = MODELS.duplicate(true)
+		RealCars.apply(_all)
+	return _all
+
 static func spec(id: String) -> Dictionary:
-	return MODELS.get(id, MODELS["mirado"])
+	var a := all()
+	return a.get(id, a["mirado"])
+
+static func ids() -> Array:
+	return all().keys()
+
+## signature colours of the brand most of the time, otherwise the general palette
+static func pick_color(id: String, rng: RandomNumberGenerator) -> Color:
+	var s := spec(id)
+	var cols: Array = RealCars.BRAND_COLORS.get(String(s.get("brand", "")), [])
+	if String(s.get("body", "")) == "cyber":
+		return Color(0.72, 0.73, 0.75)
+	if not cols.is_empty() and rng.randf() < 0.75:
+		return cols[rng.randi() % cols.size()]
+	return PALETTE[rng.randi() % PALETTE.size()]
 
 static func paint_mat() -> ShaderMaterial:
 	if not _cache.has("paint"):
@@ -201,7 +246,8 @@ static func _car(s: Dictionary) -> Dictionary:
 	var style: String = s["style"]
 	var livery: String = s.get("livery", "")
 	var clearance := wr * 0.75
-	var pr := _profile(style, L, H, clearance)
+	var real := bool(s.get("real", false)) and String(s.get("body", "")) != "van"
+	var pr := _body_profile(s, L, H, clearance) if real else _profile(style, L, H, clearance)
 	var paint := MeshBuilder.new()
 	var glass := MeshBuilder.new()
 	var lights := MeshBuilder.new()
@@ -263,7 +309,8 @@ static func _car(s: Dictionary) -> Dictionary:
 	paint.add_box(Vector3(-W * 0.5 - 0.03, clearance + 0.02, -L * 0.3), Vector3(-W * 0.5 + 0.01, clearance + 0.12, L * 0.3))
 	paint.add_box(Vector3(W * 0.5 - 0.01, clearance + 0.02, -L * 0.3), Vector3(W * 0.5 + 0.03, clearance + 0.12, L * 0.3))
 	# grille
-	paint.add_box(Vector3(-W * 0.25, clearance + 0.18, -L * 0.5 - 0.02), Vector3(W * 0.25, clearance + 0.32, -L * 0.5 + 0.05))
+	if not real:
+		paint.add_box(Vector3(-W * 0.25, clearance + 0.18, -L * 0.5 - 0.02), Vector3(W * 0.25, clearance + 0.32, -L * 0.5 + 0.05))
 	# mirrors
 	_part(paint, 0)
 	for sd: float in [-1.0, 1.0]:
@@ -282,7 +329,9 @@ static func _car(s: Dictionary) -> Dictionary:
 	var fz := -L * 0.5 - 0.03
 	var rz := L * 0.5 + 0.03
 	var ly := clearance + 0.38 if style not in ["truck", "bus", "van"] else clearance + 0.5
-	for sd3: float in [-1.0, 1.0]:
+	if real:
+		ly = _real_details(paint, lights, s, pr, L, W, H, clearance)
+	for sd3: float in ([] if real else [-1.0, 1.0]):
 		lights.col = Color(0.0, 0, 0)
 		lights.add_box(Vector3(sd3 * W * 0.36 - 0.17, ly - 0.06, fz), Vector3(sd3 * W * 0.36 + 0.17, ly + 0.06, fz + 0.06))
 		lights.col = Color(0.2, 0, 0)
@@ -321,15 +370,20 @@ static func _car(s: Dictionary) -> Dictionary:
 	return res
 
 static func _lod_mesh(s: Dictionary, pr: Dictionary, clearance: float, axles: Array, wr: float) -> ArrayMesh:
-	## low-detail: body + cabin as two boxes + static wheel boxes, single surface
+	## low-detail: the real silhouette (body + greenhouse profiles) + static wheel boxes, single surface
 	var mb := MeshBuilder.new()
 	var L: float = s["len"]
 	var W: float = s["wid"]
 	var H: float = s["hgt"]
 	_part(mb, 0)
-	mb.add_box(Vector3(-W * 0.5, clearance, -L * 0.5), Vector3(W * 0.5, float(pr["belt"]), L * 0.5))
-	_part(mb, 5)
-	mb.add_box(Vector3(-W * 0.42, float(pr["belt"]), -L * 0.22), Vector3(W * 0.42, H, L * 0.22))
+	if pr.has("lower") and String(s.get("style", "")) not in ["truck", "bus"]:
+		_extrude(mb, pr["lower"], W, 0.0)
+		_part(mb, 5)
+		_extrude(mb, pr["cabin"], W * 0.86, 0.02)
+	else:
+		mb.add_box(Vector3(-W * 0.5, clearance, -L * 0.5), Vector3(W * 0.5, float(pr["belt"]), L * 0.5))
+		_part(mb, 5)
+		mb.add_box(Vector3(-W * 0.42, float(pr["belt"]), -L * 0.22), Vector3(W * 0.42, H, L * 0.22))
 	_part(mb, 3)
 	for az in axles:
 		for sd: float in [-1.0, 1.0]:
@@ -540,3 +594,258 @@ static func _plane(s: Dictionary) -> Dictionary:
 		{"pos": Vector3(0, 0.75, -2.8), "steer": true, "drive": false, "r": 0.25}]
 	return {"body": mesh, "wheel": _wheel_mesh(0.3, 0.15), "wheels": wheels, "seat": Vector3(0, 1.15, -1.8), "exit": Vector3(-1.6, 0.2, -1.5),
 		"size": Vector3(2.0, 1.5, 9.0), "center_y": 1.4, "lod": mesh, "prop": prop.commit(null, paint_mat()), "prop_pos": Vector3(0, 1.5, -4.25), "head_y": 1.5}
+
+# ===================================================================== real cars: bodies & details
+## proportions per body type (fractions of length from the front / of total height)
+const BODY := {
+	"hatch": {"hood": 0.27, "rf": 0.42, "rr": 0.82, "nose": 0.50, "belt": 0.60, "tail": "hatch", "deck": 0.62},
+	"sedan": {"hood": 0.30, "rf": 0.43, "rr": 0.68, "nose": 0.48, "belt": 0.60, "tail": "notch", "tx": 0.84, "deck": 0.62},
+	"sport_sedan": {"hood": 0.32, "rf": 0.45, "rr": 0.69, "nose": 0.45, "belt": 0.58, "tail": "notch", "tx": 0.86, "deck": 0.61},
+	"luxury": {"hood": 0.37, "rf": 0.49, "rr": 0.74, "nose": 0.62, "belt": 0.63, "tail": "notch", "tx": 0.87, "deck": 0.65},
+	"fastback": {"hood": 0.31, "rf": 0.44, "rr": 0.62, "nose": 0.44, "belt": 0.57, "tail": "fast", "tx": 0.95, "deck": 0.58},
+	"wagon": {"hood": 0.30, "rf": 0.43, "rr": 0.91, "nose": 0.46, "belt": 0.60, "tail": "wagon", "deck": 0.62},
+	"coupe": {"hood": 0.40, "rf": 0.53, "rr": 0.70, "nose": 0.42, "belt": 0.56, "tail": "fast", "tx": 0.93, "deck": 0.57},
+	"roadster": {"hood": 0.42, "rf": 0.56, "rr": 0.70, "nose": 0.45, "belt": 0.62, "tail": "notch", "tx": 0.80, "deck": 0.62},
+	"rear911": {"hood": 0.30, "rf": 0.44, "rr": 0.61, "nose": 0.40, "belt": 0.57, "tail": "fast", "tx": 0.97, "deck": 0.52},
+	"mid": {"hood": 0.25, "rf": 0.37, "rr": 0.55, "nose": 0.34, "belt": 0.54, "tail": "mid", "tx": 0.72, "deck": 0.50},
+	"wedge": {"hood": 0.22, "rf": 0.38, "rr": 0.55, "nose": 0.28, "belt": 0.52, "tail": "mid", "tx": 0.74, "deck": 0.50},
+	"hyper": {"hood": 0.26, "rf": 0.38, "rr": 0.56, "nose": 0.33, "belt": 0.54, "tail": "mid", "tx": 0.75, "deck": 0.52},
+	"suv": {"hood": 0.28, "rf": 0.38, "rr": 0.92, "nose": 0.62, "belt": 0.60, "tail": "box", "deck": 0.62},
+	"suv_coupe": {"hood": 0.29, "rf": 0.40, "rr": 0.74, "nose": 0.58, "belt": 0.58, "tail": "fast", "tx": 0.96, "deck": 0.62},
+	"boxy": {"hood": 0.26, "rf": 0.32, "rr": 0.97, "nose": 0.67, "belt": 0.60, "tail": "box", "deck": 0.64},
+	"pickup": {"hood": 0.30, "rf": 0.37, "rr": 0.53, "nose": 0.64, "belt": 0.60, "tail": "pickup", "tx": 0.56, "deck": 0.58},
+}
+
+static func _body_profile(s: Dictionary, L: float, H: float, c: float) -> Dictionary:
+	var body := String(s["body"])
+	var r := L * 0.5
+	var X := func(f: float) -> float: return r - f * L
+	if body == "cyber":
+		var yl := func(f: float) -> float: return H * (0.5 + 0.12 * f)
+		var low := PackedVector2Array([Vector2(X.call(0.01), c), Vector2(r, c + 0.12), Vector2(r, yl.call(0.0)), Vector2(-r, yl.call(1.0)),
+			Vector2(-r, c + 0.28), Vector2(X.call(0.99), c)])
+		var cab := PackedVector2Array([Vector2(X.call(0.2), yl.call(0.2)), Vector2(X.call(0.45), H), Vector2(X.call(0.48), H), Vector2(X.call(0.8), yl.call(0.8))])
+		return {"lower": low, "cabin": cab, "belt": yl.call(0.5), "nose_y": yl.call(0.0), "tail_y": yl.call(1.0), "deck_y": yl.call(1.0), "rr_x": X.call(0.48), "hood_x": X.call(0.2)}
+	var b: Dictionary = BODY.get(body, BODY["sedan"])
+	var hn: float = maxf(float(b["nose"]) * H, c + 0.28)
+	var hb: float = maxf(float(b["belt"]) * H, hn + 0.04)
+	var hd: float = maxf(float(b["deck"]) * H, c + 0.3)
+	var hood: float = b["hood"]
+	var rf: float = b["rf"]
+	var rr: float = b["rr"]
+	var tx: float = float(b.get("tx", 0.97))
+	var tail := String(b["tail"])
+	var low := PackedVector2Array([Vector2(X.call(0.015), c), Vector2(r, c + 0.12), Vector2(r, hn - 0.07), Vector2(X.call(0.045), hn), Vector2(X.call(hood), hb)])
+	var tail_y := hd
+	match tail:
+		"notch":
+			low.append(Vector2(X.call(tx), hd))
+			low.append(Vector2(X.call(0.985), hd - 0.02))
+			tail_y = hd - 0.02
+		"fast":
+			low.append(Vector2(X.call(tx), hd))
+			tail_y = hd - 0.04
+		"mid":
+			low.append(Vector2(X.call(rr + 0.06), hb + 0.03))
+			low.append(Vector2(X.call(tx), hd))
+			low.append(Vector2(X.call(0.99), hd - 0.03))
+			tail_y = hd - 0.03
+		"pickup":
+			low.append(Vector2(X.call(0.99), hd))
+			tail_y = hd
+		_:
+			low.append(Vector2(X.call(0.99), hb + 0.02))
+			tail_y = hb + 0.02
+	low.append(Vector2(-r, tail_y - 0.1))
+	low.append(Vector2(-r, c + 0.2))
+	low.append(Vector2(X.call(0.985), c))
+	var cab := PackedVector2Array([Vector2(X.call(hood), hb), Vector2(X.call(rf), H), Vector2(X.call(rr), H)])
+	match tail:
+		"notch", "fast":
+			cab.append(Vector2(X.call(tx), hd))
+		"mid":
+			cab.append(Vector2(X.call(rr + 0.12), hb + 0.02))
+		"pickup":
+			cab.append(Vector2(X.call(rr + 0.02), hb))
+		"wagon":
+			cab.append(Vector2(X.call(0.985), hb + 0.05))
+		"box":
+			cab.append(Vector2(X.call(0.995), hb))
+		_:
+			cab.append(Vector2(X.call(0.97), hb + 0.02))
+	return {"lower": low, "cabin": cab, "belt": hb, "nose_y": hn, "tail_y": tail_y, "deck_y": hd, "rr_x": X.call(rr), "hood_x": X.call(hood)}
+
+static func _disc(mb: MeshBuilder, x: float, y: float, z: float, rad: float, depth: float) -> void:
+	mb.add_cylinder(Vector3(x, y, z), Vector3(x, y, z + depth), rad, rad, 10, true)
+
+## grille, lamps, wings, scoops, intakes, rails, spare wheel, exhausts — returns the headlamp height
+static func _real_details(paint: MeshBuilder, lights: MeshBuilder, s: Dictionary, pr: Dictionary, L: float, W: float, H: float, c: float) -> float:
+	var fz := -L * 0.5 - 0.02
+	var rz := L * 0.5 + 0.02
+	var ny: float = pr["nose_y"]
+	var ty: float = pr["tail_y"]
+	var hl := clampf(ny - 0.1, c + 0.18, maxf(ny - 0.05, c + 0.18))
+	var tl := clampf(ty - 0.12, c + 0.22, maxf(ty - 0.05, c + 0.22))
+	var body := String(s.get("body", ""))
+	# --- grille
+	var g := String(s.get("grille", "mesh"))
+	_part(paint, 1)
+	match g:
+		"kidney":
+			for sx: float in [-1.0, 1.0]:
+				_part(paint, 2)
+				paint.add_box(Vector3(sx * 0.03 - (0.0 if sx > 0 else 0.26), c + 0.18, fz - 0.02), Vector3(sx * 0.03 + (0.26 if sx > 0 else 0.0), hl + 0.02, fz + 0.04))
+				_part(paint, 1)
+				paint.add_box(Vector3(sx * 0.05 - (0.0 if sx > 0 else 0.22), c + 0.21, fz - 0.03), Vector3(sx * 0.05 + (0.22 if sx > 0 else 0.0), hl - 0.01, fz))
+			paint.add_box(Vector3(-W * 0.36, c + 0.04, fz - 0.01), Vector3(W * 0.36, c + 0.14, fz + 0.03))
+		"frame":
+			_part(paint, 2)
+			paint.add_box(Vector3(-W * 0.23, c + 0.06, fz - 0.02), Vector3(W * 0.23, hl + 0.03, fz + 0.03))
+			_part(paint, 1)
+			paint.add_box(Vector3(-W * 0.21, c + 0.08, fz - 0.03), Vector3(W * 0.21, hl + 0.01, fz))
+		"upright", "upright_mesh":
+			_part(paint, 2)
+			var gw := W * (0.17 if g == "upright" else 0.2)
+			paint.add_box(Vector3(-gw, c + 0.16, fz - 0.06), Vector3(gw, ny + (0.04 if g == "upright" else -0.02), fz + 0.03))
+			_part(paint, 1)
+			if g == "upright":
+				for k in 6:
+					var x := -gw + 0.04 + k * (gw * 2.0 - 0.08) / 5.0
+					paint.add_box(Vector3(x - 0.012, c + 0.2, fz - 0.07), Vector3(x + 0.012, ny - 0.02, fz - 0.055))
+			else:
+				paint.add_box(Vector3(-gw + 0.03, c + 0.19, fz - 0.07), Vector3(gw - 0.03, ny - 0.05, fz - 0.05))
+			paint.add_box(Vector3(-W * 0.4, c + 0.04, fz - 0.01), Vector3(W * 0.4, c + 0.13, fz + 0.03))
+		"bar", "star":
+			paint.add_box(Vector3(-W * 0.3, hl - 0.13, fz - 0.02), Vector3(W * 0.3, hl + 0.03, fz + 0.03))
+			_part(paint, 2)
+			paint.add_box(Vector3(-W * 0.3, hl - 0.06, fz - 0.035), Vector3(W * 0.3, hl - 0.035, fz))
+			if g == "star":
+				_disc(paint, 0.0, hl - 0.05, fz - 0.05, 0.08, 0.03)
+			_part(paint, 1)
+			paint.add_box(Vector3(-W * 0.34, c + 0.04, fz - 0.01), Vector3(W * 0.34, c + 0.16, fz + 0.03))
+		"tiger":
+			_part(paint, 2)
+			paint.add_box(Vector3(-W * 0.2, hl - 0.1, fz - 0.02), Vector3(W * 0.2, hl + 0.03, fz + 0.03))
+			_part(paint, 1)
+			paint.add_box(Vector3(-W * 0.18, hl - 0.08, fz - 0.03), Vector3(W * 0.18, hl + 0.01, fz))
+			paint.add_box(Vector3(-W * 0.34, c + 0.04, fz - 0.01), Vector3(W * 0.34, c + 0.15, fz + 0.03))
+		"trident":
+			paint.add_box(Vector3(-W * 0.19, c + 0.12, fz - 0.02), Vector3(W * 0.19, hl + 0.02, fz + 0.03))
+			_part(paint, 2)
+			for k in 5:
+				var x2 := -W * 0.16 + k * W * 0.08
+				paint.add_box(Vector3(x2 - 0.01, c + 0.14, fz - 0.035), Vector3(x2 + 0.01, hl, fz - 0.02))
+		"horseshoe":
+			_part(paint, 2)
+			paint.add_box(Vector3(-W * 0.1, c + 0.08, fz - 0.03), Vector3(W * 0.1, ny - 0.03, fz + 0.03))
+			_part(paint, 1)
+			paint.add_box(Vector3(-W * 0.08, c + 0.1, fz - 0.04), Vector3(W * 0.08, ny - 0.06, fz - 0.02))
+			paint.add_box(Vector3(-W * 0.42, c + 0.05, fz - 0.01), Vector3(-W * 0.14, c + 0.2, fz + 0.03))
+			paint.add_box(Vector3(W * 0.14, c + 0.05, fz - 0.01), Vector3(W * 0.42, c + 0.2, fz + 0.03))
+		"aston":
+			paint.add_box(Vector3(-W * 0.26, c + 0.08, fz - 0.02), Vector3(W * 0.26, hl + 0.0, fz + 0.03))
+			_part(paint, 2)
+			for k in 3:
+				var y2 := c + 0.12 + k * (hl - c - 0.14) / 2.0
+				paint.add_box(Vector3(-W * 0.25, y2 - 0.008, fz - 0.035), Vector3(W * 0.25, y2 + 0.008, fz - 0.02))
+		"none":
+			paint.add_box(Vector3(-W * 0.26, c + 0.05, fz - 0.01), Vector3(W * 0.26, c + 0.13, fz + 0.03))
+		_:   # "mesh": wide low intake (+ upper grille on taller noses)
+			paint.add_box(Vector3(-W * 0.36, c + 0.05, fz - 0.015), Vector3(W * 0.36, c + 0.2, fz + 0.03))
+			if hl - c > 0.42:
+				paint.add_box(Vector3(-W * 0.24, hl - 0.12, fz - 0.015), Vector3(W * 0.24, hl + 0.02, fz + 0.03))
+	# --- headlamps & front indicators (lights shader: 0 head, 0.2 tail, 0.4/0.6 indicators, 0.8 reverse)
+	var lt := String(s.get("lights", "slim"))
+	for sx: float in [-1.0, 1.0]:
+		lights.col = Color(0.0, 0, 0)
+		match lt:
+			"round":
+				_disc(lights, sx * W * 0.34, hl, fz - 0.03, 0.11, 0.05)
+			"quad":
+				_disc(lights, sx * W * 0.38, hl, fz - 0.03, 0.08, 0.05)
+				_disc(lights, sx * W * 0.27, hl - 0.01, fz - 0.03, 0.06, 0.05)
+			"strip":
+				if sx > 0.0:
+					lights.add_box(Vector3(-W * 0.47, ny - 0.05, fz - 0.03), Vector3(W * 0.47, ny - 0.02, fz + 0.02))
+			_:
+				var lh := 0.05 if body in ["mid", "wedge", "hyper", "coupe", "rear911"] else 0.075
+				lights.add_box(Vector3(sx * W * 0.36 - 0.19, hl - lh, fz - 0.01), Vector3(sx * W * 0.36 + 0.19, hl + lh, fz + 0.05))
+		lights.col = Color(0.4 if sx < 0 else 0.6, 0, 0)
+		lights.add_box(Vector3(sx * W * 0.47 - 0.04, hl - 0.04, fz + 0.03), Vector3(sx * W * 0.47 + 0.04, hl + 0.03, fz + 0.09))
+	# --- tail lamps, rear indicators, reverse
+	var tt := String(s.get("tail", "split"))
+	lights.col = Color(0.2, 0, 0)
+	match tt:
+		"bar":
+			lights.add_box(Vector3(-W * 0.46, tl - 0.03, rz - 0.06), Vector3(W * 0.46, tl + 0.04, rz))
+		"round":
+			for sx2: float in [-1.0, 1.0]:
+				_disc(lights, sx2 * W * 0.38, tl, rz - 0.05, 0.075, 0.06)
+				_disc(lights, sx2 * W * 0.24, tl, rz - 0.05, 0.075, 0.06)
+		"vertical":
+			for sx3: float in [-1.0, 1.0]:
+				lights.add_box(Vector3(sx3 * W * 0.45 - 0.05, tl - 0.25, rz - 0.06), Vector3(sx3 * W * 0.45 + 0.05, tl + 0.06, rz))
+		_:
+			for sx4: float in [-1.0, 1.0]:
+				lights.add_box(Vector3(sx4 * W * 0.37 - 0.17, tl - 0.05, rz - 0.06), Vector3(sx4 * W * 0.37 + 0.17, tl + 0.05, rz))
+	for sx5: float in [-1.0, 1.0]:
+		lights.col = Color(0.4 if sx5 < 0 else 0.6, 0, 0)
+		lights.add_box(Vector3(sx5 * W * 0.47 - 0.04, tl - 0.09, rz - 0.05), Vector3(sx5 * W * 0.47 + 0.04, tl - 0.05, rz + 0.005))
+		lights.col = Color(0.8, 0, 0)
+		lights.add_box(Vector3(sx5 * W * 0.14 - 0.05, tl - 0.08, rz - 0.04), Vector3(sx5 * W * 0.14 + 0.05, tl - 0.04, rz + 0.005))
+	# --- rear wing / ducktail / lip
+	var deck: float = pr["deck_y"]
+	match String(s.get("wing", "")):
+		"big":
+			_part(paint, 1)
+			for sx6: float in [-1.0, 1.0]:
+				paint.add_box(Vector3(sx6 * W * 0.3 - 0.03, deck - 0.02, L * 0.5 - 0.42), Vector3(sx6 * W * 0.3 + 0.03, deck + 0.34, L * 0.5 - 0.3))
+				paint.add_box(Vector3(sx6 * W * 0.46 - 0.015, deck + 0.22, L * 0.5 - 0.5), Vector3(sx6 * W * 0.46 + 0.015, deck + 0.42, L * 0.5 - 0.15))
+			paint.add_box(Vector3(-W * 0.46, deck + 0.32, L * 0.5 - 0.5), Vector3(W * 0.46, deck + 0.38, L * 0.5 - 0.16))
+		"small":
+			_part(paint, 0)
+			paint.add_box(Vector3(-W * 0.42, deck - 0.01, L * 0.5 - 0.3), Vector3(W * 0.42, deck + 0.09, L * 0.5 - 0.06))
+		"lip":
+			_part(paint, 1)
+			paint.add_box(Vector3(-W * 0.38, deck - 0.01, L * 0.5 - 0.16), Vector3(W * 0.38, deck + 0.04, L * 0.5 - 0.04))
+	# --- hood scoop / power bulge
+	var hood_z := -float(pr.get("hood_x", 0.0))
+	if s.get("scoop", false):
+		_part(paint, 0)
+		paint.add_box(Vector3(-W * 0.14, ny - 0.02, -L * 0.5 + 0.45), Vector3(W * 0.14, ny + 0.07, hood_z - 0.15))
+		_part(paint, 1)
+		paint.add_box(Vector3(-W * 0.1, ny + 0.02, -L * 0.5 + 0.43), Vector3(W * 0.1, ny + 0.06, -L * 0.5 + 0.47))
+	# --- side intakes (mid-engine)
+	if s.get("intakes", false):
+		_part(paint, 1)
+		var z0 := -float(pr["rr_x"]) - 0.1
+		for sx7: float in [-1.0, 1.0]:
+			paint.add_box(Vector3(sx7 * W * 0.5 - (0.02 if sx7 > 0 else 0.0), c + 0.18, z0), Vector3(sx7 * W * 0.5 + (0.0 if sx7 > 0 else 0.02), float(pr["belt"]) - 0.06, z0 + 0.55))
+	# --- roof rails
+	if s.get("rails", false):
+		_part(paint, 2)
+		var rz0 := -L * 0.5 + L * float(BODY.get(body, BODY["suv"])["rf"]) + 0.15
+		var rz1 := -L * 0.5 + L * float(BODY.get(body, BODY["suv"])["rr"]) - 0.1
+		for sx8: float in [-1.0, 1.0]:
+			paint.add_box(Vector3(sx8 * W * 0.36 - 0.025, H, rz0), Vector3(sx8 * W * 0.36 + 0.025, H + 0.06, rz1))
+	# --- spare wheel on the tailgate
+	if s.get("spare", false):
+		_part(paint, 3)
+		paint.add_cylinder(Vector3(0, (c + ty) * 0.5 + 0.1, rz), Vector3(0, (c + ty) * 0.5 + 0.1, rz + 0.26), float(s["wr"]) * 0.95, float(s["wr"]) * 0.95, 10, true)
+	# --- flared fenders (off-roaders)
+	if s.get("fenders", false):
+		_part(paint, 1)
+		var wb := L * 0.62
+		for az: float in [-wb * 0.5, wb * 0.5]:
+			for sx9: float in [-1.0, 1.0]:
+				paint.add_box(Vector3(sx9 * W * 0.5 - (0.06 if sx9 < 0 else -0.0), float(s["wr"]) * 1.6, az - float(s["wr"]) * 1.25), Vector3(sx9 * W * 0.5 + (0.06 if sx9 > 0 else 0.0), float(s["wr"]) * 2.0, az + float(s["wr"]) * 1.25))
+	# --- exhausts
+	_part(paint, 2)
+	match String(s.get("exhaust", "")):
+		"quad":
+			for xq: float in [-0.42, -0.3, 0.3, 0.42]:
+				paint.add_cylinder(Vector3(xq * W, c + 0.12, rz - 0.06), Vector3(xq * W, c + 0.12, rz + 0.04), 0.045, 0.045, 8, true)
+		"center":
+			for xc: float in [-0.07, 0.07]:
+				paint.add_cylinder(Vector3(xc, c + 0.16, rz - 0.06), Vector3(xc, c + 0.16, rz + 0.04), 0.05, 0.05, 8, true)
+	return hl

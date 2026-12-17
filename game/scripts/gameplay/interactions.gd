@@ -73,7 +73,7 @@ func _process(delta: float) -> void:
 	if inside != null:
 		for pt in inside["points"]:
 			if (pt["pos"] as Vector3).distance_to(p) < 1.8:
-				current = {"text": pt["text"], "action": pt["action"], "poi": inside["poi"]}
+				current = {"text": world().fuel.pay_text() if pt["action"] == "pay_fuel" else pt["text"], "action": pt["action"], "poi": inside["poi"]}
 				break
 		_place_markers_interior()
 	else:
@@ -83,12 +83,12 @@ func _process(delta: float) -> void:
 			var t := String(poi["type"])
 			if not t in DOOR_TYPES:
 				continue
-			var pp: Vector3 = poi["pos"]
+			var pp: Vector3 = poi.get("shop", poi["pos"]) if t == "gas" else poi["pos"]
 			var d := pp.distance_to(p)
 			if d > 40.0:
 				continue
 			if pl.vehicle:
-				if t in ["autoshop", "gas", "property", "carwash"] and pl.vehicle.kind in ["car", "bike"]:
+				if t in ["autoshop", "property", "carwash"] and pl.vehicle.kind in ["car", "bike"]:
 					var dd := d
 					if t == "gas":
 						dd = _nearest_pump(p)
@@ -126,7 +126,8 @@ func _door_text(t: String, poi: Dictionary) -> String:
 			if not Game.has_property(String(poi["id"])):
 				return "Войти: %s   [Q — купить клуб за $%s]" % [name, _fmt(int(poi.get("price", 0)))]
 		"gas":
-			return "Магазин при заправке"
+			var fs := world().fuel
+			return ("Магазин при заправке: оплатить топливо — $%d" % fs.debt_amount()) if not fs.debt.is_empty() else "Магазин при заправке"
 		"autoshop":
 			return name + " (заезжайте на машине)"
 		"jobcenter":
@@ -136,7 +137,6 @@ func _door_text(t: String, poi: Dictionary) -> String:
 func _vehicle_text(t: String, poi: Dictionary) -> String:
 	match t:
 		"autoshop": return "Тюнинг и ремонт: " + String(poi["name"])
-		"gas": return "Заправиться (бак %d%%)" % int(Game.fuel * 100.0)
 		"property":
 			if Game.has_property(String(poi["id"])) and int(poi.get("garage", 0)) > 0:
 				return "Поставить машину в гараж"
@@ -149,7 +149,7 @@ func _place_markers(p: Vector3, pl: Player) -> void:
 	for poi in gen.pois:
 		if not String(poi["type"]) in DOOR_TYPES:
 			continue
-		var d := (poi["pos"] as Vector3).distance_to(p)
+		var d := (poi.get("shop", poi["pos"]) as Vector3).distance_to(p)
 		if d < 70.0:
 			list.append([d, poi])
 	list.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
@@ -160,8 +160,7 @@ func _place_markers(p: Vector3, pl: Player) -> void:
 			m.visible = true
 			var pp: Vector3 = poi["pos"]
 			if String(poi["type"]) == "gas":
-				m.visible = false
-				continue
+				pp = poi.get("shop", pp)
 			m.global_position = pp + Vector3(0, 0.08, 0)
 			var big := String(poi["type"]) in ["autoshop"] and pl.vehicle != null
 			m.scale = Vector3.ONE * (3.0 if big else 1.0)
@@ -220,7 +219,12 @@ func _do(action: String, poi: Dictionary) -> void:
 		"exit":
 			leave_interior()
 		"shop_food": _food_menu("Меню", FOOD)
-		"shop_store": _food_menu("Магазин", STORE)
+		"shop_store":
+			if String(poi.get("type", "")) == "gas":
+				_gas_shop_menu()
+			else:
+				_food_menu("Магазин", STORE)
+		"pay_fuel": world().fuel.pay_debt()
 		"shop_bar": _food_menu("Бар", BAR)
 		"dance":
 			world().player.body.play("dance", 0.2)
@@ -228,7 +232,7 @@ func _do(action: String, poi: Dictionary) -> void:
 		"shop_clothes": _clothes_menu(poi)
 		"shop_hair": _hair_menu()
 		"shop_guns": _guns_menu()
-		"shop_dealer": _dealer_menu(poi, DEALER_STOCK.get(String(poi["id"]), DEALER_STOCK["dealer_midtown"]))
+		"shop_dealer": _dealer_menu(poi, _dealer_stock(String(poi["id"])))
 		"shop_marina": _dealer_menu(poi, DEALER_STOCK["marina"])
 		"shop_hangar": _dealer_menu(poi, DEALER_STOCK["hangar"])
 		"hotel":
@@ -315,7 +319,8 @@ func enter_interior(poi: Dictionary) -> void:
 	if t == "gas":
 		itype = "store"
 	var pl := world().player
-	_return_pos = (poi["pos"] as Vector3) + Vector3((poi.get("face", Vector2(0, 1)) as Vector2).x, 0.3, (poi.get("face", Vector2(0, 1)) as Vector2).y) * 2.0
+	var door_p: Vector3 = poi.get("shop", poi["pos"]) if t == "gas" else poi["pos"]
+	_return_pos = door_p + Vector3((poi.get("face", Vector2(0, 1)) as Vector2).x, 0.3, (poi.get("face", Vector2(0, 1)) as Vector2).y) * 2.0
 	_return_yaw = float(poi["yaw"]) + PI
 	await world().hud.fade(1.0, 0.35)
 	var key := String(poi["id"])
@@ -325,6 +330,11 @@ func enter_interior(poi: Dictionary) -> void:
 	else:
 		it = Interiors.build(itype, poi)
 		it["poi"] = poi
+		if t == "gas":
+			# the station kiosk has a till where the fuel bill is paid
+			for pt in (it["points"] as Array).duplicate():
+				if pt["action"] == "shop_store":
+					(it["points"] as Array).append({"pos": (pt["pos"] as Vector3) + Vector3(-3.4, 0, 0), "text": "Касса: оплатить топливо", "action": "pay_fuel"})
 		_interior_cache[key] = it
 	if (it["root"] as Node).get_parent() == null:
 		add_child(it["root"])
@@ -398,8 +408,17 @@ func _sleep_and_save() -> void:
 	hud.open_save_menu()
 
 # =============================================================== shops
-func _food_menu(title: String, list: Array) -> void:
-	var items := []
+func _gas_shop_menu() -> void:
+	var fs := world().fuel
+	var extra := []
+	if not fs.debt.is_empty():
+		extra.append({"text": "Оплатить топливо (%.1f л)" % float(fs.debt["liters"]), "price": fs.debt_amount(), "act": func() -> void:
+			if fs.pay_debt():
+				world().hud.close_menu()})
+	_food_menu("Магазин при заправке" + (" — к оплате за топливо $%d" % fs.debt_amount() if not fs.debt.is_empty() else ""), STORE, extra)
+
+func _food_menu(title: String, list: Array, extra: Array = []) -> void:
+	var items := extra.duplicate()
 	for f in list:
 		var price: int = f[1]
 		var hp: int = f[2]
@@ -521,29 +540,87 @@ func _hair_menu() -> void:
 		Game.appearance = st["orig"]
 		world().player.apply_look())
 
+## cars for sale at a dealership: premium & sports brands at «Премиум Моторс», everyday brands (+ bikes) at «У Сэла»
+func _dealer_stock(poi_id: String) -> Array:
+	if poi_id in ["marina", "hangar"]:
+		return DEALER_STOCK[poi_id]
+	var premium := poi_id == "dealer_midtown"
+	var out := []
+	for id in VehicleCatalog.ids():
+		var sp := VehicleCatalog.spec(id)
+		if int(sp.get("price", 0)) <= 0 or String(sp["kind"]) not in ["car", "bike"] or sp.has("livery") or sp.has("siren"):
+			continue
+		if String(sp.get("cls", "")) in ["truck", "bus"] or id in ["courier", "taxi", "tow", "garbage"]:
+			continue
+		var is_premium := RealCars.brand_of(sp) in RealCars.PREMIUM_BRANDS
+		if String(sp["kind"]) == "bike":
+			is_premium = false
+		if is_premium == premium:
+			out.append(id)
+	return out
+
 func _dealer_menu(poi: Dictionary, stock: Array) -> void:
+	var cars := stock.filter(func(m: String) -> bool: return String(VehicleCatalog.spec(m)["kind"]) in ["car", "bike"])
+	if cars.is_empty():
+		var flat := []
+		for m in stock:
+			flat.append(_dealer_item(poi, m))
+		world().hud.open_menu(String(poi.get("name", "Салон")), flat)
+		return
+	var brands := {}
+	for m in cars:
+		var sp := VehicleCatalog.spec(m)
+		var br := RealCars.brand_of(sp) if String(sp["kind"]) == "car" else "Мотоциклы и велосипеды"
+		if not brands.has(br):
+			brands[br] = []
+		(brands[br] as Array).append(m)
+	var names := brands.keys()
+	names.sort()
 	var items := []
-	for m in stock:
-		var s := VehicleCatalog.spec(m)
-		var model: String = m
-		items.append({"text": "%s — %d км/ч" % [s["name"], int(s["top"])], "price": int(s["price"]), "act": func() -> void:
-			if Game.spend(int(s["price"]), "Покупка: " + String(s["name"])):
-				var c: Color = VehicleCatalog.PALETTE[randi() % VehicleCatalog.PALETTE.size()]
-				var rec := Game.add_owned_vehicle(model, c, Color(0.9, 0.9, 0.9))
-				world().hud.close_menu()
-				leave_interior()
-				await get_tree().create_timer(1.0).timeout
-				var pos: Vector3 = (poi["pos"] as Vector3) + Vector3((poi.get("face", Vector2(0, 1)) as Vector2).x, 0.6, (poi.get("face", Vector2(0, 1)) as Vector2).y) * 9.0
-				if s["kind"] == "boat":
-					var bs: Array = world().builder.landmarks.boat_spawns
-					pos = bs[0][0] if not bs.is_empty() else pos
-				elif s["kind"] in ["heli", "plane"]:
-					var ps: Array = world().builder.landmarks.plane_spawns if s["kind"] == "plane" else world().builder.landmarks.heli_spawns
-					pos = ps[0][0] if not ps.is_empty() else pos
-				world().spawner.spawn_owned(int(rec["id"]), pos, 0.0)
-				Game.notify.emit("Поздравляем с покупкой! %s ждёт вас снаружи." % s["name"], 5.0)
-				Game.save_game(0)})
-	world().hud.open_menu(String(poi.get("name", "Салон")), items)
+	for br in names:
+		var list: Array = brands[br]
+		list.sort_custom(func(x: String, y: String) -> bool: return int(VehicleCatalog.spec(x)["price"]) < int(VehicleCatalog.spec(y)["price"]))
+		var brand: String = br
+		items.append({"text": "%s — %d %s, от $%s" % [br, list.size(), "модель" if list.size() == 1 else ("модели" if list.size() < 5 else "моделей"), _fmt(int(VehicleCatalog.spec(list[0])["price"]))],
+			"act": func() -> void:
+				var models := [{"text": "← Назад к маркам", "act": func() -> void: _dealer_menu(poi, stock)}]
+				for m2 in list:
+					models.append(_dealer_item(poi, m2))
+				world().hud.open_menu("%s — %s" % [poi.get("name", "Салон"), brand], models)})
+	world().hud.open_menu("%s — выберите марку" % poi.get("name", "Салон"), items)
+
+func _dealer_item(poi: Dictionary, m: String) -> Dictionary:
+	var s := VehicleCatalog.spec(m)
+	var model: String = m
+	var info := "%d км/ч" % int(s["top"])
+	if s.has("z100"):
+		info += " • 0–100 за %.1f с • %d л.с. • %s%s" % [float(s["z100"]), int(s["hp"]), {"awd": "полный", "rwd": "задний", "fwd": "передний"}.get(String(s.get("drive", "")), ""),
+			" • электро" if s.get("ev", false) else ""]
+	return {"text": "%s — %s" % [s.get("model", s["name"]) if s.has("model") else s["name"], info], "price": int(s["price"]), "act": func() -> void: _buy_vehicle(poi, model)}
+
+func _buy_vehicle(poi: Dictionary, model: String) -> void:
+	var s := VehicleCatalog.spec(model)
+	if not Game.spend(int(s["price"]), "Покупка: " + String(s["name"])):
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var c: Color = VehicleCatalog.pick_color(model, rng)
+	var rec := Game.add_owned_vehicle(model, c, Color(0.9, 0.9, 0.9))
+	world().hud.close_menu()
+	leave_interior()
+	await get_tree().create_timer(1.0).timeout
+	var pos: Vector3 = (poi["pos"] as Vector3) + Vector3((poi.get("face", Vector2(0, 1)) as Vector2).x, 0.6, (poi.get("face", Vector2(0, 1)) as Vector2).y) * 9.0
+	if s["kind"] == "boat":
+		var bs: Array = world().builder.landmarks.boat_spawns
+		pos = bs[0][0] if not bs.is_empty() else pos
+	elif s["kind"] in ["heli", "plane"]:
+		var ps: Array = world().builder.landmarks.plane_spawns if s["kind"] == "plane" else world().builder.landmarks.heli_spawns
+		pos = ps[0][0] if not ps.is_empty() else pos
+	var v := world().spawner.spawn_owned(int(rec["id"]), pos, 0.0)
+	if v:
+		v.refuel_full()
+	Game.notify.emit("Поздравляем с покупкой! %s ждёт вас снаружи." % s["name"], 5.0)
+	Game.save_game(0)
 
 func _tuning_menu(poi: Dictionary) -> void:
 	var v := world().player.vehicle

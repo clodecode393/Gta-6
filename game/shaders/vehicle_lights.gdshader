@@ -2,14 +2,14 @@
 // COLOR.g for siren: 0 red, 1 blue.
 shader_type spatial;
 render_mode unshaded;
-instance uniform float headlights = 0.0;
-instance uniform float brake = 0.0;
-instance uniform float ind_l = 0.0;
-instance uniform float ind_r = 0.0;
-instance uniform float reverse = 0.0;
-instance uniform float siren = 0.0;
-instance uniform float siren_phase = 0.0;
-instance uniform float broken = 0.0;
+instance uniform float headlights : instance_index(5) = 0.0;
+instance uniform float brake : instance_index(6) = 0.0;
+instance uniform float ind_l : instance_index(7) = 0.0;
+instance uniform float ind_r : instance_index(8) = 0.0;
+instance uniform float reverse : instance_index(9) = 0.0;
+instance uniform float siren : instance_index(10) = 0.0;
+instance uniform float siren_phase : instance_index(11) = 0.0;
+instance uniform float broken : instance_index(12) = 0.0;
 void fragment() {
 	float k = COLOR.r;
 	vec3 base;

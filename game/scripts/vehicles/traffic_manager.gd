@@ -159,7 +159,7 @@ func _try_spawn() -> void:
 
 func _spawn(e: int, from: int, lane: int, s: float, model: String) -> Dictionary:
 	var v := Vehicle.new()
-	v.setup(model, VehicleCatalog.PALETTE[_rng.randi() % VehicleCatalog.PALETTE.size()], Color(0.9, 0.9, 0.9))
+	v.setup(model, VehicleCatalog.pick_color(model, _rng), Color(0.9, 0.9, 0.9))
 	v.add_to_group("vehicles")
 	v.npc_driver = true
 	add_child(v)

@@ -154,12 +154,14 @@ static func build(type: String, poi: Dictionary) -> Dictionary:
 			_box(mb, col, desk + Vector3(-1.2, 0, -0.5), desk + Vector3(1.2, 0.9, 0.5), Color(0.2, 0.2, 0.22))
 			clerk_pos = desk + Vector3(0, 0, -1.0)
 			counter = desk + Vector3(0, 0, 1.2)
-			var models := ["vesper", "phantom", "grizzly"] if type == "dealer" else (["mako", "jetski", "mako"] if type == "marina" else ["kolibri", "albatros", "kolibri"])
+			var models := ["mako", "jetski", "mako"] if type == "marina" else ["kolibri", "albatros", "kolibri"]
+			if type == "dealer":
+				models = ["ferrari_sf90", "lambo_huracan", "porsche_911"] if String(poi.get("id", "")) == "dealer_midtown" else ["toyota_supra", "vw_gti", "ford_mustang"]
 			for k in 3:
 				var dm: Dictionary = VehicleCatalog.build(models[k])
 				var mi := MeshInstance3D.new()
 				mi.mesh = dm["body"]
-				mi.set_instance_shader_parameter("paint1", VehicleCatalog.PALETTE[(k * 3 + 1) % VehicleCatalog.PALETTE.size()])
+				mi.set_instance_shader_parameter("paint1", VehicleCatalog.pick_color(models[k], rng))
 				mi.position = o + Vector3(-2 + k * 8.0, 0.02 if type != "hangar" else 0.0, 1.0)
 				mi.rotation.y = 0.6
 				if type == "hangar" and models[k] == "albatros":

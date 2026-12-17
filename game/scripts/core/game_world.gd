@@ -21,6 +21,8 @@ var missions: MissionManager
 var activities: Activities
 var hub: ServiceHub
 var jobs: Jobs
+var fuel: FuelSystem
+var cheats: Cheats
 var player: Player
 var hud: HUD
 var god_mode := false
@@ -122,6 +124,15 @@ func build_world() -> void:
 	jobs.name = "Jobs"
 	add_child(jobs)
 	jobs.setup(self)
+	fuel = FuelSystem.new()
+	fuel.name = "Fuel"
+	add_child(fuel)
+	fuel.setup(self)
+	cheats = Cheats.new()
+	cheats.name = "Cheats"
+	add_child(cheats)
+	cheats.setup(self)
+	hud.attach_cheats()
 	_place_player()
 	loading.emit(0.98, "Загрузка района...")
 	await get_tree().process_frame
@@ -263,6 +274,8 @@ func melee_hit(attacker: Node, pos: Vector3, range: float, dmg: float) -> void:
 func report_crime(type: String, pos: Vector3, witness_chance: float) -> void:
 	if jobs and jobs.job == "police" and type in ["car_theft", "carjack", "gunshot"]:
 		return
+	if cheats and cheats.invisible:
+		return   # cheat: no witnesses can see the player
 	if missions and missions.suppress_police:
 		return
 	police.crime(type, pos, witness_chance)
@@ -337,6 +350,8 @@ func busted() -> void:
 	respawning = false
 
 func respawn(kind: String) -> void:
+	if fuel:
+		fuel.clear_debt()
 	var best: Dictionary = {}
 	var bd := 1e12
 	for p in gen.pois:
@@ -373,6 +388,9 @@ func try_save(slot: int) -> bool:
 		return false
 	if missions.active != null:
 		Game.notify.emit("Нельзя сохраниться во время миссии!", 3.0)
+		return false
+	if fuel and not fuel.debt.is_empty():
+		Game.notify.emit("Сначала оплатите топливо на заправке!", 3.0)
 		return false
 	if player.vehicle:
 		Game.player_pos = player.vehicle.exit_position()

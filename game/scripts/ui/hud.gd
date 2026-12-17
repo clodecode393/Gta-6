@@ -40,6 +40,10 @@ var objective_target := Vector3.INF
 ## GPS navigation to the player's own map marker: "" (off), "route", "arrived"
 var gps_state := ""
 var gps_l: Label
+var fuel_info_l: Label
+var cheat_window: CheatWindow
+var cheat_btn: Button
+var map_pick := Callable()      # cheat teleport: next click on the world map picks a point
 var _gps_arrive_t := 0.0
 var _gps_msg_t := 0.0
 const GPS_ARRIVE_FOOT := 7.0     # arrival radius on foot (m)
@@ -229,6 +233,19 @@ func _build() -> void:
 	prompt_l.offset_top = -210
 	prompt_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	root.add_child(prompt_l)
+	# gas station: level / litres / cost / pay hint
+	fuel_info_l = UIStyle.label("", 20, Color(1.0, 0.9, 0.6), false, 7)
+	fuel_info_l.anchor_left = 0.5
+	fuel_info_l.anchor_right = 0.5
+	fuel_info_l.anchor_top = 1.0
+	fuel_info_l.anchor_bottom = 1.0
+	fuel_info_l.offset_left = -480
+	fuel_info_l.offset_right = 480
+	fuel_info_l.offset_top = -300
+	fuel_info_l.offset_bottom = -220
+	fuel_info_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	fuel_info_l.autowrap_mode = TextServer.AUTOWRAP_WORD
+	root.add_child(fuel_info_l)
 	# big centre message
 	big_l = UIStyle.label("", 72, Color.WHITE, true, 14)
 	big_l.anchor_left = 0.5
@@ -290,6 +307,7 @@ func _process(delta: float) -> void:
 		_star_state = st
 		for i in 5:
 			stars[i].add_theme_color_override("font_color", (Color(1, 0.85, 0.2) if not flashing else Color(1, 1, 1, 0.4)) if i < Game.wanted else Color(1, 1, 1, 0.12))
+	hp_bar.max_value = Game.max_health
 	hp_bar.value = Game.health
 	armor_bar.value = Game.armor
 	armor_bar.visible = Game.armor > 0.5
@@ -307,7 +325,9 @@ func _process(delta: float) -> void:
 		else:
 			speed_l.text = str(int(v.kmh()))
 			gear_l.text = "R" if v.gear == -1 else ("N" if absf(v.speed) < 0.3 else str(v.gear))
-		fuel_bar.value = Game.fuel * 100.0
+		fuel_bar.value = v.fuel_frac() * 100.0
+		fuel_bar.get_parent().visible = true
+		fuel_bar.modulate = Color(1, 0.35, 0.3) if v.tank_l > 0.0 and v.fuel_frac() < 0.12 else Color.WHITE
 		vhp_bar.value = v.health / v.max_health * 100.0
 	crosshair.visible = pl.aiming and Game.current_weapon != "fists" and pl.vehicle == null
 	fps_l.visible = bool(Settings.g("show_fps"))
@@ -408,6 +428,28 @@ func _refresh_routes() -> void:
 		for c in overlay.get_children():
 			if c is Minimap:
 				(c as Minimap).refresh_route()
+
+## creates the cheat window once Cheats exists (built after the HUD)
+func attach_cheats() -> void:
+	cheat_btn = UIStyle.button("◆ ЧИТ", func() -> void:
+		if cheat_window:
+			cheat_window.open_window(), 16)
+	cheat_btn.anchor_left = 1.0
+	cheat_btn.anchor_right = 1.0
+	cheat_btn.anchor_top = 0.5
+	cheat_btn.anchor_bottom = 0.5
+	cheat_btn.offset_left = -86
+	cheat_btn.offset_right = -10
+	cheat_btn.offset_top = -18
+	cheat_btn.offset_bottom = 18
+	cheat_btn.tooltip_text = "Открыть окно читера (F8)"
+	cheat_btn.visible = false
+	root.add_child(cheat_btn)
+	cheat_window = CheatWindow.new()
+	cheat_window.name = "CheatWindow"
+	cheat_window.reopen_btn = cheat_btn
+	root.add_child(cheat_window)
+	cheat_window.setup(world)
 
 func set_prompt(text: String) -> void:
 	prompt_l.text = ("[%s] %s" % [Settings.binding_text("interact"), text]) if text != "" else ""
@@ -568,6 +610,7 @@ func _open_overlay(pause_tree: bool) -> Control:
 	return overlay
 
 func _close_overlay() -> void:
+	map_pick = Callable()
 	if overlay:
 		overlay.queue_free()
 		overlay = null

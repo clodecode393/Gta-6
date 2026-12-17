@@ -73,6 +73,15 @@ func crime(type: String, pos: Vector3, witness_chance: float) -> void:
 	if peds:
 		peds.alarm(pos, 35.0 if type != "gunshot" else 55.0, clampf(witness_chance, 0.0, 1.0))
 
+## Station staff call in an unpaid fill-up: one star (never more for the same fill-up).
+func report_fuel_theft(pos: Vector3) -> bool:
+	if disabled:
+		return false
+	last_seen = pos
+	if stars() == 0:
+		_raise(1)
+	return true
+
 func civilian_report(pos: Vector3) -> void:
 	if disabled:
 		return
@@ -134,6 +143,8 @@ func _los(delta: float) -> void:
 		return
 	_los_t = 0.35
 	seen = false
+	if GameWorld.instance and GameWorld.instance.cheats and GameWorld.instance.cheats.invisible:
+		return   # cheat: nobody can see the player
 	var target := player.global_position + Vector3(0, 1.2, 0)
 	var space := get_world_3d().direct_space_state
 	var observers := []

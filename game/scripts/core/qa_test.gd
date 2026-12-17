@@ -35,6 +35,10 @@ func _ready() -> void:
 		await _hub()
 	if mode in ["qa_jobs", "qa_all"]:
 		await _jobs()
+	if mode in ["qa_fuel", "qa_all"]:
+		await _fuel()
+	if mode in ["qa_cheats", "qa_all"]:
+		await _cheats()
 	if mode == "qa_visual":
 		await _visual()
 	print("==== QA RESULTS ====")
@@ -332,9 +336,20 @@ func _economy() -> void:
 	await _secs(0.3)
 	var nveh := Game.owned_vehicles.size()
 	ip._do("shop_dealer", dealer)
-	await _menu_activate(0)
+	await _secs(0.2)
+	var brand_menu := is_instance_valid(w.hud.menu) and w.hud.menu.get_child_count() > 0
+	var brand_set := {}
+	for m in ip._dealer_stock("dealer_midtown"):
+		brand_set[RealCars.brand_of(VehicleCatalog.spec(m))] = true
+	var n_brands := brand_set.size()
+	var n_popular := ip._dealer_stock("dealer_rust").size()
+	await _menu_activate(0)    # first brand
+	await _secs(0.2)
+	await _menu_activate(1)    # first model (0 = back)
 	await _secs(3.0)
-	_check("buy_car", Game.owned_vehicles.size() == nveh + 1 and ip.inside == null, "owned %d" % Game.owned_vehicles.size())
+	_check("dealer_real_brands", brand_menu and n_brands >= 14 and n_popular >= 60, "premium dealer: %d brands, everyday dealer: %d models" % [n_brands, n_popular])
+	var bought := String(Game.owned_vehicles[Game.owned_vehicles.size() - 1]["model"]) if Game.owned_vehicles.size() > nveh else ""
+	_check("buy_car", Game.owned_vehicles.size() == nveh + 1 and ip.inside == null, "owned %d: %s" % [Game.owned_vehicles.size(), VehicleCatalog.spec(bought)["name"] if bought != "" else "-"])
 	var owned_id := int(Game.owned_vehicles[Game.owned_vehicles.size() - 1]["id"])
 	var ov: Vehicle = w.spawner.owned_spawned.get(owned_id)
 	_check("bought_car_spawned", ov != null and is_instance_valid(ov), "")
@@ -775,17 +790,9 @@ func _hub() -> void:
 	_check("autoshop_menu", is_instance_valid(w.hud.menu), "repair & tuning menu at Castillo Customs")
 	w.hud.close_menu()
 	await _secs(0.2)
-	var gp: Dictionary = g.poi_by_id["gas_hub"]
-	Game.fuel = 0.2
-	var pump := w.builder.landmarks.pump_points[0] as Vector3
-	for pp in w.builder.landmarks.pump_points:
-		if (pp as Vector3).distance_to(gp["pos"]) < (pump).distance_to(gp["pos"]):
-			pump = pp
-	_tp(pump + Vector3(2.5, 0, 0))
-	await _secs(0.5)
-	w.interactions._refuel()
-	await _secs(0.5)
-	_check("hub_gas_refuel", Game.fuel > 0.9 and pump.distance_to(gp["pos"]) < 60.0, "fuel %d%%" % int(Game.fuel * 100.0))
+	var hub_st: Dictionary = w.fuel.station_near(g.poi_by_id["gas_hub"]["pos"], 10.0)
+	_check("hub_gas_station", not hub_st.is_empty() and (hub_st["pumps"] as Array).size() >= 4 and (g.poi_by_id["gas_hub"] as Dictionary).has("shop"),
+		"pumps + kiosk at the Castillo gas station")
 	pl.exit_vehicle(true)
 	car.queue_free()
 	await _secs(0.5)
@@ -1068,3 +1075,431 @@ func _job_step(id: String, J: Jobs) -> void:
 				v.linear_velocity = Vector3.ZERO
 				v.angular_velocity = Vector3.ZERO
 				await _secs(1.5)
+
+# =============================================================== fuel stations
+func _gas_spot(st: Dictionary) -> Array:
+	## a pump and a free parking spot next to it (away from the pump island)
+	var pumps: Array = st["pumps"]
+	var pump: Vector3 = pumps[0]
+	var c: Vector3 = st["center"]
+	var side := Vector3(0, 0, 1) if absf(pump.z - c.z) >= absf(pump.x - c.x) else Vector3(1, 0, 0)
+	if (pump - c).dot(side) < 0.0:
+		side = -side
+	return [pump, pump + side * 3.4, pump + side * 1.3]
+
+func _fuel() -> void:
+	var F := w.fuel
+	if pl.vehicle:
+		pl.exit_vehicle(true)
+	w.police.reset_all()
+	var bad := []
+	for st in F.stations:
+		if (st["pumps"] as Array).size() < 4 or not (st["poi"] as Dictionary).has("shop"):
+			bad.append(st["poi"]["id"])
+	_check("fuel_all_stations", bad.is_empty() and F.stations.size() >= 8, "%d stations, each with pumps and a kiosk %s" % [F.stations.size(), str(bad)])
+	var st: Dictionary = F.station_near(w.gen.poi_by_id["gas_hub"]["pos"], 10.0)
+	var gs := _gas_spot(st)
+	var car := w.spawner.spawn("mirado", (gs[1] as Vector3) + Vector3(0, 0.6, 0), 0.0, Vehicle.Mode.PARKED)
+	car.fuel_l = car.tank_l * 0.1
+	w.teleport((gs[2] as Vector3) + Vector3(0, 0.3, 0), 0.0)
+	await _secs(1.0)
+	var m0 := Game.money
+	var f0 := car.fuel_l
+	Input.action_press("interact")
+	await _secs(2.0)
+	var info_mid := w.hud.fuel_info_l.text
+	Input.action_release("interact")
+	await _secs(0.3)
+	var pumped := car.fuel_l - f0
+	_check("fuel_pump_flows", pumped > 8.0 and absf(float(F.debt.get("liters", 0.0)) - pumped) < 0.5, "%.1f l in 2 s, tank %.0f l" % [pumped, car.tank_l])
+	_check("fuel_hud_info", info_mid.contains("залито") and info_mid.contains("к оплате") and info_mid.contains("магазин") and info_mid.contains(" л ("), info_mid.replace("\n", " | "))
+	_check("fuel_no_auto_charge", Game.money == m0 and F.debt_amount() > 0, "money unchanged, bill $%d" % F.debt_amount())
+	Input.action_press("interact")
+	await _secs(6.0)
+	Input.action_release("interact")
+	await _secs(0.3)
+	_check("fuel_tank_capacity", absf(car.fuel_l - car.tank_l) < 0.06 and absf(float(F.debt["liters"]) - car.tank_l * 0.9) < 0.3, "%.1f / %.0f l, billed %.1f l" % [car.fuel_l, car.tank_l, float(F.debt["liters"])])
+	_check("fuel_price", F.debt_amount() == int(ceil(float(F.debt["liters"]) * FuelSystem.PRICE)), "$%d for %.1f l at $%.2f" % [F.debt_amount(), float(F.debt["liters"]), FuelSystem.PRICE])
+	_check("fuel_save_blocked_with_bill", not w.try_save(1), "")
+	# walking around the station is fine — you can still go and pay
+	w.teleport((st["center"] as Vector3) + Vector3(25, 0.3, 25), 0.0)
+	await _secs(1.0)
+	_check("fuel_can_return_to_pay", Game.wanted == 0 and not F.debt.is_empty(), "")
+	# pay in the kiosk: not enough money first
+	var gp: Dictionary = st["poi"]
+	w.interactions.enter_interior(gp)
+	await _secs(1.0)
+	var it = w.interactions.inside
+	var has_pay := false
+	if it != null:
+		for ptx in it["points"]:
+			if ptx["action"] == "pay_fuel":
+				has_pay = true
+				w.teleport((ptx["pos"] as Vector3) + Vector3(0, 0.1, 0), 0.0)
+	await _secs(0.5)
+	_check("fuel_shop_pay_button", has_pay and String(w.interactions.current.get("text", "")).contains("$%d" % F.debt_amount()), String(w.interactions.current.get("text", "")))
+	var bill := F.debt_amount()
+	Game.money = bill - 1
+	w.interactions._do("pay_fuel", gp)
+	_check("fuel_not_enough_money", not F.debt.is_empty() and Game.money == bill - 1, "nothing charged, bill kept")
+	Game.money = 50000
+	w.interactions._do("shop_store", gp)
+	await _secs(0.3)
+	var menu_ok := is_instance_valid(w.hud.menu)
+	w.hud.close_menu()
+	w.interactions._do("pay_fuel", gp)
+	_check("fuel_paid", F.debt.is_empty() and Game.money == 50000 - bill and menu_ok, "paid $%d" % bill)
+	w.interactions.leave_interior()
+	await _secs(1.0)
+	await _enter(car)
+	_tp((st["center"] as Vector3) + Vector3(150, 0, 0))
+	await _secs(1.5)
+	_check("fuel_paid_no_wanted", Game.wanted == 0, "drove off after paying")
+	pl.exit_vehicle(true)
+	await _secs(0.5)
+	# a truck at another station: bigger tank, faster pump; drive off without paying -> one star, once
+	var st2: Dictionary = F.stations[0]
+	var gs2 := _gas_spot(st2)
+	var truck := w.spawner.spawn("hauler", (gs2[1] as Vector3) + Vector3(0, 0.8, 0), 0.0, Vehicle.Mode.PARKED)
+	truck.fuel_l = 20.0
+	w.teleport((gs2[2] as Vector3) + Vector3(0, 0.3, 0), 0.0)
+	await _secs(1.0)
+	var tf0 := truck.fuel_l
+	Input.action_press("interact")
+	await _secs(2.0)
+	Input.action_release("interact")
+	await _secs(0.3)
+	_check("fuel_big_tank_faster", truck.tank_l == 300.0 and truck.fuel_l - tf0 > 25.0 and String(F.debt.get("station", "")) == String(st2["poi"]["id"]), "%.0f l pumped into a %.0f l tank at %s" % [truck.fuel_l - tf0, truck.tank_l, st2["poi"]["id"]])
+	var thefts0 := F.thefts
+	await _enter(truck)
+	_tp((st2["center"] as Vector3) + Vector3(0, 0, 160))
+	await _secs(1.5)
+	_check("fuel_theft_one_star", Game.wanted == 1 and F.debt.is_empty() and F.thefts == thefts0 + 1, "wanted %d★" % Game.wanted)
+	_tp((st2["center"] as Vector3) + Vector3(0, 0, 400))
+	await _secs(1.5)
+	_check("fuel_theft_not_repeated", F.thefts == thefts0 + 1 and Game.wanted <= 1, "still %d theft" % (F.thefts - thefts0))
+	w.police.reset_all()
+	pl.exit_vehicle(true)
+	# own fuel per car, consumption, empty tank stalls
+	var bike := w.spawner.spawn("bmx", pl.global_position + Vector3(3, 0.5, 0), 0.0, Vehicle.Mode.PARKED)
+	_check("fuel_bicycle_no_tank", bike.tank_l == 0.0 and VehicleCatalog.tank_of("skat") == 15.0 and VehicleCatalog.tank_of("bus") == 250.0, "")
+	for v in [bike, truck, car]:
+		if is_instance_valid(v):
+			(v as Node).queue_free()
+	await _secs(0.5)
+
+# =============================================================== cheat window
+func _find_button(n: Node, text: String) -> Button:
+	if n is Button and (n as Button).text == text:
+		return n
+	for c in n.get_children():
+		var r := _find_button(c, text)
+		if r:
+			return r
+	return null
+
+func _press(text: String) -> bool:
+	var b := _find_button(w.hud.cheat_window, text)
+	if b == null:
+		print("    no button: ", text)
+		return false
+	if b is CheckButton:
+		(b as CheckButton).button_pressed = not (b as CheckButton).button_pressed
+	else:
+		b.pressed.emit()
+	return true
+
+func _key(code: Key, ctrl := false) -> void:
+	var ev := InputEventKey.new()
+	ev.physical_keycode = code
+	ev.keycode = code
+	ev.pressed = true
+	ev.ctrl_pressed = ctrl
+	Input.parse_input_event(ev)
+	await get_tree().process_frame
+	var ev2 := ev.duplicate() as InputEventKey
+	ev2.pressed = false
+	Input.parse_input_event(ev2)
+	await get_tree().process_frame
+
+func _cheats() -> void:
+	var C := w.cheats
+	if pl.vehicle:
+		pl.exit_vehicle(true)
+	w.police.reset_all()
+	var cw := w.hud.cheat_window
+	# --- settings switch (bottom of the settings menu), off by default, saved
+	Settings.set_value("cheat_window", false, false)
+	Settings.changed.emit()
+	await _secs(0.2)
+	_check("cheat_off_by_default", not cw.visible and not w.hud.cheat_btn.visible and bool(Settings._defaults()["cheat_window"]) == false, "")
+	var sp := SettingsPanel.new()
+	w.hud.root.add_child(sp)
+	await _secs(0.2)
+	var tg := sp.find_child("CheatWindowToggle", true, false) as CheckButton
+	var last_row := tg != null and tg.get_parent().get_index() == tg.get_parent().get_parent().get_child_count() - 1
+	if tg:
+		tg.button_pressed = true
+	await _secs(0.2)
+	var cf := ConfigFile.new()
+	cf.load(Settings.config_path())
+	_check("cheat_setting_toggle", tg != null and last_row and bool(cf.get_value("settings", "cheat_window", false)) and cw.visible, "at the very bottom, saved to settings.cfg")
+	sp.queue_free()
+	# --- window: close / reopen / collapse / cursor / move / resize
+	cw.close_window()
+	await _secs(0.1)
+	var closed_ok := not cw.visible and w.hud.cheat_btn.visible
+	await _key(KEY_F8)
+	_check("cheat_close_reopen", closed_ok and cw.visible, "✕ closes, the ◆ ЧИТ button / F8 reopens")
+	cw.toggle_collapsed()
+	var col_ok := not cw.body.visible and cw.size.y <= 41.0
+	cw.toggle_collapsed()
+	_check("cheat_collapse", col_ok and cw.body.visible and cw.size.y > 200.0, "")
+	await _key(KEY_F9)
+	var cur_on := cw.cursor_mode and not pl.input_enabled and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE
+	await _key(KEY_ESCAPE)
+	_check("cheat_cursor_mode", cur_on and not cw.cursor_mode and pl.input_enabled and w.hud.overlay == null, "F9 — cursor, Esc — back to the game")
+	cw.position = Vector2(30, 300)
+	cw.size = Vector2(100, 100)
+	cw._clamp()
+	cw.size = Vector2(maxf(cw.size.x, CheatWindow.MIN_SIZE.x), maxf(cw.size.y, CheatWindow.MIN_SIZE.y))
+	cw._save_rect()
+	var rr: Array = Settings.g("cheat_rect")
+	_check("cheat_move_resize", rr.size() == 4 and int(rr[0]) == 30 and int(rr[2]) >= int(CheatWindow.MIN_SIZE.x), str(rr))
+	cw._restore_rect()
+	var vp := cw.get_viewport_rect().size
+	var minw := cw.content_min_width()
+	_check("cheat_window_on_screen", cw.position.x >= 0.0 and cw.position.x + cw.size.x <= vp.x + 1.0 and cw.size.y >= 200.0 and minw <= CheatWindow.MIN_SIZE.x + 1.0,
+		"content needs %d px, window min %d px" % [int(minw), int(CheatWindow.MIN_SIZE.x)])
+	# --- search
+	cw.search.text = "розыск"
+	cw._on_search("розыск")
+	await _secs(0.1)
+	var found := cw.results.get_child_count()
+	cw.search.text = "розыск 3"
+	cw._on_search("розыск 3")
+	await _secs(0.1)
+	var first := cw.results.get_child(0) as Button if cw.results.get_child_count() > 0 else null
+	if first:
+		first.pressed.emit()
+	await _secs(0.2)
+	var focused := cw.get_viewport().gui_get_focus_owner()
+	_check("cheat_search", found >= 3 and cw.tabs.current_tab == 7 and focused is Button and (focused as Button).text == "3★", "%d results for «розыск»; «розыск 3» opens the Police tab and focuses 3★" % found)
+	cw.search.text = ""
+	cw._on_search("")
+	# --- money
+	Game.money = 5000
+	_press("+1 000")
+	var a1 := Game.money == 6000
+	_press("+1 000 000")
+	var a2 := Game.money == 1006000
+	cw._amount.text = "250000"
+	_press("Выдать")
+	var a3 := Game.money == 1256000
+	cw._amount.text = "777"
+	_press("Установить")
+	var a4 := Game.money == 777
+	cw._amount.text = "abc"
+	_press("Выдать")
+	var a5 := Game.money == 777 and not C.last_ok
+	_press("Обнулить деньги")
+	_check("cheat_money", a1 and a2 and a3 and a4 and a5 and Game.money == 0, "add 1k/1M, custom 250 000, set 777, bad input rejected, zero")
+	Game.money = 100000
+	# --- NPC
+	var npc_search := cw._npc_list.get_parent().get_child(0) as LineEdit
+	npc_search.text = "врач"
+	npc_search.text_changed.emit("врач")
+	var doc_found := cw._npc_list.item_count == 1 and cw._npc_list.get_item_text(0) == "Врач"
+	cw._npc_count.value = 3
+	cw._npc_behavior.select(1)
+	cw._npc_where.select(0)
+	_press("Создать NPC")
+	await _secs(0.5)
+	var neutral_n := C.peds.size()
+	npc_search.text = ""
+	npc_search.text_changed.emit("")
+	cw._npc_list.select(13)
+	cw._npc_count.value = 2
+	cw._npc_behavior.select(2)
+	_press("Создать NPC")
+	await _secs(1.0)
+	var hostile_ok := true
+	for e in C.peds:
+		if String(e[1]) == "hostile" and (e[0] as Ped).state != Ped.S.FIGHT:
+			hostile_ok = false
+	cw._npc_list.select(0)
+	cw._npc_count.value = 1
+	cw._npc_behavior.select(0)
+	_press("Создать NPC")
+	await _secs(0.3)
+	_check("cheat_npc_spawn", doc_found and neutral_n == 3 and C.peds.size() == 6 and hostile_ok, "search «врач», 3 neutral doctors, 2 hostile thugs attack, 1 friendly")
+	w.hud.cancel_route(true)
+	cw._npc_where.select(1)
+	_press("Создать NPC")
+	var no_marker := not C.last_ok
+	cw._npc_where.select(0)
+	_press("Удалить созданных")
+	await _secs(0.3)
+	_check("cheat_npc_delete", C.peds.is_empty() and no_marker, "deleted; «at GPS marker» without a marker reports an error")
+	cw._npc_behavior.select(0)
+	cw._npc_where.select(0)
+	_press("Создать NPC")
+	await _secs(0.3)
+	var fr: Ped = C.peds[0][0] if not C.peds.is_empty() else null
+	w.teleport(pl.global_position + Vector3(14, 0.3, 0), 0.0)
+	await _secs(5.0)
+	_check("cheat_npc_friendly_follows", fr != null and fr.global_position.distance_to(pl.global_position) < 7.0, "%.1f m behind you" % (fr.global_position.distance_to(pl.global_position) if fr else -1.0))
+	_press("Удалить созданных")
+	# --- vehicles (on a flat downtown street, facing along the road)
+	var rp0 := w.gen.nearest_road_point(Vector3(-150, 5, 410))
+	var rdir := w.gen.edge_dir(int(rp0[0]), w.gen.edges[int(rp0[0])]["a"])
+	w.teleport((rp0[2] as Vector3) + Vector3(0, 0.3, 0), atan2(-rdir.x, -rdir.z))
+	await _secs(1.0)
+	var car_search := cw._car_list.get_parent().get_child(0) as LineEdit
+	car_search.text = "автобус"
+	car_search.text_changed.emit("автобус")
+	var bus_found: bool = cw._car_list.item_count >= 1 and String(cw._car_ids[0]) == "bus"
+	cw._car_count.value = 2
+	cw._car_where.select(0)
+	cw._car_enter.button_pressed = true
+	_press("Создать транспорт")
+	await _secs(0.3)
+	var made: Array = C.cars.duplicate()
+	var p0: Array = []
+	for v in made:
+		p0.append((v as Vehicle).global_position)
+	await _secs(3.0)
+	var still := true
+	var upright := true
+	for i in made.size():
+		var v: Vehicle = made[i]
+		if v.global_position.distance_to(p0[i]) > 0.6 or v.linear_velocity.length() > 0.5:
+			still = false
+		if v.global_basis.y.dot(Vector3.UP) < 0.95:
+			upright = false
+	_check("cheat_car_spawn", bus_found and made.size() == 2 and pl.vehicle == made[0] and still and upright, "2 buses, you drive the first; standing still and upright")
+	var yaw_ok := absf(angle_difference(made[0].rotation.y, made[1].rotation.y)) < 0.05
+	_check("cheat_car_orientation", yaw_ok, "both face the same way as the player")
+	# vehicle cheats on the bus you sit in
+	var bus: Vehicle = made[0]
+	_press("Неуязвимость транспорта")
+	var h0 := bus.health
+	bus.damage(400.0)
+	var god_ok := bus.health == h0
+	_press("Неуязвимость транспорта")
+	bus.damage(300.0)
+	_press("Ремонт")
+	var rep_ok := bus.health == bus.max_health
+	bus.fuel_l = 5.0
+	_press("Заправить")
+	var fuel_ok := bus.fuel_l == bus.tank_l
+	_press("×2")
+	var spd_ok := Vehicle.cheat_speed == 2.0
+	_press("×1")
+	_check("cheat_car_tools", god_ok and rep_ok and fuel_ok and spd_ok and Vehicle.cheat_speed == 1.0, "god mode, repair, refuel, speed ×2")
+	pl.exit_vehicle(true)
+	await _secs(0.5)
+	_press("Удалить ближайший")
+	await _secs(0.2)
+	var near_del := C.last_ok
+	_press("Удалить созданный")
+	await _secs(0.3)
+	_check("cheat_car_delete", near_del and C.cars.is_empty(), "")
+	car_search.text = "Boston"
+	car_search.text_changed.emit("Boston")
+	cw._car_count.value = 1
+	_press("Создать транспорт")
+	_check("cheat_boat_on_land_refused", not C.last_ok and C.last_text.contains("воде"), C.last_text)
+	# --- player
+	_press("Бессмертие (нет урона)")
+	Game.set_health(100.0, 0.0)
+	pl.take_damage(60.0, null)
+	var god_p := Game.health == 100.0 and w.god_mode
+	_press("Бессмертие (нет урона)")
+	Game.set_health(30.0, 0.0)
+	_press("Восстановить здоровье")
+	var heal_ok := Game.health == Game.max_health
+	_press("Макс. здоровье (200) и броня")
+	var max_ok := Game.max_health == 200.0 and Game.health == 200.0 and Game.armor == 100.0
+	_press("Бесконечная выносливость")
+	pl.stamina = 0.1
+	await _secs(0.2)
+	var stam_ok := pl.stamina == 1.0
+	_press("Бесконечная выносливость")
+	_press("Невидимость")
+	w.report_crime("murder", pl.global_position, 1.0)
+	await _secs(0.3)
+	var inv_ok := pl.body.mesh_instance.transparency > 0.5 and Game.wanted == 0
+	_press("Невидимость")
+	_check("cheat_player", god_p and heal_ok and max_ok and stam_ok and inv_ok and pl.body.mesh_instance.transparency == 0.0, "god, heal, max HP 200 + armour, stamina, invisibility")
+	Game.max_health = 100.0
+	Game.set_health(100.0, 0.0)
+	# --- teleport
+	_press("Больница Святой Марии")
+	await _secs(0.8)
+	var tp1 := pl.global_position.distance_to(w.gen.poi_by_id["hospital_castillo"]["pos"]) < 12.0
+	var mk: Vector3 = w.gen.nearest_road_point(Vector3(300, 5, 300))[2]
+	w.hud.set_waypoint(mk, "тест")
+	_press("📍 К метке GPS")
+	await _secs(0.8)
+	var tp2 := Vector2(pl.global_position.x - mk.x, pl.global_position.z - mk.z).length() < 6.0
+	_press("🗺 Выбрать точку на карте")
+	await _secs(0.3)
+	var fm: Minimap = null
+	if w.hud.overlay:
+		for c in w.hud.overlay.get_children():
+			if c is Minimap:
+				fm = c
+	var tp3 := false
+	if fm:
+		var target := Vector3(-1500, 0, 300)
+		fm.focus(target, 1.0)
+		await _secs(0.1)
+		var pos := fm.size * 0.5
+		var press := InputEventMouseButton.new()
+		press.button_index = MOUSE_BUTTON_LEFT
+		press.pressed = true
+		press.position = pos
+		fm._gui_input(press)
+		var rel := press.duplicate() as InputEventMouseButton
+		rel.pressed = false
+		fm._gui_input(rel)
+		await _secs(0.8)
+		tp3 = Vector2(pl.global_position.x - target.x, pl.global_position.z - target.z).length() < 12.0 and w.hud.overlay == null
+	_check("cheat_teleport", tp1 and tp2 and tp3, "place, GPS marker, point picked on the map")
+	w.hud.cancel_route(true)
+	# --- world
+	_press("Ночь")
+	var night := absf(Game.time_hours - 23.0) < 0.01
+	_press("Дождь")
+	await _secs(0.2)
+	var rain := w.sky.weather == "rain"
+	_press("Ясно")
+	_press("Остановить время")
+	var t0 := Game.time_hours
+	await _secs(1.5)
+	var frozen := Game.time_hours == t0 and Game.paused_time
+	_press("Остановить время")
+	cw._time_slider.value = 9.5
+	var slider_ok := absf(Game.time_hours - 9.5) < 0.01
+	_check("cheat_world", night and rain and frozen and not Game.paused_time and slider_ok, "night, rain, time stop, time slider")
+	# --- police
+	_press("3★")
+	await _secs(0.3)
+	var w3 := Game.wanted == 3
+	_press("Снять розыск")
+	var w0 := Game.wanted == 0
+	_press("Отключить полицию (нет преследования)")
+	w.report_crime("murder", pl.global_position, 1.0)
+	w.police.crime("murder", pl.global_position, 1.0)
+	await _secs(0.3)
+	var off := w.police.disabled and Game.wanted == 0
+	_press("Отключить полицию (нет преследования)")
+	_check("cheat_police", w3 and w0 and off and not w.police.disabled, "set 3★, clear, police off")
+	_check("cheat_status_messages", cw.status_l.text.begins_with("✔") or cw.status_l.text.begins_with("✖"), cw.status_l.text)
+	# switching the setting off hides everything
+	Settings.set_value("cheat_window", false, false)
+	Settings.changed.emit()
+	await _secs(0.2)
+	_check("cheat_setting_off_hides", not cw.visible and not w.hud.cheat_btn.visible, "")
+	Settings.save_config()

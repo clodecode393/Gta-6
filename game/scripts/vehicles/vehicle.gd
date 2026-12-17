@@ -77,6 +77,12 @@ var rotor_speed := 0.0
 var in_water := false
 var reverse_request := false   # set by the AI when it wants to back up
 var _idle_t := 0.0
+var brake_mult := 1.0          # per-model brakes (spec "brk")
+var tank_l := 0.0              # fuel tank volume (l), 0 = no fuel needed
+var fuel_l := 0.0              # fuel in the tank (l)
+var _empty_warned := false
+static var cheat_speed := 1.0  # cheat: engine power / top speed multiplier for the player's vehicle
+static var cheat_god := false  # cheat: the player's vehicle takes no damage
 
 static var streamer: Streamer = null
 
@@ -85,6 +91,9 @@ func setup(id: String, c1: Color, c2 := Color.WHITE) -> void:
 	spec = VehicleCatalog.spec(id)
 	kind = String(spec["kind"])
 	data = VehicleCatalog.build(id)
+	tank_l = VehicleCatalog.tank_of(id)
+	brake_mult = float(spec.get("brk", 1.0))
+	fuel_l = tank_l * randf_range(0.35, 0.95)
 	color1 = c1
 	color2 = c2
 	is_police = String(spec.get("livery", "")) in ["police", "swat"]
@@ -347,6 +356,8 @@ func _drive_car(delta: float) -> void:
 	var aspeed := absf(speed)
 	var can_drive := mode == Mode.DRIVEN and health > 0.0 and (driver != null or npc_driver or ai != null)
 	var thr := throttle if can_drive else 0.0
+	if driver != null and tank_l > 0.0 and fuel_l <= 0.0:
+		thr = 0.0   # empty tank: the engine has nothing to burn
 	# nobody at the wheel: parking brake, never any drive force
 	var brk := brake if can_drive else 1.0
 	var hb := handbrake if can_drive else true
@@ -364,12 +375,13 @@ func _drive_car(delta: float) -> void:
 			driven += 1
 	driven = maxi(driven, 1)
 	var drive_force := 0.0
+	var pm := cheat_speed if driver != null else 1.0
 	if reverse:
-		drive_force = -power * 0.55 * brk * clampf(1.0 - aspeed / 9.0, 0.0, 1.0)
+		drive_force = -power * pm * 0.55 * brk * clampf(1.0 - aspeed / 9.0, 0.0, 1.0)
 	elif thr > 0.0:
-		var ratio := clampf(aspeed / top_ms, 0.0, 1.2)
-		drive_force = power * thr * clampf(1.0 - pow(ratio, 3.0), 0.0, 1.0) * (1.0 + 0.6 * clampf(1.0 - aspeed / 8.0, 0.0, 1.0))
-	var brake_force := (0.0 if reverse else brk) * mass * 9.0 * (1.0 + 0.12 * int(upgrades.get("brakes", 0))) / n
+		var ratio := clampf(aspeed / (top_ms * pm), 0.0, 1.2)
+		drive_force = power * pm * thr * clampf(1.0 - pow(ratio, 3.0), 0.0, 1.0) * (1.0 + 0.6 * clampf(1.0 - aspeed / 8.0, 0.0, 1.0))
+	var brake_force := (0.0 if reverse else brk) * mass * 9.0 * brake_mult * (1.0 + 0.12 * int(upgrades.get("brakes", 0))) / n
 	var grounded := 0
 	var m_wheel := mass / n
 	for i in n:
@@ -439,7 +451,7 @@ func _drive_car(delta: float) -> void:
 		w["spin"] = float(w["spin"]) + v_long / r * delta
 		wn.basis = Basis(Vector3.UP, -steer_a) * Basis(Vector3.RIGHT, -float(w["spin"]))
 	# aerodynamics
-	var drag := power * 0.3 / (top_ms * top_ms)
+	var drag := power * pm * 0.3 / (top_ms * top_ms * pm * pm)
 	apply_central_force(-linear_velocity * linear_velocity.length() * drag * 0.5)
 	if downforce > 0.0 and grounded > 0:
 		apply_central_force(-up * aspeed * aspeed * downforce * 0.8)
@@ -477,11 +489,16 @@ func _drive_car(delta: float) -> void:
 			angular_velocity = Vector3.ZERO
 	else:
 		_flip_timer = 0.0
-	# fuel for the player's car
-	if driver != null and thr > 0.0 and Game.fuel > 0.0:
-		Game.fuel = maxf(0.0, Game.fuel - thr * delta * 0.00035 * fuel_use)
-		if Game.fuel <= 0.0:
-			throttle = 0.0
+	# fuel: every car has its own tank; the player's driving burns it
+	if driver != null and tank_l > 0.0:
+		if thr > 0.0 and fuel_l > 0.0:
+			fuel_l = maxf(0.0, fuel_l - tank_l * thr * delta * 0.00035 * fuel_use)
+		Game.fuel = fuel_frac()
+		if fuel_l <= 0.0 and not _empty_warned:
+			_empty_warned = true
+			Game.notify.emit("Бензин закончился! Дотолкайте машину до заправки или вызовите механика.", 4.0)
+		elif fuel_l > 0.5:
+			_empty_warned = false
 
 # ------------------------------------------------------------------ damage
 func _handle_impacts(delta: float) -> void:
@@ -528,8 +545,17 @@ func knock(impulse: Vector3, by: Vehicle) -> void:
 		damage(80.0, "crash")
 		get_tree().call_group("traffic_manager", "on_car_knocked", self)
 
+func fuel_frac() -> float:
+	return clampf(fuel_l / tank_l, 0.0, 1.0) if tank_l > 0.0 else 1.0
+
+func refuel_full() -> void:
+	fuel_l = tank_l
+	_empty_warned = false
+
 func damage(amount: float, _source := "") -> void:
 	if health <= 0.0:
+		return
+	if cheat_god and driver != null:
 		return
 	health -= amount
 	if health < max_health * 0.35 and smoke == null:
@@ -600,6 +626,8 @@ func repair() -> void:
 
 ## dents the body mesh around a local point (copy-on-write mesh)
 func _deform(local_p: Vector3, depth: float) -> void:
+	if cheat_god and driver != null:
+		return
 	if _deform_mesh == null:
 		_deform_mesh = (data["body"] as ArrayMesh).duplicate(true)
 		body_mi.mesh = _deform_mesh

@@ -1,0 +1,574 @@
+class_name Cheats
+extends Node
+## Everything the cheat window can do — each call changes the real game state and reports
+## success or failure through `message` (and a HUD notification).
+
+signal message(text: String, ok: bool)
+
+const MAX_PEDS := 40
+const MAX_CARS := 25
+## NPC types: id -> [name, look role, female chance]
+const NPC_TYPES := [
+	["random", "Случайный прохожий", "", 0.5], ["man", "Прохожий (мужчина)", "", 0.0], ["woman", "Прохожая (женщина)", "", 1.0],
+	["rich", "Богач из Эльдорадо-Хиллз", "rich", 0.5], ["beach", "Отдыхающий с пляжа", "beach", 0.5],
+	["doctor", "Врач", "doctor", 0.4], ["nurse", "Медсестра", "nurse", 0.8], ["patient", "Пациент", "patient", 0.5],
+	["paramedic", "Парамедик", "paramedic", 0.3], ["cop", "Полицейский (NPC)", "cop", 0.2], ["worker", "Строитель", "worker", 0.1],
+	["mechanic", "Механик", "mechanic", 0.1], ["taxi_driver", "Таксист", "taxi_driver", 0.2], ["thug", "Бандит", "thug", 0.1],
+	["business", "Бизнесмен", "business", 0.3], ["sport", "Спортсмен", "sport", 0.5],
+]
+const BEHAVIORS := [["friendly", "Дружелюбный (идёт за вами, защищает)"], ["neutral", "Нейтральный (гуляет рядом)"], ["hostile", "Враждебный (нападает на вас)"]]
+const PLACES := [
+	["autoshop_castillo", "Автомастерская «Кастильо Кастомс»"], ["hospital_castillo", "Больница Святой Марии"],
+	["police_castillo", "Полицейский участок «Кастильо»"], ["gas_hub", "Заправка «Петро» (Кастильо)"], ["jobcenter", "Биржа труда"],
+	["safehouse_rustside", "Ваша квартира (Ржавый квартал)"], ["hospital_central", "Центральная больница"],
+	["police_downtown", "Полиция Даунтауна"], ["kane_tower", "Башня Кейна"], ["bank", "Банк «Сан-Мирадо Траст»"],
+	["dealer_midtown", "Автосалон «Премиум Моторс»"], ["mall_mirado", "ТЦ «Мирадо Плаза»"], ["airport", "Аэропорт"],
+	["hangar", "Ангар №3 (вертолёты и самолёты)"], ["marina", "Яхт-клуб «Марина»"], ["beach_hideout", "Пляж Корал-Бич (убежище Нины)"],
+	["port_warehouse", "Порт: склад №7"],
+]
+
+var world: GameWorld
+var inf_stamina := false
+var invisible := false
+var police_off := false
+var peds: Array = []       # [Ped, behaviour]
+var cars: Array = []       # Vehicle
+var last_text := ""
+var last_ok := true
+var _t := 0.0
+var _rng := RandomNumberGenerator.new()
+
+func setup(w: GameWorld) -> void:
+	world = w
+	_rng.randomize()
+
+func msg(text: String, ok := true) -> bool:
+	last_text = text
+	last_ok = ok
+	message.emit(text, ok)
+	world.hud.notify(("✔ " if ok else "✖ ") + text, 2.5, Color(0.45, 1.0, 0.55) if ok else Color(1.0, 0.45, 0.4))
+	if not ok:
+		Audio.play("ui_error", -8.0)
+	return ok
+
+# ================================================================ money
+func add_money(amount: int) -> bool:
+	if amount <= 0:
+		return msg("Введите сумму больше нуля", false)
+	if Game.money + amount > 2000000000:
+		return msg("Слишком большая сумма", false)
+	Game.add_money(amount, "Чит: деньги")
+	return msg("Выдано $%s" % _fmt(amount))
+
+func set_money(amount: int) -> bool:
+	if amount < 0:
+		return msg("Сумма не может быть отрицательной", false)
+	if amount > 2000000000:
+		return msg("Слишком большая сумма", false)
+	var delta := amount - Game.money
+	Game.money = amount
+	Game.money_changed.emit(Game.money, 0)
+	return msg("Баланс установлен: $%s (%s$%s)" % [_fmt(amount), "+" if delta >= 0 else "−", _fmt(absi(delta))])
+
+func zero_money() -> bool:
+	return set_money(0)
+
+static func parse_amount(t: String) -> int:
+	var clean := ""
+	for ch in t.strip_edges():
+		if ch >= "0" and ch <= "9":
+			clean += ch
+	if clean.is_empty() or clean.length() > 10:
+		return -1
+	return int(clean)
+
+static func _fmt(n: int) -> String:
+	var s := str(absi(n))
+	var out := ""
+	while s.length() > 3:
+		out = " " + s.substr(s.length() - 3) + out
+		s = s.substr(0, s.length() - 3)
+	return s + out
+
+# ================================================================ where to spawn
+## "player" (in front of the player), "marker" (GPS marker) or "aim" (where the camera looks)
+func spot(where: String) -> Array:
+	var pl := world.player
+	match where:
+		"marker":
+			if world.hud.waypoint == Vector3.INF:
+				return []
+			var m := world.hud.waypoint
+			return [m, pl.yaw]
+		"aim":
+			var cam := get_viewport().get_camera_3d()
+			if cam == null:
+				return []
+			var from := cam.global_position
+			var to := from - cam.global_basis.z * 150.0
+			var q := PhysicsRayQueryParameters3D.create(from, to, Layers.WORLD)
+			q.exclude = [pl.get_rid()] + ([pl.vehicle.get_rid()] if pl.vehicle else [])
+			var hit := world.get_world_3d().direct_space_state.intersect_ray(q)
+			if hit.is_empty():
+				return []
+			return [hit["position"], cam.global_rotation.y]
+	var fwd := -pl.global_basis.z if pl.vehicle == null else -pl.vehicle.global_basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized() if fwd.length() > 0.01 else Vector3.FORWARD
+	var base := (pl.vehicle.global_position if pl.vehicle else pl.global_position) + fwd * (4.0 if pl.vehicle == null else 7.5)
+	return [base, atan2(-fwd.x, -fwd.z)]
+
+func _ground(p: Vector3) -> float:
+	var g := GameWorld.ground_at(p + Vector3(0, 4.0, 0))
+	if is_nan(g):
+		g = world.gen.height_at(p.x, p.z)
+	return g
+
+# ================================================================ NPC
+func npc_name(type_id: String) -> String:
+	for t in NPC_TYPES:
+		if t[0] == type_id:
+			return t[1]
+	return type_id
+
+func _npc_look(type_id: String) -> Dictionary:
+	for t in NPC_TYPES:
+		if t[0] == type_id:
+			var role: String = t[2]
+			var lk := Humanoid.random_look(_rng, float(t[3]), WorldGen.D.HILLS if role == "rich" else -1)
+			match role:
+				"":
+					pass
+				"beach":
+					lk["shirt"] = Color.from_hsv(_rng.randf(), 0.6, 0.95)
+					lk["sleeves"] = 0
+					lk["legs"] = 0
+				"thug":
+					lk["shirt"] = Color(0.08, 0.08, 0.09)
+					lk["pants"] = Color(0.12, 0.12, 0.14)
+					lk["hat"] = true
+					lk["hat_color"] = Color(0.6, 0.05, 0.05)
+				"business":
+					lk["shirt"] = Color(0.15, 0.17, 0.22)
+					lk["pants"] = Color(0.12, 0.13, 0.16)
+					lk["sleeves"] = 2
+				"sport":
+					lk["shirt"] = Color(0.95, 0.3, 0.1)
+					lk["pants"] = Color(0.1, 0.1, 0.12)
+					lk["sleeves"] = 0
+					lk["legs"] = 0
+				"rich":
+					pass
+				_:
+					lk = ServiceHub.look_for(role, _rng)
+			return lk
+	return Humanoid.random_look(_rng)
+
+func spawn_npcs(type_id: String, count: int, behavior: String, where: String) -> bool:
+	count = clampi(count, 1, 20)
+	_prune()
+	if peds.size() + count > MAX_PEDS:
+		return msg("Слишком много созданных NPC (максимум %d). Удалите часть." % MAX_PEDS, false)
+	if world.interactions.inside != null:
+		return msg("Нельзя создавать NPC внутри помещения", false)
+	var sp := spot(where)
+	if sp.is_empty():
+		return msg("Не выбрано место: %s" % ("поставьте метку на карте (M)" if where == "marker" else "наведите камеру на землю"), false)
+	var base: Vector3 = sp[0]
+	for i in count:
+		var a := TAU * i / maxf(count, 1) + _rng.randf() * 0.3
+		var r := 0.0 if count == 1 else 1.4 + 0.25 * i
+		var p := base + Vector3(cos(a), 0, sin(a)) * r
+		p.y = _ground(p) + 0.05
+		var ped := world.peds.spawn_npc(p, _npc_look(type_id), "cheat")
+		ped.rotation.y = world.player.rotation.y + PI
+		ped.set_meta("cheat_behavior", behavior)
+		match behavior:
+			"hostile":
+				ped.set_meta("hostile", true)
+				ped.state = Ped.S.FIGHT
+				ped.timer = 1e9
+				ped.bark("angry")
+			"friendly":
+				ped.play("wave")
+			_:
+				ped.play(["idle", "phone", "talk"][_rng.randi() % 3])
+		peds.append([ped, behavior])
+	return msg("Создано NPC: %d × «%s» (%s)" % [count, npc_name(type_id), _behavior_name(behavior)])
+
+func _behavior_name(b: String) -> String:
+	for x in BEHAVIORS:
+		if x[0] == b:
+			return String(x[1]).split(" (")[0].to_lower()
+	return b
+
+func delete_npcs() -> bool:
+	_prune()
+	var n := peds.size()
+	for e in peds:
+		world.peds.recycle(e[0])
+	peds.clear()
+	return msg("Удалено созданных NPC: %d" % n) if n > 0 else msg("Нет созданных NPC", false)
+
+func delete_nearest_npc() -> bool:
+	var p := world.peds.nearest_ped(world.player.global_position, 30.0, false)
+	if p == null or p.cop and p.mission_tag != "cheat":
+		return msg("Рядом нет NPC (30 м)", false)
+	if p.mission_tag in ["mission", "job"]:
+		return msg("Этот NPC участвует в задании — удалить нельзя", false)
+	world.peds.recycle(p)
+	_prune()
+	return msg("Ближайший NPC удалён")
+
+func _prune() -> void:
+	for i in range(peds.size() - 1, -1, -1):
+		var p: Ped = peds[i][0]
+		if not is_instance_valid(p) or not world.peds.peds.has(p) or p.mission_tag != "cheat":
+			peds.remove_at(i)
+	for i in range(cars.size() - 1, -1, -1):
+		if not is_instance_valid(cars[i]):
+			cars.remove_at(i)
+
+## friendly NPCs follow and defend the player, neutral ones stroll nearby, hostile ones keep attacking
+func _tick_npcs() -> void:
+	var pl := world.player
+	if pl == null:
+		return
+	var pp := pl.global_position
+	for e in peds:
+		var p: Ped = e[0]
+		if not is_instance_valid(p) or not p.is_alive():
+			continue
+		match String(e[1]):
+			"friendly":
+				var target: Ped = null
+				for o in peds:
+					var q: Ped = o[0]
+					if String(o[1]) == "hostile" and is_instance_valid(q) and q.is_alive() and q.global_position.distance_to(p.global_position) < 14.0:
+						target = q
+						break
+				if target:
+					if target.global_position.distance_to(p.global_position) > 1.4:
+						p.state = Ped.S.GOTO
+						p.target = target.global_position
+						p.speed = 4.5
+					else:
+						p.state = Ped.S.IDLE
+						p.play("punch")
+						target.take_hit(8.0, p.global_position, false)
+				elif pl.vehicle == null and p.global_position.distance_to(pp) > 4.5:
+					p.state = Ped.S.GOTO
+					p.target = pp + (p.global_position - pp).normalized() * 2.5
+					p.speed = 3.0 if p.global_position.distance_to(pp) < 15.0 else 5.0
+			"neutral":
+				if p.state == Ped.S.IDLE and _rng.randf() < 0.15:
+					p.state = Ped.S.GOTO
+					var a := _rng.randf() * TAU
+					p.target = p.global_position + Vector3(cos(a), 0, sin(a)) * _rng.randf_range(3.0, 8.0)
+					p.target.y = _ground(p.target) + 0.05
+					p.speed = 1.3
+			"hostile":
+				if p.state not in [Ped.S.FIGHT, Ped.S.KNOCKED, Ped.S.DEAD]:
+					p.state = Ped.S.FIGHT
+					p.timer = 1e9
+
+# ================================================================ vehicles
+func vehicle_list() -> Array:
+	var out := []
+	for id in VehicleCatalog.ids():
+		var sp := VehicleCatalog.spec(id)
+		out.append([id, String(sp["name"]), String(sp["kind"])])
+	out.sort_custom(func(a: Array, b: Array) -> bool: return String(a[1]) < String(b[1]))
+	return out
+
+func spawn_vehicles(model: String, count: int, where: String, enter: bool) -> bool:
+	if not VehicleCatalog.all().has(model):
+		return msg("Такой модели нет", false)
+	count = clampi(count, 1, 10)
+	_prune()
+	if cars.size() + count > MAX_CARS:
+		return msg("Слишком много созданного транспорта (максимум %d). Удалите часть." % MAX_CARS, false)
+	if world.interactions.inside != null:
+		return msg("Нельзя создавать транспорт внутри помещения", false)
+	var sp := spot(where)
+	if sp.is_empty():
+		return msg("Не выбрано место: %s" % ("поставьте метку на карте (M)" if where == "marker" else "наведите камеру на землю"), false)
+	var spec := VehicleCatalog.spec(model)
+	var kind := String(spec["kind"])
+	var base: Vector3 = sp[0]
+	var yaw := float(sp[1])
+	var vsize: Vector3 = VehicleCatalog.build(model).get("size", Vector3(2, 1.5, 4.5))
+	if where == "player":
+		# far enough in front that the new vehicle does not touch the player (or the player's car)
+		var pl0 := world.player
+		var me := pl0.vehicle.global_position if pl0.vehicle else pl0.global_position
+		var my_len := float(pl0.vehicle.data.get("size", Vector3(2, 1.5, 4.5)).z) * 0.5 if pl0.vehicle else 0.5
+		var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
+		base = me + fwd * (my_len + vsize.z * 0.5 + (2.5 if kind not in ["heli", "plane"] else 8.0))
+	if where == "marker":
+		# on a road next to the marker, aligned with it
+		var rp := world.gen.nearest_road_point(base)
+		if int(rp[0]) >= 0 and (rp[2] as Vector3).distance_to(base) < 60.0 and kind != "boat":
+			base = rp[2]
+			var dir := world.gen.edge_dir(int(rp[0]), world.gen.edges[int(rp[0])]["a"])
+			yaw = atan2(-dir.x, -dir.z)
+	if kind == "boat" and world.gen.height_at(base.x, base.z) > -0.8:
+		return msg("Лодку можно создать только на воде: поставьте метку на воде или наведите камеру на воду", false)
+	var right := Vector3(cos(yaw), 0, -sin(yaw))
+	var width := vsize.x + (1.6 if kind not in ["heli", "plane"] else 12.0)
+	# the whole row must fit on free, level ground; otherwise use the nearest road
+	if kind not in ["boat"] and not _row_free(base, yaw, right, width, count, vsize):
+		var rp := world.gen.nearest_road_point(base)
+		if int(rp[0]) >= 0 and (rp[2] as Vector3).distance_to(base) < 120.0:
+			base = rp[2]
+			var dir := world.gen.edge_dir(int(rp[0]), world.gen.edges[int(rp[0])]["a"])
+			yaw = atan2(-dir.x, -dir.z)
+			right = Vector3(cos(yaw), 0, -sin(yaw))
+			if not _row_free(base, yaw, right, width, count, vsize):
+				return msg("Здесь нет места для транспорта — выберите другое место", false)
+		else:
+			return msg("Здесь нет места для транспорта — выберите другое место", false)
+	var made: Array = []
+	for i in count:
+		var off := (i - (count - 1) * 0.5) * width
+		var p := base + right * off
+		var y := 0.25 if kind == "boat" else _ground(p) + (0.6 if kind != "heli" else 0.4)
+		p.y = y
+		var v := world.spawner.spawn(model, p, yaw, Vehicle.Mode.DRIVEN if kind != "boat" else Vehicle.Mode.WRECK)
+		v.set_mode(Vehicle.Mode.DRIVEN)
+		v.linear_velocity = Vector3.ZERO
+		v.angular_velocity = Vector3.ZERO
+		v.throttle = 0.0
+		v.brake = 1.0
+		v.handbrake = true
+		v.refuel_full()
+		v.set_meta("free", true)
+		v.set_meta("mission", "cheat")
+		cars.append(v)
+		made.append(v)
+	if enter and not made.is_empty():
+		var pl := world.player
+		if pl.vehicle:
+			pl.exit_vehicle(true)
+		var first: Vehicle = made[0]
+		pl.global_position = first.global_position - first.global_basis.x * 2.5 + Vector3(0, 0.3, 0)
+		pl.enter_vehicle(first)
+	return msg("Создано: %d × %s%s" % [count, spec["name"], " — вы за рулём" if enter else ""])
+
+## true if every vehicle of the row has room (no walls / props) and the ground is not too steep
+func _row_free(base: Vector3, yaw: float, right: Vector3, width: float, count: int, vsize: Vector3) -> bool:
+	var space := world.get_world_3d().direct_space_state
+	var box := BoxShape3D.new()
+	box.size = Vector3(vsize.x * 0.9, maxf(vsize.y - 0.4, 0.6), vsize.z * 0.9)
+	for i in count:
+		var p := base + right * ((i - (count - 1) * 0.5) * width)
+		var g := _ground(p)
+		var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
+		var gf := _ground(p + fwd * vsize.z * 0.45)
+		var gb := _ground(p - fwd * vsize.z * 0.45)
+		if absf(gf - gb) > vsize.z * 0.25:
+			return false   # too steep
+		var q := PhysicsShapeQueryParameters3D.new()
+		q.shape = box
+		q.transform = Transform3D(Basis(Vector3.UP, yaw), Vector3(p.x, g + 0.55 + box.size.y * 0.5, p.z))
+		q.collision_mask = Layers.WORLD | Layers.PROP
+		q.exclude = [world.player.get_rid()]
+		if not space.intersect_shape(q, 1).is_empty():
+			return false
+	return true
+
+func delete_cars() -> bool:
+	_prune()
+	var n := 0
+	for v in cars:
+		if is_instance_valid(v):
+			if v == world.player.vehicle:
+				world.player.exit_vehicle(true)
+			(v as Vehicle).queue_free()
+			n += 1
+	cars.clear()
+	return msg("Удалено созданного транспорта: %d" % n) if n > 0 else msg("Нет созданного транспорта", false)
+
+func delete_nearest_car() -> bool:
+	var pl := world.player
+	var best: Vehicle = null
+	var bd := 30.0
+	for n in get_tree().get_nodes_in_group("vehicles"):
+		var v := n as Vehicle
+		if v == null or v == pl.vehicle or v.is_queued_for_deletion():
+			continue
+		if v.has_meta("job") or (v.has_meta("mission") and String(v.get_meta("mission")) not in ["cheat", "job"]):
+			continue
+		var d := v.global_position.distance_to(pl.global_position)
+		if d < bd:
+			bd = d
+			best = v
+	if best == null:
+		return msg("Рядом нет транспорта (30 м), который можно удалить", false)
+	var name := String(VehicleCatalog.spec(best.model_id)["name"])
+	if best.mode == Vehicle.Mode.TRAFFIC:
+		world.traffic.release(best)
+	best.queue_free()
+	return msg("Удалён ближайший транспорт: %s (%d м)" % [name, int(bd)])
+
+func _target_vehicle() -> Vehicle:
+	var pl := world.player
+	if pl.vehicle:
+		return pl.vehicle
+	var best: Vehicle = null
+	var bd := 12.0
+	for n in get_tree().get_nodes_in_group("vehicles"):
+		var v := n as Vehicle
+		if v and v.global_position.distance_to(pl.global_position) < bd:
+			bd = v.global_position.distance_to(pl.global_position)
+			best = v
+	return best
+
+func repair_vehicle() -> bool:
+	var v := _target_vehicle()
+	if v == null:
+		return msg("Сядьте в машину или подойдите к ней (12 м)", false)
+	v.repair()
+	return msg("Транспорт отремонтирован: %s" % VehicleCatalog.spec(v.model_id)["name"])
+
+func refuel_vehicle() -> bool:
+	var v := _target_vehicle()
+	if v == null:
+		return msg("Сядьте в машину или подойдите к ней (12 м)", false)
+	if v.tank_l <= 0.0:
+		return msg("Этому транспорту топливо не нужно", false)
+	v.refuel_full()
+	Game.fuel = 1.0
+	return msg("Бак заправлен: %.0f л (бесплатно)" % v.tank_l)
+
+func set_car_god(on: bool) -> bool:
+	Vehicle.cheat_god = on
+	return msg("Неуязвимость транспорта: %s" % ("ВКЛ" if on else "выкл"))
+
+func set_car_speed(mult: float) -> bool:
+	Vehicle.cheat_speed = clampf(mult, 1.0, 4.0)
+	return msg("Мощность и скорость транспорта: ×%s" % str(snappedf(Vehicle.cheat_speed, 0.1)))
+
+# ================================================================ player
+func set_god(on: bool) -> bool:
+	world.god_mode = on
+	return msg("Бессмертие: %s" % ("ВКЛ" if on else "выкл"))
+
+func heal() -> bool:
+	Game.set_health(Game.max_health, Game.armor)
+	return msg("Здоровье восстановлено (%d)" % int(Game.max_health))
+
+func max_health() -> bool:
+	Game.max_health = 200.0
+	Game.set_health(200.0, 100.0)
+	return msg("Максимум: здоровье 200, броня 100")
+
+func set_inf_stamina(on: bool) -> bool:
+	inf_stamina = on
+	return msg("Бесконечная выносливость: %s" % ("ВКЛ" if on else "выкл"))
+
+func set_invisible(on: bool) -> bool:
+	invisible = on
+	var mi := world.player.body.mesh_instance
+	mi.transparency = 0.72 if on else 0.0
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if on else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	if on and Game.wanted > 0:
+		world.police.seen = false
+	return msg("Невидимость: %s" % ("ВКЛ — полиция и прохожие вас не замечают" if on else "выкл"))
+
+# ================================================================ teleport
+func teleport_to(p: Vector3, name := "") -> bool:
+	if world.interactions.inside != null:
+		world.interactions.leave_interior(true)
+	var pl := world.player
+	if pl.vehicle and pl.vehicle.kind in ["car", "bike"]:
+		var v := pl.vehicle
+		world.builder.force_load(p)
+		world.streamer.force_load(p)
+		var rp := world.gen.nearest_road_point(p)
+		var q: Vector3 = rp[2] if (int(rp[0]) >= 0 and (rp[2] as Vector3).distance_to(p) < 80.0) else p
+		v.global_position = Vector3(q.x, _ground(q) + 1.0, q.z)
+		v.linear_velocity = Vector3.ZERO
+		v.angular_velocity = Vector3.ZERO
+	else:
+		if pl.vehicle:
+			pl.exit_vehicle(true)
+		world.teleport(p + Vector3(0, 0.3, 0), pl.yaw)
+	return msg("Телепорт: %s" % (name if name != "" else "%d, %d" % [int(p.x), int(p.z)]))
+
+func teleport_place(poi_id: String) -> bool:
+	var poi: Dictionary = world.gen.poi_by_id.get(poi_id, {})
+	if poi.is_empty():
+		return msg("Место не найдено", false)
+	var p: Vector3 = poi["pos"]
+	if poi_id == "gas_hub" or String(poi["type"]) == "gas":
+		p = poi.get("shop", p)
+	var f: Vector2 = poi.get("face", Vector2(0, 1))
+	return teleport_to(p + Vector3(f.x, 0, f.y) * 3.0, String(poi["name"]))
+
+func teleport_marker() -> bool:
+	if world.hud.waypoint == Vector3.INF:
+		return msg("Метка GPS не установлена — поставьте её на карте (M)", false)
+	return teleport_to(world.hud.waypoint, world.hud.waypoint_name if world.hud.waypoint_name != "" else "метка GPS")
+
+func teleport_pick_on_map() -> bool:
+	world.hud.open_map()
+	world.hud.map_pick = func(p: Vector3) -> void:
+		world.hud._close_overlay()
+		teleport_to(p)
+	world.hud.notify("Кликните по карте — вы переместитесь в эту точку (Esc — отмена)", 4.0, Color(0.6, 0.85, 1.0))
+	return true
+
+# ================================================================ world
+func set_time(h: float) -> bool:
+	Game.time_hours = fposmod(h, 24.0)
+	return msg("Время: %s" % Game.time_string())
+
+func set_weather(w: String) -> bool:
+	if not w in SkyWeather.WEATHERS:
+		return msg("Нет такой погоды", false)
+	world.sky.set_weather(w, true)
+	Game.weather = w
+	return msg("Погода: %s" % SkyWeather.WEATHER_NAMES[w])
+
+func set_time_paused(on: bool) -> bool:
+	Game.paused_time = on
+	return msg("Время %s" % ("остановлено" if on else "снова идёт"))
+
+# ================================================================ police
+func set_wanted(level: int) -> bool:
+	level = clampi(level, 0, 5)
+	if level == 0:
+		return clear_wanted()
+	if police_off:
+		return msg("Полиция отключена — сначала включите её", false)
+	if level > Game.wanted:
+		world.police._raise(level)
+	else:
+		Game.set_wanted(level)
+	return msg("Уровень розыска: %d ★" % level)
+
+func clear_wanted() -> bool:
+	world.police.reset_all()
+	return msg("Розыск снят")
+
+func set_police_off(on: bool) -> bool:
+	police_off = on
+	world.police.disabled = on
+	if on:
+		world.police.reset_all()
+	return msg("Полиция: %s" % ("ОТКЛЮЧЕНА — преследования нет" if on else "снова работает"))
+
+# ================================================================ tick
+func _process(delta: float) -> void:
+	if world == null or world.player == null:
+		return
+	if inf_stamina:
+		world.player.stamina = 1.0
+	if invisible and world.police.seen:
+		world.police.seen = false
+	_t -= delta
+	if _t <= 0.0:
+		_t = 0.3
+		_prune()
+		_tick_npcs()

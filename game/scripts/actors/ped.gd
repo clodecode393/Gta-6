@@ -302,8 +302,11 @@ func tick(dt: float, player: Player) -> void:
 				state = S.WALK
 				return
 			var d := player.global_position.distance_to(global_position)
-			if d > 25.0 or timer < -20.0:
+			var hostile := has_meta("hostile")   # cheat-spawned enemies never give up
+			if not hostile and (d > 25.0 or timer < -20.0):
 				_return_to_sidewalk()
+			elif hostile and d > 60.0:
+				play("idle")
 			elif d > 1.4:
 				play("run")
 				move_to(player.global_position, 4.5, dt)

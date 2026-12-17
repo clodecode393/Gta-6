@@ -29,6 +29,20 @@ func _ready() -> void:
 	tabs.add_child(_game_tab())
 	_info = UIStyle.label("", 16, Color(1, 0.85, 0.4))
 	v.add_child(_info)
+	# very bottom of the settings: the cheat window switch (off by default, saved in settings.cfg)
+	var cheat_row := HBoxContainer.new()
+	v.add_child(cheat_row)
+	var cw := CheckButton.new()
+	cw.name = "CheatWindowToggle"
+	cw.text = "Окно читера"
+	cw.add_theme_font_size_override("font_size", 19)
+	cw.button_pressed = bool(Settings.g("cheat_window"))
+	cw.toggled.connect(func(on: bool) -> void:
+		Settings.set_value("cheat_window", on, false)
+		Settings.save_config()
+		Settings.changed.emit())
+	cheat_row.add_child(cw)
+	cheat_row.add_child(UIStyle.label("  в игре: F8 — показать/скрыть окно, F9 — курсор для работы с ним", 15, Color(0.7, 0.72, 0.8)))
 	_update_info()
 
 func close() -> void:

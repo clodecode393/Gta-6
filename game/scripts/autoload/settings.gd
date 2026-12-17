@@ -67,6 +67,8 @@ func _defaults() -> Dictionary:
 		"vol_ambient": 0.8,
 		"subtitles": true,
 		"auto_lowend_checked": false,
+		"cheat_window": false,
+		"cheat_rect": [],
 		"bindings": {},
 	}
 

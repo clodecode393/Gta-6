@@ -136,7 +136,7 @@ func _hub_skip(key: String) -> bool:
 
 func spawn(model: String, pos: Vector3, yaw: float, mode: int, c1 := Color(-1, 0, 0), c2 := Color(0.9, 0.9, 0.9)) -> Vehicle:
 	var v := Vehicle.new()
-	var col: Color = c1 if c1.r >= 0.0 else VehicleCatalog.PALETTE[_rng.randi() % VehicleCatalog.PALETTE.size()]
+	var col: Color = c1 if c1.r >= 0.0 else VehicleCatalog.pick_color(model, _rng)
 	v.setup(model, col, c2)
 	v.add_to_group("vehicles")
 	add_child(v)
@@ -180,6 +180,7 @@ func spawn_owned(id: int, pos: Vector3, yaw: float) -> Vehicle:
 	v.owned_id = id
 	v.apply_upgrades(d.get("upgrades", {}))
 	v.health = float(d.get("health", 1000.0))
+	v.fuel_l = v.tank_l * float(d.get("fuel", Game.fuel))
 	v.set_meta("plate", d.get("plate", ""))
 	owned_spawned[id] = v
 	v.brake = 1.0
@@ -192,6 +193,7 @@ func save_owned_state() -> void:
 			var d := Game.get_owned_vehicle(int(id))
 			if not d.is_empty():
 				d["health"] = maxf(v.health, 300.0)
+				d["fuel"] = v.fuel_frac()
 				d["color"] = v.color1.to_html(false)
 				d["color2"] = v.color2.to_html(false)
 				d["upgrades"] = v.upgrades.duplicate()

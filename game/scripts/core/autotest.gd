@@ -44,6 +44,9 @@ func _ready() -> void:
 		"leak": await _leak_test()
 		"hubshots": await _hub_shots()
 		"drawdiag": await _draw_diag()
+		"cheatshots": await _cheat_shots()
+		"carshots": await _car_shots()
+		"allcars": await _all_cars()
 	print("==== AUTOTEST RESULTS ====")
 	var fails := 0
 	for r in results:
@@ -444,6 +447,131 @@ func _draw_diag() -> void:
 	for k in keys:
 		print("DRAWDIAG %-40s %d" % [k, counts[k]])
 	_check("drawdiag_done", true)
+
+## every car and bike: spawns still, accelerates, brakes, stays upright; checks the spec numbers
+func _all_cars() -> void:
+	var pl := w.player
+	var ids: Array = VehicleCatalog.ids().filter(func(i: String) -> bool: return String(VehicleCatalog.spec(i)["kind"]) in ["car", "bike"])
+	var bad := []
+	var fastest := ["", 0.0]
+	var quickest := ["", 0.0]
+	var n := 0
+	for id in ids:
+		var spd: Dictionary = VehicleCatalog.spec(id)
+		var v := w.spawner.spawn(id, Vector3(-2500.0, WorldGen.CITY_Y + 0.7, 2160.0), -PI * 0.5, Vehicle.Mode.DRIVEN)
+		v.refuel_full()
+		await _secs(0.4)
+		pl.global_position = v.global_position + Vector3(0, 0, -3)
+		pl.enter_vehicle(v)
+		await _secs(0.4)
+		var p0 := v.global_position
+		Input.action_press("move_forward")
+		await _secs(2.5)
+		Input.action_release("move_forward")
+		var vmax := v.linear_velocity.length()
+		Input.action_press("move_back")
+		await _secs(1.2)
+		var after_brake := v.linear_velocity.length()
+		Input.action_release("move_back")
+		var upright := v.global_basis.y.dot(Vector3.UP) > 0.8
+		var moved := v.global_position.distance_to(p0)
+		var ok := vmax > (5.0 if String(spd["kind"]) == "car" else 3.0) and after_brake < vmax * 0.75 and upright and is_finite(moved)
+		if not ok:
+			bad.append("%s v=%.1f brake=%.1f up=%s" % [id, vmax, after_brake, str(upright)])
+		if vmax > float(quickest[1]):
+			quickest = [spd["name"], vmax]
+		n += 1
+		pl.exit_vehicle(true)
+		await _secs(0.2)
+		v.queue_free()
+		await _secs(0.1)
+	print("ALLCARS %d driven, quickest after 2.5 s: %s (%.0f km/h)" % [n, quickest[0], float(quickest[1]) * 3.6])
+	_check("all_cars_drive", bad.is_empty(), "%d cars & bikes accelerate, brake, stay upright %s" % [n, str(bad)])
+
+func _car_shots() -> void:
+	var groups := [["bmw_m3", "mb_g63", "audi_r8", "porsche_911", "lambo_huracan", "ferrari_sf90", "mclaren_720s", "bugatti_chiron"],
+		["aston_db12", "bentley_conti", "rr_phantom", "maserati_mc20", "kseg_jesko", "tesla_cyber", "mb_amg_gt", "porsche_taycan"],
+		["vw_gti", "toyota_supra", "honda_type_r", "nissan_r34", "mazda_mx5", "subaru_wrx", "ford_mustang", "chevy_camaro"],
+		["dodge_viper", "hyundai_ioniq5", "kia_stinger", "skoda_octavia", "volvo_xc90", "renault_megane_rs", "peugeot_508", "opel_astra"],
+		["phantom", "vesper", "strela", "bison", "grizzly", "ranger", "farmer", "volt"]]
+	Game.time_hours = 13.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for gi in groups.size():
+		var made: Array = []
+		var z := 2160.0
+		var x0 := -2600.0
+		for i in groups[gi].size():
+			var id: String = groups[gi][i]
+			var v := w.spawner.spawn(id, Vector3(x0 + i * 4.6, WorldGen.CITY_Y + 0.3, z), 0.0, Vehicle.Mode.PARKED, VehicleCatalog.pick_color(id, rng))
+			made.append(v)
+		for half in 2:
+			var cx := x0 + (1.5 + half * 4.0) * 4.6
+			await _view(Vector3(cx - 3.0, WorldGen.CITY_Y + 0.5, z - 10.5), atan2(-3.0, -10.5), -0.2)
+			await _shot("cars_%d_front_%d" % [gi, half])
+		var cx := x0 + 3.5 * 4.6
+		if gi == 0 or gi == 1:
+			await _view(Vector3(cx + 6.0, WorldGen.CITY_Y + 0.5, z + 15.0), atan2(6.0, 15.0), -0.12)
+			await _shot("cars_%d_rear" % gi)
+		for v in made:
+			v.queue_free()
+		await _secs(0.3)
+	_check("car_shots_done", true)
+
+func _cheat_shots() -> void:
+	Settings.set_value("cheat_window", true, false)
+	Settings.set_value("cheat_rect", [], false)
+	Settings.changed.emit()
+	var cs: Vector3 = w.gen.poi_by_id["autoshop_castillo"]["pos"]
+	await _look("cheat_00_game", w.gen.nearest_road_point(cs + Vector3(-30, 0, -6))[2] + Vector3(0, 0.3, 0), cs + Vector3(0, 3, 0), 0.0)
+	var cw := w.hud.cheat_window
+	cw._restore_rect()
+	cw.set_cursor_mode(true)
+	for i in CheatWindow.TABS.size():
+		cw.tabs.current_tab = i
+		await _secs(0.4)
+		await _shot("cheat_%02d_%s" % [i + 1, ["main", "money", "npc", "cars", "player", "teleport", "world", "police"][i]])
+	cw.tabs.current_tab = 0
+	cw.search.text = "маш"
+	cw._on_search("маш")
+	await _secs(0.3)
+	await _shot("cheat_09_search")
+	cw.search.text = ""
+	cw._on_search("")
+	cw.toggle_collapsed()
+	await _secs(0.3)
+	await _shot("cheat_10_collapsed")
+	cw.toggle_collapsed()
+	cw.set_cursor_mode(false)
+	cw.close_window()
+	# fuel station: pumping UI
+	var st: Dictionary = w.fuel.station_near(w.gen.poi_by_id["gas_hub"]["pos"], 10.0)
+	var pump: Vector3 = st["pumps"][0]
+	var c: Vector3 = st["center"]
+	var side := Vector3(0, 0, 1) if absf(pump.z - c.z) >= absf(pump.x - c.x) else Vector3(1, 0, 0)
+	if (pump - c).dot(side) < 0.0:
+		side = -side
+	var car := w.spawner.spawn("mirado", pump + side * 3.4 + Vector3(0, 0.6, 0), atan2(-side.z, side.x), Vehicle.Mode.PARKED)
+	car.fuel_l = 8.0
+	await _view(pump + side * 1.3 + Vector3(0, 0.3, 0) - Vector3(side.z, 0, side.x) * 0.0, atan2(side.x, side.z) + PI * 0.75, -0.1)
+	Input.action_press("interact")
+	await _secs(1.5)
+	await _shot("fuel_01_pumping")
+	Input.action_release("interact")
+	await _secs(0.5)
+	await _shot("fuel_02_bill")
+	w.interactions.enter_interior(st["poi"])
+	await _secs(1.2)
+	for ptx in w.interactions.inside["points"]:
+		if ptx["action"] == "pay_fuel":
+			w.teleport((ptx["pos"] as Vector3) + Vector3(0, 0.1, 0.6), 0.0)
+	await _secs(1.0)
+	await _shot("fuel_03_kiosk")
+	w.interactions._do("shop_store", st["poi"])
+	await _secs(0.5)
+	await _shot("fuel_04_menu")
+	w.hud.close_menu()
+	_check("cheat_shots_done", true)
 
 func _road_pt(p: Vector3) -> Vector3:
 	var rp := w.gen.nearest_road_point(p)

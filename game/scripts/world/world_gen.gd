@@ -806,6 +806,13 @@ func _poi_building(cell: Dictionary, id: String, type: String, name: String, h: 
 	# fill the rest of the block with smaller buildings / parking
 	return p
 
+## door of the kiosk at the back of a gas station (matches Landmarks._gas), facing the pumps
+static func gas_shop_door(r: Rect2, f: Vector2, y: float) -> Vector3:
+	var c := r.get_center()
+	var kc := c - f * (r.size.y * 0.35 if absf(f.y) > 0.5 else r.size.x * 0.35)
+	var d := Vector2(kc.x, kc.y + signf(f.y) * 7.2) if absf(f.y) > 0.5 else Vector2(kc.x + signf(f.x) * 10.2, kc.y)
+	return Vector3(d.x, y, d.y)
+
 func _place_landmarks() -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = 4242
@@ -899,7 +906,8 @@ func _place_landmarks() -> void:
 		var b3: Rect2 = cell3["build"]
 		specials.append({"type": "gas", "rect": b3, "y": cell3["y"], "face": face})
 		var c3 := b3.get_center()
-		add_poi("gas_%d" % g, "gas", "Заправка «Петро»", Vector3(c3.x, float(cell3["y"]) + 0.15, c3.y), atan2(face.x, face.y), {"rect": b3})
+		add_poi("gas_%d" % g, "gas", "Заправка «Петро»", Vector3(c3.x, float(cell3["y"]) + 0.15, c3.y), atan2(face.x, face.y),
+			{"rect": b3, "face": face, "shop": gas_shop_door(b3, face, float(cell3["y"]) + 0.15)})
 	for p in 6:
 		var cell4 := _find_cell(in_d.call([D.DOWNTOWN, D.MIDTOWN, D.BUSINESS, D.SOUTHSIDE]), r)
 		if cell4.is_empty():
@@ -1026,7 +1034,8 @@ func _hub_gas(cell: Dictionary) -> void:
 	var b3: Rect2 = cell["build"]
 	specials.append({"type": "gas", "rect": b3, "y": cell["y"], "face": face})
 	var c3 := b3.get_center()
-	add_poi("gas_hub", "gas", "Заправка «Петро» (Кастильо)", Vector3(c3.x, float(cell["y"]) + 0.15, c3.y), atan2(face.x, face.y), {"rect": b3})
+	add_poi("gas_hub", "gas", "Заправка «Петро» (Кастильо)", Vector3(c3.x, float(cell["y"]) + 0.15, c3.y), atan2(face.x, face.y),
+		{"rect": b3, "face": face, "shop": gas_shop_door(b3, face, float(cell["y"]) + 0.15)})
 
 func _hub_shops(cell: Dictionary) -> void:
 	cell["kind"] = "special"

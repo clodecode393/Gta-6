@@ -180,6 +180,7 @@ func _spawn_job_vehicle(id: String) -> Vehicle:
 		"skat": c1 = Color(0.9, 0.4, 0.1)
 		"kolibri": c1 = Color(0.2, 0.5, 0.85)
 	var v := world.spawner.spawn(model, pos, yaw, Vehicle.Mode.DRIVEN, c1)
+	v.refuel_full()
 	v.brake = 1.0
 	v.handbrake = true
 	v.set_meta("job", id)

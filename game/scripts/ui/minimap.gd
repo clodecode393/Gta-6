@@ -333,6 +333,14 @@ func _gui_input(event: InputEvent) -> void:
 			zoom = clampf(zoom * 1.15, 0.3, 6.0)
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			zoom = clampf(zoom / 1.15, 0.3, 6.0)
+		elif mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed and not _dragged and world.hud.map_pick.is_valid():
+			var mp := (mb.position - size * 0.5) / zoom + pan
+			var wp := MapRenderer.map_to_world(mp)
+			wp.y = world.gen.height_at(wp.x, wp.z)
+			var cb: Callable = world.hud.map_pick
+			world.hud.map_pick = Callable()
+			cb.call(wp)
+			return
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and mb.double_click:
 			var m := (mb.position - size * 0.5) / zoom + pan
 			var wpos := MapRenderer.map_to_world(m)
