@@ -20,6 +20,7 @@ class Painter extends Control:
 				"park": col = Color(0.32, 0.55, 0.3)
 				"parking", "gas": col = Color(0.36, 0.38, 0.4)
 				"containers": col = Color(0.5, 0.45, 0.4)
+				"yard": col = Color(0.55, 0.48, 0.38)
 			if int(c["district"]) in [WorldGen.D.SUBURBS, WorldGen.D.HILLS] and String(c["kind"]) == "block":
 				col = Color(0.4, 0.5, 0.38)
 			draw_rect(Rect2((r.position + Vector2(3200, 3200)) * s, r.size * s), col)

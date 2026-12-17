@@ -52,6 +52,7 @@ var highways: Array = []      # Array of PackedVector2Array polylines (+ meta)
 var corridor_dist := PackedFloat32Array()
 var specials: Array = []      # misc landmark descriptors consumed by WorldBuilder
 var spawn_points := {}        # name -> [pos, yaw]
+var hub := {}                 # service district around Castillo Customs (lots, parked vehicles, npcs, job points)
 var collectibles: Array = []  # Vector3
 var stunt_jumps: Array = []   # {pos, yaw}
 var parking_spots: Array = [] # {pos, yaw, district}
@@ -908,8 +909,250 @@ func _place_landmarks() -> void:
 		specials.append({"type": "parking", "rect": b4, "y": cell4["y"]})
 		var c4 := b4.get_center()
 		add_poi("parking_%d" % p, "parking", "Парковка", Vector3(c4.x, float(cell4["y"]) + 0.15, c4.y), 0.0, {"rect": b4})
+	# service district (hospital, police, gas, shops, transit, tow yard, depot…) around Castillo Customs
+	_build_service_hub()
 	# houses for sale in suburbs & hills (picked among house buildings later)
 	_define_outdoor_landmarks()
+
+# ================================================================= service district ("Кастильо")
+## Blocks around Castillo Customs (where Ray gives the story missions) become a compact service
+## district: every important building and every job start is within ~250 m of the autoshop.
+const HUB_ROLES := [
+	["hospital", [Vector2i(1, 0), Vector2i(2, 0), Vector2i(1, 1)]],
+	["police", [Vector2i(0, -1), Vector2i(-1, -1), Vector2i(1, -1)]],
+	["gas", [Vector2i(1, -1), Vector2i(2, -1), Vector2i(-1, -1)]],
+	["shops", [Vector2i(-1, -1), Vector2i(-1, 0), Vector2i(0, -2)]],
+	["transit", [Vector2i(0, 1), Vector2i(-1, 1), Vector2i(1, 1)]],
+	["construction", [Vector2i(1, 1), Vector2i(2, 1), Vector2i(-1, 1)]],
+	["depot", [Vector2i(2, 0), Vector2i(2, -1), Vector2i(2, 1)]],
+]
+
+func _build_service_hub() -> void:
+	var cc: Dictionary = poi_by_id.get("autoshop_castillo", {})
+	if cc.is_empty() or not cc.has("building"):
+		return
+	var home_key: Vector2i = buildings[int(cc["building"])]["cell"]
+	hub = {"cell": home_key, "center": cc["pos"], "vehicles": [], "npcs": [], "lots": [], "work_points": [], "labels": []}
+	var used := {home_key: true}
+	for role in HUB_ROLES:
+		for off in role[1]:
+			var k: Vector2i = home_key + (off as Vector2i)
+			if used.has(k) or not cells.has(k) or String(cells[k]["kind"]) != "block" or bool(cells[k]["sloped"]):
+				continue
+			used[k] = true
+			call("_hub_" + String(role[0]), cells[k])
+			break
+	_hub_tow_yard(cells[home_key], cc)
+	# mechanic job: next to the workshop door
+	var f: Vector2 = cc["face"]
+	var side := Vector2(-f.y, f.x)
+	var mp := (cc["pos"] as Vector3) + Vector3(side.x, 0, side.y) * 12.0
+	_hub_job("mechanic", "Механик: выездной ремонт (Кастильо Кастомс)", mp, float(cc["yaw"]))
+	hub["npcs"].append([(cc["pos"] as Vector3) + Vector3(side.x, 0, side.y) * 4.0 + Vector3(f.x, 0, f.y) * 1.0, float(cc["yaw"]), "lean", "mechanic"])
+
+func _hub_job(id: String, name: String, pos: Vector3, yaw: float) -> Dictionary:
+	return add_poi("job_" + id, "job", name, pos, yaw, {"job": id})
+
+func _hub_vehicle(id: String, model: String, x: float, z: float, y: float, yaw: float) -> void:
+	hub["vehicles"].append(["hub_" + id, Vector3(x, y + 0.05, z), yaw, model])
+
+func _hub_label(text: String, pos: Vector3, yaw: float, size := 64) -> void:
+	hub["labels"].append([text, pos, yaw, size])
+
+## yaw that makes a vehicle (nose = -Z) point along `dir`
+static func _yaw_of(dir: Vector2) -> float:
+	return atan2(-dir.x, -dir.y)
+
+func _hub_hospital(cell: Dictionary) -> void:
+	cell["kind"] = "special"
+	var B: Rect2 = cell["build"]
+	var y := float(cell["y"]) + 0.15
+	var w := minf(72.0, B.size.y - 20.0)
+	var rect := Rect2(B.position.x + 1.0, B.get_center().y - w * 0.5 + 4.0, 40.0, w)
+	var face := Vector2(-1, 0)
+	var bd := _add_building(cell, rect, 23.0, BS.OFFICE, {"color": Color(0.93, 0.95, 0.96), "poi": "hospital_castillo", "face": face,
+		"sign": "Больница Святой Марии", "helipad": true})
+	hub["lots"].append({"kind": "hospital_marks", "rect": rect, "y": float(bd["y0"]), "h": 23.0})
+	var door := Vector2(rect.position.x - 1.2, rect.get_center().y)
+	add_poi("hospital_castillo", "hospital", "Больница Святой Марии", Vector3(door.x, float(bd["y0"]), door.y), atan2(face.x, face.y),
+		{"building": buildings.size() - 1, "face": face, "lot": B, "big": true})
+	# emergency department on the north side, ambulance bay in front of it
+	var er := Vector2(rect.end.x - 8.0, rect.position.y - 1.2)
+	hub["er"] = Vector3(er.x, y, er.y)
+	hub["lots"].append({"kind": "er", "pos": Vector3(er.x, y, er.y), "face": Vector2(0, -1)})
+	_hub_job("paramedic", "Скорая помощь: работа парамедиком", Vector3(er.x - 6.0, y, er.y - 1.0), PI)
+	_hub_label("ПРИЁМНОЕ ОТДЕЛЕНИЕ", Vector3(er.x, y + 4.4, rect.position.y - 0.4), PI, 48)
+	var strip_z := (B.position.y + rect.position.y) * 0.5
+	for k in 2:
+		_hub_vehicle("amb_%d" % k, "ambulance", rect.end.x - 24.0 - k * 9.0, strip_z, y, _yaw_of(Vector2(1, 0)))
+	# visitor & staff parking behind the hospital
+	var pr := Rect2(rect.end.x + 6.0, B.position.y + 2.0, B.end.x - rect.end.x - 8.0, B.size.y - 4.0)
+	if pr.size.x > 14.0:
+		specials.append({"type": "parking", "rect": pr, "y": cell["y"]})
+		add_poi("parking_hospital", "parking", "Парковка больницы", Vector3(pr.get_center().x, y, pr.get_center().y), 0.0, {"rect": pr})
+	# staff and patients at the entrance
+	var dz := 3.5
+	hub["npcs"].append([Vector3(door.x - 3.0, y, door.y - dz), PI * 0.5, "talk", "doctor"])
+	hub["npcs"].append([Vector3(door.x - 3.8, y, door.y - dz + 1.0), -PI * 0.5, "talk", "nurse"])
+	hub["npcs"].append([Vector3(door.x - 2.2, y, door.y + 6.0), PI * 0.5, "sit", "patient"])
+	hub["npcs"].append([Vector3(door.x - 2.2, y, door.y + 7.2), PI * 0.5, "phone", "patient"])
+	hub["npcs"].append([Vector3(er.x + 3.0, y, er.y - 3.0), PI, "idle", "paramedic"])
+	hub["lots"].append({"kind": "benches", "pos": Vector3(door.x - 1.6, y, door.y + 6.6), "face": face})
+
+func _hub_police(cell: Dictionary) -> void:
+	cell["kind"] = "special"
+	var B: Rect2 = cell["build"]
+	var y := float(cell["y"]) + 0.15
+	var face := Vector2(0, 1)   # faces the workshop across the street
+	var w := minf(46.0, B.size.x - 10.0)
+	var rect := Rect2(B.get_center().x - w * 0.5, B.end.y - 27.0, w, 26.0)
+	var bd := _add_building(cell, rect, 15.0, BS.OFFICE, {"color": Color(0.72, 0.76, 0.86), "poi": "police_castillo", "face": face,
+		"sign": "Полиция «Кастильо»"})
+	var door := Vector2(rect.get_center().x, rect.end.y + 1.2)
+	add_poi("police_castillo", "police", "Полицейский участок «Кастильо»", Vector3(door.x, float(bd["y0"]), door.y), atan2(face.x, face.y),
+		{"building": buildings.size() - 1, "face": face, "lot": B})
+	_hub_job("police", "Полиция: служба патрульным", Vector3(door.x + w * 0.5 + 3.0, y, door.y), 0.0)
+	var lot := Rect2(B.position.x + 2.0, B.position.y + 2.0, B.size.x - 4.0, rect.position.y - B.position.y - 6.0)
+	hub["lots"].append({"kind": "police_lot", "rect": lot, "y": y})
+	_hub_label("ПОЛИЦИЯ", Vector3(rect.get_center().x, y + 13.0, rect.end.y + 0.3), 0.0, 96)
+	for k in 3:
+		_hub_vehicle("cop_%d" % k, "police" if k < 2 else "police_suv", lot.get_center().x - 10.0 + k * 10.0, lot.end.y - 6.0, y, _yaw_of(Vector2(0, -1)))
+	hub["npcs"].append([Vector3(door.x - 3.0, y, door.y + 1.5), 0.0, "idle", "cop"])
+	hub["npcs"].append([Vector3(door.x + 3.0, y, door.y + 1.8), PI, "talk", "cop"])
+
+func _hub_gas(cell: Dictionary) -> void:
+	cell["kind"] = "gas"
+	var face := _street_side(cell)
+	var b3: Rect2 = cell["build"]
+	specials.append({"type": "gas", "rect": b3, "y": cell["y"], "face": face})
+	var c3 := b3.get_center()
+	add_poi("gas_hub", "gas", "Заправка «Петро» (Кастильо)", Vector3(c3.x, float(cell["y"]) + 0.15, c3.y), atan2(face.x, face.y), {"rect": b3})
+
+func _hub_shops(cell: Dictionary) -> void:
+	cell["kind"] = "special"
+	var B: Rect2 = cell["build"]
+	var y := float(cell["y"]) + 0.15
+	var face := Vector2(0, 1)
+	var units := [["store_hub", "store", "Маркет 24/7 «Кастильо»", Color(0.86, 0.9, 0.84)],
+		["food_hub", "food", "Кафе «Гараж»", Color(0.95, 0.82, 0.62)],
+		["courier_hub", "courier", "Мирадо Экспресс", Color(0.85, 0.35, 0.2)],
+		["jobcenter", "jobcenter", "Биржа труда «Работа рядом»", Color(0.55, 0.7, 0.9)]]
+	var uw := (B.size.x - 6.0) / units.size()
+	for i in units.size():
+		var u: Array = units[i]
+		var rect := Rect2(B.position.x + 3.0 + i * uw, B.end.y - 17.0, uw - 1.5, 16.0)
+		var bd := _add_building(cell, rect, 7.5 + (i % 2) * 1.5, BS.SHOP, {"color": u[3], "poi": u[0], "face": face, "sign": u[2]})
+		var door := Vector2(rect.get_center().x, rect.end.y + 1.2)
+		var dp := Vector3(door.x, float(bd["y0"]), door.y)
+		match String(u[1]):
+			"courier":
+				_hub_job("courier", "Курьер: «Мирадо Экспресс»", dp, 0.0)
+			"jobcenter":
+				add_poi("jobcenter", "jobcenter", String(u[2]), dp, 0.0, {"building": buildings.size() - 1, "face": face})
+			_:
+				add_poi(String(u[0]), String(u[1]), String(u[2]), dp, 0.0, {"building": buildings.size() - 1, "face": face, "lot": B})
+		if String(u[1]) == "food":
+			_hub_job("food", "Доставка еды из кафе «Гараж»", dp + Vector3(uw * 0.5 - 1.0, 0, 0.6), 0.0)
+			_hub_vehicle("scooter_0", "skat", rect.end.x - 2.0, rect.end.y + 3.0, y, _yaw_of(Vector2(0, 1)))
+	# a block of flats behind the shops, small car park between
+	var flats := Rect2(B.position.x + 6.0, B.position.y + 3.0, B.size.x - 12.0, 24.0)
+	_add_building(cell, flats, 5 * 3.3 + 1.0, BS.APARTMENT, {"color": Color(0.88, 0.84, 0.76), "face": Vector2(0, -1), "roof_items": true})
+	var pr := Rect2(B.position.x + 3.0, flats.end.y + 5.0, B.size.x - 6.0, B.end.y - 19.0 - flats.end.y - 7.0)
+	if pr.size.y > 12.0:
+		specials.append({"type": "parking", "rect": pr, "y": cell["y"]})
+
+func _hub_transit(cell: Dictionary) -> void:
+	cell["kind"] = "special"
+	var B: Rect2 = cell["build"]
+	var y := float(cell["y"]) + 0.15
+	var depot := Rect2(B.position.x + 2.0, B.position.y + 2.0, 32.0, B.size.y - 4.0)
+	hub["lots"].append({"kind": "bus_depot", "rect": depot, "y": y})
+	for k in 2:
+		_hub_vehicle("bus_%d" % k, "bus", depot.position.x + 8.0 + k * 13.0, depot.get_center().y + 4.0, y, _yaw_of(Vector2(0, -1)))
+	var rank := Rect2(B.end.x - 30.0, B.position.y + 2.0, 28.0, B.size.y - 4.0)
+	hub["lots"].append({"kind": "taxi_rank", "rect": rank, "y": y})
+	for k in 3:
+		_hub_vehicle("taxi_%d" % k, "taxi", rank.position.x + 7.0, rank.position.y + 10.0 + k * 7.5, y, _yaw_of(Vector2(0, -1)))
+	var mid := Rect2(depot.end.x + 4.0, B.position.y + 2.0, rank.position.x - depot.end.x - 8.0, B.size.y - 4.0)
+	if mid.size.x > 14.0:
+		specials.append({"type": "parking", "rect": mid, "y": cell["y"]})
+		add_poi("parking_hub", "parking", "Общественная парковка", Vector3(mid.get_center().x, y, mid.get_center().y), 0.0, {"rect": mid})
+	# bus stop shelter and taxi stand on the north sidewalk (street shared with the tow yard)
+	var slab: Rect2 = cell["slab"]
+	var stop := Vector3(depot.get_center().x, y, slab.position.y + 1.6)
+	hub["bus_stop"] = stop
+	hub["lots"].append({"kind": "bus_shelter", "pos": stop, "face": Vector2(0, -1)})
+	_hub_job("bus", "Автобусный парк: водитель автобуса", stop + Vector3(5.0, 0, 0), PI)
+	_hub_job("taxi", "Стоянка такси: работа таксистом", Vector3(rank.get_center().x, y, slab.position.y + 1.6), PI)
+	_hub_label("СТОЯНКА ТАКСИ", Vector3(rank.get_center().x, y + 3.6, B.position.y + 1.0), PI, 56)
+	_hub_label("АВТОБУСНЫЙ ПАРК", Vector3(depot.get_center().x, y + 4.4, B.position.y + 1.0), PI, 56)
+	for k in 3:
+		hub["npcs"].append([stop + Vector3(-2.5 + k * 1.6, 0, 1.2), PI, ["idle", "phone", "idle"][k], "commuter"])
+	hub["npcs"].append([Vector3(rank.position.x + 14.0, y, rank.position.y + 12.0), PI * 0.5, "talk", "taxi_driver"])
+	hub["npcs"].append([Vector3(rank.position.x + 15.2, y, rank.position.y + 12.0), -PI * 0.5, "talk", "taxi_driver"])
+
+func _hub_construction(cell: Dictionary) -> void:
+	cell["kind"] = "yard"
+	var B: Rect2 = cell["build"]
+	var y := float(cell["y"]) + 0.15
+	var frame := Rect2(B.get_center().x - 15.0, B.get_center().y - 8.0, 30.0, 24.0)
+	hub["lots"].append({"kind": "construction", "rect": B, "y": y, "frame": frame, "floors": 4})
+	var gate := Vector3(B.get_center().x, y, B.position.y - 1.4)
+	_hub_job("builder", "Стройка «Новый Кастильо»: строитель", gate, PI)
+	_hub_label("СТРОЙКА «НОВЫЙ КАСТИЛЬО»", gate + Vector3(0, 3.8, 1.0), PI, 56)
+	hub["site_drop"] = Vector3(B.position.x + 12.0, y, B.position.y + 14.0)
+	var wp := [["Заливка бетона", frame.position + Vector2(-4, 6)], ["Арматура", frame.position + Vector2(10, -4)],
+		["Кладка блоков", Vector2(frame.end.x + 4, frame.get_center().y)], ["Сварка каркаса", Vector2(frame.get_center().x, frame.end.y + 4)],
+		["Разгрузка поддонов", Vector2(B.position.x + 8.0, B.end.y - 10.0)], ["Монтаж опалубки", Vector2(frame.position.x - 4, frame.end.y - 2)],
+		["Уборка мусора", Vector2(B.end.x - 10.0, B.position.y + 10.0)], ["Резка труб", Vector2(B.end.x - 10.0, B.end.y - 12.0)]]
+	for w in wp:
+		hub["work_points"].append({"pos": Vector3((w[1] as Vector2).x, y, (w[1] as Vector2).y), "text": w[0]})
+	for k in 3:
+		var p: Vector2 = (wp[k][1] as Vector2) + Vector2(1.5, 1.0)
+		hub["npcs"].append([Vector3(p.x, y, p.y), k * 2.1, ["punch", "idle", "talk"][k], "worker"])
+	_hub_vehicle("pickup_site", "farmer", B.position.x + 10.0, B.position.y + 24.0, y, _yaw_of(Vector2(0, -1)))
+
+func _hub_depot(cell: Dictionary) -> void:
+	cell["kind"] = "special"
+	var B: Rect2 = cell["build"]
+	var y := float(cell["y"]) + 0.15
+	var wh := Rect2(B.position.x + 4.0, B.position.y + 3.0, B.size.x - 8.0, 30.0)
+	_add_building(cell, wh, 11.0, BS.WAREHOUSE, {"color": Color(0.62, 0.6, 0.55), "face": Vector2(0, -1), "sign": "Логистический центр «Кастильо»", "poi": "depot_hub"})
+	add_poi("depot_hub", "depot", "Логистический центр «Кастильо»", Vector3(wh.get_center().x, y, wh.position.y - 1.2), PI,
+		{"building": buildings.size() - 1, "face": Vector2(0, -1)})
+	var yard := Rect2(B.position.x + 2.0, wh.end.y + 6.0, B.size.x - 4.0, B.end.y - wh.end.y - 8.0)
+	hub["lots"].append({"kind": "depot", "rect": yard, "y": y})
+	hub["depot"] = Vector3(yard.get_center().x - 10.0, y, yard.get_center().y)
+	var pad := Vector3(yard.end.x - 13.0, y, yard.end.y - 13.0)
+	hub["helipad"] = pad
+	hub["lots"].append({"kind": "helipad", "pos": pad, "r": 9.0})
+	_hub_vehicle("heli", "kolibri", pad.x, pad.z, y, PI)
+	for k in 2:
+		_hub_vehicle("hauler_%d" % k, "hauler", yard.position.x + 8.0 + k * 9.0, yard.get_center().y, y, _yaw_of(Vector2(0, -1)))
+		_hub_vehicle("garbage_%d" % k, "garbage", yard.position.x + 30.0 + k * 9.0, yard.get_center().y, y, _yaw_of(Vector2(0, -1)))
+	var gx := B.position.x - 1.4
+	_hub_job("trucker", "Грузоперевозки: водитель грузовика", Vector3(gx, y, yard.get_center().y - 6.0), -PI * 0.5)
+	_hub_job("garbage", "Коммунальная служба: мусоровоз", Vector3(gx, y, yard.get_center().y + 6.0), -PI * 0.5)
+	_hub_job("heli", "«Небо Мирадо»: пилот экскурсий", pad + Vector3(-11.0, 0, -6.0), 0.0)
+	_hub_label("ВЕРТОЛЁТНЫЕ ЭКСКУРСИИ", pad + Vector3(-11.0, 3.2, -6.0), -PI * 0.5, 48)
+
+func _hub_tow_yard(cell: Dictionary, cc: Dictionary) -> void:
+	var B: Rect2 = cell["build"]
+	var y := float(cell["y"]) + 0.15
+	var shop: Rect2 = buildings[int(cc["building"])]["rect"]
+	var yard := Rect2(B.position.x + 2.0, shop.end.y + 8.0, B.size.x - 4.0, B.end.y - shop.end.y - 10.0)
+	if yard.size.y < 20.0:
+		return
+	hub["lots"].append({"kind": "tow_yard", "rect": yard, "y": y})
+	hub["tow_drop"] = Vector3(yard.get_center().x, y, yard.get_center().y)
+	var gate := Vector3(yard.get_center().x + 18.0, y, B.end.y + 1.6)
+	_hub_job("tow", "Эвакуаторная площадка: водитель эвакуатора", gate, 0.0)
+	_hub_label("ЭВАКУАТОРНАЯ ПЛОЩАДКА", Vector3(yard.get_center().x, y + 3.4, yard.end.y + 0.6), 0.0, 56)
+	for k in 2:
+		_hub_vehicle("tow_%d" % k, "tow", yard.end.x - 8.0 - k * 6.0, yard.get_center().y, y, _yaw_of(Vector2(0, 1)))
+	var wrecks := ["mirado", "bee", "bison"]
+	for k in 3:
+		_hub_vehicle("impound_%d" % k, wrecks[k], yard.position.x + 8.0 + k * 6.0, yard.get_center().y - 4.0, y, _yaw_of(Vector2(0, 1)))
 
 func _define_outdoor_landmarks() -> void:
 	# airport

@@ -42,6 +42,10 @@ const MODELS := {
 		"drive": "awd", "len": 6.0, "wid": 2.3, "hgt": 2.5, "wr": 0.48, "style": "van", "sound": "engine_truck", "seats": 4, "livery": "swat", "siren": true, "armor": 2.5},
 	"ambulance": {"name": "Скорая помощь", "kind": "car", "cls": "emergency", "price": 0, "mass": 3200.0, "power": 13000.0, "top": 170.0, "grip": 1.3,
 		"drive": "rwd", "len": 6.0, "wid": 2.2, "hgt": 2.6, "wr": 0.42, "style": "van", "sound": "engine_truck", "seats": 2, "livery": "ambulance", "siren": true},
+	"tow": {"name": "Эвакуатор", "kind": "car", "cls": "truck", "price": 0, "mass": 5200.0, "power": 21000.0, "top": 135.0, "grip": 1.2,
+		"drive": "rwd", "len": 7.4, "wid": 2.4, "hgt": 2.9, "wr": 0.46, "style": "truck", "sound": "engine_truck", "seats": 2, "susp": 0.24, "bed": "tow"},
+	"garbage": {"name": "Мусоровоз", "kind": "car", "cls": "truck", "price": 0, "mass": 9000.0, "power": 27000.0, "top": 105.0, "grip": 1.1,
+		"drive": "rwd", "len": 8.6, "wid": 2.5, "hgt": 3.5, "wr": 0.5, "style": "truck", "sound": "engine_truck", "seats": 2, "susp": 0.24, "bed": "garbage"},
 	"armored": {"name": "Бронированный внедорожник", "kind": "car", "cls": "suv", "price": 0, "mass": 3500.0, "power": 16000.0, "top": 185.0, "grip": 1.4,
 		"drive": "awd", "len": 5.2, "wid": 2.1, "hgt": 1.9, "wr": 0.42, "style": "suv", "sound": "engine_truck", "seats": 4, "armor": 3.0, "susp": 0.24},
 	# --- two wheelers ---
@@ -231,7 +235,27 @@ static func _car(s: Dictionary) -> Dictionary:
 		paint.add_box(Vector3(-W * 0.5, belt + (H - belt) * 0.7, -L * 0.5 + 0.02), Vector3(W * 0.5, H, L * 0.5 - (0.6 if style != "bus" else 0.1)))
 		if style == "truck":
 			_part(paint, 0, true)
-			paint.add_box(Vector3(-W * 0.5, clearance + 0.1, -L * 0.5 + 2.4), Vector3(W * 0.5, H + 0.4, L * 0.5))
+			match String(s.get("bed", "")):
+				"tow":
+					# flatbed + boom with a hook at the back, amber beacon on the cab
+					paint.add_box(Vector3(-W * 0.5, clearance + 0.55, -L * 0.5 + 2.6), Vector3(W * 0.5, clearance + 0.8, L * 0.5 - 0.2))
+					_part(paint, 1)
+					paint.add_box(Vector3(-0.25, clearance + 0.8, L * 0.5 - 1.6), Vector3(0.25, clearance + 2.6, L * 0.5 - 1.1))
+					paint.add_box(Vector3(-0.18, clearance + 2.2, L * 0.5 - 1.5), Vector3(0.18, clearance + 2.5, L * 0.5 + 0.6))
+					paint.add_box(Vector3(-0.05, clearance + 1.0, L * 0.5 + 0.45), Vector3(0.05, clearance + 2.2, L * 0.5 + 0.55))
+					paint.add_box(Vector3(-0.3, clearance + 0.85, L * 0.5 + 0.35), Vector3(0.3, clearance + 1.05, L * 0.5 + 0.65))
+					lights.col = Color(0.4, 0, 0)
+					lights.add_box(Vector3(-0.6, H + 0.02, -L * 0.5 + 1.0), Vector3(-0.15, H + 0.18, -L * 0.5 + 1.25))
+					lights.col = Color(0.6, 0, 0)
+					lights.add_box(Vector3(0.15, H + 0.02, -L * 0.5 + 1.0), Vector3(0.6, H + 0.18, -L * 0.5 + 1.25))
+				"garbage":
+					paint.add_box(Vector3(-W * 0.5, clearance + 0.1, -L * 0.5 + 2.5), Vector3(W * 0.5, H + 0.5, L * 0.5 - 1.2))
+					_part(paint, 1)
+					paint.add_box(Vector3(-W * 0.5 + 0.05, clearance + 0.3, L * 0.5 - 1.2), Vector3(W * 0.5 - 0.05, H + 0.2, L * 0.5 + 0.1))
+					_part(paint, 0, false)
+					paint.add_box(Vector3(-W * 0.5 - 0.02, clearance + 0.9, -L * 0.5 + 2.6), Vector3(W * 0.5 + 0.02, clearance + 1.2, L * 0.5 - 1.3))
+				_:
+					paint.add_box(Vector3(-W * 0.5, clearance + 0.1, -L * 0.5 + 2.4), Vector3(W * 0.5, H + 0.4, L * 0.5))
 	# bumpers & trim
 	_part(paint, 1)
 	paint.add_box(Vector3(-W * 0.5 - 0.02, clearance, -L * 0.5 - 0.06), Vector3(W * 0.5 + 0.02, clearance + 0.16, -L * 0.5 + 0.25))

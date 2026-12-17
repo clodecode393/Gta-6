@@ -19,6 +19,7 @@ var cam_pivot: Node3D
 var cam_pitch: Node3D
 var spring: SpringArm3D
 var camera: Camera3D
+var work_anim := ""        # set by jobs while the player holds E (repairs, first aid, site work)
 var yaw := 0.0
 var pitch := -0.15
 var vehicle: Vehicle = null
@@ -269,6 +270,9 @@ func _animate(hspeed: float, delta: float) -> void:
 		body.play("fall", 0.3)
 		return
 	if not is_on_floor():
+		return
+	if work_anim != "" and hspeed < 0.6:
+		body.play(work_anim, 0.2)
 		return
 	if aiming and Game.current_weapon != "fists" and not Weapons.DATA[Game.current_weapon].get("melee", false):
 		if hspeed > 0.3:

@@ -2,14 +2,22 @@ class_name Minimap
 extends Control
 ## Rotating minimap with blips, GPS route, police search area. Also used (full_map=true) for the world map.
 
+## map icon per POI type: [symbol, colour, legend name]
 const ICONS := {
-	"food": ["Е", Color(1.0, 0.6, 0.2)], "store": ["24", Color(0.4, 0.9, 0.4)], "bar": ["Б", Color(0.7, 0.4, 1.0)], "club": ["К", Color(0.9, 0.3, 0.9)],
-	"clothes": ["О", Color(0.4, 0.7, 1.0)], "guns": ["П", Color(1.0, 0.3, 0.3)], "dealer": ["А", Color(0.3, 0.9, 1.0)], "autoshop": ["Р", Color(1.0, 0.85, 0.2)],
-	"gas": ["З", Color(0.85, 0.85, 0.85)], "hospital": ["+", Color(1.0, 0.35, 0.35)], "police": ["П", Color(0.3, 0.5, 1.0)], "hotel": ["Г", Color(0.8, 0.6, 0.4)],
-	"bank": ["$", Color(0.3, 1.0, 0.5)], "mall": ["ТЦ", Color(1.0, 0.5, 0.8)], "property": ["Д", Color(0.9, 0.9, 0.9)], "airport": ["✈", Color(0.8, 0.9, 1.0)],
-	"marina": ["Я", Color(0.4, 0.8, 1.0)], "hangar": ["В", Color(0.7, 0.8, 1.0)], "carwash": ["М", Color(0.5, 0.8, 1.0)], "taxi_co": ["Т", Color(1.0, 0.85, 0.1)],
-	"tower": ["К", Color(1.0, 0.8, 0.4)],
+	"hospital": ["medical", Color(1.0, 0.3, 0.3), "Больница"], "autoshop": ["wrench", Color(1.0, 0.8, 0.2), "Автомастерская"],
+	"police": ["police", Color(0.35, 0.55, 1.0), "Полиция"], "gas": ["fuel", Color(0.95, 0.55, 0.2), "Заправка"],
+	"store": ["shop", Color(0.4, 0.9, 0.45), "Магазин"], "food": ["food", Color(1.0, 0.65, 0.25), "Кафе / ресторан"],
+	"mall": ["shop", Color(1.0, 0.5, 0.8), "Торговый центр"], "clothes": ["shirt", Color(0.45, 0.75, 1.0), "Одежда"],
+	"guns": ["gun", Color(1.0, 0.35, 0.35), "Оружие"], "dealer": ["car", Color(0.35, 0.9, 1.0), "Автосалон"],
+	"bar": ["glass", Color(0.75, 0.45, 1.0), "Бар"], "club": ["glass", Color(0.95, 0.35, 0.95), "Клуб"],
+	"hotel": ["bed", Color(0.85, 0.65, 0.45), "Отель"], "bank": ["$", Color(0.35, 1.0, 0.55), "Банк"],
+	"property": ["house", Color(0.92, 0.92, 0.92), "Недвижимость"], "airport": ["plane", Color(0.8, 0.9, 1.0), "Аэропорт"],
+	"marina": ["boat", Color(0.45, 0.8, 1.0), "Яхт-клуб"], "hangar": ["heli", Color(0.7, 0.8, 1.0), "Ангар"],
+	"carwash": ["drop", Color(0.5, 0.8, 1.0), "Автомойка"], "taxi_co": ["taxi", Color(1.0, 0.85, 0.1), "Таксопарк"],
+	"tower": ["tower", Color(1.0, 0.8, 0.45), "Башня Кейна"], "jobcenter": ["briefcase", Color(0.6, 0.85, 1.0), "Биржа труда"],
+	"parking": ["P", Color(0.55, 0.7, 0.95), "Парковка"],
 }
+const LEGEND := ["hospital", "autoshop", "police", "gas", "store", "food", "jobcenter", "parking", "clothes", "guns", "dealer", "bank", "hotel", "property"]
 var full_map := false
 var world: GameWorld
 var tex: Texture2D
@@ -21,6 +29,18 @@ var _route_t := 0.0
 var font: Font
 var hover_text := ""
 var _redraw_t := 0.0
+var _route_target := Vector3.INF
+var _hits: Array = []       # full map: [screen pos, world pos, name] of drawn icons
+var _press_pos := Vector2.ZERO
+var _dragged := false
+
+## Drops the drawn route immediately (arrival / cancel) and recomputes it on the next frame.
+func refresh_route() -> void:
+	_route_t = 0.0
+	_route_target = Vector3.INF
+	if world and world.hud and world.hud.gps_target() == Vector3.INF:
+		route = PackedVector3Array()
+	queue_redraw()
 
 func _ready() -> void:
 	clip_contents = true
@@ -32,12 +52,17 @@ func _process(delta: float) -> void:
 	if world == null or world.player == null:
 		return
 	_route_t -= delta
+	var tgt := world.hud.gps_target()
+	# recompute at once when the target appears, disappears or moves noticeably
+	if (tgt == Vector3.INF) != (_route_target == Vector3.INF) or (tgt != Vector3.INF and tgt.distance_to(_route_target) > 25.0):
+		_route_t = 0.0
 	if _route_t <= 0.0:
 		_route_t = 1.5
-		var tgt := world.hud.gps_target()
+		_route_target = tgt
 		route = world.gen.route(world.player.global_position, tgt) if tgt != Vector3.INF else PackedVector3Array()
 		if tgt != Vector3.INF and not route.is_empty():
 			route.append(tgt)
+		_redraw_t = 0.0
 	_redraw_t -= delta
 	if _redraw_t <= 0.0 or full_map:
 		_redraw_t = 1.0 / 20.0
@@ -83,24 +108,43 @@ func _draw() -> void:
 	# POIs
 	var vis_r := 2000.0 if full_map else 450.0
 	hover_text = ""
+	_hits.clear()
 	var mouse := get_local_mouse_position()
+	var parking_r := 300.0 if not full_map else (1e9 if zoom > 1.6 else 0.0)
 	for poi in world.gen.pois:
 		var t := String(poi["type"])
-		if not ICONS.has(t):
+		var sym := ""
+		var col := Color.WHITE
+		if t == "job":
+			var jd: Dictionary = Jobs.DEFS.get(String(poi.get("job", "")), {})
+			if jd.is_empty():
+				continue
+			sym = jd["icon"]
+			col = jd["color"]
+			if world.jobs and world.jobs.job == String(poi["job"]):
+				col = Color(1, 1, 1)
+		elif ICONS.has(t):
+			var ic: Array = ICONS[t]
+			sym = ic[0]
+			col = ic[1]
+		else:
 			continue
 		var pp: Vector3 = poi["pos"]
-		if not full_map and pp.distance_to(ppos) > vis_r:
+		var dpp := pp.distance_to(ppos)
+		if not full_map and dpp > vis_r:
+			continue
+		if t == "parking" and dpp > parking_r:
 			continue
 		var s := _to_screen(pp, center, rot)
 		if not Rect2(Vector2.ZERO, size).grow(10).has_point(s):
 			continue
-		var ic: Array = ICONS[t]
-		var col: Color = ic[1]
 		if t == "property" and Game.has_property(String(poi["id"])):
 			col = Color(0.3, 1.0, 0.4)
-		_icon(s, String(ic[0]), col, 9.0 if full_map else 8.0)
-		if full_map and s.distance_to(mouse) < 10.0:
-			hover_text = String(poi["name"])
+		_icon(s, sym, col, (10.0 if t in ["hospital", "autoshop", "police", "gas", "job", "jobcenter"] else 8.5) if full_map else 8.0)
+		if full_map:
+			_hits.append([s, _route_point(poi), String(poi["name"])])
+			if s.distance_to(mouse) < 11.0:
+				hover_text = String(poi["name"]) + "  — клик: проложить маршрут"
 	# activity & mission markers
 	for m in world.hud.markers():
 		var s2 := _to_screen(m[0], center, rot)
@@ -111,8 +155,10 @@ func _draw() -> void:
 				var k := minf(lim.x / maxf(absf(off.x), 0.001), lim.y / maxf(absf(off.y), 0.001))
 				s2 = size * 0.5 + off * k
 		_icon(s2, String(m[2]), m[1], 10.0)
-		if full_map and s2.distance_to(mouse) < 11.0 and m.size() > 3:
-			hover_text = String(m[3])
+		if full_map and m.size() > 3:
+			_hits.append([s2, m[0], String(m[3])])
+			if s2.distance_to(mouse) < 11.0:
+				hover_text = String(m[3]) + "  — клик: проложить маршрут"
 	# police units
 	if Game.wanted > 0:
 		var cblue := fmod(_blink, 0.5) < 0.25
@@ -155,9 +201,128 @@ func _draw() -> void:
 func _icon(p: Vector2, txt: String, col: Color, r: float) -> void:
 	draw_circle(p, r, Color(0.05, 0.05, 0.08, 0.9))
 	draw_arc(p, r, 0, TAU, 16, col, 2.0, true)
+	if draw_symbol(self, txt, p, r * 0.62, col, Color(0.05, 0.05, 0.08)):
+		return
 	var fs := int(r * 1.3)
 	var w := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	draw_string(font, p + Vector2(-w * 0.5, fs * 0.38), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+
+## where GPS should lead for a POI: its door / sidewalk point
+func _route_point(poi: Dictionary) -> Vector3:
+	var pp: Vector3 = poi["pos"]
+	if poi.has("face") and String(poi["type"]) != "job":
+		var f: Vector2 = poi["face"]
+		pp += Vector3(f.x, 0, f.y) * 2.0
+	return pp
+
+static func _pts(p: Vector2, s: float, arr: Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for a in arr:
+		out.append(p + (a as Vector2) * s)
+	return out
+
+## Vector map symbols (scale s ~ icon radius * 0.6). Returns false for unknown kinds (drawn as text).
+static func draw_symbol(ci: CanvasItem, kind: String, p: Vector2, s: float, c: Color, bg: Color) -> bool:
+	match kind:
+		"medical":
+			ci.draw_rect(Rect2(p + Vector2(-0.28, -0.9) * s, Vector2(0.56, 1.8) * s), c)
+			ci.draw_rect(Rect2(p + Vector2(-0.9, -0.28) * s, Vector2(1.8, 0.56) * s), c)
+		"wrench":
+			ci.draw_line(p + Vector2(-0.75, 0.75) * s, p + Vector2(0.25, -0.25) * s, c, maxf(0.42 * s, 1.5))
+			ci.draw_circle(p + Vector2(0.4, -0.4) * s, 0.45 * s, c)
+			ci.draw_circle(p + Vector2(0.62, -0.62) * s, 0.24 * s, bg)
+		"police":
+			ci.draw_colored_polygon(_pts(p, s, [Vector2(-0.75, -0.8), Vector2(0.75, -0.8), Vector2(0.75, 0.1), Vector2(0.0, 0.95), Vector2(-0.75, 0.1)]), c)
+			ci.draw_circle(p + Vector2(0, -0.05) * s, 0.28 * s, bg)
+		"fuel":
+			ci.draw_rect(Rect2(p + Vector2(-0.7, -0.8) * s, Vector2(0.95, 1.7) * s), c)
+			ci.draw_rect(Rect2(p + Vector2(-0.5, -0.6) * s, Vector2(0.55, 0.45) * s), bg)
+			ci.draw_polyline(_pts(p, s, [Vector2(0.25, -0.4), Vector2(0.7, -0.15), Vector2(0.7, 0.6)]), c, maxf(0.18 * s, 1.2))
+		"shop":
+			ci.draw_rect(Rect2(p + Vector2(-0.7, -0.25) * s, Vector2(1.4, 1.1) * s), c)
+			ci.draw_arc(p + Vector2(0, -0.25) * s, 0.38 * s, PI, TAU, 8, c, maxf(0.18 * s, 1.2))
+		"food":
+			ci.draw_line(p + Vector2(-0.4, -0.85) * s, p + Vector2(-0.4, 0.85) * s, c, maxf(0.2 * s, 1.2))
+			for fx: float in [-0.65, -0.15]:
+				ci.draw_line(p + Vector2(fx, -0.85) * s, p + Vector2(fx, -0.3) * s, c, maxf(0.12 * s, 1.0))
+			ci.draw_colored_polygon(_pts(p, s, [Vector2(0.3, -0.9), Vector2(0.65, -0.6), Vector2(0.6, 0.0), Vector2(0.45, 0.0), Vector2(0.45, 0.85), Vector2(0.3, 0.85)]), c)
+		"glass":
+			ci.draw_colored_polygon(_pts(p, s, [Vector2(-0.7, -0.7), Vector2(0.7, -0.7), Vector2(0.0, 0.1)]), c)
+			ci.draw_line(p + Vector2(0, 0.1) * s, p + Vector2(0, 0.75) * s, c, maxf(0.15 * s, 1.0))
+			ci.draw_line(p + Vector2(-0.4, 0.8) * s, p + Vector2(0.4, 0.8) * s, c, maxf(0.15 * s, 1.0))
+		"shirt":
+			ci.draw_colored_polygon(_pts(p, s, [Vector2(-0.35, -0.8), Vector2(0.35, -0.8), Vector2(0.9, -0.4), Vector2(0.65, -0.05), Vector2(0.45, -0.2),
+				Vector2(0.45, 0.85), Vector2(-0.45, 0.85), Vector2(-0.45, -0.2), Vector2(-0.65, -0.05), Vector2(-0.9, -0.4)]), c)
+		"gun":
+			ci.draw_rect(Rect2(p + Vector2(-0.85, -0.45) * s, Vector2(1.6, 0.4) * s), c)
+			ci.draw_colored_polygon(_pts(p, s, [Vector2(-0.6, -0.05), Vector2(-0.1, -0.05), Vector2(-0.25, 0.8), Vector2(-0.7, 0.8)]), c)
+		"car", "taxi":
+			ci.draw_rect(Rect2(p + Vector2(-0.9, -0.1) * s, Vector2(1.8, 0.55) * s), c)
+			ci.draw_colored_polygon(_pts(p, s, [Vector2(-0.5, -0.1), Vector2(-0.3, -0.55), Vector2(0.35, -0.55), Vector2(0.55, -0.1)]), c)
+			ci.draw_circle(p + Vector2(-0.5, 0.5) * s, 0.22 * s, c)
+			ci.draw_circle(p + Vector2(0.5, 0.5) * s, 0.22 * s, c)
+			if kind == "taxi":
+				ci.draw_rect(Rect2(p + Vector2(-0.15, -0.85) * s, Vector2(0.3, 0.25) * s), c)
+		"truck":
+			ci.draw_rect(Rect2(p + Vector2(-0.95, -0.6) * s, Vector2(1.15, 1.0) * s), c)
+			ci.draw_colored_polygon(_pts(p, s, [Vector2(0.3, -0.3), Vector2(0.7, -0.3), Vector2(0.95, 0.05), Vector2(0.95, 0.4), Vector2(0.3, 0.4)]), c)
+			ci.draw_circle(p + Vector2(-0.55, 0.55) * s, 0.22 * s, c)
+			ci.draw_circle(p + Vector2(0.55, 0.55) * s, 0.22 * s, c)
+		"bus":
+			ci.draw_rect(Rect2(p + Vector2(-0.95, -0.6) * s, Vector2(1.9, 1.05) * s), c)
+			for wx: float in [-0.75, -0.25, 0.25]:
+				ci.draw_rect(Rect2(p + Vector2(wx, -0.45) * s, Vector2(0.38, 0.35) * s), bg)
+			ci.draw_circle(p + Vector2(-0.55, 0.55) * s, 0.2 * s, c)
+			ci.draw_circle(p + Vector2(0.55, 0.55) * s, 0.2 * s, c)
+		"box":
+			ci.draw_rect(Rect2(p + Vector2(-0.75, -0.65) * s, Vector2(1.5, 1.4) * s), c)
+			ci.draw_line(p + Vector2(0, -0.65) * s, p + Vector2(0, 0.75) * s, bg, maxf(0.14 * s, 1.0))
+			ci.draw_line(p + Vector2(-0.75, -0.2) * s, p + Vector2(0.75, -0.2) * s, bg, maxf(0.14 * s, 1.0))
+		"hardhat":
+			ci.draw_colored_polygon(_pts(p, s, [Vector2(-0.7, 0.25), Vector2(-0.6, -0.25), Vector2(-0.3, -0.6), Vector2(0.0, -0.7), Vector2(0.3, -0.6),
+				Vector2(0.6, -0.25), Vector2(0.7, 0.25)]), c)
+			ci.draw_rect(Rect2(p + Vector2(-0.95, 0.25) * s, Vector2(1.9, 0.3) * s), c)
+		"hook":
+			ci.draw_line(p + Vector2(0.2, -0.9) * s, p + Vector2(0.2, 0.15) * s, c, maxf(0.22 * s, 1.3))
+			ci.draw_arc(p + Vector2(-0.15, 0.15) * s, 0.35 * s, 0.0, PI, 8, c, maxf(0.22 * s, 1.3))
+			ci.draw_rect(Rect2(p + Vector2(-0.1, -0.95) * s, Vector2(0.6, 0.25) * s), c)
+		"trash":
+			ci.draw_colored_polygon(_pts(p, s, [Vector2(-0.6, -0.45), Vector2(0.6, -0.45), Vector2(0.45, 0.85), Vector2(-0.45, 0.85)]), c)
+			ci.draw_rect(Rect2(p + Vector2(-0.75, -0.7) * s, Vector2(1.5, 0.18) * s), c)
+			ci.draw_rect(Rect2(p + Vector2(-0.2, -0.9) * s, Vector2(0.4, 0.18) * s), c)
+		"heli":
+			ci.draw_line(p + Vector2(-0.95, -0.6) * s, p + Vector2(0.95, -0.6) * s, c, maxf(0.14 * s, 1.0))
+			ci.draw_circle(p + Vector2(-0.15, 0.0) * s, 0.45 * s, c)
+			ci.draw_line(p + Vector2(0.2, 0.0) * s, p + Vector2(0.95, -0.15) * s, c, maxf(0.16 * s, 1.0))
+			ci.draw_line(p + Vector2(0, -0.6) * s, p + Vector2(-0.15, -0.3) * s, c, maxf(0.14 * s, 1.0))
+			ci.draw_line(p + Vector2(-0.6, 0.65) * s, p + Vector2(0.3, 0.65) * s, c, maxf(0.12 * s, 1.0))
+		"briefcase":
+			ci.draw_rect(Rect2(p + Vector2(-0.85, -0.35) * s, Vector2(1.7, 1.1) * s), c)
+			ci.draw_rect(Rect2(p + Vector2(-0.35, -0.7) * s, Vector2(0.7, 0.4) * s), c, false, maxf(0.15 * s, 1.0))
+		"house":
+			ci.draw_colored_polygon(_pts(p, s, [Vector2(-0.9, -0.05), Vector2(0.0, -0.9), Vector2(0.9, -0.05)]), c)
+			ci.draw_rect(Rect2(p + Vector2(-0.6, -0.05) * s, Vector2(1.2, 0.85) * s), c)
+		"bed":
+			ci.draw_rect(Rect2(p + Vector2(-0.9, 0.0) * s, Vector2(1.8, 0.4) * s), c)
+			ci.draw_rect(Rect2(p + Vector2(-0.9, -0.5) * s, Vector2(0.55, 0.5) * s), c)
+			ci.draw_line(p + Vector2(-0.9, 0.4) * s, p + Vector2(-0.9, 0.8) * s, c, maxf(0.14 * s, 1.0))
+			ci.draw_line(p + Vector2(0.9, 0.4) * s, p + Vector2(0.9, 0.8) * s, c, maxf(0.14 * s, 1.0))
+		"plane":
+			ci.draw_line(p + Vector2(0, -0.95) * s, p + Vector2(0, 0.95) * s, c, maxf(0.25 * s, 1.3))
+			ci.draw_colored_polygon(_pts(p, s, [Vector2(-0.95, 0.1), Vector2(0, -0.3), Vector2(0.95, 0.1), Vector2(0, 0.1)]), c)
+			ci.draw_line(p + Vector2(-0.4, 0.8) * s, p + Vector2(0.4, 0.8) * s, c, maxf(0.18 * s, 1.0))
+		"boat":
+			ci.draw_colored_polygon(_pts(p, s, [Vector2(-0.95, 0.2), Vector2(0.95, 0.2), Vector2(0.6, 0.75), Vector2(-0.6, 0.75)]), c)
+			ci.draw_colored_polygon(_pts(p, s, [Vector2(-0.1, -0.9), Vector2(-0.1, 0.1), Vector2(-0.75, 0.1)]), c)
+		"drop":
+			ci.draw_circle(p + Vector2(0, 0.25) * s, 0.55 * s, c)
+			ci.draw_colored_polygon(_pts(p, s, [Vector2(-0.5, 0.05), Vector2(0, -0.9), Vector2(0.5, 0.05)]), c)
+		"tower":
+			ci.draw_rect(Rect2(p + Vector2(-0.3, -0.9) * s, Vector2(0.6, 1.8) * s), c)
+			ci.draw_rect(Rect2(p + Vector2(-0.55, 0.2) * s, Vector2(1.1, 0.7) * s), c)
+		_:
+			return false
+	return true
 
 func _gui_input(event: InputEvent) -> void:
 	if not full_map:
@@ -173,7 +338,29 @@ func _gui_input(event: InputEvent) -> void:
 			var wpos := MapRenderer.map_to_world(m)
 			wpos.y = world.gen.height_at(wpos.x, wpos.z)
 			world.hud.set_waypoint(wpos)
+		elif mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+			_press_pos = mb.position
+			_dragged = false
+		elif mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed and not _dragged:
+			# single click on an icon: route to that place
+			var best: Array = []
+			var bd := 13.0
+			for h in _hits:
+				var dd := (h[0] as Vector2).distance_to(mb.position)
+				if dd < bd:
+					bd = dd
+					best = h
+			if not best.is_empty():
+				world.hud.set_waypoint(best[1], String(best[2]))
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT:
-			world.hud.set_waypoint(Vector3.INF)
+			world.hud.cancel_route()
 	elif event is InputEventMouseMotion and (event as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT:
 		pan -= (event as InputEventMouseMotion).relative / zoom
+		if (event as InputEventMouseMotion).position.distance_to(_press_pos) > 6.0:
+			_dragged = true
+
+## full map: centre on a world point
+func focus(p: Vector3, z := 2.5) -> void:
+	pan = MapRenderer.world_to_map(p)
+	zoom = z
+	queue_redraw()

@@ -84,9 +84,9 @@ jobs:
             }
           }
 
-      - name: Extended QA (auto-plays all 10 story missions, jobs, shops, flows, stress)
+      - name: Extended QA (all 10 story missions, 12 jobs, Castillo district & hospital, GPS, shops, flows, stress)
         shell: pwsh
-        timeout-minutes: 30
+        timeout-minutes: 50
         run: |
           cd Game
           ./SanMirado.console.exe --headless -- --autotest=qa_all 2>&1 | Tee-Object -FilePath qa.log

@@ -543,7 +543,7 @@ func _ground_kind(cell: Dictionary) -> int:
 	match String(cell["kind"]):
 		"park": return 2
 		"parking", "gas": return 5
-		"containers": return 4
+		"containers", "yard": return 4
 	var d: int = cell["district"]
 	match d:
 		WorldGen.D.SUBURBS, WorldGen.D.HILLS: return 2

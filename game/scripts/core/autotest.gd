@@ -42,6 +42,7 @@ func _ready() -> void:
 		"stream": await _stream_test()
 		"dynres": await _dynres_test()
 		"leak": await _leak_test()
+		"hubshots": await _hub_shots()
 	print("==== AUTOTEST RESULTS ====")
 	var fails := 0
 	for r in results:
@@ -291,6 +292,8 @@ func _perf() -> void:
 	## CPU-side frame timing while flying low over downtown in a fast car path
 	var pl := w.player
 	var pts := [Vector3(-150, 5, 410), Vector3(300, 5, 0), Vector3(-600, 5, -300), Vector3(1200, 5, 300), Vector3(-1500, 5, 300), Vector3(-2500, 5, 600)]
+	if OS.get_environment("PERF_HUB") != "":
+		pts = [(w.gen.poi_by_id["autoshop_castillo"]["pos"] as Vector3) + Vector3(0, 0.5, -10), (w.gen.poi_by_id["hospital_castillo"]["pos"] as Vector3) + Vector3(-8, 0.5, 0)]
 	var proc := 0.0
 	var phys := 0.0
 	var n := 0
@@ -396,6 +399,69 @@ func _stream_test() -> void:
 	var tl := Time.get_ticks_msec()
 	b.force_load(Vector3.ZERO, 99999.0)
 	print("STREAM all chunks forced: %d built in %d ms, %s" % [b.built.size(), Time.get_ticks_msec() - tl, _mem()])
+
+func _look(name: String, from: Vector3, at: Vector3, pitch := -0.08) -> void:
+	var d := at - from
+	await _view(from + Vector3(0, 0.5, 0), atan2(-d.x, -d.z), pitch)
+	await _shot(name)
+
+func _road_pt(p: Vector3) -> Vector3:
+	var rp := w.gen.nearest_road_point(p)
+	return (rp[2] as Vector3) + Vector3(0, 0.3, 0)
+
+func _hub_shots() -> void:
+	var g := w.gen
+	var P := func(id: String) -> Vector3: return g.poi_by_id[id]["pos"]
+	Game.time_hours = 14.0
+	var hd: Vector3 = P.call("hospital_castillo")
+	await _look("hub_01_hospital", _road_pt(hd + Vector3(-14, 0, -40)), hd + Vector3(10, 9, 0), 0.12)
+	var er: Vector3 = g.hub["er"]
+	await _look("hub_02_er", _road_pt(er + Vector3(-25, 0, -10)), er + Vector3(0, 2, 0), -0.02)
+	var cs: Vector3 = P.call("autoshop_castillo")
+	await _look("hub_03_castillo_police", _road_pt(cs + Vector3(-30, 0, -6)), P.call("police_castillo") + Vector3(0, 5, 0), 0.02)
+	await _look("hub_03b_castillo", _road_pt(cs + Vector3(25, 0, -8)), cs + Vector3(0, 3, 8), 0.0)
+	var tx: Vector3 = P.call("job_taxi")
+	await _look("hub_04_taxi_bus", _road_pt(tx + Vector3(20, 0, -4)), tx + Vector3(-25, 0, 22), -0.12)
+	var tw: Vector3 = P.call("job_tow")
+	await _look("hub_05_tow_yard", _road_pt(tw + Vector3(14, 0, 3)), g.hub["tow_drop"], -0.15)
+	var bl: Vector3 = P.call("job_builder")
+	await _look("hub_06_construction", bl + Vector3(-22, 0, -16), bl + Vector3(0, 12, 50), 0.15)
+	var hp: Vector3 = g.hub["helipad"]
+	await _look("hub_07_depot_helipad", P.call("job_trucker") + Vector3(-14, 0, 0), hp, -0.05)
+	var fh: Vector3 = P.call("food_hub")
+	await _look("hub_08_shops", _road_pt(fh + Vector3(-12, 0, 10)), fh + Vector3(8, 4, -6), 0.0)
+	Game.time_hours = 22.5
+	await _look("hub_09_night", _road_pt(hd + Vector3(-14, 0, -40)), hd + Vector3(10, 9, 0), 0.1)
+	Game.time_hours = 14.0
+	# minimap with a GPS route and the world map with icons
+	w.teleport(cs + Vector3(0, 0.5, -10), 0.0)
+	w.hud.set_waypoint(P.call("job_heli"), "Работа: пилот")
+	await _secs(2.0)
+	await _shot("hub_10_minimap_route")
+	w.hud.open_map()
+	await _secs(0.3)
+	for c in w.hud.overlay.get_children():
+		if c is Minimap:
+			(c as Minimap).focus(cs + Vector3(80, 0, 40), 2.4)
+	await _secs(0.5)
+	await _shot("hub_11_world_map")
+	w.hud._close_overlay()
+	w.hud.cancel_route(true)
+	# hospital interior
+	w.interactions.enter_interior(g.poi_by_id["hospital_castillo"])
+	await _secs(1.0)
+	w.player.yaw = 0.0
+	w.player.pitch = -0.15
+	await _secs(1.5)
+	await _shot("hub_12_hospital_inside")
+	w.player.yaw = 0.9
+	await _secs(1.0)
+	await _shot("hub_13_hospital_er")
+	w.player.yaw = -0.9
+	await _secs(1.0)
+	await _shot("hub_14_hospital_exam")
+	w.interactions.leave_interior()
+	_check("hub_shots_done", true)
 
 ## Loads/unloads districts repeatedly (teleports around the city) and checks memory returns to the same level.
 func _leak_test() -> void:
@@ -732,6 +798,11 @@ func _perfgpu() -> void:
 	var views := [["street_downtown", Vector3(-150, 5, 120), 0.0, -0.1], ["street_midtown", Vector3(900, 5, 300), PI * 0.5, -0.1],
 		["suburbs", Vector3(-2450, 5, 650), 0.0, -0.15], ["forest_mountain", Vector3(-600, 5, -2300), PI * 0.5, -0.05],
 		["beach", Vector3(2150, 5, -300), -PI * 0.5, -0.1]]
+	if w.gen.poi_by_id.has("hospital_castillo"):
+		var hd: Vector3 = w.gen.poi_by_id["hospital_castillo"]["pos"]
+		var rp: Vector3 = w.gen.nearest_road_point(hd + Vector3(-14, 0, -40))[2]
+		var dd := hd + Vector3(30, 0, 30) - rp
+		views.append(["castillo_district", rp + Vector3(0, 0.8, 0), atan2(-dd.x, -dd.z), -0.05])
 	print("PERFGPU preset=%s renderer=%s res=%s" % [Settings.g("preset"), Settings.current_renderer, str(get_viewport().get_visible_rect().size)])
 	for tod in ([] if OS.get_environment("PERF_BREAKDOWN_ONLY") != "" else [[13.0, "day"], [22.5, "night"]]):
 		Game.time_hours = tod[0]

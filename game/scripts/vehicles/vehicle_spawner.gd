@@ -38,6 +38,9 @@ func setup(g: WorldGen, s: Streamer, lm: Landmarks) -> void:
 	# a few bikes / off-roaders at the mountain & farm roads
 	special_points.append(["ranger_mtn", Vector3(-2880, gen.height_at(-2880, -1200) + 0.6, -1200), 0.0, "ranger"])
 	special_points.append(["skat_farm", Vector3(10, gen.height_at(10, -1800) + 0.6, -1800), 0.0, "skat"])
+	# service district around Castillo Customs: ambulances, taxis, buses, tow trucks, police cars…
+	for hv in gen.hub.get("vehicles", []):
+		special_points.append(hv)
 
 func _physics_process(delta: float) -> void:
 	_t -= delta
@@ -106,15 +109,30 @@ func _update_specials(c: Vector3, pl: Player) -> void:
 		var key: String = sp[0]
 		var pos: Vector3 = sp[1]
 		var d := pos.distance_to(c)
+		if key.begins_with("hub_") and _hub_skip(key):
+			continue
 		if d < 220.0 and not specials.has(key):
-			var v := spawn(sp[3], pos, float(sp[2]), Vehicle.Mode.PARKED if VehicleCatalog.spec(sp[3])["kind"] != "boat" else Vehicle.Mode.WRECK)
-			v.set_meta("free", sp[3] == "bmx")
+			var model: String = sp[3]
+			var c1 := Color(-1, 0, 0)
+			match model:
+				"tow": c1 = Color(0.95, 0.6, 0.1)
+				"garbage": c1 = Color(0.2, 0.55, 0.25)
+				"bus": c1 = Color(0.15, 0.45, 0.8)
+				"hauler": c1 = Color(0.75, 0.15, 0.12)
+			var v := spawn(model, pos, float(sp[2]), Vehicle.Mode.PARKED if VehicleCatalog.spec(model)["kind"] != "boat" else Vehicle.Mode.WRECK, c1)
+			v.set_meta("free", model == "bmx")
 			specials[key] = v
 		elif d > 320.0 and specials.has(key):
-			var v2: Vehicle = specials[key]
-			if is_instance_valid(v2) and v2.driver == null and v2.global_position.distance_to(c) > 300.0:
-				v2.queue_free()
+			var v2 = specials[key]   # untyped: may have been freed (e.g. taken over by a job)
+			if is_instance_valid(v2) and (v2 as Vehicle).driver == null and (v2 as Vehicle).global_position.distance_to(c) > 300.0:
+				(v2 as Vehicle).queue_free()
 			specials.erase(key)
+
+## low presets keep one service vehicle of each kind in the Castillo district (fewer draw calls)
+func _hub_skip(key: String) -> bool:
+	if int(Settings.g("traffic_density")) >= 2:
+		return false
+	return key.begins_with("hub_impound") or key.ends_with("_1") or key.ends_with("_2")
 
 func spawn(model: String, pos: Vector3, yaw: float, mode: int, c1 := Color(-1, 0, 0), c2 := Color(0.9, 0.9, 0.9)) -> Vehicle:
 	var v := Vehicle.new()

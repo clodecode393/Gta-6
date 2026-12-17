@@ -431,7 +431,8 @@ const ACTIONS := [
 	["pause", "Пауза / меню", [KEY_ESCAPE]],
 	["quicksave", "Быстрое сохранение", [KEY_F5]],
 	["mission_start", "Начать миссию / работу", [KEY_E]],
-	["cancel_job", "Прервать подработку", [KEY_J]],
+	["cancel_job", "Завершить смену на работе", [KEY_J]],
+	["gps_cancel", "Отменить маршрут GPS", [KEY_K]],
 	["toggle_fps", "Показать FPS", [KEY_F3]],
 ]
 

@@ -19,6 +19,8 @@ var spawner: VehicleSpawner
 var interactions: Interactions
 var missions: MissionManager
 var activities: Activities
+var hub: ServiceHub
+var jobs: Jobs
 var player: Player
 var hud: HUD
 var god_mode := false
@@ -61,6 +63,10 @@ func build_world() -> void:
 	add_child(builder)
 	builder.progress.connect(func(f: float, t: String) -> void: loading.emit(f, t))
 	await builder.build(gen)
+	hub = ServiceHub.new()
+	hub.name = "ServiceHub"
+	add_child(hub)
+	hub.build(gen, builder)
 	loading.emit(0.86, "Небо и погода...")
 	await get_tree().process_frame
 	sky = SkyWeather.new()
@@ -112,12 +118,17 @@ func build_world() -> void:
 	activities.name = "Activities"
 	add_child(activities)
 	activities.setup(self)
+	jobs = Jobs.new()
+	jobs.name = "Jobs"
+	add_child(jobs)
+	jobs.setup(self)
 	_place_player()
 	loading.emit(0.98, "Загрузка района...")
 	await get_tree().process_frame
 	var tl := Time.get_ticks_msec()
 	builder.force_load(player.global_position)
 	print("[world] district around the player loaded in %d ms (%d chunks)" % [Time.get_ticks_msec() - tl, builder.built.size()])
+	_unstick_player()
 	streamer.force_load(player.global_position)
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -140,6 +151,19 @@ func _place_player() -> void:
 	player.global_position = pos + Vector3(0, 0.5, 0)
 	player.yaw = yaw
 	player.rotation.y = yaw
+
+## Old saves may put the player where a building now stands (e.g. the new Castillo district):
+## if something solid is above the saved spot, move to the nearest street.
+func _unstick_player() -> void:
+	var p := player.global_position
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3(0, 60, 0), p + Vector3(0, 0.3, 0), Layers.WORLD)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty() or (hit["position"] as Vector3).y < p.y + 2.5:
+		return
+	var rp := gen.nearest_road_point(p)
+	var np: Vector3 = rp[2]
+	player.global_position = Vector3(np.x, gen.height_at(np.x, np.z) + 0.6, np.z)
+	print("[world] player moved out of a building to the street")
 
 func _process(delta: float) -> void:
 	if not ready_done or player == null:
@@ -237,6 +261,8 @@ func melee_hit(attacker: Node, pos: Vector3, range: float, dmg: float) -> void:
 				p.knock((p.global_position - player.global_position).normalized() * 2.5, true)
 
 func report_crime(type: String, pos: Vector3, witness_chance: float) -> void:
+	if jobs and jobs.job == "police" and type in ["car_theft", "carjack", "gunshot"]:
+		return
 	if missions and missions.suppress_police:
 		return
 	police.crime(type, pos, witness_chance)

@@ -35,7 +35,16 @@ var timer_l: Label
 var menu: MenuPanel
 var overlay: Control      # map / phone / pause container
 var waypoint := Vector3.INF
+var waypoint_name := ""
 var objective_target := Vector3.INF
+## GPS navigation to the player's own map marker: "" (off), "route", "arrived"
+var gps_state := ""
+var gps_l: Label
+var _gps_arrive_t := 0.0
+var _gps_msg_t := 0.0
+const GPS_ARRIVE_FOOT := 7.0     # arrival radius on foot (m)
+const GPS_ARRIVE_CAR := 15.0     # in a car / on a bike
+const GPS_ARRIVE_AIR := 40.0     # helicopter / plane / boat
 var _money_shown := 0.0
 var _district_t := 0.0
 var _last_district := -1
@@ -80,6 +89,14 @@ func _build() -> void:
 	minimap.offset_left = 24
 	minimap.offset_right = 324
 	root.add_child(minimap)
+	gps_l = UIStyle.label("", 19, Color(0.85, 0.75, 1.0), false, 6)
+	gps_l.anchor_top = 1.0
+	gps_l.anchor_bottom = 1.0
+	gps_l.offset_left = 24
+	gps_l.offset_right = 520
+	gps_l.offset_top = -284
+	gps_l.offset_bottom = -254
+	root.add_child(gps_l)
 	var bars := VBoxContainer.new()
 	bars.anchor_top = 1.0
 	bars.anchor_bottom = 1.0
@@ -318,6 +335,79 @@ func _process(delta: float) -> void:
 	if money_l.get_parent().visible == cine:
 		money_l.get_parent().visible = not cine
 	district_l.visible = not indoor
+	_update_gps(delta)
+	gps_l.visible = minimap.visible
+
+## GPS: detects arrival at the player's map marker (small radius, must actually stop / stay there,
+## so driving past does not count), then clears the route everywhere and shows "Вы прибыли".
+func _update_gps(delta: float) -> void:
+	_gps_msg_t -= delta
+	if waypoint == Vector3.INF:
+		if gps_state == "arrived" and _gps_msg_t > 0.0:
+			gps_l.text = "✔ GPS: Вы прибыли%s  •  двойной клик на карте (M) — новая метка" % ((" — " + waypoint_name) if waypoint_name != "" else "")
+			gps_l.add_theme_color_override("font_color", Color(0.45, 1.0, 0.5))
+		else:
+			if gps_state == "arrived":
+				gps_state = ""
+			gps_l.text = ""
+		return
+	var pl := world.player
+	if pl == null or pl.dead:
+		return
+	var v := pl.vehicle
+	var pos := v.global_position if v else pl.global_position
+	var flat := Vector2(pos.x - waypoint.x, pos.z - waypoint.z).length()
+	var radius := GPS_ARRIVE_FOOT
+	var speed := Vector2(pl.velocity.x, pl.velocity.z).length()
+	if v:
+		speed = v.linear_velocity.length()
+		radius = GPS_ARRIVE_AIR if v.kind in ["heli", "plane", "boat"] else GPS_ARRIVE_CAR
+	var near := flat < radius and (absf(pos.y - waypoint.y) < 20.0 or (v != null and v.kind in ["heli", "plane"] and pos.y - waypoint.y < 80.0))
+	if near:
+		_gps_arrive_t += delta
+		# stopped (or walking) inside the radius, or stayed inside long enough
+		var slow := speed < (7.0 if v else 9.0)
+		if (slow and _gps_arrive_t > 0.35) or _gps_arrive_t > 3.0:
+			_gps_arrived()
+			return
+	else:
+		_gps_arrive_t = 0.0
+	var dist := pos.distance_to(waypoint)
+	gps_l.text = "GPS%s: %s  •  [%s] отменить маршрут" % [(" → " + waypoint_name) if waypoint_name != "" else "",
+		("%.1f км" % (dist / 1000.0)) if dist >= 1000.0 else ("%d м" % int(dist)), Settings.binding_text("gps_cancel")]
+	gps_l.add_theme_color_override("font_color", Color(0.85, 0.75, 1.0))
+
+func _gps_arrived() -> void:
+	waypoint = Vector3.INF
+	gps_state = "arrived"
+	_gps_msg_t = 5.0
+	_gps_arrive_t = 0.0
+	_refresh_routes()
+	big_message("ВЫ ПРИБЫЛИ", Color(0.5, 1.0, 0.55), 2.0)
+	Audio.play("pickup", -8.0)
+
+## Removes the player's marker and its route (map, minimap) right away.
+func cancel_route(silent := false) -> void:
+	if waypoint == Vector3.INF:
+		if not silent:
+			notify("Маршрут не проложен", 1.5)
+		return
+	waypoint = Vector3.INF
+	waypoint_name = ""
+	gps_state = ""
+	_gps_arrive_t = 0.0
+	_refresh_routes()
+	if not silent:
+		notify("Маршрут отменён", 1.5)
+
+func _refresh_routes() -> void:
+	_markers_t = 0.0
+	if minimap:
+		minimap.refresh_route()
+	if overlay and is_instance_valid(overlay):
+		for c in overlay.get_children():
+			if c is Minimap:
+				(c as Minimap).refresh_route()
 
 func set_prompt(text: String) -> void:
 	prompt_l.text = ("[%s] %s" % [Settings.binding_text("interact"), text]) if text != "" else ""
@@ -355,10 +445,27 @@ func gps_target() -> Vector3:
 		return objective_target
 	return waypoint
 
-func set_waypoint(p: Vector3) -> void:
+func set_waypoint(p: Vector3, name := "") -> void:
+	if p == Vector3.INF:
+		cancel_route(true)
+		return
+	# a marker dropped inside a built-up block is reached from the street in front of it
+	var key := Vector2i(floori(p.x / WorldGen.GRID), floori(p.z / WorldGen.GRID))
+	if world.gen.cells.has(key) and name == "":
+		var cell: Dictionary = world.gen.cells[key]
+		if String(cell["kind"]) == "block" and (cell["build"] as Rect2).grow(-2.0).has_point(Vector2(p.x, p.z)):
+			var rp := world.gen.nearest_road_point(p)
+			if int(rp[0]) >= 0:
+				p = rp[2]
+	if is_nan(p.y) or p.y == 0.0:
+		p.y = world.gen.height_at(p.x, p.z)
 	waypoint = p
-	if p != Vector3.INF:
-		notify("Метка установлена", 1.5)
+	waypoint_name = name
+	gps_state = "route"
+	_gps_arrive_t = 0.0
+	_gps_msg_t = 0.0
+	_refresh_routes()
+	notify(("Маршрут проложен: " + name) if name != "" else "Метка установлена, маршрут проложен", 2.0)
 
 func markers() -> Array:
 	var now := Time.get_ticks_msec() / 1000.0
@@ -370,6 +477,8 @@ func markers() -> Array:
 		out.append_array(world.missions.map_markers())
 	if world.activities:
 		out.append_array(world.activities.map_markers())
+	if world.jobs:
+		out.append_array(world.jobs.map_markers())
 	_markers_cache = out
 	return out
 
@@ -442,6 +551,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			notify("Быстрое сохранение выполнено", 2.0)
 	elif event.is_action_pressed("toggle_fps"):
 		Settings.set_value("show_fps", not bool(Settings.g("show_fps")), false)
+	elif event.is_action_pressed("gps_cancel"):
+		get_viewport().set_input_as_handled()
+		cancel_route()
 
 func _open_overlay(pause_tree: bool) -> Control:
 	_close_overlay()
@@ -478,7 +590,7 @@ func open_map() -> void:
 	m.set_anchors_preset(Control.PRESET_FULL_RECT)
 	m.offset_left = 40
 	m.offset_top = 70
-	m.offset_right = -40
+	m.offset_right = -370
 	m.offset_bottom = -40
 	m.pan = MapRenderer.world_to_map(world.player.global_position)
 	m.zoom = 1.0
@@ -487,9 +599,93 @@ func open_map() -> void:
 	var t := UIStyle.label("КАРТА САН-МИРАДО", 34, UIStyle.ACCENT, true, 6)
 	t.position = Vector2(40, 18)
 	o.add_child(t)
-	var h := UIStyle.label("Колесо — масштаб • Перетаскивание — сдвиг • Двойной клик — метка • ПКМ — убрать метку • M/Esc — закрыть", 17, Color(0.8, 0.8, 0.85))
+	var h := UIStyle.label("Колесо — масштаб • Перетаскивание — сдвиг • Клик по значку или двойной клик — маршрут • ПКМ / K — отменить маршрут • M/Esc — закрыть", 17, Color(0.8, 0.8, 0.85))
 	h.position = Vector2(420, 30)
 	o.add_child(h)
+	_map_legend(o, m)
+
+class LegendIcon extends Control:
+	var kind := ""
+	var col := Color.WHITE
+	func _draw() -> void:
+		var c := size * 0.5
+		draw_circle(c, 11.0, Color(0.05, 0.05, 0.08, 0.9))
+		draw_arc(c, 11.0, 0, TAU, 16, col, 2.0, true)
+		if not Minimap.draw_symbol(self, kind, c, 7.0, col, Color(0.05, 0.05, 0.08)):
+			var f := get_theme_default_font()
+			draw_string(f, c + Vector2(-4, 5), kind, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col)
+
+## right-hand legend of the world map: every category and every job, click = GPS route to the nearest one
+func _map_legend(o: Control, m: Minimap) -> void:
+	var panel := PanelContainer.new()
+	panel.anchor_left = 1.0
+	panel.anchor_right = 1.0
+	panel.anchor_bottom = 1.0
+	panel.offset_left = -350
+	panel.offset_right = -20
+	panel.offset_top = 70
+	panel.offset_bottom = -40
+	panel.process_mode = Node.PROCESS_MODE_ALWAYS
+	o.add_child(panel)
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(sc)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 2)
+	sc.add_child(v)
+	var cancel := UIStyle.button("✖ Отменить маршрут", func() -> void:
+		cancel_route()
+		m.queue_redraw(), 17)
+	cancel.process_mode = Node.PROCESS_MODE_ALWAYS
+	v.add_child(cancel)
+	v.add_child(UIStyle.label("ОБЪЕКТЫ (клик — маршрут к ближайшему)", 15, UIStyle.ACCENT2))
+	for t in Minimap.LEGEND:
+		var ic: Array = Minimap.ICONS[t]
+		var tt: String = t
+		_legend_row(v, ic[0], ic[1], String(ic[2]), func() -> void: _route_to_nearest(tt, "", m))
+	v.add_child(UIStyle.label("РАБОТЫ (район Кастильо)", 15, UIStyle.ACCENT2))
+	for id in Jobs.ORDER:
+		var d: Dictionary = Jobs.DEFS[id]
+		var jid: String = id
+		_legend_row(v, d["icon"], d["color"], "%s — %s" % [d["name"], Jobs.LEVELS[Jobs.level(id)]], func() -> void: _route_to_nearest("job", jid, m))
+
+func _legend_row(v: VBoxContainer, kind: String, col: Color, text: String, cb: Callable) -> void:
+	var row := HBoxContainer.new()
+	row.process_mode = Node.PROCESS_MODE_ALWAYS
+	var ic := LegendIcon.new()
+	ic.kind = kind
+	ic.col = col
+	ic.custom_minimum_size = Vector2(28, 28)
+	row.add_child(ic)
+	var b := Button.new()
+	b.text = text
+	b.flat = true
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.add_theme_font_size_override("font_size", 16)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.clip_text = true
+	b.process_mode = Node.PROCESS_MODE_ALWAYS
+	b.pressed.connect(cb)
+	row.add_child(b)
+	v.add_child(row)
+
+func _route_to_nearest(type: String, job_id: String, m: Minimap) -> void:
+	var best: Dictionary = {}
+	var bd := 1e12
+	var pp := world.player.global_position
+	for poi in world.gen.pois:
+		if String(poi["type"]) != type or (job_id != "" and String(poi.get("job", "")) != job_id):
+			continue
+		var dd := (poi["pos"] as Vector3).distance_squared_to(pp)
+		if dd < bd:
+			bd = dd
+			best = poi
+	if best.is_empty():
+		notify("Не найдено", 1.5)
+		return
+	set_waypoint(m._route_point(best), String(best["name"]))
+	m.focus(best["pos"], 2.2)
 
 func open_phone() -> void:
 	var o := _open_overlay(false)
@@ -510,7 +706,11 @@ func open_phone() -> void:
 		["Механик (доставить мою машину)", _phone_mechanic],
 		["Такси (поездка к метке)", _phone_taxi],
 		["Кошелёк", _phone_wallet],
-		["Задания", _phone_jobs],
+		["Работа и профессии", _phone_work],
+		["Задания и миссии", _phone_jobs],
+		["GPS: отменить маршрут", func() -> void:
+			_close_overlay()
+			cancel_route()],
 		["Недвижимость", _phone_property],
 		["Статистика", _phone_stats],
 		["Сохранить игру", open_save_menu],
@@ -569,6 +769,10 @@ func _phone_wallet() -> void:
 func _phone_jobs() -> void:
 	_close_overlay()
 	open_menu("Задания", world.missions.phone_items() + world.activities.phone_items())
+
+func _phone_work() -> void:
+	_close_overlay()
+	open_menu("Работа (маршрут к месту работы)", world.jobs.phone_items())
 
 func _phone_property() -> void:
 	_close_overlay()
@@ -647,4 +851,4 @@ func open_pause() -> void:
 	o.add_child(help)
 
 func _controls_help() -> String:
-	return "WASD — движение/газ • Shift — бег • Пробел — прыжок/ручник • C — присесть • F — сесть/выйти • E — действие • ЛКМ/ПКМ — атака/прицел\nH — сигнал/сирена • L — фары • Z/X — поворотники • N/колесо — радио • V — камера • M — карта • Tab — телефон • F5 — сохранение"
+	return "WASD — движение/газ • Shift — бег • Пробел — прыжок/ручник • C — присесть • F — сесть/выйти • E — действие • ЛКМ/ПКМ — атака/прицел\nH — сигнал/сирена • L — фары • Z/X — поворотники • N/колесо — радио • V — камера • M — карта • K — отменить маршрут • J — закончить смену • Tab — телефон • F5 — сохранение"

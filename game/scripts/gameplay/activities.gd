@@ -1,10 +1,11 @@
 class_name Activities
 extends Node3D
-## Side content: street races, taxi & delivery jobs, collectibles, stunt jumps, random events.
+## Side content: street races, collectibles, stunt jumps, random events (jobs live in Jobs).
 
 const RACES := [
 	{"id": "race_downtown", "name": "Кольцо Даунтауна", "fee": 200, "prize": 1500, "start": Vector3(480, 0, 480), "pts": [Vector3(480, 0, -480), Vector3(-480, 0, -480), Vector3(-480, 0, 480)], "rivals": ["strela", "bison", "kronos"]},
 	{"id": "race_coast", "name": "Береговой спринт", "fee": 300, "prize": 2500, "start": Vector3(2040, 0, 1500), "pts": [Vector3(2040, 0, -1200), Vector3(1440, 0, -1320)], "rivals": ["vesper", "strela", "volt"]},
+	{"id": "race_castillo", "name": "Кольцо Кастильо", "fee": 150, "prize": 1200, "start": Vector3(-2100, 0, 1440), "pts": [Vector3(-1500, 0, 1440), Vector3(-1500, 0, 840), Vector3(-2400, 0, 840), Vector3(-2400, 0, 1320)], "rivals": ["bison", "bee", "mirado"]},
 	{"id": "race_hills", "name": "Гонка по холмам", "fee": 500, "prize": 3500, "start": Vector3(840, 0, -1440), "pts": [Vector3(1800, 0, -2760), Vector3(720, 0, -2400), Vector3(1320, 0, -1800)], "rivals": ["phantom", "vesper", "volt"]},
 ]
 
@@ -20,7 +21,6 @@ var _t := 0.0
 var _race_running := false
 var shell_mat: StandardMaterial3D
 var _race_cache := {}
-var _deliv_cache := Vector3.INF
 
 func setup(w: GameWorld) -> void:
 	world = w
@@ -92,7 +92,6 @@ func map_markers() -> Array:
 		for r in RACES:
 			var done := String(r["id"]) in Game.races_won
 			out.append([_race_start(r)[0], Color(0.9, 0.9, 0.9) if not done else Color(0.5, 0.9, 0.5), "Г", "Гонка: %s ($%d)" % [r["name"], r["prize"]]])
-		out.append([_delivery_start(), Color(0.95, 0.6, 0.2), "Д", "Работа: доставка еды"])
 	for i in world.gen.stunt_jumps.size():
 		if not ("stunt_%d" % i) in Game.stunts_done and (world.gen.stunt_jumps[i]["pos"] as Vector3).distance_to(pl.global_position) < 500.0:
 			out.append([world.gen.stunt_jumps[i]["pos"], Color(0.95, 0.75, 0.2), "Т", "Трюк-прыжок"])
@@ -111,7 +110,7 @@ func phone_items() -> Array:
 		items.append({"text": "Гонка «%s» — приз $%d%s" % [r["name"], r["prize"], " ✓" if String(r["id"]) in Game.races_won else ""], "act": func() -> void:
 			world.hud.close_menu()
 			world.hud.set_waypoint(_race_start(rr)[0])})
-	items.append({"text": "Такси: сядьте в любое такси и нажмите J", "act": func() -> void: pass})
+	items.append({"text": "Работы и профессии — в телефоне: «Работа» или на Бирже труда у Кастильо Кастомс", "act": func() -> void: pass})
 	return items
 
 func _race_start(r: Dictionary) -> Array:
@@ -133,14 +132,6 @@ func _race_start_calc(r: Dictionary) -> Array:
 	p.y = world.gen.height_at(p.x, p.z) + 0.6
 	return [p, yaw]
 
-func _delivery_start() -> Vector3:
-	if _deliv_cache != Vector3.INF:
-		return _deliv_cache
-	var p: Dictionary = world.gen.poi_by_id.get("food_0", {})
-	var f: Vector2 = p.get("face", Vector2(0, 1))
-	_deliv_cache = (p.get("pos", Vector3.ZERO) as Vector3) + Vector3(f.x, 0, f.y) * 4.0
-	return _deliv_cache
-
 func _physics_process(delta: float) -> void:
 	var pl := world.player
 	if pl == null or pl.dead:
@@ -148,39 +139,29 @@ func _physics_process(delta: float) -> void:
 	_t -= delta
 	_collect(pl)
 	_stunts(pl, delta)
-	_jobs(pl, delta)
 	_events(pl, delta)
 
 func _unhandled_input(event_in: InputEvent) -> void:
 	var pl := world.player
 	if pl == null or world.hud.menu_open():
 		return
-	if event_in.is_action_pressed("cancel_job"):
-		if job != "":
-			_end_job("Работа завершена")
-		elif pl.vehicle and pl.vehicle.model_id == "taxi" and world.missions.active == null:
-			_start_taxi()
-	elif event_in.is_action_pressed("interact") and world.missions.active == null and job == "" and not _race_running:
+	# jobs (taxi, delivery…) live in Jobs; J is handled there
+	if event_in.is_action_pressed("interact") and world.missions.active == null and job == "" and not _race_running and not world.jobs.active():
 		for r in RACES:
 			if pl.global_position.distance_to(_race_start(r)[0]) < 8.0:
 				get_viewport().set_input_as_handled()
 				_start_race(r)
 				return
-		if pl.global_position.distance_to(_delivery_start()) < 4.0:
-			get_viewport().set_input_as_handled()
-			_start_delivery()
 
 func _process(_d: float) -> void:
 	var pl := world.player
-	if pl == null or world.missions.active != null or job != "" or _race_running:
+	if pl == null or world.missions.active != null or job != "" or _race_running or world.jobs.active():
 		return
 	if not world.interactions.current.is_empty():
 		return
 	for r in RACES:
 		if pl.global_position.distance_to(_race_start(r)[0]) < 8.0:
 			world.hud.set_prompt("Уличная гонка «%s»: взнос $%d, приз $%d" % [r["name"], r["fee"], r["prize"]])
-	if pl.global_position.distance_to(_delivery_start()) < 4.0:
-		world.hud.set_prompt("Подработка: доставка еды на скутере")
 
 # ----------------------------------------------------------------- collectibles
 func _collect(pl: Player) -> void:
@@ -294,120 +275,9 @@ func _random_sidewalk(near: Vector3, min_d: float, max_d: float) -> Vector3:
 			return q
 	return near + Vector3(50, 0, 50)
 
-func _start_taxi() -> void:
-	job = "taxi"
-	job_data = {"stage": "pickup", "earned": 0, "fares": 0}
-	world.hud.notify("Работа таксиста начата. J — закончить.", 3.0, Color(1, 0.85, 0.2))
-	Audio.play_voice("job_taxi_01")
-	_next_fare()
-
-func _next_fare() -> void:
-	var pl := world.player
-	var pos := _random_sidewalk(pl.global_position, 120.0, 350.0)
-	var npc := world.peds.spawn_npc(pos, Humanoid.random_look(RandomNumberGenerator.new()), "fare")
-	npc.play("wave")
-	job_data["npc"] = npc
-	job_data["stage"] = "pickup"
-	job_data["target"] = pos
-	job_data["marker"] = [pos, Color(0.3, 0.8, 1.0), "П", "Пассажир"]
-
-func _start_delivery() -> void:
-	job = "delivery"
-	job_data = {"stage": "deliver", "earned": 0, "count": 0}
-	var st := _delivery_start()
-	var rp := world.gen.nearest_road_point(st)
-	var bike := world.spawner.spawn("skat", (rp[2] as Vector3) + Vector3(0, 0.6, 0), 0.0, Vehicle.Mode.DRIVEN, Color(0.9, 0.4, 0.1))
-	bike.set_meta("free", true)
-	job_data["bike"] = bike
-	world.hud.notify("Доставка еды начата. Садитесь на скутер. J — закончить.", 4.0, Color(1, 0.7, 0.3))
-	Audio.play_voice("job_deliv_01")
-	_next_delivery()
-
-func _next_delivery() -> void:
-	var pl := world.player
-	var best := Vector3.ZERO
-	for k in 30:
-		var b: Dictionary = world.gen.buildings[randi() % world.gen.buildings.size()]
-		var c := (b["rect"] as Rect2).get_center()
-		var p := Vector3(c.x, float(b["y0"]), c.y)
-		var d := p.distance_to(pl.global_position)
-		if d > 300.0 and d < 1200.0 and int(b["style"]) in [WorldGen.BS.HOUSE, WorldGen.BS.APARTMENT, WorldGen.BS.BRICK]:
-			var f: Vector2 = b.get("face", Vector2(0, -1))
-			var r: Rect2 = b["rect"]
-			best = Vector3(c.x + f.x * (r.size.x * 0.5 + 3.0), float(b["y0"]), c.y + f.y * (r.size.y * 0.5 + 3.0))
-			break
-	if best == Vector3.ZERO:
-		best = _random_sidewalk(pl.global_position, 300.0, 800.0)
-	job_data["target"] = best
-	job_data["time"] = 25.0 + best.distance_to(pl.global_position) / 9.0
-	job_data["marker"] = [best, Color(1.0, 0.6, 0.2), "Д", "Адрес доставки"]
-
-func _end_job(msg: String) -> void:
-	if job_data.has("npc") and is_instance_valid(job_data["npc"]):
-		world.peds.recycle(job_data["npc"])
-	world.hud.notify("%s. Заработано: $%d" % [msg, int(job_data.get("earned", 0))], 4.0, UIStyle.MONEY)
-	world.hud.set_objective("")
-	job = ""
-	job_data = {}
-	Game.stats["jobs"] = int(Game.stats["jobs"]) + 1
-
-func _jobs(pl: Player, delta: float) -> void:
-	if job == "":
-		return
-	if job == "taxi":
-		if pl.vehicle == null or pl.vehicle.model_id != "taxi":
-			_end_job("Вы покинули такси")
-			return
-		var tgt: Vector3 = job_data["target"]
-		if job_data["stage"] == "pickup":
-			world.hud.set_objective("Заберите пассажира", tgt)
-			if pl.global_position.distance_to(tgt) < 10.0 and absf(pl.vehicle.speed) < 2.0:
-				var npc: Ped = job_data["npc"]
-				world.peds.recycle(npc)
-				job_data.erase("npc")
-				var dest := _random_sidewalk(pl.global_position, 400.0, 1400.0)
-				job_data["stage"] = "drive"
-				job_data["target"] = dest
-				job_data["dist"] = pl.global_position.distance_to(dest)
-				job_data["time"] = 30.0 + float(job_data["dist"]) / 10.0
-				job_data["marker"] = [dest, Color(1, 0.85, 0.2), "Т", "Пункт назначения"]
-				world.hud.notify("Пассажир: «В %s, пожалуйста!»" % WorldGen.DISTRICT_NAMES[WorldGen.district_at(dest.x, dest.z)], 3.0)
-		else:
-			job_data["time"] = float(job_data["time"]) - delta
-			world.hud.set_objective("Довезите пассажира (%d с)" % maxi(int(job_data["time"]), 0), tgt)
-			if pl.global_position.distance_to(tgt) < 12.0 and absf(pl.vehicle.speed) < 2.0:
-				var pay := 15 + int(float(job_data["dist"]) * 0.04) + (maxi(int(job_data["time"]), 0) if float(job_data["time"]) > 0.0 else 0)
-				Game.add_money(pay, "Такси")
-				job_data["earned"] = int(job_data["earned"]) + pay
-				job_data["fares"] = int(job_data["fares"]) + 1
-				Audio.play("cash", -4.0)
-				_next_fare()
-	elif job == "delivery":
-		var bike: Vehicle = job_data.get("bike")
-		if not is_instance_valid(bike) or bike.health <= 0.0:
-			_end_job("Скутер разбит")
-			return
-		var tgt2: Vector3 = job_data["target"]
-		if pl.vehicle != bike:
-			world.hud.set_objective("Сядьте на скутер доставки", bike.global_position)
-			job_data["marker"] = [bike.global_position, Color(0.3, 0.8, 1.0), "С", "Скутер"]
-			return
-		job_data["marker"] = [tgt2, Color(1.0, 0.6, 0.2), "Д", "Адрес доставки"]
-		job_data["time"] = float(job_data["time"]) - delta
-		world.hud.set_objective("Доставьте заказ (%d с)" % maxi(int(job_data["time"]), 0), tgt2)
-		if float(job_data["time"]) < -30.0:
-			_end_job("Заказ остыл")
-			return
-		if pl.global_position.distance_to(tgt2) < 9.0:
-			var pay2 := 40 + maxi(int(job_data["time"]) * 2, 0)
-			Game.add_money(pay2, "Доставка")
-			job_data["earned"] = int(job_data["earned"]) + pay2
-			Audio.play("cash", -4.0)
-			_next_delivery()
-
 # ----------------------------------------------------------------- random events
 func _events(pl: Player, delta: float) -> void:
-	if event.is_empty() and (world.missions.active != null or job != "" or Game.wanted > 0):
+	if event.is_empty() and (world.missions.active != null or job != "" or world.jobs.active() or Game.wanted > 0):
 		return
 	if event.is_empty():
 		_event_t -= delta

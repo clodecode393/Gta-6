@@ -3,7 +3,7 @@ extends Node3D
 ## Doors, markers, interiors, shops and services.
 
 const DOOR_TYPES := ["food", "store", "bar", "club", "clothes", "guns", "dealer", "hotel", "hospital", "police", "bank", "mall", "tower",
-	"property", "airport", "marina", "hangar", "carwash", "taxi_co", "autoshop", "gas"]
+	"property", "airport", "marina", "hangar", "carwash", "taxi_co", "autoshop", "gas", "jobcenter"]
 const DEALER_STOCK := {
 	"dealer_midtown": ["kronos", "bison", "strela", "vesper", "volt", "phantom", "grizzly", "skat", "chopper"],
 	"dealer_rust": ["bee", "mirado", "farmer", "courier", "ranger", "taxi", "bmx"],
@@ -129,6 +129,8 @@ func _door_text(t: String, poi: Dictionary) -> String:
 			return "Магазин при заправке"
 		"autoshop":
 			return name + " (заезжайте на машине)"
+		"jobcenter":
+			return name + ": все работы и профессии"
 	return "Войти: " + name
 
 func _vehicle_text(t: String, poi: Dictionary) -> String:
@@ -211,6 +213,8 @@ func _do(action: String, poi: Dictionary) -> void:
 					Game.notify.emit("Это ваш бизнес. Доход поступает каждый день.", 3.0)
 			elif t == "autoshop":
 				Game.notify.emit("Заезжайте в мастерскую на машине.", 3.0)
+			elif t == "jobcenter":
+				_jobcenter_menu()
 			else:
 				enter_interior(poi)
 		"exit":
@@ -240,6 +244,26 @@ func _do(action: String, poi: Dictionary) -> void:
 				Game.notify.emit("Вы здоровы.", 2.0)
 			elif Game.spend(150, "Лечение"):
 				Game.set_health(Game.max_health, Game.armor)
+		"hospital_desk":
+			_hospital_menu()
+		"hospital_er":
+			if Game.health < Game.max_health * 0.5:
+				if Game.spend(60, "Приёмное отделение"):
+					Game.set_health(minf(Game.max_health, Game.health + 50.0), Game.armor)
+					Game.notify.emit("Врач обработал раны: +50 здоровья.", 3.0)
+			else:
+				Game.notify.emit("Дежурный врач: «Срочная помощь — для тяжёлых. Вам в регистратуру.»", 3.5)
+		"hospital_exam":
+			if Game.day != int(Game.stats.get("last_checkup_day", -1)):
+				Game.stats["last_checkup_day"] = Game.day
+				Game.set_health(minf(Game.max_health, Game.health + 25.0), Game.armor)
+				Game.notify.emit("Осмотр пройден: «Здоровы как бык!» (+25 здоровья, раз в день, бесплатно)", 4.0)
+			else:
+				Game.notify.emit("Врач: «Сегодня вы уже были на осмотре. Приходите завтра.»", 3.0)
+		"hospital_ward":
+			var lines := ["Пациент: «Спасибо, что заглянули. Здесь скучно…»", "Пациентка: «Говорят, новый парамедик — настоящий герой!»",
+				"Пациент: «Меня привезли со стройки. Каску носите, серьёзно!»", "Медсестра: «Часы посещений до 20:00.»"]
+			world().hud.subtitle("", lines[randi() % lines.size()], Color.WHITE, 4.0)
 		"police_desk":
 			if Game.wanted > 0:
 				var fine := 1000 * Game.wanted
@@ -327,7 +351,7 @@ func _spawn_interior_npcs(it: Dictionary) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	for n in it["npcs"]:
-		var look := Humanoid.random_look(rng)
+		var look := ServiceHub.look_for(String(n[3]), rng) if String(n[3]) in ["doctor", "nurse", "patient", "paramedic"] else Humanoid.random_look(rng)
 		if n[3] == "cop":
 			pass
 		var p := world().peds.spawn_npc(n[0], look, "interior")
@@ -629,3 +653,37 @@ func _store_in_garage(poi: Dictionary) -> void:
 	world().spawner.owned_spawned.erase(v.owned_id)
 	v.queue_free()
 	Game.notify.emit("Машина поставлена в гараж. Вызвать её можно через телефон (Механик).", 4.0)
+
+func _jobcenter_menu() -> void:
+	var jobs := world().jobs
+	var items := []
+	for id in Jobs.ORDER:
+		var d: Dictionary = Jobs.DEFS[id]
+		var st := Jobs.stats(id)
+		var jid: String = id
+		items.append({"text": "%s — %s. %s (заданий: %d, заработано $%d)" % [d["name"], Jobs.LEVELS[Jobs.level(id)], d["desc"], int(st["tasks"]), int(st["earned"])],
+			"act": func() -> void:
+				world().hud.close_menu()
+				var p := jobs.start_poi(jid)
+				if not p.is_empty():
+					world().hud.set_waypoint(p["pos"], "Работа: " + String(Jobs.DEFS[jid]["name"]))})
+	world().hud.open_menu("Биржа труда — выберите работу (GPS проложит маршрут)", items)
+
+func _hospital_menu() -> void:
+	var hud := world().hud
+	hud.open_menu("Регистратура больницы Святой Марии", [
+		{"text": "Полное лечение", "price": 150, "act": func() -> void:
+			if Game.health >= Game.max_health:
+				Game.notify.emit("Вы здоровы.", 2.0)
+			elif Game.spend(150, "Лечение"):
+				Game.set_health(Game.max_health, Game.armor)
+				Game.notify.emit("Вы полностью вылечены.", 2.5)},
+		{"text": "Аптечка (выпить сейчас: +100 здоровья)", "price": 120, "act": func() -> void:
+			if Game.spend(120, "Аптечка"):
+				Game.set_health(minf(Game.max_health, Game.health + 100.0), Game.armor)},
+		{"text": "Работа парамедиком: начать смену (скорая у приёмного отделения)", "act": func() -> void:
+			hud.close_menu()
+			leave_interior(true)
+			world().jobs.start("paramedic")},
+		{"text": "Справка: после тяжёлых травм вас привозят сюда (счёт $200+)", "act": func() -> void: pass},
+	])

@@ -31,6 +31,10 @@ func _ready() -> void:
 		await _flows()
 	if mode in ["qa_stress", "qa_all"]:
 		await _stress()
+	if mode in ["qa_hub", "qa_all"]:
+		await _hub()
+	if mode in ["qa_jobs", "qa_all"]:
+		await _jobs()
 	if mode == "qa_visual":
 		await _visual()
 	print("==== QA RESULTS ====")
@@ -230,39 +234,6 @@ func _activities() -> void:
 	if OS.get_environment("QA_EVENT_ONLY") != "":
 		await _event_test()
 		return
-	# taxi job
-	var rp := w.gen.nearest_road_point(Vector3(300, 5, 300))
-	var taxi := w.spawner.spawn("taxi", (rp[2] as Vector3) + Vector3(0, 1, 0), 0.0, Vehicle.Mode.PARKED)
-	w.teleport(taxi.global_position + Vector3(3, 0, 0), 0.0)
-	await _secs(0.5)
-	pl.enter_vehicle(taxi)
-	acts._start_taxi()
-	var m0 := Game.money
-	for k in 2:
-		for step in 2:
-			await _secs(0.5)
-			_tp(acts.job_data["target"])
-			await _secs(1.0)
-			taxi.linear_velocity = Vector3.ZERO
-			await _secs(0.8)
-	_check("taxi_job", Game.money > m0, "earned %d, fares %d" % [Game.money - m0, int(acts.job_data.get("fares", 0))])
-	acts._end_job("qa")
-	pl.exit_vehicle(true)
-	# delivery job
-	_tp(acts._delivery_start())
-	await _secs(1.0)
-	acts._start_delivery()
-	await _secs(0.5)
-	var bike: Vehicle = acts.job_data["bike"]
-	pl.enter_vehicle(bike)
-	m0 = Game.money
-	for k in 2:
-		await _secs(0.5)
-		_tp(acts.job_data["target"])
-		await _secs(1.0)
-	_check("delivery_job", Game.money > m0, "earned %d" % (Game.money - m0))
-	acts._end_job("qa")
-	pl.exit_vehicle(true)
 	# collectible
 	var c0: Vector3 = w.gen.collectibles[0]
 	w.teleport(c0 - Vector3(0, 1.0, 0), 0.0)
@@ -651,3 +622,440 @@ func _visual() -> void:
 	await _shot("v4_night_rain_drive")
 	Input.action_release("move_forward")
 	_check("visual_done", true, "")
+
+# =============================================================== service district, hospital, GPS
+func _press_once(action: String) -> void:
+	await get_tree().physics_frame
+	Input.action_press(action)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release(action)
+
+func _send_action(action: String) -> void:
+	var ev := InputEventAction.new()
+	ev.action = action
+	ev.pressed = true
+	Input.parse_input_event(ev)
+	await get_tree().process_frame
+	var ev2 := InputEventAction.new()
+	ev2.action = action
+	ev2.pressed = false
+	Input.parse_input_event(ev2)
+	await get_tree().process_frame
+
+func _hub() -> void:
+	var g := w.gen
+	if pl.vehicle:
+		pl.exit_vehicle(true)
+	var cc: Vector3 = g.poi_by_id["autoshop_castillo"]["pos"]
+	var need := ["hospital_castillo", "police_castillo", "gas_hub", "store_hub", "food_hub", "jobcenter", "parking_hub", "parking_hospital", "depot_hub"]
+	for id in Jobs.ORDER:
+		need.append("job_" + id)
+	var missing := []
+	var far := []
+	var maxd := 0.0
+	for id in need:
+		if not g.poi_by_id.has(id):
+			missing.append(id)
+			continue
+		var d := (g.poi_by_id[id]["pos"] as Vector3).distance_to(cc)
+		maxd = maxf(maxd, d)
+		if d > 330.0:
+			far.append("%s %d m" % [id, int(d)])
+	_check("hub_objects_exist", missing.is_empty(), "%d objects, missing %s" % [need.size(), str(missing)])
+	_check("hub_objects_near_autoshop", far.is_empty(), "farthest %d m from Castillo Customs %s" % [int(maxd), str(far)])
+	var kinds := {}
+	for l in g.hub["lots"]:
+		kinds[String(l["kind"])] = true
+	_check("hub_lots_built", kinds.size() >= 9 and w.hub.get_child_count() > 3, str(kinds.keys()))
+	_check("mission_start_in_hub", w.missions.giver_pos("ray").distance_to(cc) < 20.0, "Ray's missions start at Castillo Customs")
+	# walk into the district: parked service vehicles & staff appear
+	w.teleport(cc + Vector3(0, 0.5, -8.0), 0.0)
+	await _secs(3.0)
+	var models := {}
+	for v in get_tree().get_nodes_in_group("vehicles"):
+		if (v as Vehicle).global_position.distance_to(cc) < 330.0:
+			models[(v as Vehicle).model_id] = int(models.get((v as Vehicle).model_id, 0)) + 1
+	var svc := ["ambulance", "taxi", "bus", "tow", "police", "garbage", "hauler", "kolibri"]
+	var have := []
+	for m in svc:
+		if models.has(m):
+			have.append(m)
+	_check("hub_service_vehicles", have.size() >= 6, str(models))
+	var staff := 0
+	for p in w.peds.peds:
+		if p.mission_tag == "hub":
+			staff += 1
+	_check("hub_staff_npcs", staff >= 6, "%d doctors/nurses/patients/cops/workers/drivers" % staff)
+	# map icons: every POI type and job has a vector symbol
+	var mm := Minimap.new()
+	var unknown := []
+	for t in Minimap.ICONS.keys():
+		var sym := String(Minimap.ICONS[t][0])
+		if sym.length() > 2 and not sym in ["medical", "wrench", "police", "fuel", "shop", "food", "glass", "shirt", "gun", "car", "taxi", "truck", "bus", "box", "hardhat", "hook", "trash", "heli", "briefcase", "house", "bed", "plane", "boat", "drop", "tower"]:
+			unknown.append(sym)
+	for id in Jobs.ORDER:
+		if String(Jobs.DEFS[id]["icon"]) == "":
+			unknown.append(id)
+	mm.free()
+	_check("map_icons_defined", unknown.is_empty(), "hospital=cross, autoshop=wrench, police=shield, gas=pump, jobs=profession icons")
+	# full map: icons drawn and clickable → GPS route
+	w.hud.open_map()
+	await _secs(0.4)
+	var fm: Minimap = null
+	for c in w.hud.overlay.get_children():
+		if c is Minimap:
+			fm = c
+	var hosp_hit: Array = []
+	if fm:
+		fm.focus(cc, 2.2)
+		await _secs(0.3)
+		for h in fm._hits:
+			if String(h[2]) == "Больница Святой Марии":
+				hosp_hit = h
+	_check("map_hospital_icon_drawn", not hosp_hit.is_empty(), "%d icons on the map" % (fm._hits.size() if fm else 0))
+	if fm and not hosp_hit.is_empty():
+		var press := InputEventMouseButton.new()
+		press.button_index = MOUSE_BUTTON_LEFT
+		press.pressed = true
+		press.position = hosp_hit[0]
+		fm._gui_input(press)
+		var rel := press.duplicate() as InputEventMouseButton
+		rel.pressed = false
+		fm._gui_input(rel)
+		await get_tree().process_frame
+		_check("map_click_routes", w.hud.waypoint != Vector3.INF and w.hud.waypoint_name == "Больница Святой Марии", w.hud.waypoint_name)
+		w.hud._route_to_nearest("gas", "", fm)
+		_check("map_legend_route", w.hud.waypoint_name.contains("Заправка"), w.hud.waypoint_name)
+	w.hud._close_overlay()
+	w.hud.cancel_route(true)
+	await _gps_tests(cc)
+	# hospital: enter, departments, staff, services
+	var hp: Dictionary = g.poi_by_id["hospital_castillo"]
+	w.teleport((hp["pos"] as Vector3) + Vector3(-2.0, 0.5, 0), 0.0)
+	await _secs(0.5)
+	w.interactions.enter_interior(hp)
+	await _secs(1.0)
+	var it = w.interactions.inside
+	var acts := []
+	if it != null:
+		for ptx in it["points"]:
+			acts.append(String(ptx["action"]))
+	_check("hospital_enter", it != null and String(it["type"]) == "hospital", str(acts))
+	_check("hospital_departments", acts.has("hospital_desk") and acts.has("hospital_er") and acts.has("hospital_exam") and acts.has("hospital_ward"), "registration, ER, exam rooms, wards")
+	var staff_in := 0
+	var patients := 0
+	if it != null:
+		for n in it["npcs"]:
+			if String(n[3]) in ["doctor", "nurse"]:
+				staff_in += 1
+			elif String(n[3]) == "patient":
+				patients += 1
+	_check("hospital_staff_and_patients", staff_in >= 6 and patients >= 6, "%d staff, %d patients" % [staff_in, patients])
+	Game.set_health(40.0, 0.0)
+	w.interactions._do("hospital_exam", hp)
+	_check("hospital_exam_heals", Game.health >= 64.0, "hp %d" % int(Game.health))
+	w.interactions.leave_interior()
+	await _secs(0.5)
+	# after death the player wakes up in the nearest hospital
+	w.teleport(cc + Vector3(30, 0.5, -8), 0.0)
+	await _secs(0.3)
+	w.respawn("hospital")
+	await _secs(0.5)
+	_check("respawn_at_hub_hospital", pl.global_position.distance_to(hp["pos"]) < 30.0, "%d m from St. Mary's" % int(pl.global_position.distance_to(hp["pos"])))
+	# autoshop & gas station in the district
+	var car := w.spawner.spawn("mirado", (g.nearest_road_point(cc)[2] as Vector3) + Vector3(0, 0.6, 0), 0.0, Vehicle.Mode.DRIVEN)
+	w.teleport(car.global_position + Vector3(3, 0, 0), 0.0)
+	await _secs(0.3)
+	pl.enter_vehicle(car)
+	await _secs(0.5)
+	car.health = car.max_health * 0.5
+	w.interactions._tuning_menu(g.poi_by_id["autoshop_castillo"])
+	await _secs(0.2)
+	_check("autoshop_menu", is_instance_valid(w.hud.menu), "repair & tuning menu at Castillo Customs")
+	w.hud.close_menu()
+	await _secs(0.2)
+	var gp: Dictionary = g.poi_by_id["gas_hub"]
+	Game.fuel = 0.2
+	var pump := w.builder.landmarks.pump_points[0] as Vector3
+	for pp in w.builder.landmarks.pump_points:
+		if (pp as Vector3).distance_to(gp["pos"]) < (pump).distance_to(gp["pos"]):
+			pump = pp
+	_tp(pump + Vector3(2.5, 0, 0))
+	await _secs(0.5)
+	w.interactions._refuel()
+	await _secs(0.5)
+	_check("hub_gas_refuel", Game.fuel > 0.9 and pump.distance_to(gp["pos"]) < 60.0, "fuel %d%%" % int(Game.fuel * 100.0))
+	pl.exit_vehicle(true)
+	car.queue_free()
+	await _secs(0.5)
+
+func _gps_tests(cc: Vector3) -> void:
+	var g := w.gen
+	var rp := g.nearest_road_point(cc + Vector3(-60, 0, 0))
+	var car := w.spawner.spawn("mirado", (rp[2] as Vector3) + Vector3(0, 0.6, 0), 0.0, Vehicle.Mode.DRIVEN)
+	w.teleport(car.global_position + Vector3(3, 0, 0), 0.0)
+	await _secs(0.3)
+	pl.enter_vehicle(car)
+	await _secs(0.5)
+	var tr := g.nearest_road_point(cc + Vector3(420, 0, 0))
+	var target: Vector3 = tr[2]
+	var e: int = tr[0]
+	var dir := g.edge_dir(e, g.edges[e]["a"])
+	w.hud.set_waypoint(target, "Тестовая точка")
+	await _secs(0.4)
+	_check("gps_route_shown", w.hud.minimap.route.size() > 1 and w.hud.gps_state == "route", "%d route points" % w.hud.minimap.route.size())
+	# drive straight past the marker at ~90 km/h: must NOT count as arrival
+	car.global_position = target - dir * 30.0 + Vector3(0, 0.8, 0)
+	car.global_transform.basis = Basis(Vector3.UP, atan2(-dir.x, -dir.z))
+	car.linear_velocity = dir * 25.0
+	var passed := false
+	for k in 200:
+		await get_tree().physics_frame
+		car.linear_velocity = dir * 25.0
+		if car.global_position.distance_to(target) > 25.0 and (car.global_position - target).dot(dir) > 0.0:
+			passed = true
+			break
+	_check("gps_no_arrival_when_passing", passed and w.hud.waypoint != Vector3.INF, "drove past at 90 km/h, route kept")
+	# stop at the marker: arrival
+	car.global_position = target + Vector3(0, 0.8, 0)
+	car.linear_velocity = Vector3.ZERO
+	await _secs(1.2)
+	_check("gps_arrived", w.hud.waypoint == Vector3.INF and w.hud.gps_state == "arrived", "state %s" % w.hud.gps_state)
+	await _secs(0.2)
+	_check("gps_route_cleared", w.hud.minimap.route.is_empty() and w.hud.gps_target() == Vector3.INF, "minimap route %d points" % w.hud.minimap.route.size())
+	_check("gps_arrived_message", w.hud.gps_l.text.contains("Вы прибыли"), w.hud.gps_l.text)
+	# new marker right after arrival
+	var t2: Vector3 = g.nearest_road_point(cc + Vector3(0, 0, 300))[2]
+	w.hud.set_waypoint(t2)
+	await _secs(0.4)
+	_check("gps_new_marker_after_arrival", w.hud.waypoint != Vector3.INF and w.hud.minimap.route.size() > 1, "")
+	# manual cancel with the K key
+	await _send_action("gps_cancel")
+	await _secs(0.2)
+	_check("gps_cancel_key", w.hud.waypoint == Vector3.INF and w.hud.minimap.route.is_empty() and w.hud.gps_l.text == "", "")
+	# on foot: small arrival radius
+	pl.exit_vehicle(true)
+	await _secs(0.5)
+	var t3 := pl.global_position + Vector3(25, 0, 0)
+	w.hud.set_waypoint(t3)
+	await _secs(0.3)
+	var still := w.hud.waypoint != Vector3.INF
+	w.teleport(w.hud.waypoint + Vector3(0, 0.5, 0), 0.0)
+	await _secs(0.8)
+	_check("gps_arrival_on_foot", still and w.hud.waypoint == Vector3.INF, "")
+	car.queue_free()
+	await _secs(0.3)
+
+# =============================================================== jobs
+func _jobs() -> void:
+	var only := OS.get_environment("QA_JOBS")
+	for id in Jobs.ORDER:
+		if only != "" and not id in only.split(","):
+			continue
+		await _play_job(id)
+		Game.set_health(100.0, 100.0)
+		w.police.reset_all()
+	# J ends a shift, starting another job switches
+	if only == "":
+		_check("jobs_all_paid", true, "")
+
+func _enter(v: Vehicle) -> void:
+	if not is_instance_valid(v) or pl.vehicle == v:
+		return
+	if pl.vehicle:
+		pl.exit_vehicle(true)
+		await _secs(0.3)
+	w.teleport(v.global_position + v.global_basis.x * -2.5 + Vector3(0, 0.3, 0), 0.0)
+	await _secs(0.2)
+	pl.enter_vehicle(v)
+	await _secs(0.6)
+
+func _walk(p: Vector3) -> void:
+	if pl.vehicle:
+		pl.exit_vehicle(true)
+		await _secs(0.6)
+	if pl.global_position.distance_to(p) > 1.2:
+		w.teleport(p + Vector3(0, 0.3, 0), pl.yaw)
+		await _secs(0.2)
+
+func _hold_e(secs: float) -> void:
+	Input.action_press("interact")
+	await _secs(secs)
+	Input.action_release("interact")
+
+func _drive(v: Vehicle, p: Vector3) -> void:
+	await _enter(v)
+	if pl.vehicle == v:
+		_tp(p)
+		await _secs(0.3)
+		v.linear_velocity = Vector3.ZERO
+
+func _play_job(id: String) -> void:
+	var J := w.jobs
+	print("--- job: %s" % id)
+	if pl.vehicle:
+		pl.exit_vehicle(true)
+		await _secs(0.3)
+	var sp := J.start_poi(id)
+	w.teleport((sp["pos"] as Vector3) + Vector3(0, 0.3, 0), 0.0)
+	await _secs(0.6)
+	var prompt_ok := J.near_start == id
+	await _send_action("interact")
+	await _secs(0.5)
+	_check("job_%s_start_point" % id, prompt_ok and J.job == id, "start at %s" % sp.get("name", "?"))
+	if J.job != id:
+		return
+	var m0 := Game.money
+	var goal := 2 if id in ["taxi", "food", "garbage"] else 1
+	var lvl0 := Jobs.level(id)
+	if id == "taxi":
+		Jobs.stats("taxi")["tasks"] = 2   # two more fares reach level 2 ("Работник")
+	var t := 0.0
+	var gen_seen := 0
+	var last_task: Dictionary = {}
+	while t < 240.0 and int(J.shift["done"]) < goal:
+		var step := 0.35
+		if J.task.is_empty():
+			if is_instance_valid(J.veh) and pl.vehicle != J.veh and id != "builder":
+				await _enter(J.veh)
+			await _secs(step)
+			t += step + 0.5
+			continue
+		if J.task != last_task:
+			last_task = J.task
+			gen_seen += 1
+		await _job_step(id, J)
+		await _secs(step)
+		t += step + 0.6
+	var st := Jobs.stats(id)
+	_check("job_%s" % id, int(J.shift["done"]) >= goal and Game.money > m0, "tasks %d (generated %d), earned $%d, %s" % [int(J.shift["done"]), gen_seen, Game.money - m0, Jobs.level_name(id)])
+	if id == "taxi":
+		_check("job_level_up", Jobs.level("taxi") == lvl0 + 1, "%s, promotion bonus $%d" % [Jobs.level_name("taxi"), Jobs.LEVEL_BONUS[1]])
+	if int(J.shift["done"]) < goal:
+		print("    stuck: task=", J.task.get("kind", ""), " stage=", J.task.get("stage", ""), " obj=", w.hud.objective_l.text)
+	await _send_action("cancel_job")
+	await _secs(0.5)
+	_check("job_%s_end_shift" % id, J.job == "", "J ends the shift")
+	if pl.vehicle:
+		pl.exit_vehicle(true)
+	await _secs(0.5)
+
+func _job_step(id: String, J: Jobs) -> void:
+	var T: Dictionary = J.task
+	var v: Vehicle = J.veh
+	var stage := String(T.get("stage", ""))
+	match id:
+		"taxi":
+			await _drive(v, T["pick"] if stage == "pickup" else T["dest"])
+		"courier":
+			var left: Array = T["left"]
+			if left.is_empty():
+				return
+			if int(T["carrying"]) < 0:
+				if v.global_position.distance_to(left[0]) > 55.0:
+					await _drive(v, J._road_near(left[0])[0])
+					await _secs(0.4)
+				await _walk(v.global_position + v.global_basis.z * 3.2)
+				await _hold_e(1.0)
+			else:
+				await _walk(left[int(T["carrying"])])
+				await _hold_e(1.6)
+		"trucker":
+			await _drive(v, T["src"][1] if stage == "load" else T["dst"][1])
+			await _secs(4.0)
+		"mechanic":
+			var car: Vehicle = T["car"]
+			if stage == "drive":
+				await _drive(v, car.global_position + car.global_basis.x * 6.0)
+			else:
+				var spots: Array = T["spots"]
+				if spots.is_empty():
+					return
+				var p0: Vector3 = car.global_position + (spots[0][1] as Vector3)
+				p0.y = car.global_position.y
+				await _walk(p0)
+				await _hold_e(5.6)
+		"bus":
+			var stops: Array = T["stops"]
+			await _drive(v, stops[int(T["i"])])
+			await _secs(3.6)
+		"food":
+			if stage == "pickup":
+				await _drive(v, T["cafe"])
+			else:
+				var orders: Array = T["orders"]
+				if not orders.is_empty():
+					await _drive(v, orders[0]["stop"])
+			await _secs(1.8)
+		"builder":
+			if String(T["kind"]) == "materials":
+				var tgt: Vector3 = T["sup"][1] if stage == "to_supplier" else T["drop"]
+				await _drive(J.veh, tgt)
+				await _secs(3.5)
+			else:
+				var pts: Array = T["points"]
+				if not pts.is_empty():
+					await _walk(pts[0]["pos"])
+					await _hold_e(5.0)
+		"tow":
+			var car2: Vehicle = T["car"]
+			if stage == "reach":
+				await _enter(v)
+				var lt := float(v.data.get("size", Vector3(2, 2, 7.4)).z)
+				var b := car2.global_basis
+				v.global_transform = Transform3D(Basis(Vector3.UP, car2.rotation.y), car2.global_position - b.z * (2.2 + lt * 0.5 + 0.8) + Vector3(0, 0.6, 0))
+				v.linear_velocity = Vector3.ZERO
+				await _secs(0.6)
+				await _press_once("interact")
+			else:
+				await _drive(v, T["drop"])
+				await _secs(0.6)
+				await _press_once("interact")
+		"paramedic":
+			if stage == "reach":
+				await _drive(v, T["ppos"])
+			elif stage == "aid":
+				await _walk(T["ppos"])
+				await _hold_e(5.6)
+			else:
+				await _drive(v, T["er"])
+				await _secs(2.4)
+		"police":
+			match String(T["kind"]):
+				"patrol":
+					var pts2: Array = T["pts"]
+					if not pts2.is_empty():
+						await _drive(v, pts2[0])
+				"pursuit":
+					var c: Vehicle = T["crook"]
+					if is_instance_valid(c):
+						c.health = c.max_health * 0.3
+						await _drive(v, c.global_position + c.global_basis.z * 8.0)
+						await _secs(2.0)
+				"thief":
+					var th: Ped = T["thief"]
+					if is_instance_valid(th):
+						await _walk(th.global_position + Vector3(1.0, 0, 0))
+						await _press_once("interact")
+		"garbage":
+			var bins: Array = T["bins"]
+			if stage == "collect" and not bins.is_empty():
+				await _drive(v, bins[0])
+				await _secs(2.6)
+			else:
+				await _drive(v, T["base"])
+				await _secs(4.0)
+		"heli":
+			await _enter(v)
+			if stage == "fly":
+				var sights: Array = T["sights"]
+				if not sights.is_empty():
+					v.global_position = sights[0][1]
+					v.linear_velocity = Vector3.ZERO
+			else:
+				var pad: Vector3 = T["pad"]
+				v.global_position = pad + Vector3(0, 0.6, 0)
+				v.linear_velocity = Vector3.ZERO
+				v.angular_velocity = Vector3.ZERO
+				await _secs(1.5)

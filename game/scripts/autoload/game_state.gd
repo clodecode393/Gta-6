@@ -35,6 +35,7 @@ var missions_done: Array = []
 var collectibles: Array = []  # found ids
 var stunts_done: Array = []
 var races_won: Array = []
+var job_stats := {}           # job id -> {tasks, earned, failed}
 var stats := {"distance_walked": 0.0, "distance_driven": 0.0, "cars_stolen": 0, "money_earned": 0, "wanted_max": 0,
 	"missions": 0, "deaths": 0, "arrests": 0, "jobs": 0, "play_time": 0.0}
 var transactions: Array = []  # [{t, amount, reason}]
@@ -83,6 +84,7 @@ func reset_new_game(app: Dictionary, outf: Dictionary) -> void:
 	collectibles = []
 	stunts_done = []
 	races_won = []
+	job_stats = {}
 	transactions = []
 	for k in stats.keys():
 		stats[k] = 0 if stats[k] is int else 0.0
@@ -181,7 +183,7 @@ func to_dict() -> Dictionary:
 		"weather": weather, "appearance": appearance, "outfit": outfit, "owned_clothes": owned_clothes,
 		"owned_vehicles": owned_vehicles, "owned_properties": owned_properties, "weapons": weapons, "ammo": ammo,
 		"current_weapon": current_weapon, "story_index": story_index, "missions_done": missions_done,
-		"collectibles": collectibles, "stunts_done": stunts_done, "races_won": races_won, "stats": stats,
+		"collectibles": collectibles, "stunts_done": stunts_done, "races_won": races_won, "job_stats": job_stats, "stats": stats,
 		"transactions": transactions, "player_pos": [player_pos.x, player_pos.y, player_pos.z], "player_yaw": player_yaw,
 		"spawn_point": spawn_point, "fuel": fuel,
 		"saved_at": Time.get_datetime_string_from_system(false, true),
@@ -241,6 +243,7 @@ func load_game(slot: int) -> bool:
 	collectibles = d.get("collectibles", [])
 	stunts_done = d.get("stunts_done", [])
 	races_won = d.get("races_won", [])
+	job_stats = d.get("job_stats", {})
 	var st: Dictionary = d.get("stats", {})
 	for k in st.keys():
 		stats[k] = st[k]
