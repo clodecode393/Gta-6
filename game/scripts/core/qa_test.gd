@@ -909,6 +909,12 @@ func _play_job(id: String) -> void:
 	var m0 := Game.money
 	var goal := 2 if id in ["taxi", "food", "garbage"] else 1
 	var lvl0 := Jobs.level(id)
+	if id == "police":
+		goal = 3
+		J.force_kinds = ["thief", "pursuit", "patrol"]
+	elif id == "builder":
+		goal = 2
+		J.force_kinds = ["materials", "site"]
 	if id == "taxi":
 		Jobs.stats("taxi")["tasks"] = 2   # two more fares reach level 2 ("Работник")
 	var t := 0.0
@@ -934,9 +940,10 @@ func _play_job(id: String) -> void:
 		_check("job_level_up", Jobs.level("taxi") == lvl0 + 1, "%s, promotion bonus $%d" % [Jobs.level_name("taxi"), Jobs.LEVEL_BONUS[1]])
 	if int(J.shift["done"]) < goal:
 		print("    stuck: task=", J.task.get("kind", ""), " stage=", J.task.get("stage", ""), " obj=", w.hud.objective_l.text)
+	var was_active := J.job == id
 	await _send_action("cancel_job")
 	await _secs(0.5)
-	_check("job_%s_end_shift" % id, J.job == "", "J ends the shift")
+	_check("job_%s_end_shift" % id, was_active and J.job == "", "shift still active after the tasks, J ends it")
 	if pl.vehicle:
 		pl.exit_vehicle(true)
 	await _secs(0.5)
@@ -1036,6 +1043,8 @@ func _job_step(id: String, J: Jobs) -> void:
 				"thief":
 					var th: Ped = T["thief"]
 					if is_instance_valid(th):
+						if v.global_position.distance_to(th.global_position) > 60.0:
+							await _drive(v, J._road_near(th.global_position)[0])
 						await _walk(th.global_position + Vector3(1.0, 0, 0))
 						await _press_once("interact")
 		"garbage":

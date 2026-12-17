@@ -57,6 +57,7 @@ var _starts: Array = []       # job POIs
 var _progress_text := ""
 var _progress_frames := 0
 var _anim_t := 0.0
+var force_kinds: Array = []   # tests: queue of police call types to generate next
 
 func setup(w: GameWorld) -> void:
 	world = w
@@ -503,7 +504,9 @@ func _physics_process(delta: float) -> void:
 		if pl.vehicle != veh:
 			var far := veh.global_position.distance_to(pl.global_position)
 			_away_t += delta
-			if far > 150.0 or _away_t > 240.0:
+			# on-foot stages (chasing a thief, carrying parcels, first aid) may take the player further away
+			var on_foot := bool(task.get("on_foot", false))
+			if far > (450.0 if on_foot else 150.0) or _away_t > (480.0 if on_foot else 240.0):
 				end_job("Вы бросили рабочий транспорт")
 				return
 		else:
@@ -956,7 +959,10 @@ func _gen_builder() -> void:
 	var dfi := int(task["diff"])
 	var wps: Array = world.gen.hub.get("work_points", [])
 	task["on_foot"] = true
-	if (dfi >= 1 and _rng.randf() < 0.5) or wps.is_empty():
+	var want_materials := (dfi >= 1 and _rng.randf() < 0.5) or wps.is_empty()
+	if not force_kinds.is_empty():
+		want_materials = String(force_kinds.pop_front()) == "materials"
+	if want_materials:
 		# materials run with the site pickup
 		task["kind"] = "materials"
 		var sup := []
@@ -1167,6 +1173,8 @@ func _gen_police() -> void:
 	task = _new_task_base("call")
 	var dfi := int(task["diff"])
 	var r := _rng.randf()
+	if not force_kinds.is_empty():
+		r = {"patrol": 0.1, "pursuit": 0.5, "thief": 0.9}[String(force_kinds.pop_front())]
 	if r < 0.4:
 		task["kind"] = "patrol"
 		var n: int = [3, 4, 6][dfi]
