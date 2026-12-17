@@ -36,6 +36,8 @@ func _ready() -> void:
 		"mission": await _mission()
 		"shots": await _shots()
 		"profile": await _profile()
+		"orient": await _orient()
+		"reverse": await _reverse_test()
 	print("==== AUTOTEST RESULTS ====")
 	var fails := 0
 	for r in results:
@@ -409,3 +411,134 @@ func _ui() -> void:
 	w.interactions._clothes_menu({"id": "clothes_midtown"})
 	await _secs(0.5)
 	await _shot("u7_shop")
+
+## Facing / direction checks for characters and vehicles (regression test for "walking backwards" and "cars reversing")
+func _face_dir(h: Humanoid) -> Vector3:
+	# the humanoid mesh faces its local -Z (nose/eyes are at negative z)
+	var f := -h.global_basis.z
+	f.y = 0.0
+	return f.normalized()
+
+func _orient() -> void:
+	var pl := w.player
+	w.teleport(Vector3(-120, 5, 240), 0.0)
+	pl.yaw = 0.0
+	await _secs(1.0)
+	for dir_name in ["move_forward", "move_right", "move_back", "move_left"]:
+		var p0 := pl.global_position
+		Input.action_press(dir_name)
+		await _secs(1.2)
+		var mv := pl.global_position - p0
+		Input.action_release(dir_name)
+		mv.y = 0.0
+		var dot := _face_dir(pl.body).dot(mv.normalized()) if mv.length() > 0.3 else -9.0
+		_check("player_faces_move_" + dir_name, dot > 0.8, "dot %.2f (1 = facing movement, -1 = backwards), moved %.1f m" % [dot, mv.length()])
+		await _secs(0.4)
+	# pedestrians: compare facing with actual movement (busy downtown street, several samples)
+	w.teleport(Vector3(-150, 5, 120), 0.0)
+	await _secs(4.0)
+	var good := 0
+	var total := 0
+	var states := {}
+	for p in w.peds.peds:
+		states[p.state] = int(states.get(p.state, 0)) + 1
+	for rep in 6:
+		var samples := {}
+		for p in w.peds.peds:
+			samples[p] = p.global_position
+		await _secs(0.25)
+		for p in samples.keys():
+			if not is_instance_valid(p) or not (p as Ped).visible:
+				continue
+			var mv2: Vector3 = (p as Ped).global_position - samples[p]
+			mv2.y = 0.0
+			if mv2.length() < 0.2:
+				continue
+			total += 1
+			if _face_dir((p as Ped).body).dot(mv2.normalized()) > 0.7:
+				good += 1
+	_check("peds_face_movement", total > 5 and good >= total * 0.95, "%d / %d moving-ped samples face where they go (states %s)" % [good, total, str(states)])
+	# a freshly spawned unoccupied car must stay still
+	# vehicle checks on the open airport runway (no obstacles)
+	var d := Vector3(1, 0, 0)
+	var yaw := atan2(-d.x, -d.z)
+	var pos := Vector3(-2700, WorldGen.CITY_Y + 0.9, 2160)
+	for model in ["mirado", "vesper", "grizzly", "hauler", "skat", "bmx"]:
+		var v := w.spawner.spawn(model, pos, yaw, Vehicle.Mode.DRIVEN)
+		v.brake = 1.0
+		await _secs(0.5)
+		var vp0 := v.global_position
+		await _secs(3.0)
+		var moved := v.global_position.distance_to(vp0)
+		_check("spawned_%s_stays_still" % model, moved < 0.5, "moved %.2f m, speed %.2f" % [moved, v.speed])
+		# driving: forward must go forward, S must reverse
+		w.teleport(v.global_position + Vector3(-d.z, 0, d.x) * 4.0, 0.0)
+		await _secs(0.3)
+		pl.enter_vehicle(v)
+		var f0 := v.global_position
+		await _hold("move_forward", 2.0)
+		var fwd_move := (v.global_position - f0).dot(-v.global_basis.z)
+		_check("drive_%s_forward" % model, fwd_move > 2.0 and v.speed > 1.0, "moved %.1f m along nose, speed %.1f" % [fwd_move, v.speed])
+		await _hold("move_back", 2.5)
+		var b0 := v.global_position
+		await _hold("move_back", 2.0)
+		var back_move := (v.global_position - b0).dot(-v.global_basis.z)
+		_check("drive_%s_reverse" % model, back_move < -0.5 and v.gear == -1, "moved %.1f m along nose, gear %d" % [back_move, v.gear])
+		# after the player leaves, the vehicle must not roll away backwards
+		v.linear_velocity = Vector3.ZERO
+		await _secs(0.5)
+		pl.exit_vehicle(true)
+		var x0 := v.global_position
+		await _secs(3.0)
+		_check("exited_%s_stays_still" % model, v.global_position.distance_to(x0) < 0.5, "moved %.2f m" % v.global_position.distance_to(x0))
+		v.queue_free()
+		await _secs(0.3)
+	# traffic cars drive nose-first
+	var ok_t := 0
+	var tot_t := 0
+	var tpos := {}
+	for c in w.traffic.cars:
+		tpos[c["v"]] = (c["v"] as Vehicle).global_position
+	await _secs(0.2)
+	for v2 in tpos.keys():
+		if not is_instance_valid(v2):
+			continue
+		var mvt: Vector3 = (v2 as Vehicle).global_position - tpos[v2]
+		if mvt.length() < 0.5:
+			continue
+		tot_t += 1
+		if mvt.normalized().dot(-(v2 as Vehicle).global_basis.z) > 0.8:
+			ok_t += 1
+	_check("traffic_nose_first", tot_t > 0 and ok_t == tot_t, "%d / %d moving cars" % [ok_t, tot_t])
+	# police car told to stop must not reverse
+	var pc := w.spawner.spawn("police", pos + d * 60.0, yaw, Vehicle.Mode.DRIVEN)
+	pc.npc_driver = true
+	var ai := VehicleAI.new()
+	ai.goal = VehicleAI.Goal.STOP
+	pc.ai = ai
+	await _secs(0.5)
+	var pc0 := pc.global_position
+	await _secs(3.0)
+	_check("ai_stop_no_reverse", pc.global_position.distance_to(pc0) < 0.5, "moved %.2f m" % pc.global_position.distance_to(pc0))
+
+func _reverse_test() -> void:
+	var pl := w.player
+	for model in ["mirado", "grizzly", "ranger", "hauler", "bus", "police", "swat", "skat"]:
+		var pos := Vector3(-2600, WorldGen.CITY_Y + 1.0, 2160)
+		var v := w.spawner.spawn(model, pos, -PI * 0.5, Vehicle.Mode.PARKED)
+		w.teleport(pos + Vector3(0, 0, 10), 0.0)
+		await _secs(0.3)
+		pl.enter_vehicle(v)
+		await _secs(0.5)
+		var p0 := v.global_position
+		Input.action_press("move_back")
+		var sp := []
+		for k in 4:
+			await _secs(0.75)
+			sp.append("%.1f" % v.speed)
+		Input.action_release("move_back")
+		var back := (v.global_position - p0).dot(-v.global_basis.z)
+		_check("reverse_open_%s" % model, back < -2.0, "moved %.1f m in 3 s, speeds %s, gear %d" % [back, str(sp), v.gear])
+		pl.exit_vehicle(true)
+		v.queue_free()
+		await _secs(0.3)

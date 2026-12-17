@@ -59,7 +59,7 @@ func _ready() -> void:
 	add_child(cs)
 	body = Humanoid.new()
 	add_child(body)
-	body.rotation.y = PI
+	body.rotation.y = 0.0  # mesh faces -Z like the parent node
 	apply_look()
 	hand_attach = BoneAttachment3D.new()
 	hand_attach.bone_name = "hand_r"
@@ -271,7 +271,13 @@ func _animate(hspeed: float, delta: float) -> void:
 	if not is_on_floor():
 		return
 	if aiming and Game.current_weapon != "fists" and not Weapons.DATA[Game.current_weapon].get("melee", false):
-		body.play("aim", 0.15)
+		if hspeed > 0.3:
+			# body keeps facing the aim direction; legs step forwards or backwards
+			var lv := global_basis.inverse() * Vector3(velocity.x, 0.0, velocity.z)
+			var sp := clampf(hspeed / WALK, 0.6, 1.6)
+			body.play("aim_walk", 0.15, sp if -lv.z >= -0.3 * hspeed else -sp)
+		else:
+			body.play("aim", 0.15)
 	elif crouching:
 		body.play("crouch_walk" if hspeed > 0.3 else "crouch", 0.25, clampf(hspeed / CROUCH, 0.5, 1.4))
 	elif hspeed < 0.25:
@@ -391,7 +397,7 @@ func enter_vehicle(v: Vehicle) -> void:
 	aiming = false
 	body.reparent(v.seat_node, false)
 	body.position = Vector3.ZERO
-	body.rotation = Vector3(0, PI, 0)
+	body.rotation = Vector3.ZERO
 	body.play("ride" if v.kind == "bike" else ("drive" if v.kind != "boat" else "sit"), 0.1)
 	weapon_node.visible = false
 	Audio.play_at("car_door", v.global_position, -2.0)
@@ -423,7 +429,7 @@ func exit_vehicle(force := false) -> void:
 	vehicle = null
 	body.reparent(self, false)
 	body.position = Vector3.ZERO
-	body.rotation = Vector3(0, PI, 0)
+	body.rotation = Vector3.ZERO
 	global_position = pos
 	collision_layer = Layers.PLAYER
 	collision_mask = Layers.WORLD | Layers.VEHICLE | Layers.PROP | Layers.PED
@@ -582,7 +588,7 @@ func _die() -> void:
 
 func revive() -> void:
 	dead = false
-	body.rotation = Vector3(0, PI, 0)
+	body.rotation = Vector3.ZERO
 	body.position = Vector3.ZERO
 	body.play("idle", 0.0)
 	velocity = Vector3.ZERO

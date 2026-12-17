@@ -75,6 +75,8 @@ var rotor: Node3D
 var tail_rotor: Node3D
 var rotor_speed := 0.0
 var in_water := false
+var reverse_request := false   # set by the AI when it wants to back up
+var _idle_t := 0.0
 
 static var streamer: Streamer = null
 
@@ -234,6 +236,9 @@ func set_colors(c1: Color, c2: Color) -> void:
 
 func set_mode(m: int) -> void:
 	mode = m
+	_idle_t = 0.0
+	if m != Mode.DRIVEN:
+		reverse_request = false
 	match m:
 		Mode.PARKED:
 			freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
@@ -288,6 +293,15 @@ func _physics_process(delta: float) -> void:
 	if ai and mode == Mode.DRIVEN and driver == null:
 		ai.update(self, delta)
 	_handle_impacts(delta)
+	if driver == null and ai == null and not npc_driver and kind != "boat" and mode != Mode.PARKED:
+		if linear_velocity.length() < 0.25 and angular_velocity.length() < 0.25:
+			_idle_t += delta
+			if _idle_t > 3.0:
+				_idle_t = 0.0
+				set_mode(Mode.PARKED)
+				return
+		else:
+			_idle_t = 0.0
 	match kind:
 		"car", "bike":
 			_drive_car(delta)
@@ -320,11 +334,12 @@ func _drive_car(delta: float) -> void:
 	var aspeed := absf(speed)
 	var can_drive := mode == Mode.DRIVEN and health > 0.0 and (driver != null or npc_driver or ai != null)
 	var thr := throttle if can_drive else 0.0
-	var brk := brake if can_drive else 0.3
-	var hb := handbrake if can_drive else false
-	# reverse logic: braking when (nearly) stopped engages reverse
+	# nobody at the wheel: parking brake, never any drive force
+	var brk := brake if can_drive else 1.0
+	var hb := handbrake if can_drive else true
+	# reverse gear only on request: the player holding "brake" at a standstill, or the AI explicitly backing up
 	var reverse := false
-	if brk > 0.1 and speed < 1.0 and thr < 0.1:
+	if can_drive and (driver != null or reverse_request) and brk > 0.1 and speed < 1.0 and thr < 0.1:
 		reverse = true
 	# steering: speed sensitive
 	var max_steer := (0.62 if kind == "car" else 0.5) * lerpf(1.0, 0.28, clampf(aspeed / 42.0, 0.0, 1.0))

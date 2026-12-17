@@ -47,7 +47,7 @@ func _init() -> void:
 	cs.position.y = 0.88
 	add_child(cs)
 	body = Humanoid.new()
-	body.rotation.y = PI
+	body.rotation.y = 0.0  # mesh faces -Z like the parent node
 	add_child(body)
 	add_to_group("peds")
 	add_to_group("damageable")
@@ -58,7 +58,7 @@ func setup(l: Dictionary) -> void:
 	body.set_look(l)
 	health = 100.0
 	vel = Vector3.ZERO
-	body.rotation = Vector3(0, PI, 0)
+	body.rotation = Vector3.ZERO
 	body.position = Vector3.ZERO
 	partner = null
 	crime_reported = false
@@ -138,14 +138,15 @@ func move_to(p: Vector3, spd: float, dt: float) -> bool:
 	var step := minf(spd * dt, dist)
 	var np := global_position + d / dist * step
 	np.y = gen.height_at(np.x, np.z) + y_off if cell.is_empty() or bool(cell.get("sloped", true)) else ground_y(np.x, np.z)
-	_face(d)
+	_face(d, clampf(dt * 10.0, 0.1, 1.0))
 	global_position = np
 	return false
 
-func _face(d: Vector3) -> void:
+func _face(d: Vector3, smooth := 0.0) -> void:
 	if d.length_squared() > 0.0001:
 		face_dir = d.normalized()
-		rotation.y = atan2(-d.x, -d.z)
+		var target := atan2(-d.x, -d.z)
+		rotation.y = target if smooth <= 0.0 else lerp_angle(rotation.y, target, clampf(smooth, 0.0, 1.0))
 
 func play(anim: String, spd := 1.0) -> void:
 	body.play(anim, 0.25, spd)
@@ -229,7 +230,7 @@ func tick(dt: float, player: Player) -> void:
 		S.WALK:
 			t += dir * speed * dt
 			var p := walk_point(t)
-			_face(p - global_position)
+			_face(p - global_position, clampf(dt * 10.0, 0.1, 1.0))
 			global_position = p
 			var k := near_corner()
 			if k >= 0 and randf() < 0.012 and not get_meta("no_cross", false):
@@ -351,7 +352,7 @@ func tick(dt: float, player: Player) -> void:
 			var z := float(get_meta("bz0", 0.0)) + t
 			var x := WorldGen.coast_x(z) - float(get_meta("boff", 70.0))
 			var p2 := Vector3(x, gen.height_at(x, z) + 0.02, z)
-			_face(p2 - global_position)
+			_face(p2 - global_position, clampf(dt * 10.0, 0.1, 1.0))
 			global_position = p2
 			if absf(t) > 600.0:
 				dir = -dir

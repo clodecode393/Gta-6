@@ -49,7 +49,7 @@ static func _table_set(mb: MeshBuilder, col: StaticCollider, p: Vector3, npcs: A
 		_box(mb, null, s + Vector3(-0.25, 0.42, -0.25), s + Vector3(0.25, 0.48, 0.25), Color(0.6, 0.15, 0.12), false)
 		_box(mb, null, s + Vector3(-0.25, 0.48, (0.2 if k == 1 else -0.25)), s + Vector3(0.25, 1.0, (0.25 if k == 1 else -0.2)), Color(0.6, 0.15, 0.12), false)
 		if rng.randf() < 0.7:
-			npcs.append([s + Vector3(0, 0.02, 0) + Vector3(0, 0, 0.1 if k == 0 else -0.1), 0.0 if k == 0 else PI, anim if anim != "eat" or rng.randf() < 0.6 else "sit", "diner"])
+			npcs.append([s + Vector3(0, 0.02, 0) + Vector3(0, 0, 0.1 if k == 0 else -0.1), PI if k == 0 else 0.0, anim if anim != "eat" or rng.randf() < 0.6 else "sit", "diner"])
 
 static func build(type: String, poi: Dictionary) -> Dictionary:
 	_slot += 1
@@ -185,7 +185,7 @@ static func build(type: String, poi: Dictionary) -> Dictionary:
 				"police":
 					points.append({"pos": counter + Vector3(0, 0, 1.2), "text": "Дежурный: заплатить штраф", "action": "police_desk"})
 					for k in 2:
-						npcs.append([o + Vector3(-3 + k * 6, 0, -1), 0.0, "idle", "cop"])
+						npcs.append([o + Vector3(-3 + k * 6, 0, -1), PI, "idle", "cop"])
 				"airport": points.append({"pos": counter + Vector3(0, 0, 1.2), "text": "Информация", "action": "info"})
 		"mall":
 			for k in 6:
@@ -216,7 +216,9 @@ static func build(type: String, poi: Dictionary) -> Dictionary:
 	if has_counter:
 		_box(mb, col, counter + Vector3(-2.2, 0, -0.5), counter + Vector3(2.2, 1.05, 0.5), Color(0.4, 0.3, 0.25))
 	if type not in ["property", "mall"]:
-		npcs.append([clerk_pos, 0.0, "idle", "clerk"])
+		# clerk faces the customers (towards the counter)
+		var to_counter := counter - clerk_pos
+		npcs.append([clerk_pos, atan2(-to_counter.x, -to_counter.z), "idle", "clerk"])
 	# ceiling lights
 	var nlx := maxi(1, int(w / 9.0))
 	for i in nlx:

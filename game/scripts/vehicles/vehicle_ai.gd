@@ -120,9 +120,11 @@ func _target_point(v: Vehicle) -> Vector3:
 
 func update(v: Vehicle, dt: float) -> void:
 	_repath -= dt
+	v.reverse_request = false
 	if goal == Goal.STOP:
 		v.throttle = 0.0
 		v.brake = 1.0
+		v.handbrake = true
 		v.steer = 0.0
 		return
 	var tp := _target_point(v)
@@ -162,6 +164,7 @@ func update(v: Vehicle, dt: float) -> void:
 		_reverse -= dt
 		v.throttle = 0.0
 		v.brake = 1.0
+		v.reverse_request = true
 		v.steer = -steer
 		return
 	if v.throttle > 0.5 and absf(v.speed) < 1.0:
@@ -173,6 +176,12 @@ func update(v: Vehicle, dt: float) -> void:
 	else:
 		_stuck = 0.0
 	v.steer = steer
+	if want < 0.5:
+		v.throttle = 0.0
+		v.brake = 1.0
+		v.handbrake = absf(v.speed) < 1.0
+		return
+	v.handbrake = false
 	if v.speed < want - 1.0:
 		v.throttle = 1.0 if want - v.speed > 4.0 else 0.6
 		v.brake = 0.0

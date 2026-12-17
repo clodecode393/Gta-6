@@ -385,6 +385,12 @@ static func library() -> AnimationLibrary:
 	L.add_animation("aim", _anim(1.0, true, 4, func(t: float) -> Dictionary:
 		return _rest({"upperarm_r": Vector3(85, 0, 8), "forearm_r": Vector3(5, 0, 0), "upperarm_l": Vector3(80, 0, 28), "forearm_l": Vector3(25, 0, 0),
 			"chest": Vector3(0, 12, 0), "head": Vector3(0, -8, 0)})))
+	L.add_animation("aim_walk", _anim(0.9, true, 16, func(t: float) -> Dictionary:
+		var g := _gait(t, 22.0, 34.0, 0.0, 0.0, 2.0, 0.02)
+		g["upperarm_r"] = Vector3(85, 0, 8); g["forearm_r"] = Vector3(5, 0, 0)
+		g["upperarm_l"] = Vector3(80, 0, 28); g["forearm_l"] = Vector3(25, 0, 0)
+		g["chest"] = Vector3(0, 12, 0); g["spine"] = Vector3(0, 0, 0); g["head"] = Vector3(0, -8, 0)
+		return g))
 	L.add_animation("dead", _anim(1.0, true, 2, func(t: float) -> Dictionary:
 		return _rest({"upperarm_r": Vector3(-10, 0, 75), "upperarm_l": Vector3(-10, 0, -60), "forearm_r": Vector3(20, 0, 0), "thigh_r": Vector3(-5, 0, 12),
 			"thigh_l": Vector3(-5, 0, -5), "head": Vector3(0, 30, 0), "hips_pos": Vector3(0, 0.95, 0)})))
