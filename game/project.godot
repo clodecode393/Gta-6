@@ -78,6 +78,7 @@ wind_strength={"type":"float","value":0.3}
 wave_height={"type":"float","value":0.5}
 lights_on={"type":"float","value":0.0}
 snow_amount={"type":"float","value":0.0}
+gfx_quality={"type":"float","value":1.0}
 
 [debug]
 gdscript/warnings/inference_on_variant=1

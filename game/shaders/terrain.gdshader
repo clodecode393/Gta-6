@@ -2,6 +2,7 @@
 shader_type spatial;
 render_mode diffuse_lambert;
 global uniform float wetness;
+global uniform float gfx_quality;
 uniform sampler2D grass_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D sand_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D rock_tex : source_color, filter_linear_mipmap, repeat_enable;
@@ -13,6 +14,20 @@ void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = normalize((M
 void fragment() {
 	vec2 p = wpos.xz;
 	vec4 w = COLOR;
+	if (gfx_quality < 0.5) {
+		float slope0 = 1.0 - wn.y;
+		float rock = clamp(w.b + smoothstep(0.25, 0.45, slope0) * 2.0, 0.0, 1.0);
+		vec3 c0;
+		if (w.g > 0.5 && rock < 0.5) {
+			c0 = texture(sand_tex, p * 0.07).rgb;
+		} else {
+			vec3 g0 = texture(grass_tex, p * 0.09).rgb * mix(vec3(1.0), vec3(1.25, 1.0, 0.7), clamp(w.a, 0.0, 1.0));
+			c0 = rock > 0.02 ? mix(g0, texture(rock_tex, vec2(p.x + wpos.y, p.y - wpos.y) * 0.05).rgb, rock) : g0;
+		}
+		c0 *= mix(0.55, 1.0, smoothstep(-3.0, 0.2, wpos.y));
+		ALBEDO = c0 * (1.0 - wetness * 0.25);
+		ROUGHNESS = mix(0.95, 0.55, wetness);
+	} else {
 	float slope = 1.0 - wn.y;
 	w.b += smoothstep(0.25, 0.45, slope) * 2.0;
 	vec4 nz = texture(noise_tex, p * 0.003);
@@ -33,4 +48,5 @@ void fragment() {
 	float wet = wetness * (1.0 - w.b * 0.5);
 	ALBEDO = col * (1.0 - wet * 0.25);
 	ROUGHNESS = mix(0.95, 0.55, wet);
+}
 }

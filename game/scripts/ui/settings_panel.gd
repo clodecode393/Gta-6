@@ -107,6 +107,8 @@ func _graphics_tab() -> Control:
 	var rs_vals := [0.5, 0.6, 0.7, 0.75, 0.85, 1.0]
 	var cur_rs := rs_vals.find(snappedf(float(Settings.g("render_scale")), 0.05))
 	_row(g, "Масштаб 3D-рендера (FSR)", _option(rs_names, cur_rs if cur_rs >= 0 else 5, func(i: int) -> void: Settings.set_value("render_scale", rs_vals[i])))
+	_row(g, "Динамическое разрешение (держать FPS)", _option(["Выкл", "Вкл"], 1 if Settings.g("dynamic_resolution") else 0,
+		func(i: int) -> void: Settings.set_value("dynamic_resolution", i == 1, false)))
 	var fps_names := ["30", "45", "60", "75", "120", "144", "Без ограничения"]
 	_row(g, "Ограничение FPS", _option(fps_names, Settings.FPS_LIMITS.find(int(Settings.g("fps_limit"))), func(i: int) -> void: Settings.set_value("fps_limit", Settings.FPS_LIMITS[i], false)))
 	_row(g, "Вертикальная синхронизация", _option(["Выкл", "Вкл"], 1 if Settings.g("vsync") else 0, func(i: int) -> void: Settings.set_value("vsync", i == 1, false)))

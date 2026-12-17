@@ -2,6 +2,7 @@
 shader_type spatial;
 render_mode diffuse_lambert, specular_schlick_ggx;
 global uniform float wetness;
+global uniform float gfx_quality;
 instance uniform vec4 paint1 : source_color = vec4(0.7, 0.1, 0.1, 1.0);
 instance uniform vec4 paint2 : source_color = vec4(0.9, 0.9, 0.9, 1.0);
 instance uniform float dirt = 0.1;
@@ -20,7 +21,7 @@ void fragment() {
 	else if (part == 3) { c = vec3(0.04); rough = 0.9; metal = 0.0; }
 	else if (part == 4) { c = vec3(0.65); rough = 0.25; metal = 0.9; }
 	else if (part == 5) { c = vec3(0.12, 0.1, 0.09); rough = 0.8; metal = 0.0; }
-	float n = texture(noise_tex, lp.xz * 0.6 + lp.y * 0.3).g;
+	float n = gfx_quality < 0.5 ? 0.5 : texture(noise_tex, lp.xz * 0.6 + lp.y * 0.3).g;
 	float d = dirt * smoothstep(0.9, 0.0, lp.y) * (0.5 + n);
 	c = mix(c, vec3(0.3, 0.26, 0.2), clamp(d, 0.0, 0.8));
 	c = mix(c, vec3(0.04, 0.035, 0.03) * (0.6 + n), burnt);

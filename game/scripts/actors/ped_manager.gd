@@ -87,6 +87,7 @@ func _physics_process(delta: float) -> void:
 		if p.cop:
 			continue
 		var d2 := p.global_position.distance_squared_to(center)
+		p.body.set_lod(0 if d2 < 24.0 * 24.0 else 1)
 		if d2 < near_r2 or p.state in [Ped.S.KNOCKED, Ped.S.FLEE, Ped.S.FIGHT]:
 			p.body.anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
 			p.tick(delta, player)
@@ -156,7 +157,7 @@ func _spawn_one() -> void:
 			if p.umbrella and p.umbrella.visible:
 				p.speed = 1.3
 				p.play("walk", 1.0)
-		if String(cell["kind"]) == "park" or _rng.randf() < 0.12:
+		if (String(cell["kind"]) == "park" and _rng.randf() < 0.45) or _rng.randf() < 0.07:
 			p.state = Ped.S.IDLE
 			p.timer = _rng.randf_range(10.0, 40.0)
 			p.play(["idle", "phone", "lean", "talk"][_rng.randi() % 4])

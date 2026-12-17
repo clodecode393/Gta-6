@@ -113,7 +113,11 @@ func build_world() -> void:
 	add_child(activities)
 	activities.setup(self)
 	_place_player()
-	loading.emit(0.98, "Загрузка окружения...")
+	loading.emit(0.98, "Загрузка района...")
+	await get_tree().process_frame
+	var tl := Time.get_ticks_msec()
+	builder.force_load(player.global_position)
+	print("[world] district around the player loaded in %d ms (%d chunks)" % [Time.get_ticks_msec() - tl, builder.built.size()])
 	streamer.force_load(player.global_position)
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -325,6 +329,7 @@ func respawn(kind: String) -> void:
 	Game.time_hours = fmod(Game.time_hours + 6.0, 24.0)
 
 func teleport(pos: Vector3, yaw: float) -> void:
+	builder.force_load(pos)
 	streamer.force_load(pos)
 	var g := ground_at(pos + Vector3(0, 30, 0))
 	if not is_nan(g):

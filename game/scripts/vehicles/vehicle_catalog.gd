@@ -316,16 +316,20 @@ static func _wheel_mesh(r: float, w: float) -> ArrayMesh:
 	var key := "wheel_%.2f_%.2f" % [r, w]
 	if _cache.has(key):
 		return _cache[key]
+	# ~70 triangles (was 280): 10-sided tyre, rim discs, 3 spokes on each face
 	var mb := MeshBuilder.new()
 	_part(mb, 3)
-	mb.add_cylinder(Vector3(-w * 0.5, 0, 0), Vector3(w * 0.5, 0, 0), r, r, 16, true)
+	mb.add_cylinder(Vector3(-w * 0.5, 0, 0), Vector3(w * 0.5, 0, 0), r, r, 10, false)
 	_part(mb, 4)
-	mb.add_cylinder(Vector3(w * 0.5, 0, 0), Vector3(w * 0.5 + 0.01, 0, 0), r * 0.62, r * 0.62, 12, true)
-	mb.add_cylinder(Vector3(-w * 0.5 - 0.01, 0, 0), Vector3(-w * 0.5, 0, 0), r * 0.62, r * 0.62, 12, true)
-	for k in 5:
-		var a := TAU * k / 5.0
-		mb.add_box_t(Transform3D(Basis(Vector3.RIGHT, a), Vector3(w * 0.5 + 0.015, 0, 0)), Vector3(0.02, r * 1.1, 0.06))
-		mb.add_box_t(Transform3D(Basis(Vector3.RIGHT, a), Vector3(-w * 0.5 - 0.015, 0, 0)), Vector3(0.02, r * 1.1, 0.06))
+	mb.add_cylinder(Vector3(w * 0.5, 0, 0), Vector3(w * 0.5 + 0.01, 0, 0), r * 0.62, r * 0.62, 8, true)
+	mb.add_cylinder(Vector3(-w * 0.5 - 0.01, 0, 0), Vector3(-w * 0.5, 0, 0), r * 0.62, r * 0.62, 8, true)
+	for k in 3:
+		var a := TAU * k / 3.0
+		for sx: float in [1.0, -1.0]:
+			var x := sx * (w * 0.5 + 0.015)
+			var dir := Vector3(0, cos(a), sin(a)) * r * 0.58
+			var side := Vector3(0, -sin(a), cos(a)) * 0.03
+			mb.add_quad(Vector3(x, 0, 0) - side, Vector3(x, 0, 0) + side, Vector3(x, 0, 0) + dir + side, Vector3(x, 0, 0) + dir - side, Vector3(sx, 0, 0))
 	var m := mb.commit(null, paint_mat())
 	_cache[key] = m
 	return m

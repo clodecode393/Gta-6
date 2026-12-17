@@ -2,6 +2,7 @@
 shader_type spatial;
 render_mode diffuse_lambert;
 global uniform float wetness;
+global uniform float gfx_quality;
 uniform sampler2D concrete_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D grass_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D sand_tex : source_color, filter_linear_mipmap, repeat_enable;
@@ -16,7 +17,7 @@ void fragment() {
 	vec2 p = wpos.xz;
 	vec3 col;
 	float rough = 0.9;
-	vec4 nz = texture(noise_tex, p * 0.01);
+	vec4 nz = gfx_quality < 0.5 ? vec4(0.5) : texture(noise_tex, p * 0.01);
 	if (wn.y < 0.5) {
 		col = vec3(0.62, 0.61, 0.58) * texture(concrete_tex, wpos.xy * 0.2 + wpos.zy * 0.2).rgb * 1.5;
 	} else if (kind == 0 || kind == 1) {

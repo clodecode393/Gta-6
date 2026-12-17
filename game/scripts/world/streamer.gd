@@ -46,10 +46,25 @@ func setup(g: WorldGen, w: WorldBuilder) -> void:
 
 func _on_settings() -> void:
 	var dd := Settings.draw_distance()
+	var td := Settings.tree_distance()
 	for k in far_nodes.keys():
 		var n: MultiMeshInstance3D = far_nodes[k]
+		n.visibility_range_begin = td - 25.0
 		n.visibility_range_end = clampf(dd * 2.0, 700.0, 2600.0)
+	for k in loaded.keys():
+		for mmi in (loaded[k]["node"] as Node).get_children():
+			if mmi is GeometryInstance3D and mmi.has_meta("vis_kind"):
+				(mmi as GeometryInstance3D).visibility_range_end = _vis_end(String(mmi.get_meta("vis_kind")))
 	budget_usec = 2000 if Settings.is_lowend() else 3500
+
+const SMALL_PROPS := ["bench", "trash", "hydrant", "mailbox", "hedge", "cone", "barrel", "umbrella", "sunbed", "rock", "bush", "fountain"]
+
+func _vis_end(type: String) -> float:
+	if type in ["tree", "pine", "palm"]:
+		return Settings.tree_distance()
+	if type in SMALL_PROPS:
+		return clampf(Settings.tree_distance() * 0.8, 100.0, 220.0)
+	return maxf(Settings.draw_distance(), 300.0)
 
 func _chunk_center(k: Vector2i) -> Vector3:
 	return Vector3((k.x + 0.5) * WorldGen.CHUNK, 0, (k.y + 0.5) * WorldGen.CHUNK)
@@ -413,6 +428,8 @@ func _load(key: Vector2i) -> void:
 		mmi.multimesh = mm
 		mmi.material_override = PropLib.material(type)
 		mmi.position = origin
+		mmi.set_meta("vis_kind", type)
+		mmi.visibility_range_end = _vis_end(type)
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows and type in ["tree", "pine", "palm", "lamp", "lamp_tall", "bus_stop"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(mmi)
 		mms[type] = mm
@@ -448,8 +465,6 @@ func _load(key: Vector2i) -> void:
 		l.visibility_range_end = 160.0
 		l.double_sided = false
 		node.add_child(l)
-	if far_nodes.has(key):
-		(far_nodes[key] as Node3D).visible = false
 	loaded[key] = {"node": node, "col": col, "shapes": shape_map, "tls": tls, "tl_mm": tl_mm, "lamps": data["lamps"]}
 	parking[key] = data["slots"]
 	obj_to_key[node.get_instance_id()] = key
@@ -461,8 +476,6 @@ func _unload(key: Vector2i) -> void:
 	(d["node"] as Node).queue_free()
 	loaded.erase(key)
 	parking.erase(key)
-	if far_nodes.has(key):
-		(far_nodes[key] as Node3D).visible = true
 
 func _update_traffic_lights() -> void:
 	for k in loaded.keys():

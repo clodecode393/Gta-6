@@ -25,6 +25,14 @@ var music_dir := "user://assets/music"
 var data := {}
 var first_run := false
 var current_renderer := "forward_plus"
+## dynamic resolution: multiplier on render_scale, lowered while the frame rate is below target
+var dyn_scale := 1.0
+var dyn_allowed := true          # tests switch it off for comparable measurements
+var _dyn_t := 0.0
+var _dyn_ft := 0.0
+var _dyn_gpu := 0.0
+var _dyn_n := 0
+var _dyn_hold := 0.0
 
 func _defaults() -> Dictionary:
 	return {
@@ -34,6 +42,7 @@ func _defaults() -> Dictionary:
 		"render_scale": 1.0,
 		"vsync": true,
 		"fps_limit": 60,
+		"dynamic_resolution": true,
 		"shadow_quality": 2,
 		"draw_distance": 2,
 		"texture_quality": 2,
@@ -99,6 +108,68 @@ func _ready() -> void:
 	_setup_input_map()
 	_setup_audio_buses()
 	apply()
+
+func _process(delta: float) -> void:
+	_update_dynamic_resolution(delta)
+
+## Keeps the frame rate near the target on weak GPUs by lowering the 3D render scale (FSR / bilinear
+## upscaling, the HUD stays sharp) and raising it again when there is headroom.
+func _update_dynamic_resolution(delta: float) -> void:
+	var vp := get_viewport()
+	var active := dyn_allowed and bool(g("dynamic_resolution")) and vp.get_camera_3d() != null and not get_tree().paused
+	if not active:
+		_dyn_n = 0
+		_dyn_t = 0.0
+		if dyn_scale != 1.0:
+			dyn_scale = 1.0
+			_apply_render_scale()
+		return
+	if _dyn_n == 0:
+		RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
+	_dyn_hold -= delta
+	if delta > 0.25:
+		return   # loading hitch, not representative
+	_dyn_ft += delta
+	_dyn_gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp.get_viewport_rid())
+	_dyn_n += 1
+	_dyn_t += delta
+	if _dyn_t < 0.6:
+		return
+	var ft := _dyn_ft / _dyn_n * 1000.0
+	var gpu := _dyn_gpu / _dyn_n
+	_dyn_t = 0.0
+	_dyn_ft = 0.0
+	_dyn_gpu = 0.0
+	_dyn_n = 1
+	var lim := int(g("fps_limit"))
+	var target_ms := 1000.0 / float(mini(lim, 60) if lim > 0 else 60)
+	var rs := maxf(float(g("render_scale")), 0.3)
+	var min_mult := minf(1.0, 0.5 / rs)
+	var old := dyn_scale
+	if ft > target_ms * 1.1:
+		# too slow: only helps if the GPU is the bottleneck (when GPU timing is available)
+		if gpu <= 0.0 or gpu > target_ms * 0.7:
+			dyn_scale = maxf(min_mult, dyn_scale - (0.1 if ft > target_ms * 1.5 else 0.05))
+			_dyn_hold = 5.0
+	elif dyn_scale < 1.0 and _dyn_hold <= 0.0:
+		var headroom := (gpu > 0.0 and gpu < target_ms * 0.6) or (gpu <= 0.0 and ft < target_ms * 1.03)
+		if headroom:
+			dyn_scale = minf(1.0, dyn_scale + 0.05)
+			_dyn_hold = 1.5
+	if not is_equal_approx(old, dyn_scale):
+		_apply_render_scale()
+
+func effective_render_scale() -> float:
+	return clampf(float(g("render_scale")) * dyn_scale, 0.3, 1.0)
+
+func _apply_render_scale() -> void:
+	var vp := get_viewport()
+	var rs := effective_render_scale()
+	vp.scaling_3d_scale = rs
+	if current_renderer == "gl_compatibility":
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	else:
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if rs < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
 
 func _unhandled_input(event: InputEvent) -> void:
 	# Alt+Enter: toggle fullscreen anywhere
@@ -213,6 +284,15 @@ func detail_radius() -> float:
 	# radius in which small props/trees are streamed in
 	return [220.0, 300.0, 420.0, 560.0, 750.0][clampi(int(g("draw_distance")), 0, 4)]
 
+## near (detailed) trees are drawn up to this distance; simplified forest beyond
+func tree_distance() -> float:
+	return [130.0, 180.0, 260.0, 360.0, 500.0][clampi(int(g("draw_distance")), 0, 4)]
+
+## shader detail: 0 = cheap (fewer texture fetches per pixel), 1 = normal, 2 = full
+func shader_quality() -> int:
+	var e := int(g("effects_quality"))
+	return 0 if e <= 1 else (1 if e == 2 else 2)
+
 func vegetation_mult() -> float:
 	return [0.35, 0.55, 0.8, 1.0, 1.25][clampi(int(g("vegetation_density")), 0, 4)]
 
@@ -242,12 +322,7 @@ func apply() -> void:
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if g("vsync") else DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = int(g("fps_limit"))
 	var vp := get_viewport()
-	var rs := float(g("render_scale"))
-	vp.scaling_3d_scale = rs
-	if current_renderer == "gl_compatibility":
-		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-	else:
-		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if rs < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
+	_apply_render_scale()
 	var aa := int(g("antialiasing"))
 	vp.msaa_3d = Viewport.MSAA_DISABLED
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
@@ -270,6 +345,7 @@ func apply() -> void:
 	RenderingServer.directional_soft_shadow_filter_set_quality(
 		[RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW,
 		RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][sq])
+	RenderingServer.global_shader_parameter_set("gfx_quality", float(shader_quality()))
 	_write_renderer_override()
 	_apply_audio()
 	changed.emit()

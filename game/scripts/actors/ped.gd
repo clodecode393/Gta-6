@@ -49,6 +49,8 @@ func _init() -> void:
 	body = Humanoid.new()
 	body.rotation.y = 0.0  # mesh faces -Z like the parent node
 	add_child(body)
+	body.mesh_instance.visibility_range_end = 120.0
+	body.mesh_instance.visibility_range_end_margin = 10.0
 	add_to_group("peds")
 	add_to_group("damageable")
 
@@ -235,7 +237,7 @@ func tick(dt: float, player: Player) -> void:
 			var k := near_corner()
 			if k >= 0 and randf() < 0.012 and not get_meta("no_cross", false):
 				_try_cross(k)
-			elif randf() < 0.0015 * dt * 60.0:
+			elif randf() < 0.0004 * dt * 60.0:
 				_start_idle()
 		S.WAIT_CROSS:
 			play("idle")

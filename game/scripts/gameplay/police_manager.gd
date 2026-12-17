@@ -304,6 +304,7 @@ func _tick_cops(delta: float) -> void:
 			c.tick(delta, player)
 			continue
 		var d := c.global_position.distance_to(player.global_position)
+		c.body.set_lod(0 if d < 24.0 else 1)
 		if stars() == 0 or d > 220.0:
 			if d > 90.0 or stars() == 0:
 				peds.recycle(c)

@@ -71,6 +71,19 @@ jobs:
             exit 1
           }
 
+      - name: Movement & vehicles (facing, no self-reverse), district streaming, memory leaks
+        shell: pwsh
+        timeout-minutes: 30
+        run: |
+          cd Game
+          foreach ($m in @("orient", "stream", "leak")) {
+            ./SanMirado.console.exe --headless -- --autotest=$m 2>&1 | Tee-Object -FilePath "$m.log"
+            if (-not (Select-String -Path "$m.log" -Pattern "==== \d+ passed, 0 failed ====")) {
+              Write-Error "Test $m failed"
+              exit 1
+            }
+          }
+
       - name: Extended QA (auto-plays all 10 story missions, jobs, shops, flows, stress)
         shell: pwsh
         timeout-minutes: 30
@@ -89,3 +102,6 @@ jobs:
           path: |
             Game/selftest.log
             Game/qa.log
+            Game/orient.log
+            Game/stream.log
+            Game/leak.log

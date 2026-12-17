@@ -40,7 +40,7 @@ func _process(delta: float) -> void:
 			route.append(tgt)
 	_redraw_t -= delta
 	if _redraw_t <= 0.0 or full_map:
-		_redraw_t = 1.0 / 30.0
+		_redraw_t = 1.0 / 20.0
 		queue_redraw()
 
 func _to_screen(p: Vector3, center_map: Vector2, rot: float) -> Vector2:

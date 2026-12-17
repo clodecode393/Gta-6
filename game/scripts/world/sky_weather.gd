@@ -35,6 +35,8 @@ var player_pos := Vector3.ZERO
 var indoor := false
 var lights_on := 0.0
 var night_factor := 0.0
+var _sky_timer := 0.0   # sky/sun/env refresh is throttled (~5 Hz): radiance + shadow updates are costly
+var _amb_timer := 0.0
 
 func _ready() -> void:
 	world_env = WorldEnvironment.new()
@@ -96,7 +98,7 @@ func apply_settings() -> void:
 	sun.shadow_enabled = sq > 0
 	sun.directional_shadow_max_distance = Settings.shadow_distance()
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if sq <= 1 else (DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if sq <= 3 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS)
-	env.glow_enabled = eq >= 1
+	env.glow_enabled = eq >= 2   # full-screen blur passes: too costly for weak GPUs on low presets
 	env.glow_intensity = 0.6
 	env.glow_bloom = 0.05
 	env.glow_hdr_threshold = 1.2
@@ -180,7 +182,10 @@ func _process(delta: float) -> void:
 		_roll_weather()
 	for k in cur.keys():
 		cur[k] = lerpf(float(cur[k]), float(target[k]), clampf(delta * 0.08, 0.0, 1.0))
-	_update_sun()
+	_sky_timer -= delta
+	if _sky_timer <= 0.0 or flash > 0.0:
+		_sky_timer = 0.2
+		_update_sun()
 	_update_weather(delta)
 	_update_street_lights(delta)
 	RenderingServer.global_shader_parameter_set("water_time", _t)
@@ -265,7 +270,11 @@ func _update_weather(delta: float) -> void:
 			flash = 1.0
 			var dist := randf_range(0.3, 2.5)
 			get_tree().create_timer(dist).timeout.connect(func() -> void: Audio.play("thunder_%d" % (randi() % 2), -2.0 - dist * 3.0, 1.0, "Ambient"))
-	# ambience beds
+	# ambience beds (district / coast lookups are not needed every frame)
+	_amb_timer -= delta
+	if _amb_timer > 0.0:
+		return
+	_amb_timer = 0.5
 	var night := Game.is_night()
 	var in_city := WorldGen.is_city(WorldGen.district_at(player_pos.x, player_pos.z))
 	var coast := WorldGen.coast_dist(player_pos.x, player_pos.z)

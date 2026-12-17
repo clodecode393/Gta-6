@@ -21,6 +21,10 @@ const HAIR_COLORS := [Color(0.08, 0.06, 0.05), Color(0.25, 0.15, 0.08), Color(0.
 static var _mesh_cache := {}
 static var _library: AnimationLibrary
 static var _material: ShaderMaterial
+static var _lod := 0
+
+static func _s(n: int) -> int:
+	return n if _lod == 0 else maxi(4, int(n * 0.5))
 
 var skeleton: Skeleton3D
 var mesh_instance: MeshInstance3D
@@ -28,6 +32,16 @@ var anim: AnimationPlayer
 var current := ""
 var look := {}
 var female := false
+var lod_level := 0
+var _meshes: Array = []
+
+## 0 = full detail, 1 = low-poly (distant characters)
+func set_lod(level: int) -> void:
+	if level != lod_level and not _meshes.is_empty():
+		lod_level = level
+		mesh_instance.mesh = _meshes[level]
+		# distant characters don't need to be drawn again into the shadow map
+		mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if level == 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 static func material() -> ShaderMaterial:
 	if _material == null:
@@ -65,8 +79,10 @@ func set_look(l: Dictionary) -> void:
 	female = String(l.get("body", "m")) == "f"
 	var key := "%s_%s_%s" % [l.get("body", "m"), l.get("hair", "short"), "hat" if l.get("hat", false) else "nohat"]
 	if not _mesh_cache.has(key):
-		_mesh_cache[key] = _build_mesh(female, String(l.get("hair", "short")), bool(l.get("hat", false)))
-	mesh_instance.mesh = _mesh_cache[key]
+		_mesh_cache[key] = _build_mesh(female, String(l.get("hair", "short")), bool(l.get("hat", false)), 0)
+		_mesh_cache[key + "_lod"] = _build_mesh(female, String(l.get("hair", "short")), bool(l.get("hat", false)), 1)
+	_meshes = [_mesh_cache[key], _mesh_cache[key + "_lod"]]
+	mesh_instance.mesh = _meshes[lod_level]
 	var mi := mesh_instance
 	mi.set_instance_shader_parameter("skin_color", l.get("skin", SKIN_TONES[1]))
 	mi.set_instance_shader_parameter("hair_color", l.get("hair_color", HAIR_COLORS[0]))
@@ -128,14 +144,17 @@ static func _limb(mb: MeshBuilder, a: Vector3, b: Vector3, ra: float, rb: float,
 	_zone(mb, z)
 	var s := mb.vcount()
 	mb.bone = bone
-	mb.add_cylinder(a, b, ra, rb, segs, false)
-	mb.add_sphere(a, Vector3(ra, ra, ra), segs, 4)
-	mb.add_sphere(b, Vector3(rb, rb, rb), segs, 4)
+	var sg := _s(segs)
+	mb.add_cylinder(a, b, ra, rb, sg, false)
+	mb.add_sphere(a, Vector3(ra, ra, ra), sg, 4 if _lod == 0 else 2)
+	mb.add_sphere(b, Vector3(rb, rb, rb), sg, 4 if _lod == 0 else 2)
 	if parent >= 0:
 		_part_weights(mb, s, bone, parent, a, (b - a).length() * 0.35)
 
 static func _cap(mb: MeshBuilder, c: Vector3, r: Vector3, front_cut: float, back_cut: float, segs := 12, rings := 8) -> void:
 	## a sphere cap: covers the top; lower edge at front_cut (front, -Z) to back_cut (back, +Z) polar angles
+	segs = _s(segs)
+	rings = _s(rings)
 	var base := mb.vcount()
 	for j in rings + 1:
 		for i in segs + 1:
@@ -153,52 +172,57 @@ static func _cap(mb: MeshBuilder, c: Vector3, r: Vector3, front_cut: float, back
 			mb.tri_idx(a, a + 1, b, n)
 			mb.tri_idx(a + 1, b + 1, b, n)
 
-static func _build_mesh(f: bool, hair: String, hat: bool) -> ArrayMesh:
+static func _build_mesh(f: bool, hair: String, hat: bool, lod := 0) -> ArrayMesh:
+	_lod = lod
 	var mb := MeshBuilder.new()
 	mb.use_bones = true
 	var sh := 0.17 if f else 0.19     # shoulder half width
 	var hipw := 0.165 if f else 0.15
 	# pelvis / hips (pants)
 	_zone(mb, Z.HIPS); mb.bone = 1
-	mb.add_cylinder(Vector3(0, 0.86, 0), Vector3(0, 1.04, 0), hipw, hipw * 0.95, 12, true, 0.72)
+	mb.add_cylinder(Vector3(0, 0.86, 0), Vector3(0, 1.04, 0), hipw, hipw * 0.95, _s(12), true, 0.72)
 	var s := mb.vcount()
 	# abdomen (shirt)
 	_zone(mb, Z.SHIRT)
 	s = mb.vcount(); mb.bone = 2
-	mb.add_sphere(Vector3(0, 1.17, 0), Vector3(hipw * 1.02, 0.19, 0.112), 12, 7)
+	mb.add_sphere(Vector3(0, 1.17, 0), Vector3(hipw * 1.02, 0.19, 0.112), _s(12), _s(7))
 	_part_weights(mb, s, 2, 1, Vector3(0, 1.0, 0), 0.12)
 	# chest
 	s = mb.vcount(); mb.bone = 3
-	mb.add_sphere(Vector3(0, 1.335, 0), Vector3(sh * 0.98, 0.185, 0.12), 14, 8)
+	mb.add_sphere(Vector3(0, 1.335, 0), Vector3(sh * 0.98, 0.185, 0.12), _s(14), _s(8))
 	if f:
-		mb.add_sphere(Vector3(0.065, 1.30, -0.085), Vector3(0.065, 0.06, 0.055), 10, 6)
-		mb.add_sphere(Vector3(-0.065, 1.30, -0.085), Vector3(0.065, 0.06, 0.055), 10, 6)
+		mb.add_sphere(Vector3(0.065, 1.30, -0.085), Vector3(0.065, 0.06, 0.055), _s(10), _s(6))
+		mb.add_sphere(Vector3(-0.065, 1.30, -0.085), Vector3(0.065, 0.06, 0.055), _s(10), _s(6))
 	_part_weights(mb, s, 3, 2, Vector3(0, 1.18, 0), 0.12)
 	# shoulders
 	for sd: float in [1.0, -1.0]:
 		var ub := 6 if sd > 0 else 9
 		s = mb.vcount(); mb.bone = 3
 		_zone(mb, Z.UARM)
-		mb.add_sphere(Vector3(sh * sd * 0.95, 1.425, 0), Vector3(0.052, 0.05, 0.055), 10, 6)
+		mb.add_sphere(Vector3(sh * sd * 0.95, 1.425, 0), Vector3(0.052, 0.05, 0.055), _s(10), _s(6))
 		_part_weights(mb, s, 3, ub, Vector3(sh * sd, 1.43, 0), 0.08)
 	# neck & head
 	_limb(mb, Vector3(0, 1.47, 0.005), Vector3(0, 1.575, 0.01), 0.058, 0.052, 4, 3, Z.SKIN)
 	_zone(mb, Z.SKIN); mb.bone = 5
-	mb.add_sphere(Vector3(0, 1.685, 0.005), Vector3(0.088, 0.112, 0.102), 14, 10)
-	mb.add_sphere(Vector3(0, 1.632, -0.03), Vector3(0.07, 0.055, 0.072), 10, 6)   # jaw
-	mb.add_sphere(Vector3(0, 1.668, -0.094), Vector3(0.013, 0.026, 0.014), 6, 4)        # nose
-	mb.add_sphere(Vector3(0.088, 1.68, 0.01), Vector3(0.012, 0.025, 0.018), 6, 4)   # ears
-	mb.add_sphere(Vector3(-0.088, 1.68, 0.01), Vector3(0.012, 0.025, 0.018), 6, 4)
+	mb.add_sphere(Vector3(0, 1.685, 0.005), Vector3(0.088, 0.112, 0.102), _s(14), _s(10))
+	mb.add_sphere(Vector3(0, 1.632, -0.03), Vector3(0.07, 0.055, 0.072), _s(10), _s(6))   # jaw
+	if lod == 0:
+		mb.add_sphere(Vector3(0, 1.668, -0.094), Vector3(0.013, 0.026, 0.014), _s(6), _s(4))        # nose
+	if lod == 0:
+		mb.add_sphere(Vector3(0.088, 1.68, 0.01), Vector3(0.012, 0.025, 0.018), _s(6), _s(4))   # ears
+	if lod == 0:
+		mb.add_sphere(Vector3(-0.088, 1.68, 0.01), Vector3(0.012, 0.025, 0.018), _s(6), _s(4))
 	_zone(mb, Z.WHITE)
-	for sd2: float in [1.0, -1.0]:
-		mb.add_sphere(Vector3(0.033 * sd2, 1.703, -0.086), Vector3(0.014, 0.009, 0.006), 6, 4)
+	for sd2: float in ([1.0, -1.0] if lod == 0 else []):
+		mb.add_sphere(Vector3(0.033 * sd2, 1.703, -0.086), Vector3(0.014, 0.009, 0.006), _s(6), _s(4))
 	_zone(mb, Z.DARK)
 	for sd3: float in [1.0, -1.0]:
-		mb.add_sphere(Vector3(0.033 * sd3, 1.703, -0.091), Vector3(0.006, 0.006, 0.003), 5, 3)
+		mb.add_sphere(Vector3(0.033 * sd3, 1.703, -0.091), Vector3(0.006, 0.006, 0.003), _s(5), _s(3))
 	_zone(mb, Z.LIP)
-	mb.add_sphere(Vector3(0, 1.618, -0.093), Vector3(0.022, 0.007, 0.006), 6, 3)
+	if lod == 0:
+		mb.add_sphere(Vector3(0, 1.618, -0.093), Vector3(0.022, 0.007, 0.006), _s(6), _s(3))
 	_zone(mb, Z.HAIR)
-	for sd4: float in [1.0, -1.0]:
+	for sd4: float in ([1.0, -1.0] if lod == 0 else []):
 		mb.add_box_t(Transform3D(Basis().rotated(Vector3.FORWARD, 0.12 * sd4), Vector3(0.035 * sd4, 1.728, -0.094)), Vector3(0.03, 0.006, 0.006))
 	# hair styles
 	var hc := Vector3(0, 1.69, 0.008)
@@ -209,7 +233,7 @@ static func _build_mesh(f: bool, hair: String, hat: bool) -> ArrayMesh:
 			_cap(mb, hc + Vector3(0, 0.01, 0), Vector3(0.106, 0.13, 0.118), 0.8, 1.8)
 			for k in 10:
 				var a := TAU * k / 10.0
-				mb.add_sphere(hc + Vector3(cos(a) * 0.085, 0.06, sin(a) * 0.09 + 0.01), Vector3(0.04, 0.04, 0.04), 6, 4)
+				mb.add_sphere(hc + Vector3(cos(a) * 0.085, 0.06, sin(a) * 0.09 + 0.01), Vector3(0.04, 0.04, 0.04), _s(6), _s(4))
 		"long":
 			_cap(mb, hc, Vector3(0.1, 0.123, 0.113), 0.75, 1.9)
 			mb.add_box_t(Transform3D(Basis(), Vector3(0, 1.55, 0.075)), Vector3(0.18, 0.28, 0.05))
@@ -217,7 +241,7 @@ static func _build_mesh(f: bool, hair: String, hat: bool) -> ArrayMesh:
 				mb.add_box_t(Transform3D(Basis(), Vector3(0.085 * sd5, 1.6, 0.02)), Vector3(0.03, 0.2, 0.1))
 		"bun":
 			_cap(mb, hc, Vector3(0.097, 0.121, 0.111), 0.75, 1.75)
-			mb.add_sphere(Vector3(0, 1.76, 0.09), Vector3(0.05, 0.05, 0.05), 8, 5)
+			mb.add_sphere(Vector3(0, 1.76, 0.09), Vector3(0.05, 0.05, 0.05), _s(8), _s(5))
 	if hat:
 		_zone(mb, Z.HAT)
 		_cap(mb, hc + Vector3(0, 0.015, 0), Vector3(0.105, 0.12, 0.118), 1.2, 1.25)
@@ -232,8 +256,8 @@ static func _build_mesh(f: bool, hair: String, hat: bool) -> ArrayMesh:
 		_limb(mb, el, wr, 0.044 if not f else 0.038, 0.034 if not f else 0.03, ua + 1, ua, Z.FARM)
 		_zone(mb, Z.SKIN)
 		s = mb.vcount(); mb.bone = ua + 2
-		mb.add_sphere(wr + Vector3(0, -0.075, 0), Vector3(0.028, 0.07, 0.045), 8, 5)
-		mb.add_sphere(wr + Vector3(-0.0 * sd6, -0.05, -0.04), Vector3(0.015, 0.035, 0.015), 5, 3)
+		mb.add_sphere(wr + Vector3(0, -0.075, 0), Vector3(0.028, 0.07, 0.045), _s(8), _s(5))
+		mb.add_sphere(wr + Vector3(-0.0 * sd6, -0.05, -0.04), Vector3(0.015, 0.035, 0.015), _s(5), _s(3))
 		_part_weights(mb, s, ua + 2, ua + 1, wr, 0.04)
 	# legs
 	for sd7: float in [1.0, -1.0]:
@@ -241,11 +265,11 @@ static func _build_mesh(f: bool, hair: String, hat: bool) -> ArrayMesh:
 		var hip := Vector3(0.095 * sd7, 0.9, 0)
 		var kn := Vector3(0.095 * sd7, 0.5, -0.01)
 		var an := Vector3(0.095 * sd7, 0.09, 0.0)
-		_limb(mb, hip, kn, 0.088 if not f else 0.085, 0.058, th, 1, Z.THIGH, 10)
-		_limb(mb, kn, an, 0.056, 0.04, th + 1, th, Z.SHIN, 8)
+		_limb(mb, hip, kn, 0.088 if not f else 0.085, 0.058, th, 1, Z.THIGH, _s(10))
+		_limb(mb, kn, an, 0.056, 0.04, th + 1, th, Z.SHIN, _s(8))
 		_zone(mb, Z.SHOE)
 		s = mb.vcount(); mb.bone = th + 2
-		mb.add_sphere(Vector3(0.095 * sd7, 0.055, -0.05), Vector3(0.05, 0.055, 0.13), 8, 5)
+		mb.add_sphere(Vector3(0.095 * sd7, 0.055, -0.05), Vector3(0.05, 0.055, 0.13), _s(8), _s(5))
 		mb.add_box(Vector3(0.095 * sd7 - 0.05, 0.0, -0.17), Vector3(0.095 * sd7 + 0.05, 0.025, 0.07))
 		_part_weights(mb, s, th + 2, th + 1, an, 0.05)
 	return mb.commit()

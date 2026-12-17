@@ -20,6 +20,16 @@ var chunk_roots := {}
 var occluders: Array[OccluderInstance3D] = []
 var chunk_data := {}
 var landmarks: Landmarks
+## --- city streaming: only districts around the camera/player (and AI-driven cars) are built;
+## far ones are freed (meshes, collision, occluders). The far skyline is covered by the HLOD.
+var city_root: Node3D
+var built := {}             # key -> {"node", "col", "meshes", "occ"}
+var stream_enabled := true
+var _queue: Array[Vector2i] = []
+var _in_progress := {}      # key being built in the background (at most one)
+var _epoch := 0
+var _stream_t := 0.0
+var stats := {"built": 0, "unloaded": 0, "max_build_ms": 0.0, "total_build_ms": 0.0}
 
 func _exit_tree() -> void:
 	for c in colliders:
@@ -214,20 +224,113 @@ func _build_city_chunks() -> void:
 		var b: Dictionary = gen.buildings[i]
 		var ctr2 := (b["rect"] as Rect2).get_center()
 		add.call(_chunk_key(ctr2.x, ctr2.y), "buildings", i)
-	var root := Node3D.new()
-	root.name = "City"
-	add_child(root)
+	city_root = Node3D.new()
+	city_root.name = "City"
+	add_child(city_root)
 	chunk_data = by_chunk
-	var keys := by_chunk.keys()
-	var done := 0
-	var t_last := Time.get_ticks_msec()
-	for k in keys:
-		_build_chunk(root, k, by_chunk[k])
-		done += 1
-		if Time.get_ticks_msec() - t_last > 60:
-			t_last = Time.get_ticks_msec()
-			progress.emit(0.50 + 0.28 * float(done) / keys.size(), "Улицы и кварталы... %d/%d" % [done, keys.size()])
-			await get_tree().process_frame
+	print("[world] city: %d chunks, streamed around the player" % by_chunk.size())
+
+## distance (XZ) from a point to a city chunk's square
+static func chunk_dist(k: Vector2i, p: Vector3) -> float:
+	var x0 := k.x * WorldGen.CHUNK
+	var z0 := k.y * WorldGen.CHUNK
+	var dx := maxf(maxf(x0 - p.x, p.x - (x0 + WorldGen.CHUNK)), 0.0)
+	var dz := maxf(maxf(z0 - p.z, p.z - (z0 + WorldGen.CHUNK)), 0.0)
+	return sqrt(dx * dx + dz * dz)
+
+func load_radius() -> float:
+	return maxf(Settings.draw_distance(), 300.0) + 180.0
+
+## Builds every chunk around `pos` right now (loading screen, teleports).
+func force_load(pos: Vector3, radius := -1.0) -> void:
+	if chunk_data.is_empty():
+		return
+	var r := load_radius() if radius < 0.0 else radius
+	_epoch += 1   # abort a chunk that is being built in the background
+	_in_progress.clear()
+	var keys: Array = []
+	for k in chunk_data.keys():
+		if not built.has(k):
+			var d := chunk_dist(k, pos)
+			if d < r:
+				keys.append([d, k])
+	keys.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
+	for e in keys:
+		_build_chunk(city_root, e[1], chunk_data[e[1]], 0)
+	_queue.clear()
+	_stream_t = 0.0
+
+func _process(delta: float) -> void:
+	if not stream_enabled or chunk_data.is_empty():
+		return
+	_stream_t -= delta
+	if _stream_t <= 0.0:
+		_stream_t = 0.35
+		_update_stream()
+	if _in_progress.is_empty() and not _queue.is_empty():
+		_build_next()
+
+func _stream_points() -> Array:
+	var pts: Array = []
+	var cam := get_viewport().get_camera_3d()
+	if cam:
+		pts.append(cam.global_position)
+	var pl := get_tree().get_first_node_in_group("player") as Node3D
+	if pl:
+		pts.append(pl.global_position)
+	return pts
+
+func _update_stream() -> void:
+	var main := _stream_points()
+	if main.is_empty():
+		return
+	# AI-driven cars (police chases, race rivals, mission cars) keep collision around them
+	var ai_pts: Array = []
+	for v in get_tree().get_nodes_in_group("vehicles"):
+		var veh := v as Vehicle
+		if veh and veh.mode == Vehicle.Mode.DRIVEN and (veh.ai != null or veh.npc_driver):
+			ai_pts.append(veh.global_position)
+	var R := load_radius()
+	var want: Array = []
+	for k in chunk_data.keys():
+		var d := INF
+		for p in main:
+			d = minf(d, chunk_dist(k, p))
+		var dai := INF
+		for p in ai_pts:
+			dai = minf(dai, chunk_dist(k, p))
+		if built.has(k):
+			if d > R + 220.0 and dai > 380.0:
+				_unload_chunk(k)
+		elif d < R or dai < 160.0:
+			want.append([minf(d, dai + 200.0), k])
+	want.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
+	_queue.clear()
+	for e in want:
+		_queue.append(e[1])
+
+func _build_next() -> void:
+	var k: Vector2i = _queue.pop_front()
+	if built.has(k) or not chunk_data.has(k):
+		return
+	_in_progress[k] = true
+	var budget := 1500 if Settings.is_lowend() else 2500
+	await _build_chunk(city_root, k, chunk_data[k], budget)
+	_in_progress.erase(k)
+
+func _unload_chunk(k: Vector2i) -> void:
+	var c: Dictionary = built[k]
+	built.erase(k)
+	chunk_roots.erase(k)
+	for mi in c["meshes"]:
+		near_instances.erase(mi)
+	if c["occ"] != null:
+		occluders.erase(c["occ"])
+	var col: StaticCollider = c["col"]
+	col.free_all()
+	colliders.erase(col)
+	(c["node"] as Node).queue_free()
+	stats["unloaded"] = int(stats["unloaded"]) + 1
 
 func _add_mesh(parent: Node3D, mb: MeshBuilder, mat: Material, origin: Vector3, shadow := true, near := true) -> MeshInstance3D:
 	if mb.is_empty():
@@ -245,11 +348,15 @@ func _add_mesh(parent: Node3D, mb: MeshBuilder, mat: Material, origin: Vector3, 
 		near_instances.append(mi)
 	return mi
 
-func _build_chunk(root: Node3D, key: Vector2i, data: Dictionary) -> void:
+## Builds one city chunk. With budget_usec > 0 the work is spread over several frames
+## (returns false if it was aborted by force_load); with 0 it runs synchronously.
+func _build_chunk(root: Node3D, key: Vector2i, data: Dictionary, budget_usec := 0) -> bool:
+	var epoch := _epoch
+	var t_begin := Time.get_ticks_usec()
+	var t0 := t_begin
+	var work_us := 0
 	var node := Node3D.new()
 	node.name = "C_%d_%d" % [key.x, key.y]
-	root.add_child(node)
-	chunk_roots[key] = node
 	var origin := Vector3((key.x + 0.5) * WorldGen.CHUNK, WorldGen.CITY_Y, (key.y + 0.5) * WorldGen.CHUNK)
 	var col := new_collider(node)
 	var roads := MeshBuilder.new()
@@ -262,26 +369,65 @@ func _build_chunk(root: Node3D, key: Vector2i, data: Dictionary) -> void:
 	var pools := MeshBuilder.new()
 	var occ_v := PackedVector3Array()
 	var occ_i := PackedInt32Array()
+	var items: Array = []
 	for e in data["edges"]:
-		_road_edge(roads, deco, col, e)
+		items.append([0, e])
 	for n in data["nodes"]:
-		_road_node(roads, n)
+		items.append([1, n])
 	for cell in data["cells"]:
-		_cell_slab(ground, col, cell)
+		items.append([2, cell])
 	for bi in data["buildings"]:
-		_building(bld, deco, pools, col, gen.buildings[bi], occ_v, occ_i)
-	_add_mesh(node, roads, Mats.get_mat("road"), origin, false)
-	_add_mesh(node, ground, Mats.get_mat("ground"), origin, false)
-	_add_mesh(node, bld, Mats.get_mat("building"), origin, true)
-	_add_mesh(node, deco, Mats.get_mat("vcolor"), origin, true)
-	_add_mesh(node, pools, Mats.get_mat("water_pool"), origin, false)
+		items.append([3, bi])
+	for it in items:
+		match int(it[0]):
+			0: _road_edge(roads, deco, col, int(it[1]))
+			1: _road_node(roads, int(it[1]))
+			2: _cell_slab(ground, col, it[1])
+			3: _building(bld, deco, pools, col, gen.buildings[int(it[1])], occ_v, occ_i)
+		if budget_usec > 0 and Time.get_ticks_usec() - t0 > budget_usec:
+			work_us += Time.get_ticks_usec() - t0
+			await get_tree().process_frame
+			t0 = Time.get_ticks_usec()
+			if epoch != _epoch or built.has(key) or not is_inside_tree():
+				col.free_all()
+				colliders.erase(col)
+				node.free()
+				return false
+	root.add_child(node)
+	chunk_roots[key] = node
+	var meshes: Array = []
+	for m in [_add_mesh(node, roads, Mats.get_mat("road"), origin, false), _add_mesh(node, ground, Mats.get_mat("ground"), origin, false),
+			_add_mesh(node, bld, Mats.get_mat("building"), origin, true), _add_mesh(node, deco, Mats.get_mat("vcolor"), origin, true),
+			_add_mesh(node, pools, Mats.get_mat("water_pool"), origin, false)]:
+		if m != null:
+			meshes.append(m)
+	var oi: OccluderInstance3D = null
 	if not occ_i.is_empty():
-		var oi := OccluderInstance3D.new()
+		oi = OccluderInstance3D.new()
 		var ao := ArrayOccluder3D.new()
 		ao.set_arrays(occ_v, occ_i)
 		oi.occluder = ao
 		node.add_child(oi)
 		occluders.append(oi)
+	built[key] = {"node": node, "col": col, "meshes": meshes, "occ": oi}
+	_apply_chunk_settings(meshes, oi)
+	work_us += Time.get_ticks_usec() - t0
+	stats["built"] = int(stats["built"]) + 1
+	stats["total_build_ms"] = float(stats["total_build_ms"]) + work_us / 1000.0
+	stats["max_build_ms"] = maxf(float(stats["max_build_ms"]), work_us / 1000.0 if budget_usec == 0 else float(budget_usec) / 1000.0)
+	return true
+
+func _apply_chunk_settings(meshes: Array, oi: OccluderInstance3D) -> void:
+	var dd := Settings.draw_distance()
+	var so := int(Settings.g("shadow_quality"))
+	for gi in meshes:
+		var g := gi as GeometryInstance3D
+		g.visibility_range_end = dd
+		g.visibility_range_end_margin = 30.0
+		if g.has_meta("shadow"):
+			g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if so > 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if oi:
+		oi.visible = bool(Settings.g("occlusion_culling"))
 
 # ----------------------------------------------------------------- roads
 func _edge_sloped(ed: Dictionary) -> bool:

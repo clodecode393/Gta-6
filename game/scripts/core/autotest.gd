@@ -38,6 +38,10 @@ func _ready() -> void:
 		"profile": await _profile()
 		"orient": await _orient()
 		"reverse": await _reverse_test()
+		"perfgpu": await _perfgpu()
+		"stream": await _stream_test()
+		"dynres": await _dynres_test()
+		"leak": await _leak_test()
 	print("==== AUTOTEST RESULTS ====")
 	var fails := 0
 	for r in results:
@@ -307,6 +311,139 @@ func _perf() -> void:
 	print("PERF static memory %d MB, video %d MB" % [OS.get_static_memory_usage() / 1048576, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576])
 	_check("perf_measured", n > 0, "process %.2f ms + physics %.2f ms per frame" % [proc / n, phys / n])
 
+# ---------------------------------------------------------------- city streaming
+func _mem() -> String:
+	return "RAM %d MB, VRAM %d MB, nodes %d, objects %d" % [OS.get_static_memory_usage() / 1048576,
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576,
+		int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)), int(Performance.get_monitor(Performance.OBJECT_COUNT))]
+
+func _stream_test() -> void:
+	var b := w.builder
+	var pl := w.player
+	var total := b.chunk_data.size()
+	print("STREAM start: %d of %d chunks built, %s" % [b.built.size(), total, _mem()])
+	_check("stream_partial_load", b.built.size() < total, "%d / %d chunks at start" % [b.built.size(), total])
+	var k0 := Vector2i(floori(pl.global_position.x / WorldGen.CHUNK), floori(pl.global_position.z / WorldGen.CHUNK))
+	_check("stream_player_chunk_built", not b.chunk_data.has(k0) or b.built.has(k0), str(k0))
+	# fast drive across the whole city (~180 km/h) without teleports: streaming must keep up
+	pl.process_mode = Node.PROCESS_MODE_DISABLED
+	var path := [Vector3(-2600, 0, 300), Vector3(-300, 0, 400), Vector3(400, 0, -300), Vector3(1500, 0, 200), Vector3(800, 0, 1500), Vector3(-1200, 0, 1200)]
+	var spd := 50.0
+	var misses := 0
+	var samples := 0
+	var worst := 0.0
+	var slow := 0
+	var frames := 0
+	var near_ok := 0
+	var near_n := 0
+	var max_built := 0
+	for i in path.size() - 1:
+		var a: Vector3 = path[i]
+		var c: Vector3 = path[i + 1]
+		var dist := a.distance_to(c)
+		var t := 0.0
+		var t_s := 0.0
+		while t < dist / spd:
+			await get_tree().process_frame
+			var dt := get_process_delta_time()
+			t += dt
+			t_s += dt
+			frames += 1
+			worst = maxf(worst, dt * 1000.0)
+			if dt > 1.0 / 30.0:
+				slow += 1
+			var p := a.lerp(c, clampf(t * spd / dist, 0.0, 1.0))
+			p.y = w.gen.height_at(p.x, p.z) + 2.0
+			pl.global_position = p
+			if t_s > 0.5:
+				t_s = 0.0
+				max_built = maxi(max_built, b.built.size())
+				var k := Vector2i(floori(p.x / WorldGen.CHUNK), floori(p.z / WorldGen.CHUNK))
+				if b.chunk_data.has(k):
+					samples += 1
+					if not b.built.has(k):
+						misses += 1
+				for kk in b.chunk_data.keys():
+					if WorldBuilder.chunk_dist(kk, p) < 150.0:
+						near_n += 1
+						if b.built.has(kk):
+							near_ok += 1
+	pl.process_mode = Node.PROCESS_MODE_INHERIT
+	print("STREAM drive: %d frames, worst frame %.1f ms, frames slower than 30 fps: %d, built %d unloaded %d, max loaded %d, build max %.1f ms avg %.1f ms" % [
+		frames, worst, slow, int(b.stats["built"]), int(b.stats["unloaded"]), max_built, float(b.stats["max_build_ms"]),
+		float(b.stats["total_build_ms"]) / maxf(float(b.stats["built"]), 1.0)])
+	_check("stream_keeps_up", misses <= maxi(1, samples / 20), "player chunk missing in %d of %d samples" % [misses, samples])
+	_check("stream_near_loaded", near_n == 0 or float(near_ok) / near_n > 0.9, "%d / %d chunks within 150 m loaded" % [near_ok, near_n])
+	_check("stream_unloads", int(b.stats["unloaded"]) > 0 and max_built < total, "unloaded %d, max loaded %d of %d" % [int(b.stats["unloaded"]), max_built, total])
+	print("STREAM after drive: %d chunks built, %s" % [b.built.size(), _mem()])
+	# teleport far away: ground and buildings must be there immediately
+	w.teleport(Vector3(1200, 6, -900), 0.0)
+	await _frames(2)
+	var g := GameWorld.ground_at(Vector3(1200, 40, -900))
+	var kt := Vector2i(floori(1200.0 / WorldGen.CHUNK), floori(-900.0 / WorldGen.CHUNK))
+	_check("stream_teleport_loaded", not b.chunk_data.has(kt) or b.built.has(kt), "ground %.1f" % g)
+	_check("stream_teleport_ground", not is_nan(g), "ground %.1f" % g)
+	await _secs(3.0)
+	_check("stream_player_not_fallen", pl.global_position.y > g - 3.0, "y %.1f ground %.1f" % [pl.global_position.y, g])
+	# raising draw distance streams more chunks in
+	var before := b.built.size()
+	Settings.set_value("draw_distance", 4)
+	await _secs(12.0)
+	_check("stream_draw_distance_up", b.built.size() > before, "%d -> %d" % [before, b.built.size()])
+	Settings.set_value("draw_distance", 1)
+	await _secs(2.0)
+	# reference: what the old "build everything" approach costs
+	var tl := Time.get_ticks_msec()
+	b.force_load(Vector3.ZERO, 99999.0)
+	print("STREAM all chunks forced: %d built in %d ms, %s" % [b.built.size(), Time.get_ticks_msec() - tl, _mem()])
+
+## Loads/unloads districts repeatedly (teleports around the city) and checks memory returns to the same level.
+func _leak_test() -> void:
+	var spots := [Vector3(-150, 5, 410), Vector3(1500, 5, 200), Vector3(-2450, 5, 650), Vector3(1200, 5, -900), Vector3(-1200, 5, 1200)]
+	var ram: Array = []
+	var nodes: Array = []
+	for lap in 4:
+		for p in spots:
+			w.teleport(p, 0.0)
+			await _secs(1.5)
+		w.teleport(spots[0], 0.0)
+		await _secs(4.0)
+		ram.append(OS.get_static_memory_usage() / 1048576)
+		nodes.append(int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)))
+		print("LEAK lap %d: %s, chunks %d (built %d, unloaded %d)" % [lap, _mem(), w.builder.built.size(), int(w.builder.stats["built"]), int(w.builder.stats["unloaded"])])
+	_check("leak_ram_stable", int(ram[3]) - int(ram[1]) < 25, "RAM by lap %s MB" % str(ram))
+	_check("leak_nodes_stable", int(nodes[3]) - int(nodes[1]) < 150, "nodes by lap %s" % str(nodes))
+
+func _dynres_test() -> void:
+	Settings.dyn_allowed = true
+	Settings.set_value("dynamic_resolution", true, false)
+	w.teleport(Vector3(-150, 5, 410), 0.0)
+	await _secs(1.0)
+	var f0 := await _measure_frames(60)
+	Settings.dyn_allowed = true
+	var t := 0.0
+	while t < 12.0:
+		await get_tree().process_frame
+		t += get_process_delta_time()
+	var f1 := await _measure_frames_dyn(60)
+	print("DYNRES fixed scale %.2f: %.1f fps  ->  dynamic scale %.2f: %.1f fps" % [float(Settings.g("render_scale")), 1000.0 / float(f0["frame"]),
+		Settings.effective_render_scale(), 1000.0 / float(f1["frame"])])
+	_check("dynres_lowers_scale_when_slow", Settings.dyn_scale < 1.0 or float(f0["frame"]) < 18.0, "scale %.2f" % Settings.effective_render_scale())
+	Settings.set_value("dynamic_resolution", false, false)
+	await _frames(3)
+	_check("dynres_off_restores", is_equal_approx(Settings.dyn_scale, 1.0), "scale %.2f" % Settings.effective_render_scale())
+
+func _measure_frames_dyn(n: int) -> Dictionary:
+	var ft := 0.0
+	await get_tree().process_frame
+	var t_last := Time.get_ticks_usec()
+	for k in n:
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		ft += (now - t_last) / 1000.0
+		t_last = now
+	return {"frame": ft / n}
+
 func _mission() -> void:
 	var pl := w.player
 	await _secs(4.0)
@@ -493,7 +630,9 @@ func _orient() -> void:
 		_check("exited_%s_stays_still" % model, v.global_position.distance_to(x0) < 0.5, "moved %.2f m" % v.global_position.distance_to(x0))
 		v.queue_free()
 		await _secs(0.3)
-	# traffic cars drive nose-first
+	# traffic cars drive nose-first (checked on a busy downtown street)
+	w.teleport(Vector3(-150, 5, 410), 0.0)
+	await _secs(6.0)
 	var ok_t := 0
 	var tot_t := 0
 	var tpos := {}
@@ -511,6 +650,8 @@ func _orient() -> void:
 			ok_t += 1
 	_check("traffic_nose_first", tot_t > 0 and ok_t == tot_t, "%d / %d moving cars" % [ok_t, tot_t])
 	# police car told to stop must not reverse
+	w.teleport(pos - d * 10.0, 0.0)
+	await _secs(0.5)
 	var pc := w.spawner.spawn("police", pos + d * 60.0, yaw, Vehicle.Mode.DRIVEN)
 	pc.npc_driver = true
 	var ai := VehicleAI.new()
@@ -542,3 +683,117 @@ func _reverse_test() -> void:
 		pl.exit_vehicle(true)
 		v.queue_free()
 		await _secs(0.3)
+
+# ---------------------------------------------------------------- render profiling
+func _measure_frames(n: int) -> Dictionary:
+	Settings.dyn_allowed = false
+	var vp := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	var ft := 0.0
+	var rc := 0.0
+	var rg := 0.0
+	var sc := 0.0
+	var ph := 0.0
+	var dc := 0
+	var pr := 0
+	var ob := 0
+	var worst := 0.0
+	await get_tree().process_frame
+	var t_last := Time.get_ticks_usec()
+	for k in n:
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		var f := (now - t_last) / 1000.0
+		t_last = now
+		ft += f
+		worst = maxf(worst, f)
+		rc += RenderingServer.viewport_get_measured_render_time_cpu(vp)
+		rg += RenderingServer.viewport_get_measured_render_time_gpu(vp)
+		sc += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+		ph += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+		dc += RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+		pr += RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+		ob += RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME)
+	return {"frame": ft / n, "worst": worst, "rcpu": rc / n, "rgpu": rg / n, "proc": sc / n, "phys": ph / n, "draws": dc / n, "prims": pr / n, "objs": ob / n}
+
+func _fmt_m(name: String, m: Dictionary) -> String:
+	return "%-26s frame %6.1f ms (%5.1f fps) worst %6.1f | render cpu %5.1f gpu %6.1f | scripts %4.1f phys %4.1f | draws %4d objs %4d tris %5dk" % [
+		name, m["frame"], 1000.0 / maxf(float(m["frame"]), 0.01), m["worst"], m["rcpu"], m["rgpu"], m["proc"], m["phys"], m["draws"], m["objs"], int(m["prims"]) / 1000]
+
+func _view(pos: Vector3, yaw: float, pitch: float) -> void:
+	var pl := w.player
+	w.teleport(pos, yaw)
+	pl.yaw = yaw
+	pl.pitch = pitch
+	pl._mouse_idle = 0.0
+	await _secs(2.5)
+
+func _perfgpu() -> void:
+	var views := [["street_downtown", Vector3(-150, 5, 120), 0.0, -0.1], ["street_midtown", Vector3(900, 5, 300), PI * 0.5, -0.1],
+		["suburbs", Vector3(-2450, 5, 650), 0.0, -0.15], ["forest_mountain", Vector3(-600, 5, -2300), PI * 0.5, -0.05],
+		["beach", Vector3(2150, 5, -300), -PI * 0.5, -0.1]]
+	print("PERFGPU preset=%s renderer=%s res=%s" % [Settings.g("preset"), Settings.current_renderer, str(get_viewport().get_visible_rect().size)])
+	for tod in ([] if OS.get_environment("PERF_BREAKDOWN_ONLY") != "" else [[13.0, "day"], [22.5, "night"]]):
+		Game.time_hours = tod[0]
+		for v in views:
+			await _view(v[1], v[2], v[3])
+			print("PERFGPU " + _fmt_m(String(v[0]) + "_" + String(tod[1]), await _measure_frames(90)))
+	if OS.get_environment("PERF_VIEWS_ONLY") != "":
+		_check("perfgpu_done", true)
+		return
+	# feature cost breakdown at the downtown street, day
+	Game.time_hours = 13.0
+	await _view(Vector3(-150, 5, 120), 0.0, -0.1)
+	var base := await _measure_frames(90)
+	print("PERFGPU " + _fmt_m("BASE", base))
+	var toggles := {
+		"no_sky_updates": [func() -> void: w.sky.process_mode = Node.PROCESS_MODE_DISABLED, func() -> void: w.sky.process_mode = Node.PROCESS_MODE_INHERIT],
+		"no_shadows": [func() -> void: w.sky.sun.shadow_enabled = false, func() -> void: w.sky.apply_settings()],
+		"no_detail_props": [func() -> void: _toggle_children(w.streamer, false, "D_"), func() -> void: _toggle_children(w.streamer, true, "D_")],
+		"no_far_forest": [func() -> void: w.streamer.get_node("FarForest").visible = false, func() -> void: w.streamer.get_node("FarForest").visible = true],
+		"no_hlod": [func() -> void: w.builder.get_node("HLOD").visible = false, func() -> void: w.builder.get_node("HLOD").visible = true],
+		"no_city_chunks": [func() -> void: w.builder.get_node("City").visible = false, func() -> void: w.builder.get_node("City").visible = true],
+		"no_terrain": [func() -> void: w.builder.get_node("Terrain").visible = false, func() -> void: w.builder.get_node("Terrain").visible = true],
+		"no_water": [func() -> void: w.builder.water.visible = false, func() -> void: w.builder.water.visible = true],
+		"no_peds": [func() -> void: w.peds.visible = false, func() -> void: w.peds.visible = true],
+		"no_traffic": [func() -> void: w.traffic.visible = false, func() -> void: w.traffic.visible = true],
+		"no_landmarks": [func() -> void: w.builder.landmarks.visible = false, func() -> void: w.builder.landmarks.visible = true],
+		"no_glow_fog": [func() -> void:
+				w.sky.env.glow_enabled = false
+				w.sky.env.fog_enabled = false, func() -> void:
+				w.sky.env.fog_enabled = true
+				w.sky.apply_settings()],
+		"no_hud": [func() -> void: w.hud.visible = false, func() -> void: w.hud.visible = true],
+		"half_resolution": [func() -> void: get_viewport().scaling_3d_scale = 0.5, func() -> void: Settings.apply()],
+		"flat_building_shader": [func() -> void: _swap_shader("building", true), func() -> void: _swap_shader("building", false)],
+		"flat_terrain_shader": [func() -> void: _swap_shader("terrain", true), func() -> void: _swap_shader("terrain", false)],
+		"flat_road_ground": [func() -> void:
+				_swap_shader("road", true)
+				_swap_shader("ground", true), func() -> void:
+				_swap_shader("road", false)
+				_swap_shader("ground", false)],
+	}
+	for k in toggles.keys():
+		(toggles[k][0] as Callable).call()
+		await _secs(0.5)
+		var m := await _measure_frames(60)
+		print("PERFGPU " + _fmt_m(k, m) + "   saves %.1f ms" % (float(base["frame"]) - float(m["frame"])))
+		(toggles[k][1] as Callable).call()
+		await _secs(0.3)
+	_check("perfgpu_done", true, "")
+
+var _orig_shaders := {}
+func _swap_shader(mat_name: String, flat: bool) -> void:
+	var m := Mats.get_mat(mat_name) as ShaderMaterial
+	if flat:
+		_orig_shaders[mat_name] = m.shader
+		var sh := Shader.new()
+		sh.code = "shader_type spatial;\nvoid fragment(){ ALBEDO = vec3(0.5); ROUGHNESS = 0.8; }"
+		m.shader = sh
+	elif _orig_shaders.has(mat_name):
+		m.shader = _orig_shaders[mat_name]
+
+func _toggle_children(n: Node, vis: bool, prefix: String) -> void:
+	for c in n.get_children():
+		if c is Node3D and String(c.name).begins_with(prefix):
+			(c as Node3D).visible = vis

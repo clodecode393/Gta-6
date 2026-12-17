@@ -4,6 +4,7 @@ shader_type spatial;
 render_mode diffuse_lambert;
 
 global uniform float wetness;
+global uniform float gfx_quality;
 uniform sampler2D asphalt_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D asphalt_n : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D noise_tex : hint_default_white, filter_linear_mipmap, repeat_enable;
@@ -24,7 +25,8 @@ void fragment() {
 	float width = COLOR.r * 40.0;
 	float len = UV2.y;
 	vec3 base = texture(asphalt_tex, wpos.xz * 0.12).rgb;
-	vec4 nz = texture(noise_tex, wpos.xz * 0.004);
+	bool cheap = gfx_quality < 0.5;
+	vec4 nz = cheap ? vec4(0.5) : texture(noise_tex, wpos.xz * 0.004);
 	base *= 0.85 + 0.3 * nz.r;
 	float white = 0.0;
 	float yellow = 0.0;
@@ -67,14 +69,16 @@ void fragment() {
 	}
 	float paint = clamp(white + yellow, 0.0, 1.0);
 	vec3 paintc = mix(vec3(0.92), vec3(0.95, 0.75, 0.15), clamp(yellow, 0.0, 1.0));
-	paint *= 0.75 + 0.25 * texture(noise_tex, wpos.xz * 0.15).b;
+	if (!cheap) { paint *= 0.75 + 0.25 * texture(noise_tex, wpos.xz * 0.15).b; }
 	vec3 col = mix(base, paintc, paint);
 	// wet roads: darker, glossy, with puddles
-	float puddle = smoothstep(0.55, 0.7, nz.g + texture(noise_tex, wpos.xz * 0.02).r * 0.3) * wetness;
+	float puddle = cheap ? 0.0 : smoothstep(0.55, 0.7, nz.g + texture(noise_tex, wpos.xz * 0.02).r * 0.3) * wetness;
 	col *= 1.0 - wetness * 0.35;
 	ALBEDO = col;
 	ROUGHNESS = mix(mix(0.85, 0.35, wetness), 0.04, puddle);
 	SPECULAR = 0.5;
-	NORMAL_MAP = mix(texture(asphalt_n, wpos.xz * 0.12).rgb, vec3(0.5, 0.5, 1.0), puddle);
-	NORMAL_MAP_DEPTH = 0.6;
+	if (!cheap) {
+		NORMAL_MAP = mix(texture(asphalt_n, wpos.xz * 0.12).rgb, vec3(0.5, 0.5, 1.0), puddle);
+		NORMAL_MAP_DEPTH = 0.6;
+	}
 }

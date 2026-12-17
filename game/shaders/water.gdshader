@@ -5,6 +5,7 @@ global uniform float water_time;
 global uniform float wave_height;
 global uniform float wetness;
 global uniform float night_factor;
+global uniform float gfx_quality;
 uniform sampler2D height_tex : filter_linear, repeat_disable;
 uniform sampler2D noise_tex : hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform float world_half = 3200.0;
@@ -41,14 +42,17 @@ void fragment() {
 	float ground = texture(height_tex, huv).r;
 	float depth = max(wpos.y - ground, 0.0);
 	// detail normals from scrolling noise
-	vec2 n1 = texture(noise_tex, p * 0.02 + vec2(water_time * 0.01, water_time * 0.007)).rg - 0.5;
-	vec2 n2 = texture(noise_tex, p * 0.05 - vec2(water_time * 0.013, -water_time * 0.009)).gb - 0.5;
-	vec2 nn = (n1 + n2 * 0.6) * (0.35 + wave_height * 0.4) * detail;
-	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(nn.x, 0.0, nn.y, 0.0)).xyz);
+	bool cheap = gfx_quality < 0.5;
+	if (!cheap) {
+		vec2 n1 = texture(noise_tex, p * 0.02 + vec2(water_time * 0.01, water_time * 0.007)).rg - 0.5;
+		vec2 n2 = texture(noise_tex, p * 0.05 - vec2(water_time * 0.013, -water_time * 0.009)).gb - 0.5;
+		vec2 nn = (n1 + n2 * 0.6) * (0.35 + wave_height * 0.4) * detail;
+		NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(nn.x, 0.0, nn.y, 0.0)).xyz);
+	}
 	float shallow = 1.0 - smoothstep(0.0, 6.0, depth);
 	vec3 col = mix(deep_color, shallow_color, shallow * 0.8);
-	float foam = (1.0 - smoothstep(0.0, 1.2, depth)) * (0.6 + 0.4 * texture(noise_tex, p * 0.08 + water_time * 0.02).b);
-	foam += smoothstep(0.35, 0.7, foam_v / max(wave_height, 0.01)) * 0.25 * texture(noise_tex, p * 0.05).b;
+	float foam = (1.0 - smoothstep(0.0, 1.2, depth)) * (cheap ? 0.8 : (0.6 + 0.4 * texture(noise_tex, p * 0.08 + water_time * 0.02).b));
+	if (!cheap) { foam += smoothstep(0.35, 0.7, foam_v / max(wave_height, 0.01)) * 0.25 * texture(noise_tex, p * 0.05).b; }
 	col = mix(col, vec3(0.9, 0.95, 0.95), clamp(foam, 0.0, 1.0));
 	col *= 1.0 - night_factor * 0.5;
 	ALBEDO = col;

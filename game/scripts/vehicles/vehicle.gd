@@ -475,7 +475,6 @@ func _handle_impacts(delta: float) -> void:
 	_deform_cd = maxf(0.0, _deform_cd - delta)
 	var dv := (linear_velocity - _prev_vel).length()
 	for c in _contacts:
-		var obj: Object = c[0]
 		var oid: int = c[1]
 		if streamer and streamer.is_prop_body(oid):
 			if _prev_vel.length() > 4.0:
@@ -484,8 +483,11 @@ func _handle_impacts(delta: float) -> void:
 					linear_velocity = _prev_vel * 0.88
 					angular_velocity *= 0.5
 					dv = 0.0
-		elif obj is Vehicle:
-			var other := obj as Vehicle
+		else:
+			# the collider may have been freed since the contact was recorded (streamed-out district, removed car)
+			var other := instance_from_id(oid) as Vehicle
+			if other == null:
+				continue
 			if other.mode == Mode.TRAFFIC or other.mode == Mode.PARKED:
 				other.knock(_prev_vel * 0.6, self)
 	if dv > 5.0 and not _contacts.is_empty():

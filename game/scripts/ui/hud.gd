@@ -295,8 +295,8 @@ func _process(delta: float) -> void:
 	crosshair.visible = pl.aiming and Game.current_weapon != "fists" and pl.vehicle == null
 	fps_l.visible = bool(Settings.g("show_fps"))
 	if fps_l.visible:
-		fps_l.text = "FPS %d  |  %.1f мс  |  объектов %d" % [Engine.get_frames_per_second(), 1000.0 / maxf(Engine.get_frames_per_second(), 1.0),
-			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)]
+		fps_l.text = "FPS %d  |  %.1f мс  |  вызовов отрисовки %d  |  3D %d%%" % [Engine.get_frames_per_second(), 1000.0 / maxf(Engine.get_frames_per_second(), 1.0),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), roundi(Settings.effective_render_scale() * 100.0)]
 	# district name on entering a new district
 	_district_t -= delta
 	var d := WorldGen.district_at(pl.global_position.x, pl.global_position.z)

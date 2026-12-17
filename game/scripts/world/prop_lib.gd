@@ -45,9 +45,9 @@ static func mesh(type: String) -> ArrayMesh:
 			mb.add_cylinder(Vector3(0, 1.0, 0), Vector3(0, 1.08, 0), 0.38, 0.38, 10)
 		"hydrant":
 			mb.col = Color(0.8, 0.12, 0.08)
-			mb.add_cylinder(Vector3.ZERO, Vector3(0, 0.65, 0), 0.16, 0.14, 8)
-			mb.add_sphere(Vector3(0, 0.65, 0), Vector3(0.15, 0.12, 0.15), 8, 4)
-			mb.add_cylinder(Vector3(-0.25, 0.45, 0), Vector3(0.25, 0.45, 0), 0.06, 0.06, 6)
+			mb.add_cylinder(Vector3.ZERO, Vector3(0, 0.65, 0), 0.16, 0.14, 6)
+			mb.add_sphere(Vector3(0, 0.65, 0), Vector3(0.15, 0.12, 0.15), 6, 3)
+			mb.add_cylinder(Vector3(-0.25, 0.45, 0), Vector3(0.25, 0.45, 0), 0.06, 0.06, 4, false)
 		"mailbox":
 			mb.col = Color(0.3, 0.3, 0.32)
 			mb.add_box(Vector3(-0.05, 0, -0.05), Vector3(0.05, 1.0, 0.05))
@@ -119,18 +119,17 @@ static func _traffic_light(mb: MeshBuilder) -> void:
 	var lamps := [[Color(1, 0, 0, 0), 5.3], [Color(1, 1, 0, 0), 4.95], [Color(0, 1, 0, 0), 4.6]]
 	for l in lamps:
 		mb.col = l[0]
-		mb.add_sphere(Vector3(-3.85, float(l[1]), 0.17), Vector3(0.13, 0.13, 0.05), 8, 4)
-		mb.add_sphere(Vector3(0, float(l[1]) - 2.25, 0.36), Vector3(0.08, 0.08, 0.03), 6, 3)
+		mb.add_box(Vector3(-3.97, float(l[1]) - 0.12, 0.15), Vector3(-3.73, float(l[1]) + 0.12, 0.2))
+		mb.add_box(Vector3(-0.07, float(l[1]) - 2.32, 0.35), Vector3(0.07, float(l[1]) - 2.18, 0.38))
 
 static func _tree(mb: MeshBuilder) -> void:
 	mb.col = Color(0.33, 0.24, 0.16, 1.0)
-	mb.add_cylinder(Vector3.ZERO, Vector3(0, 3.2, 0), 0.28, 0.18, 7)
-	mb.add_cylinder(Vector3(0, 2.2, 0), Vector3(1.0, 3.6, 0.3), 0.1, 0.07, 5, false)
-	var blobs := [[Vector3(0, 4.6, 0), Vector3(2.4, 2.0, 2.4)], [Vector3(1.0, 3.9, 0.6), Vector3(1.6, 1.4, 1.6)],
-		[Vector3(-0.9, 4.0, -0.5), Vector3(1.7, 1.5, 1.7)], [Vector3(0.2, 5.6, -0.3), Vector3(1.5, 1.3, 1.5)]]
+	mb.add_cylinder(Vector3.ZERO, Vector3(0, 3.2, 0), 0.28, 0.18, 6, false)
+	var blobs := [[Vector3(0, 4.7, 0), Vector3(2.5, 2.1, 2.5)], [Vector3(1.0, 3.9, 0.6), Vector3(1.6, 1.4, 1.6)],
+		[Vector3(-0.9, 4.1, -0.5), Vector3(1.8, 1.6, 1.8)]]
 	for b in blobs:
 		mb.col = Color(0.2 + randf() * 0.05, 0.38 + randf() * 0.08, 0.14, 0.0)
-		mb.add_sphere(b[0], b[1], 8, 5)
+		mb.add_sphere(b[0], b[1], 6, 4)
 
 static func _pine(mb: MeshBuilder, s: float) -> void:
 	mb.col = Color(0.3, 0.2, 0.13, 1.0)
@@ -138,7 +137,7 @@ static func _pine(mb: MeshBuilder, s: float) -> void:
 	for k in 3:
 		mb.col = Color(0.1, 0.25 + k * 0.03, 0.12, 0.0)
 		var y0 := (2.0 + k * 2.6) * s
-		mb.add_cylinder(Vector3(0, y0, 0), Vector3(0, y0 + 4.2 * s, 0), (2.6 - k * 0.6) * s, 0.05, 8, true)
+		mb.add_cylinder(Vector3(0, y0, 0), Vector3(0, y0 + 4.2 * s, 0), (2.6 - k * 0.6) * s, 0.05, 6, true)
 
 static func _palm(mb: MeshBuilder) -> void:
 	var p := Vector3.ZERO
@@ -161,9 +160,9 @@ static func _palm(mb: MeshBuilder) -> void:
 	mb.add_sphere(p, Vector3(0.4, 0.4, 0.4), 6, 4)
 
 static func _bush(mb: MeshBuilder) -> void:
-	for k in 3:
+	for k in 2:
 		mb.col = Color(0.18, 0.36, 0.13, 0.0)
-		mb.add_sphere(Vector3(randf_range(-0.6, 0.6), 0.6, randf_range(-0.6, 0.6)), Vector3(0.9, 0.7, 0.9), 7, 4)
+		mb.add_sphere(Vector3(randf_range(-0.5, 0.5), 0.6, randf_range(-0.5, 0.5)), Vector3(1.0, 0.75, 1.0), 6, 3)
 
 static func _bench(mb: MeshBuilder) -> void:
 	mb.col = Color(0.45, 0.3, 0.18)
