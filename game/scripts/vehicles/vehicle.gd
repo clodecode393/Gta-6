@@ -239,6 +239,7 @@ func set_mode(m: int) -> void:
 	_idle_t = 0.0
 	if m != Mode.DRIVEN:
 		reverse_request = false
+	_apply_lod_range(m == Mode.PARKED)
 	match m:
 		Mode.PARKED:
 			freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
@@ -249,6 +250,18 @@ func set_mode(m: int) -> void:
 		Mode.DRIVEN, Mode.WRECK:
 			freeze = false
 			sleeping = false
+
+## Parked vehicles switch to the single-surface LOD model (body + static wheels, 1 draw call
+## instead of ~8) much closer to the camera, since nothing on them moves.
+func _apply_lod_range(parked: bool) -> void:
+	if body_mi == null or lod_mi == null or not lod_mi.visible or kind == "plane":
+		return
+	var near := 38.0 if parked else 70.0
+	body_mi.visibility_range_end = near
+	lod_mi.visibility_range_begin = near
+	for wn in wheel_nodes:
+		if wn.get_child_count() > 0:
+			(wn.get_child(0) as GeometryInstance3D).visibility_range_end = near + 3.0
 
 func kmh() -> float:
 	return absf(speed) * 3.6

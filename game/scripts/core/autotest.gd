@@ -43,6 +43,7 @@ func _ready() -> void:
 		"dynres": await _dynres_test()
 		"leak": await _leak_test()
 		"hubshots": await _hub_shots()
+		"drawdiag": await _draw_diag()
 	print("==== AUTOTEST RESULTS ====")
 	var fails := 0
 	for r in results:
@@ -404,6 +405,45 @@ func _look(name: String, from: Vector3, at: Vector3, pitch := -0.08) -> void:
 	var d := at - from
 	await _view(from + Vector3(0, 0.5, 0), atan2(-d.x, -d.z), pitch)
 	await _shot(name)
+
+## counts visible geometry instances near the camera by owner (where draw calls come from)
+func _draw_diag() -> void:
+	var hd: Vector3 = w.gen.poi_by_id["hospital_castillo"]["pos"]
+	var rp: Vector3 = w.gen.nearest_road_point(hd + Vector3(-14, 0, -40))[2]
+	var dd := hd + Vector3(30, 0, 30) - rp
+	await _view(rp + Vector3(0, 0.8, 0), atan2(-dd.x, -dd.z), -0.05)
+	await _secs(2.0)
+	var cam := get_viewport().get_camera_3d()
+	var counts := {}
+	var stack: Array = [w]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		for c in n.get_children():
+			stack.append(c)
+		if n is GeometryInstance3D and (n as GeometryInstance3D).is_visible_in_tree():
+			var g := n as GeometryInstance3D
+			var d := g.global_position.distance_to(cam.global_position)
+			if (g.visibility_range_end > 0.0 and d > g.visibility_range_end) or d < g.visibility_range_begin:
+				continue
+			var owner_name := "other"
+			var q: Node = n
+			while q != null and q != w:
+				if q is Vehicle: owner_name = "vehicle"; break
+				if q is Ped: owner_name = "ped"; break
+				if q is ServiceHub: owner_name = "hub"; break
+				if q is Streamer: owner_name = "streamer"; break
+				if q is WorldBuilder: owner_name = "world"; break
+				q = q.get_parent()
+			var surf := 1
+			if g is MeshInstance3D and (g as MeshInstance3D).mesh:
+				surf = (g as MeshInstance3D).mesh.get_surface_count()
+			var key := owner_name + ":" + g.get_class()
+			counts[key] = int(counts.get(key, 0)) + surf
+	var keys := counts.keys()
+	keys.sort_custom(func(a, b) -> bool: return int(counts[a]) > int(counts[b]))
+	for k in keys:
+		print("DRAWDIAG %-40s %d" % [k, counts[k]])
+	_check("drawdiag_done", true)
 
 func _road_pt(p: Vector3) -> Vector3:
 	var rp := w.gen.nearest_road_point(p)
