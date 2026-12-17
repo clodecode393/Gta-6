@@ -143,7 +143,7 @@ func _play_mission(idx: int) -> void:
 				for v in get_tree().get_nodes_in_group("vehicles"):
 					if (v as Vehicle).global_position.distance_to(tgt) < 10.0:
 						best = v
-			if best and pl.vehicle != best:
+			if best and pl.vehicle != best and not (pl.vehicle != null and _mission_vehicles(m).has(pl.vehicle)):
 				if pl.vehicle:
 					pl.exit_vehicle(true)
 				w.teleport(best.global_position + Vector3(3, 1, 0), 0.0)

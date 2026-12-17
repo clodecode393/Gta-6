@@ -132,6 +132,9 @@ func _nearest_free_vehicle() -> Vehicle:
 	return best
 
 func spawn_vehicle(model: String, pos: Vector3, yaw: float, color := Color(-1, 0, 0)) -> Vehicle:
+	# the district may not be streamed in yet (missions spawn cars far from the player):
+	# load its roads/collision first so the car rests on the real street, not on bare terrain
+	world.builder.force_load(pos, 140.0)
 	var v := world.spawner.spawn(model, pos, yaw, Vehicle.Mode.DRIVEN, color)
 	v.set_meta("mission", id)
 	v.brake = 1.0
