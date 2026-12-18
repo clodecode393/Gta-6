@@ -60,6 +60,7 @@ func _ready() -> void:
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	env.fog_sky_affect = 0.35
 	env.fog_aerial_perspective = 0.3
+	env.fog_sun_scatter = 0.18      # haze brightens towards the sun (free: part of the fog calculation)
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.05
 	env.adjustment_contrast = 1.05
@@ -102,7 +103,7 @@ func apply_settings() -> void:
 	env.glow_intensity = 0.6
 	env.glow_bloom = 0.05
 	env.glow_hdr_threshold = 1.2
-	env.ssao_enabled = fwd and lq >= 2
+	env.ssao_enabled = fwd and lq >= 3   # medium uses the cheap shader AO (buildings) + contact shadows instead
 	env.ssao_radius = 1.2
 	env.ssao_intensity = 1.6
 	env.ssil_enabled = fwd and lq >= 4

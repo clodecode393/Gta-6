@@ -285,6 +285,7 @@ func _build() -> void:
 	fade_rect.color = Color(0, 0, 0, 0)
 	fade_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
 	fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fade_rect.visible = false
 	root.add_child(fade_rect)
 
 func _process(delta: float) -> void:
@@ -540,8 +541,10 @@ func letterbox_on(on: bool) -> void:
 		c.visible = not on
 
 func fade(alpha: float, dur: float) -> void:
+	fade_rect.visible = true
 	var tw := fade_rect.create_tween()
 	tw.tween_property(fade_rect, "color:a", alpha, dur)
+	tw.tween_callback(func() -> void: fade_rect.visible = fade_rect.color.a > 0.01)   # a transparent full-screen rect still costs fill rate
 	await tw.finished
 
 # ---------------------------------------------------------------- menus / overlays

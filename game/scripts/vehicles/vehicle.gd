@@ -28,6 +28,7 @@ var steer := 0.0
 var handbrake := false
 var steer_smooth := 0.0
 var headlights_manual := -1      # -1 auto
+var head_on := false             # headlights currently lit (read by WorldFX for the fake light pool)
 var indicator := 0               # -1 left, 1 right, 2 hazard
 var siren_on := false
 var horn_on := false
@@ -676,6 +677,7 @@ func _update_lights() -> void:
 			head = float(headlights_manual)
 	if health <= 0.0:
 		head = 0.0
+	head_on = head > 0.5
 	var blink := 1.0 if fmod(_blink, 0.7) < 0.35 else 0.0
 	var il := blink if indicator == -1 or indicator == 2 else 0.0
 	var ir := blink if indicator == 1 or indicator == 2 else 0.0
@@ -696,6 +698,9 @@ func _update_lights() -> void:
 
 var _beams: Array[SpotLight3D] = []
 var _light_key := Vector4i(-1, -1, -1, -1)
+func has_real_beams() -> bool:
+	return not _beams.is_empty()
+
 func _headlight_beams(on: bool) -> void:
 	# real spot lights only for the player's car / nearby police (cheap emissive otherwise)
 	var want := on and (driver != null or (siren_on and _near_camera(60.0))) and Settings.street_light_count() > 0

@@ -123,8 +123,8 @@ void fragment() {
 		metal = mix(metal, 0.65, m * step(0.5, 1.0 - lowend));
 		float farfade = clamp(1.0 - length(fwidth(uv)) * 0.6, 0.35, 1.0);
 		emit = lightc * lit * m * night_factor * 1.0 * farfade;
-		// darken ground level dirt, wet facades
-		albedo *= 0.88 + 0.12 * smoothstep(0.0, 2.0, uv.y);
+		// ambient occlusion where the wall meets the ground + slightly brighter upper floors (sky light)
+		albedo *= mix(0.58, 1.0, smoothstep(0.0, 2.8, uv.y)) * (0.95 + 0.07 * smoothstep(3.0, 45.0, uv.y));
 		albedo *= 1.0 - wetness * 0.25;
 		ALBEDO = albedo;
 		ROUGHNESS = rough;

@@ -23,6 +23,7 @@ var hub: ServiceHub
 var jobs: Jobs
 var fuel: FuelSystem
 var cheats: Cheats
+var fx: WorldFX
 var player: Player
 var hud: HUD
 var god_mode := false
@@ -133,6 +134,10 @@ func build_world() -> void:
 	add_child(cheats)
 	cheats.setup(self)
 	hud.attach_cheats()
+	fx = WorldFX.new()
+	fx.name = "WorldFX"
+	add_child(fx)
+	fx.setup(self)
 	_place_player()
 	loading.emit(0.98, "Загрузка района...")
 	await get_tree().process_frame

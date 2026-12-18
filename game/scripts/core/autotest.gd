@@ -46,6 +46,7 @@ func _ready() -> void:
 		"drawdiag": await _draw_diag()
 		"cheatshots": await _cheat_shots()
 		"carshots": await _car_shots()
+		"fxshots": await _fx_shots()
 		"allcars": await _all_cars()
 	print("==== AUTOTEST RESULTS ====")
 	var fails := 0
@@ -517,6 +518,60 @@ func _car_shots() -> void:
 			v.queue_free()
 		await _secs(0.3)
 	_check("car_shots_done", true)
+
+## A/B screenshots of the cheap world effects (contact shadows, lamp halos) at day and night
+func _fx_shots() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var z := 2160.0
+	var x0 := -2600.0
+	var made: Array = []
+	for i in 4:
+		var id: String = ["mirado", "bmw_m3", "farmer", "porsche_911"][i]
+		made.append(w.spawner.spawn(id, Vector3(x0 + i * 4.8, WorldGen.CITY_Y + 0.6, z), 0.0, Vehicle.Mode.DRIVEN, VehicleCatalog.pick_color(id, rng)))
+	w.teleport(Vector3(x0 + 7.2, WorldGen.CITY_Y + 0.5, z - 5.0), 0.0)
+	await _secs(2.5)   # let the suspension settle on the ground, then park
+	for v in made:
+		(v as Vehicle).set_mode(Vehicle.Mode.PARKED)
+	for t: float in [13.0, 22.5]:
+		Game.time_hours = t
+		for v in made:
+			(v as Vehicle).headlights_manual = 1
+			(v as Vehicle).set_mode(Vehicle.Mode.TRAFFIC if t > 18.0 else Vehicle.Mode.PARKED)
+		for on in [true, false]:
+			w.fx.visible = on
+			w.fx.set_process(on)
+			await _view(Vector3(x0 + 3.0, WorldGen.CITY_Y + 2.2, z - 11.0), atan2(-4.0, -11.0), -0.22)
+			await _secs(0.6)
+			await _shot("fx_%s_%s" % ["day" if t < 18.0 else "night", "on" if on else "off"])
+	for v in made:
+		v.queue_free()
+	# night city street: lamp halos + light pools
+	Game.time_hours = 22.5
+	for vi in 2:
+		for on in [true, false]:
+			w.fx.visible = on
+			w.fx.set_process(on)
+			await _view(Vector3(300, 5, 130), [0.0, PI * 0.5][vi], -0.3)
+			await _secs(1.0)
+			await _shot("fx_street%d_night_%s" % [vi, "on" if on else "off"])
+	# with no real street lights (very low presets) the fake pools are the only lamp light
+	var lq: int = Settings.g("lighting_quality")
+	Settings.set_value("lighting_quality", 0, false)
+	Settings.changed.emit()
+	for on in [true, false]:
+		w.fx.visible = on
+		w.fx.set_process(on)
+		await _view(Vector3(300, 5, 130), PI * 0.5, -0.3)
+		await _secs(1.0)
+		await _shot("fx_street_nolights_%s" % ("on" if on else "off"))
+		var pm := w.fx.pools.multimesh
+		print("FX pools=", pm.visible_instance_count, " lamp_pools=", w.fx._lamp_pools.size(), " halos=", w.fx.halos.multimesh.visible_instance_count)
+	Settings.set_value("lighting_quality", lq, false)
+	Settings.changed.emit()
+	w.fx.visible = true
+	w.fx.set_process(true)
+	_check("fx_shots_done", true)
 
 func _cheat_shots() -> void:
 	Settings.set_value("cheat_window", true, false)

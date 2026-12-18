@@ -404,6 +404,7 @@ func _load(key: Vector2i) -> void:
 	var mms := {}
 	var lists: Dictionary = data["lists"]
 	var shadows := int(Settings.g("shadow_quality")) >= 2
+	var sq_high := int(Settings.g("shadow_quality")) >= 3
 	for type in lists.keys():
 		var arr: Array = lists[type]
 		var mm := MultiMesh.new()
@@ -430,7 +431,9 @@ func _load(key: Vector2i) -> void:
 		mmi.position = origin
 		mmi.set_meta("vis_kind", type)
 		mmi.visibility_range_end = _vis_end(type)
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows and type in ["tree", "pine", "palm", "lamp", "lamp_tall", "bus_stop"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# shadow pass budget: trees/palms from medium, thin lamp poles only from high
+		var casts: bool = (shadows and type in ["tree", "pine", "palm", "bus_stop"]) or (sq_high and type in ["lamp", "lamp_tall"])
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casts else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.add_child(mmi)
 		mms[type] = mm
 	# traffic lights with per-instance state
