@@ -163,6 +163,12 @@ func _btn(col: Control, tab: int, t: String, cb: Callable, search_name := "") ->
 	entries.append([search_name if search_name != "" else t, tab, b])
 	return b
 
+## main action of a tab: stands out from the other buttons
+func _accent(b: Button) -> void:
+	b.add_theme_color_override("font_color", Color(0.55, 1.0, 0.65))
+	b.add_theme_color_override("font_hover_color", Color(0.75, 1.0, 0.8))
+	b.add_theme_font_size_override("font_size", 16)
+
 func _row(col: VBoxContainer) -> HBoxContainer:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 4)
@@ -265,9 +271,27 @@ func _tab_2(col: VBoxContainer) -> void:
 	s.add_theme_font_size_override("font_size", 14)
 	col.add_child(s)
 	entries.append(["Поиск NPC", 2, s])
+	# the action comes first: on a small window (1280×720) everything below the list is off-screen
+	var act := _row(col)
+	_accent(_btn(act, 2, "▶ Создать NPC", spawn_selected_npc, "Создать NPC"))
+	_npc_count = SpinBox.new()
+	_npc_count.min_value = 1
+	_npc_count.max_value = 20
+	_npc_count.value = 1
+	_npc_count.tooltip_text = "Сколько NPC создать"
+	act.add_child(_npc_count)
+	var r := _row(col)
+	_npc_behavior = _option(Cheats.BEHAVIORS, 1)
+	_npc_behavior.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r.add_child(_npc_behavior)
+	_npc_where = _option(WHERE, 0)
+	_npc_where.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r.add_child(_npc_where)
+	col.add_child(UIStyle.label("Двойной клик или Enter по NPC — создать сразу", 12, Color(0.65, 0.7, 0.8)))
 	_npc_list = ItemList.new()
 	_npc_list.custom_minimum_size = Vector2(0, 120)
 	_npc_list.add_theme_font_size_override("font_size", 14)
+	_npc_list.item_activated.connect(func(_i: int) -> void: spawn_selected_npc())
 	col.add_child(_npc_list)
 	var fill := func(q: String) -> void:
 		_npc_list.clear()
@@ -280,18 +304,7 @@ func _tab_2(col: VBoxContainer) -> void:
 			_npc_list.select(0)
 	fill.call("")
 	s.text_changed.connect(func(q: String) -> void: fill.call(q))
-	_npc_behavior = _option(Cheats.BEHAVIORS, 1)
-	col.add_child(_npc_behavior)
-	var r := _row(col)
-	r.add_child(UIStyle.label("Кол-во:", 14))
-	_npc_count = SpinBox.new()
-	_npc_count.min_value = 1
-	_npc_count.max_value = 20
-	_npc_count.value = 1
-	r.add_child(_npc_count)
-	_npc_where = _option(WHERE, 0)
-	r.add_child(_npc_where)
-	_btn(col, 2, "Создать NPC", spawn_selected_npc, "Создать NPC")
+	s.text_submitted.connect(func(_q: String) -> void: spawn_selected_npc())
 	var r2 := _row(col)
 	_btn(r2, 2, "Удалить созданных", func() -> void: cheats.delete_npcs(), "Удалить созданных NPC")
 	_btn(r2, 2, "Удалить ближайшего", func() -> void: cheats.delete_nearest_npc(), "Удалить ближайшего NPC")
@@ -312,9 +325,29 @@ func _tab_3(col: VBoxContainer) -> void:
 	s.add_theme_font_size_override("font_size", 14)
 	col.add_child(s)
 	entries.append(["Поиск машин", 3, s])
+	# the action comes first: on a small window (1280×720) everything below the list is off-screen
+	var act := _row(col)
+	_accent(_btn(act, 3, "▶ Создать транспорт", spawn_selected_car, "Создать машину"))
+	_car_count = SpinBox.new()
+	_car_count.min_value = 1
+	_car_count.max_value = 10
+	_car_count.value = 1
+	_car_count.tooltip_text = "Сколько машин создать"
+	act.add_child(_car_count)
+	var r := _row(col)
+	_car_where = _option(WHERE, 0)
+	_car_where.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r.add_child(_car_where)
+	_car_enter = CheckBox.new()
+	_car_enter.text = "Сесть за руль"
+	_car_enter.button_pressed = true
+	_car_enter.add_theme_font_size_override("font_size", 14)
+	r.add_child(_car_enter)
+	col.add_child(UIStyle.label("Двойной клик или Enter по машине — создать сразу", 12, Color(0.65, 0.7, 0.8)))
 	_car_list = ItemList.new()
 	_car_list.custom_minimum_size = Vector2(0, 130)
 	_car_list.add_theme_font_size_override("font_size", 14)
+	_car_list.item_activated.connect(func(_i: int) -> void: spawn_selected_car())
 	col.add_child(_car_list)
 	var kinds := {"car": "авто", "bike": "мото/вело", "boat": "лодка", "heli": "вертолёт", "plane": "самолёт"}
 	var fill := func(q: String) -> void:
@@ -328,21 +361,7 @@ func _tab_3(col: VBoxContainer) -> void:
 			_car_list.select(0)
 	fill.call("")
 	s.text_changed.connect(func(q: String) -> void: fill.call(q))
-	var r := _row(col)
-	r.add_child(UIStyle.label("Кол-во:", 14))
-	_car_count = SpinBox.new()
-	_car_count.min_value = 1
-	_car_count.max_value = 10
-	_car_count.value = 1
-	r.add_child(_car_count)
-	_car_where = _option(WHERE, 0)
-	r.add_child(_car_where)
-	_car_enter = CheckBox.new()
-	_car_enter.text = "Сразу сесть в машину"
-	_car_enter.button_pressed = true
-	_car_enter.add_theme_font_size_override("font_size", 14)
-	col.add_child(_car_enter)
-	_btn(col, 3, "Создать транспорт", spawn_selected_car, "Создать машину")
+	s.text_submitted.connect(func(_q: String) -> void: spawn_selected_car())
 	var r2 := _row(col)
 	_btn(r2, 3, "Удалить созданный", func() -> void: cheats.delete_cars(), "Удалить созданный транспорт")
 	_btn(r2, 3, "Удалить ближайший", func() -> void: cheats.delete_nearest_car(), "Удалить ближайшую машину")

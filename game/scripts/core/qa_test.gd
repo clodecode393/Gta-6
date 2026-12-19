@@ -1190,7 +1190,7 @@ func _fuel() -> void:
 
 # =============================================================== cheat window
 func _find_button(n: Node, text: String) -> Button:
-	if n is Button and (n as Button).text == text:
+	if n is Button and (n as Button).text.trim_prefix("▶ ") == text:
 		return n
 	for c in n.get_children():
 		var r := _find_button(c, text)

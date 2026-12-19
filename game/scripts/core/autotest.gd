@@ -47,6 +47,7 @@ func _ready() -> void:
 		"cheatshots": await _cheat_shots()
 		"carshots": await _car_shots()
 		"fxshots": await _fx_shots()
+		"cheatclick": await _cheat_click()
 		"allcars": await _all_cars()
 	print("==== AUTOTEST RESULTS ====")
 	var fails := 0
@@ -572,6 +573,148 @@ func _fx_shots() -> void:
 	w.fx.visible = true
 	w.fx.set_process(true)
 	_check("fx_shots_done", true)
+
+## Real mouse/keyboard input (pushed through the viewport like the OS does), not direct calls:
+## open the cheat window with F8, cursor with F9, pick the vehicle tab and press "create" with the mouse.
+func _push_key(k: Key) -> void:
+	for down in [true, false]:
+		var e := InputEventKey.new()
+		e.physical_keycode = k
+		e.keycode = k
+		e.pressed = down
+		get_viewport().push_input(e)
+		await get_tree().process_frame
+
+func _click_at(p: Vector2) -> void:
+	var mm := InputEventMouseMotion.new()
+	mm.position = p
+	mm.global_position = p
+	get_viewport().push_input(mm)
+	await get_tree().process_frame
+	for down in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.position = p
+		e.global_position = p
+		e.pressed = down
+		get_viewport().push_input(e)
+		await get_tree().process_frame
+	await _secs(0.2)
+
+func _dclick_at(p: Vector2) -> void:
+	for i in 2:
+		for down in [true, false]:
+			var e := InputEventMouseButton.new()
+			e.button_index = MOUSE_BUTTON_LEFT
+			e.position = p
+			e.global_position = p
+			e.pressed = down
+			e.double_click = down and i == 1
+			get_viewport().push_input(e)
+			await get_tree().process_frame
+	await _secs(0.3)
+
+## is the control on screen inside its scroll area (what a player can see without scrolling)?
+func _on_screen(c: Control) -> bool:
+	var sc := c.get_parent()
+	while sc != null and not sc is ScrollContainer:
+		sc = sc.get_parent()
+	var r := c.get_global_rect()
+	return sc == null or (sc as ScrollContainer).get_global_rect().encloses(r)
+
+func _click_ctl(c: Control) -> void:
+	var sc := c.get_parent()
+	while sc != null and not sc is ScrollContainer:
+		sc = sc.get_parent()
+	if sc:
+		(sc as ScrollContainer).ensure_control_visible(c)
+		await _secs(0.1)
+	await _click_at(c.get_global_rect().get_center())
+
+func _find_text_button(root: Node, t: String) -> Button:
+	for c in root.find_children("*", "Button", true, false):
+		if (c as Button).text.trim_prefix("▶ ") == t and (c as Button).is_visible_in_tree():
+			return c
+	return null
+
+func _cheat_click() -> void:
+	Settings.set_value("cheat_window", true, false)
+	Settings.set_value("cheat_rect", [], false)   # default window size/place, like a first start
+	Settings.changed.emit()
+	await _secs(1.0)
+	var cw := w.hud.cheat_window
+	cw._restore_rect()
+	if not cw.visible:
+		await _push_key(KEY_F8)
+	await _push_key(KEY_F9)
+	print("CLICK window visible=", cw.visible, " cursor=", cw.cursor_mode, " rect=", cw.get_global_rect(), " vp=", get_viewport().get_visible_rect().size)
+	var tb := cw.tabs.get_tab_bar()
+	await _click_at(tb.get_global_transform() * tb.get_tab_rect(3).get_center())
+	_check("click_tab_vehicles", cw.tabs.current_tab == 3, "tab=%d" % cw.tabs.current_tab)
+	await _secs(0.3)
+	var btn := _find_text_button(cw, "Создать транспорт")
+	_check("create_car_button_visible_without_scrolling", btn != null and _on_screen(btn), str(btn.get_global_rect() if btn else Rect2()))
+	if AUTOTEST_SHOTS_ON():
+		await _shot("cheat_click_cars")
+	var places := [["start", Vector3.INF], ["downtown", Vector3(-150, 5, 120)], ["midtown", Vector3(900, 5, 300)],
+		["suburbs", Vector3(-2450, 5, 650)], ["beach", Vector3(2150, 5, -300)], ["forest", Vector3(-600, 5, -2300)],
+		["castillo", w.gen.poi_by_id["autoshop_castillo"]["pos"] + Vector3(-12, 0, -8)], ["airport", Vector3(-2600, 5, 2160)]]
+	for pl_info in places:
+		if pl_info[1] != Vector3.INF:
+			w.teleport(pl_info[1], 0.0)
+			await _secs(2.5)
+		for in_car in [false, true]:
+			if in_car and w.player.vehicle == null:
+				continue
+			var before := w.cheats.cars.size()
+			await _click_at(btn.get_global_rect().get_center())   # no scrolling: what the player sees
+			await _secs(0.5)
+			_check("click_spawn_%s%s" % [pl_info[0], "_in_car" if in_car else ""], w.cheats.cars.size() > before, "status=" + cw.status_l.text)
+		w.cheats.delete_cars()
+		if w.player.vehicle:
+			w.player.exit_vehicle(true)
+		await _secs(0.5)
+	# double click on a model in the list spawns it straight away
+	var lst: ItemList = cw._car_list
+	var sc := lst.get_parent()
+	while not sc is ScrollContainer:
+		sc = sc.get_parent()
+	(sc as ScrollContainer).ensure_control_visible(lst)   # the player scrolls down to the list
+	await _secs(0.3)
+	var idx := 2
+	var ip: Vector2 = lst.get_global_transform() * lst.get_item_rect(idx).get_center()
+	ip.y = clampf(ip.y, (sc as ScrollContainer).get_global_rect().position.y + 4.0, (sc as ScrollContainer).get_global_rect().end.y - 4.0)
+	var before := w.cheats.cars.size()
+	await _dclick_at(ip)
+	await _secs(0.5)
+	_check("dblclick_list_spawns", w.cheats.cars.size() > before, "status=" + cw.status_l.text + " at " + str(ip) + " list " + str(lst.get_global_rect()))
+	w.cheats.delete_cars()
+	if w.player.vehicle:
+		w.player.exit_vehicle(true)
+	await _secs(0.5)
+	# Enter on the focused list spawns the selected model
+	lst.grab_focus()
+	lst.select(1)
+	before = w.cheats.cars.size()
+	await _push_key(KEY_ENTER)
+	await _secs(0.5)
+	_check("enter_list_spawns", w.cheats.cars.size() > before, "status=" + cw.status_l.text)
+	w.cheats.delete_cars()
+	if w.player.vehicle:
+		w.player.exit_vehicle(true)
+	# NPC tab: create button visible, click spawns
+	await _click_at(tb.get_global_transform() * tb.get_tab_rect(2).get_center())
+	await _secs(0.3)
+	var nb := _find_text_button(cw, "Создать NPC")
+	_check("create_npc_button_visible_without_scrolling", nb != null and _on_screen(nb), str(nb.get_global_rect() if nb else Rect2()))
+	var pb := w.cheats.peds.size()
+	await _click_at(nb.get_global_rect().get_center())
+	await _secs(0.5)
+	_check("click_spawn_npc", w.cheats.peds.size() > pb, "status=" + cw.status_l.text)
+	w.cheats.delete_npcs()
+
+func AUTOTEST_SHOTS_ON() -> bool:
+	return OS.get_environment("AUTOTEST_SHOTS") != ""
 
 func _cheat_shots() -> void:
 	Settings.set_value("cheat_window", true, false)
