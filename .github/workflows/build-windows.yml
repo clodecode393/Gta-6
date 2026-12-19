@@ -71,12 +71,12 @@ jobs:
             exit 1
           }
 
-      - name: Movement & vehicles (facing, no self-reverse), all 164 cars drive, district streaming, memory leaks
+      - name: Movement & vehicles (facing, no self-reverse), all 164 cars drive, bike tricks, district streaming, memory leaks
         shell: pwsh
         timeout-minutes: 50
         run: |
           cd Game
-          foreach ($m in @("orient", "allcars", "stream", "leak")) {
+          foreach ($m in @("orient", "allcars", "stunts", "stream", "leak")) {
             ./SanMirado.console.exe --headless -- --autotest=$m 2>&1 | Tee-Object -FilePath "$m.log"
             if (-not (Select-String -Path "$m.log" -Pattern "==== \d+ passed, 0 failed ====")) {
               Write-Error "Test $m failed"
@@ -104,5 +104,6 @@ jobs:
             Game/qa.log
             Game/orient.log
             Game/allcars.log
+            Game/stunts.log
             Game/stream.log
             Game/leak.log

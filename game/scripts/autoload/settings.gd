@@ -424,8 +424,10 @@ const ACTIONS := [
 	["indicator_right", "Поворотник вправо", [KEY_X]],
 	["radio_next", "Радио: след. станция", [KEY_PERIOD, KEY_N]],
 	["radio_prev", "Радио: пред. станция", [KEY_COMMA]],
-	["roll_left", "Крен влево (авиа)", [KEY_Q]],
-	["roll_right", "Крен вправо (авиа)", [KEY_E]],
+	["roll_left", "Крен влево (авиа) / бочка на байке", [KEY_Q]],
+	["roll_right", "Крен вправо (авиа) / бочка на байке", [KEY_E]],
+	["bike_lean_back", "Байк: наклон назад (вилли, сальто назад)", [KEY_SHIFT]],
+	["bike_lean_fwd", "Байк: наклон вперёд (стоппи, сальто вперёд)", [KEY_CTRL, KEY_C]],
 	["camera_toggle", "Смена камеры", [KEY_V]],
 	["look_back", "Взгляд назад", [KEY_B]],
 	["phone", "Телефон", [KEY_TAB, KEY_P]],
@@ -476,6 +478,8 @@ func _setup_input_map() -> void:
 	_add_joy_btn("map", JOY_BUTTON_BACK)
 	_add_joy_btn("crouch", JOY_BUTTON_LEFT_STICK)
 	_add_joy_btn("horn", JOY_BUTTON_RIGHT_STICK)
+	_add_joy_btn("bike_lean_back", JOY_BUTTON_LEFT_SHOULDER)
+	_add_joy_btn("bike_lean_fwd", JOY_BUTTON_RIGHT_SHOULDER)
 
 func _add_joy(action: String, axis: int, val: float) -> void:
 	var e := InputEventJoypadMotion.new()

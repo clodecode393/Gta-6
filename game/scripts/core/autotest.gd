@@ -48,6 +48,7 @@ func _ready() -> void:
 		"carshots": await _car_shots()
 		"fxshots": await _fx_shots()
 		"cheatclick": await _cheat_click()
+		"stunts": await _stunts()
 		"allcars": await _all_cars()
 	print("==== AUTOTEST RESULTS ====")
 	var fails := 0
@@ -712,6 +713,226 @@ func _cheat_click() -> void:
 	await _secs(0.5)
 	_check("click_spawn_npc", w.cheats.peds.size() > pb, "status=" + cw.status_l.text)
 	w.cheats.delete_npcs()
+
+## Bike tricks with real input actions (as the keyboard would press them) on the airport runway
+func _press_all(actions: Array, on: bool) -> void:
+	for a in actions:
+		if on:
+			Input.action_press(a)
+		else:
+			Input.action_release(a)
+
+func _release_all() -> void:
+	_press_all(["move_forward", "move_back", "move_left", "move_right", "bike_lean_back", "bike_lean_fwd", "roll_left", "roll_right", "jump"], false)
+
+var _test_bikes: Array = []
+
+func _stunt_bike(model: String) -> Vehicle:
+	var pl := w.player
+	if pl.vehicle:
+		pl.exit_vehicle(true)
+	# remove every bike of earlier checks (a crashed one would lie in the way)
+	for b in _test_bikes:
+		if is_instance_valid(b):
+			(b as Vehicle).queue_free()
+	_test_bikes.clear()
+	await _frames(2)
+	_release_all()
+	var p := Vector3(-2860, 0, 2160)
+	p.y = w.cheats._ground(p) + 0.7
+	var v := w.spawner.spawn(model, p, -PI * 0.5, Vehicle.Mode.DRIVEN)
+	_test_bikes.append(v)
+	await _frames(3)
+	pl.enter_vehicle(v)
+	await _secs(1.0)
+	return v
+
+## launches the bike into the air from height h with speed spd, holds the actions until `until` says stop
+func _air_trick(v: Vehicle, h: float, spd: float, actions: Array, axis: String, goal: float) -> void:
+	var fwd := -v.global_basis.z
+	fwd.y = 0.0
+	v.global_position += Vector3(0, h, 0)
+	v.linear_velocity = fwd.normalized() * spd + Vector3.UP * 5.0   # thrown up a little: same air time, softer landing
+	v.angular_velocity = Vector3.ZERO
+	_press_all(actions, true)
+	var t := 0.0
+	var released := false
+	while t < 6.0:
+		await get_tree().physics_frame
+		t += get_physics_process_delta_time()
+		var air: Dictionary = w.tricks._air
+		if not released and not air.is_empty() and absf(float(air.get(axis, 0.0))) >= goal:
+			_press_all(actions, false)
+			released = true
+		if v.air_time == 0.0 and t > 0.5:
+			break
+		if w.player.vehicle == null:
+			break
+	_press_all(actions, false)
+	await _secs(1.0)
+
+func _stunts() -> void:
+	w.cheats.set_god(true)
+	w.cheats.set_police_off(true)
+	Game.time_hours = 12.0
+	w.teleport(Vector3(-2860, 5, 2150), 0.0)
+	await _secs(3.0)
+	for model: String in ([] if OS.get_environment("STUNT_RAMP_ONLY") != "" else ["skat", "chopper", "bmx"]):
+		var bicycle := model == "bmx"
+		# wheelie: speed up, then lean back with the throttle open
+		var v := await _stunt_bike(model)
+		_press_all(["move_forward"], true)
+		await _secs(2.5 if not bicycle else 3.5)
+		var max_pitch := 0.0
+		var one_wheel := 0.0
+		_press_all(["bike_lean_back"], true)
+		for i in 180:
+			await get_tree().physics_frame
+			if i == 120 and AUTOTEST_SHOTS_ON():
+				await _shot("trick_%s_wheelie" % model)
+			var c := v.bike_contact()
+			max_pitch = maxf(max_pitch, v.bike_pitch())
+			if c[1] and not c[0]:
+				one_wheel += get_physics_process_delta_time()
+		_press_all(["bike_lean_back", "move_forward"], false)
+		await _secs(0.6 if AUTOTEST_SHOTS_ON() else 1.2)
+		if AUTOTEST_SHOTS_ON():
+			await _shot("trick_%s_wheelie_done" % model)
+			await _secs(0.6)
+		var lw: Dictionary = w.tricks.last
+		_check("%s_wheelie" % model, lw.get("kind", "") == "wheelie" and float(lw.get("t", 0.0)) > 1.5 and w.player.vehicle == v,
+			"one-wheel %.1f s, max pitch %d°, last=%s" % [one_wheel, roundi(rad_to_deg(max_pitch)), str(lw.get("name", "-")) + " " + str(lw.get("parts", ""))])
+		# stoppie: speed up, brake hard and lean forward
+		_press_all(["move_forward"], true)
+		await _secs(2.0)
+		_press_all(["move_forward"], false)
+		_press_all(["move_back", "bike_lean_fwd"], true)
+		var rear_up := 0.0
+		for i in 120:
+			await get_tree().physics_frame
+			var c2 := v.bike_contact()
+			if c2[0] and not c2[1]:
+				rear_up += get_physics_process_delta_time()
+			if v.speed < 0.5:
+				break
+		_press_all(["move_back", "bike_lean_fwd"], false)
+		await _secs(1.0)
+		_check("%s_stoppie" % model, rear_up > 0.4 and w.tricks.last.get("kind", "") == "stoppie" and w.player.vehicle == v, "rear wheel up %.2f s, last=%s" % [rear_up, str(w.tricks.last.get("name", "-"))])
+		# backflip in the air
+		v = await _stunt_bike(model)
+		await _air_trick(v, 12.0, 14.0, ["bike_lean_back"], "pitch", TAU - 0.45)
+		var lf: Dictionary = w.tricks.last
+		_check("%s_backflip" % model, lf.get("kind", "") == "air" and int(lf.get("flips", 0)) == 1 and float(lf.get("pitch", 0.0)) > 0.0 and w.player.vehicle == v,
+			"last=%s %s" % [str(lf.get("name", "-")), str(lf.get("parts", lf.get("reason", "")))])
+		# frontflip
+		v = await _stunt_bike(model)
+		await _air_trick(v, 12.0, 14.0, ["bike_lean_fwd"], "pitch", TAU - 0.45)
+		lf = w.tricks.last
+		_check("%s_frontflip" % model, lf.get("kind", "") == "air" and int(lf.get("flips", 0)) == 1 and float(lf.get("pitch", 0.0)) < 0.0 and w.player.vehicle == v,
+			"last=%s %s" % [str(lf.get("name", "-")), str(lf.get("parts", lf.get("reason", "")))])
+		# 360 spin
+		v = await _stunt_bike(model)
+		await _air_trick(v, 12.0, 12.0, ["move_right"], "yaw", TAU - 0.35)
+		lf = w.tricks.last
+		print("SPIN yaw=", lf.get("yaw", 0.0), " pitch=", lf.get("pitch", 0.0), " roll=", lf.get("roll", 0.0), " t=", lf.get("t", 0.0))
+		_check("%s_spin360" % model, lf.get("kind", "") == "air" and int(lf.get("spin", 0)) == 360 and w.player.vehicle == v,
+			"last=%s" % str(lf))
+		# barrel roll
+		v = await _stunt_bike(model)
+		await _air_trick(v, 12.0, 14.0, ["roll_right"], "roll", TAU - 0.45)
+		lf = w.tricks.last
+		_check("%s_barrel_roll" % model, lf.get("kind", "") == "air" and int(lf.get("rolls", 0)) == 1 and w.player.vehicle == v,
+			"last=%s %s" % [str(lf.get("name", "-")), str(lf.get("parts", lf.get("reason", "")))])
+		# bad landing: half a frontflip, landing on the head -> the rider falls off
+		v = await _stunt_bike(model)
+		var bails0: int = w.tricks.bails
+		await _air_trick(v, 8.0, 10.0, ["bike_lean_fwd"], "pitch", PI)
+		await _secs(1.0)
+		_check("%s_bad_landing_bails" % model, w.tricks.bails > bails0 and w.player.vehicle == null, "last=%s" % str(w.tricks.last))
+	# bunny hop on the bicycle
+	var b := await _stunt_bike("bmx")
+	_press_all(["move_forward"], true)
+	await _secs(2.0)
+	var y0 := b.global_position.y
+	var top := y0
+	Input.action_press("jump")
+	for i in 60:
+		await get_tree().physics_frame
+		top = maxf(top, b.global_position.y)
+	Input.action_release("jump")
+	_press_all(["move_forward"], false)
+	_check("bmx_bunny_hop", top - y0 > 0.5 and w.player.vehicle == b, "rose %.2f m" % (top - y0))
+	# a motorbike does not hop: Space stays the rear brake
+	var m := await _stunt_bike("skat")
+	var my0 := m.global_position.y
+	var mtop := my0
+	var hb_seen := false
+	Input.action_press("jump")
+	for i in 40:
+		await get_tree().physics_frame
+		mtop = maxf(mtop, m.global_position.y)
+		hb_seen = hb_seen or m.handbrake
+	Input.action_release("jump")
+	_check("motorbike_space_is_brake_not_hop", mtop - my0 < 0.3 and hb_seen, "rose %.2f m" % (mtop - my0))
+	# a real city stunt ramp: full speed, lean back after take-off, release at ~300°
+	for model: String in ["skat", "bmx"]:
+		var j: Dictionary = w.gen.stunt_jumps[0]
+		var jp: Vector3 = j["pos"]
+		var ryaw: float = float(j["yaw"]) + PI
+		var rf := Vector3(-sin(ryaw), 0, -cos(ryaw))
+		var st := jp - rf * (90.0 if model != "bmx" else 45.0)
+		st.y = w.gen.height_at(st.x, st.z) + 0.8
+		if w.player.vehicle:
+			var ov := w.player.vehicle
+			w.player.exit_vehicle(true)
+			ov.queue_free()
+		w.teleport(st + Vector3(0, 2, 0), ryaw)
+		await _secs(2.0)
+		var rb := w.spawner.spawn(model, st, ryaw, Vehicle.Mode.DRIVEN)
+		_test_bikes.append(rb)
+		await _frames(3)
+		w.player.enter_vehicle(rb)
+		rb.linear_velocity = rf * (32.0 if model != "bmx" else 11.0)
+		w.tricks.last = {}
+		_press_all(["move_forward"], true)
+		var hopped := model != "bmx"
+		var lip := jp + rf * 4.5
+		var took_off := false
+		var released := false
+		var air_max := 0.0
+		for i in 1200:
+			await get_tree().physics_frame
+			air_max = maxf(air_max, rb.air_time)
+			if not hopped and (rb.global_position - lip).dot(rf) > -1.6:
+				hopped = true   # bicycle: bunny hop off the lip for extra height
+				Input.action_press("jump")
+			var air: Dictionary = w.tricks._air
+			if not took_off and rb.air_time > (0.12 if model != "bmx" else 0.15) and rb.global_position.distance_to(jp) < 25.0:
+				took_off = true
+				_press_all(["bike_lean_back"], true)
+			if took_off and AUTOTEST_SHOTS_ON() and not air.is_empty() and float(air.get("pitch", 0.0)) >= PI * 0.9 and not rb.has_meta("shot"):
+				rb.set_meta("shot", true)
+				await _shot("trick_%s_ramp_flip_mid" % model)
+			if took_off and not released and not air.is_empty() and float(air.get("pitch", 0.0)) >= TAU - 0.9:
+				_press_all(["bike_lean_back"], false)
+				released = true
+			if took_off and rb.air_time == 0.0:
+				break
+			if w.player.vehicle == null:
+				break
+		_release_all()
+		await _secs(0.4)
+		if AUTOTEST_SHOTS_ON():
+			await _shot("trick_%s_ramp_flip_landed" % model)
+		await _secs(0.6)
+		Engine.time_scale = 1.0
+		var lr: Dictionary = w.tricks.last
+		_check("%s_ramp_backflip" % model, took_off and lr.get("kind", "") == "air" and int(lr.get("flips", 0)) == 1 and w.player.vehicle == rb,
+			"air %.2f s, last=%s %s" % [air_max, str(lr.get("name", "-")), str(lr.get("parts", lr.get("reason", "")))])
+	print("TRICKS money earned in test: $", Game.stats.get("money_earned", 0), " tricks=", Game.stats.get("bike_tricks", 0))
+	_release_all()
+	if w.player.vehicle:
+		w.player.exit_vehicle(true)
 
 func AUTOTEST_SHOTS_ON() -> bool:
 	return OS.get_environment("AUTOTEST_SHOTS") != ""

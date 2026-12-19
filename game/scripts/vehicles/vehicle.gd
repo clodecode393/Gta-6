@@ -29,6 +29,12 @@ var handbrake := false
 var steer_smooth := 0.0
 var headlights_manual := -1      # -1 auto
 var head_on := false             # headlights currently lit (read by WorldFX for the fake light pool)
+# two-wheeler tricks (set by the rider every frame)
+var lean := 0.0                  # +1 lean back (wheelie, backflip), -1 lean forward (stoppie, frontflip)
+var air_roll := 0.0              # barrel roll input while airborne (+ = to the right)
+var hop := false                 # bicycles: one-shot bunny hop request
+var air_time := 0.0              # seconds with no wheel on the ground
+var _hop_cd := 0.0
 var indicator := 0               # -1 left, 1 right, 2 hazard
 var siren_on := false
 var horn_on := false
@@ -412,6 +418,7 @@ func _drive_car(delta: float) -> void:
 		w["load"] = fz
 		var contact: Vector3 = hit["position"]
 		var nrm: Vector3 = hit["normal"]
+		w["nrm"] = nrm
 		var offset := contact - global_position
 		apply_force(nrm * fz, offset)
 		# tyre frame
@@ -458,12 +465,15 @@ func _drive_car(delta: float) -> void:
 		apply_central_force(-up * aspeed * aspeed * downforce * 0.8)
 	# anti-roll / bike balance
 	if kind == "bike":
-		var target_roll := -steer_smooth * clampf(aspeed / 12.0, 0.0, 1.0) * 1.1
+		var tricks_in_air := _bike_tricks(delta, grounded, fwd, right, up, aspeed, thr, brk)
+		# in the air steering spins the bike instead of leaning it into a turn
+		var target_roll := -steer_smooth * clampf(aspeed / 12.0, 0.0, 1.0) * 1.1 if grounded > 0 else 0.0
 		var roll := asin(clampf(right.dot(Vector3.UP), -1.0, 1.0))
 		var roll_rate := angular_velocity.dot(fwd)
 		var k := mass * 30.0
-		apply_torque(fwd * ((roll - target_roll) * k - roll_rate * mass * 6.0))
-		if grounded == 0:
+		if not (grounded == 0 and absf(air_roll) > 0.05):
+			apply_torque(fwd * ((roll - target_roll) * k - roll_rate * mass * 6.0))
+		if grounded == 0 and not tricks_in_air:
 			apply_torque(-angular_velocity * mass * 0.5)
 	else:
 		if grounded == 0:
@@ -500,6 +510,87 @@ func _drive_car(delta: float) -> void:
 			Game.notify.emit("Бензин закончился! Дотолкайте машину до заправки или вызовите механика.", 4.0)
 		elif fuel_l > 0.5:
 			_empty_warned = false
+
+# ------------------------------------------------------------------ two-wheeler tricks
+func is_bicycle() -> bool:
+	return String(spec.get("cls", "")) == "bicycle"
+
+## pitch of the bike relative to the ground under the rear wheel (+ = nose up), radians
+func bike_pitch() -> float:
+	var fwd := -global_basis.z
+	var gn := Vector3.UP
+	for w in wheels:
+		if not w["steer"] and w["ground"] and w.has("nrm"):
+			gn = w["nrm"]
+	return asin(clampf(fwd.dot(gn), -1.0, 1.0))
+
+## wheel contact of a two-wheeler: [front on ground, rear on ground]
+func bike_contact() -> Array:
+	var f := false
+	var r := false
+	for w in wheels:
+		if w["steer"]:
+			f = f or bool(w["ground"])
+		else:
+			r = r or bool(w["ground"])
+	return [f, r]
+
+## Arcade rider control: wheelie / stoppie on the ground, flips, spins and barrel rolls in the air,
+## bunny hop on bicycles. Works on the body's angular velocity, so it behaves the same for every bike.
+## Returns true while the rider is actively rotating the bike in the air.
+func _bike_tricks(delta: float, grounded: int, fwd: Vector3, right: Vector3, up: Vector3, aspeed: float, thr: float, brk: float) -> bool:
+	if driver == null or health <= 0.0:
+		air_time = 0.0
+		return false
+	var bicycle := is_bicycle()
+	_hop_cd = maxf(_hop_cd - delta, 0.0)
+	if hop:
+		hop = false
+		if grounded == wheels.size() and _hop_cd <= 0.0:
+			_hop_cd = 0.7
+			linear_velocity += Vector3.UP * (4.6 if bicycle else 3.0)
+	var pitch_rate := angular_velocity.dot(right)
+	if grounded == 0:
+		air_time += delta
+		if air_time < 0.1:
+			return false
+		var k := clampf(delta * 6.0, 0.0, 1.0)
+		var k2 := clampf(delta * 4.0, 0.0, 1.0)
+		if absf(lean) > 0.05:
+			angular_velocity += right * (lean * (7.0 if bicycle else 5.4) - pitch_rate) * k
+		else:
+			# released: the flip stops, and a nearly upright bike settles towards level for the landing
+			var lvl := clampf(-asin(clampf(fwd.y, -1.0, 1.0)) * 1.5, -1.5, 1.5) if up.y > 0.6 else 0.0
+			angular_velocity += right * (lvl - pitch_rate) * k2
+		var yaw_rate := angular_velocity.dot(up)
+		if absf(steer) > 0.05 and air_time > 0.15:
+			angular_velocity += up * (-steer * 5.6 - yaw_rate) * k
+		else:
+			angular_velocity += up * (-yaw_rate) * k2
+		if absf(air_roll) > 0.05:
+			angular_velocity += fwd * (air_roll * 5.0 - angular_velocity.dot(fwd)) * k
+		return true
+	air_time = 0.0
+	var c := bike_contact()
+	var front_g: bool = c[0]
+	var rear_g: bool = c[1]
+	var pitch := bike_pitch()
+	var kk := clampf(delta * 9.0, 0.0, 1.0)
+	if lean > 0.05 and rear_g and speed > (1.0 if bicycle else 1.8):
+		# wheelie: lean back; more throttle (pedalling) lifts the front higher
+		var target := lean * (0.32 + 0.32 * thr)
+		angular_velocity += right * (clampf((target - pitch) * 4.5, -2.5, 3.0) - pitch_rate) * kk
+		if not front_g:
+			# no front grip on one wheel: steer by leaning
+			angular_velocity += up * (-steer * 0.7 - angular_velocity.dot(up)) * clampf(delta * 4.0, 0.0, 1.0)
+	elif lean < -0.05 and front_g and brk > 0.25 and speed > 3.0:
+		# stoppie: lean forward while braking hard lifts the rear wheel
+		var target2 := lean * (0.22 + 0.18 * brk)
+		angular_velocity += right * (clampf((target2 - pitch) * 4.5, -3.0, 2.5) - pitch_rate) * kk
+	elif (not front_g or not rear_g) and absf(pitch) > 0.06:
+		# trick released: let the raised wheel come down softly
+		angular_velocity += right * (clampf(-pitch * 3.0, -2.0, 2.0) - pitch_rate) * clampf(delta * 5.0, 0.0, 1.0)
+	return false
 
 # ------------------------------------------------------------------ damage
 func _handle_impacts(delta: float) -> void:

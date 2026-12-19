@@ -24,6 +24,7 @@ var jobs: Jobs
 var fuel: FuelSystem
 var cheats: Cheats
 var fx: WorldFX
+var tricks: BikeTricks
 var player: Player
 var hud: HUD
 var god_mode := false
@@ -138,6 +139,10 @@ func build_world() -> void:
 	fx.name = "WorldFX"
 	add_child(fx)
 	fx.setup(self)
+	tricks = BikeTricks.new()
+	tricks.name = "BikeTricks"
+	add_child(tricks)
+	tricks.setup(self)
 	_place_player()
 	loading.emit(0.98, "Загрузка района...")
 	await get_tree().process_frame

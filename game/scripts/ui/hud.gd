@@ -53,6 +53,10 @@ var _money_shown := 0.0
 var _district_t := 0.0
 var _last_district := -1
 var _big_t := 0.0
+var trick_l: Label
+var trick_sub_l: Label
+var _trick_t := 0.0
+var _trick_live_t := 0.0
 var _sub_t := 0.0
 var extra_markers: Array = []   # [pos, color, label, name]
 var cine := false
@@ -257,6 +261,20 @@ func _build() -> void:
 	big_l.offset_top = -80
 	big_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	root.add_child(big_l)
+	# bike tricks: name + details, upper middle of the screen
+	trick_l = UIStyle.label("", 34, Color(1.0, 0.85, 0.3), true, 8)
+	trick_sub_l = UIStyle.label("", 22, Color.WHITE, false, 6)
+	for i in 2:
+		var tl: Label = [trick_l, trick_sub_l][i]
+		tl.anchor_left = 0.5
+		tl.anchor_right = 0.5
+		tl.offset_left = -560
+		tl.offset_right = 560
+		tl.offset_top = 118 + i * 44
+		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tl.modulate.a = 0.0
+		root.add_child(tl)
 	crosshair = UIStyle.label("+", 30, Color(1, 1, 1, 0.9), false, 4)
 	crosshair.anchor_left = 0.5
 	crosshair.anchor_top = 0.5
@@ -345,6 +363,12 @@ func _process(delta: float) -> void:
 	district_l.modulate.a = clampf(_district_t, 0.0, 1.0)
 	_big_t -= delta
 	big_l.modulate.a = clampf(_big_t, 0.0, 1.0)
+	if _trick_t > 0.0 or _trick_live_t > 0.0:
+		_trick_t -= delta
+		_trick_live_t -= delta
+		var a := clampf(maxf(_trick_t, _trick_live_t * 4.0), 0.0, 1.0)
+		trick_l.modulate.a = a
+		trick_sub_l.modulate.a = a
 	_sub_t -= delta
 	if _sub_t <= 0.0:
 		subtitle_l.text = ""
@@ -472,6 +496,23 @@ func big_message(text: String, color := Color.WHITE, duration := 3.0) -> void:
 	big_l.text = text
 	big_l.add_theme_color_override("font_color", color)
 	_big_t = duration
+
+## a finished bike trick (name, details, reward)
+func show_trick(title: String, sub: String, color: Color, duration := 3.0) -> void:
+	trick_l.text = title
+	trick_l.add_theme_color_override("font_color", color)
+	trick_sub_l.text = sub
+	_trick_t = duration
+	_trick_live_t = 0.0
+
+## running counter while the trick is in progress (wheelie time, rotation in the air)
+func trick_live(text: String) -> void:
+	if _trick_t > 0.6:
+		return   # do not overwrite the result of the previous trick right away
+	trick_l.text = text
+	trick_l.add_theme_color_override("font_color", Color(0.75, 0.95, 1.0))
+	trick_sub_l.text = ""
+	_trick_live_t = 0.25
 
 func subtitle(speaker: String, text: String, color: Color, duration: float) -> void:
 	if not bool(Settings.g("subtitles")):

@@ -454,6 +454,13 @@ func _drive(delta: float) -> void:
 	v.brake = Input.get_action_strength("move_back") if on else (0.5 if v.kind != "plane" else 0.0)
 	v.steer = (Input.get_action_strength("move_right") - Input.get_action_strength("move_left")) if on else 0.0
 	v.handbrake = on and Input.is_action_pressed("jump")
+	if v.kind == "bike":
+		v.lean = (Input.get_action_strength("bike_lean_back") - Input.get_action_strength("bike_lean_fwd")) if on else 0.0
+		v.air_roll = (Input.get_action_strength("roll_right") - Input.get_action_strength("roll_left")) if on else 0.0
+		if v.is_bicycle():
+			v.handbrake = false   # on a bicycle Space is the bunny hop
+			if on and Input.is_action_just_pressed("jump"):
+				v.hop = true
 	if v.kind == "heli":
 		v.lift_input = (Input.get_action_strength("sprint") - Input.get_action_strength("crouch")) if on else -0.3
 		v.roll_input = (Input.get_action_strength("roll_right") - Input.get_action_strength("roll_left")) if on else 0.0
