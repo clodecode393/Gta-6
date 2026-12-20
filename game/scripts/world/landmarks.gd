@@ -213,7 +213,12 @@ func _tunnel(s: Dictionary) -> void:
 			var dz := absf(pz - z)
 			var edge_w := smoothstep(50.0, 30.0, dz) * smoothstep(0.0, 24.0, minf(px - x0 - 8.0, x1 - 8.0 - px))
 			var target := maxf(gen.raw_height(px, pz), y + hh + 3.0)
-			hs[j * (nx + 1) + i] = lerpf(gen.height_at(px, pz) - 0.2, target, edge_w)
+			var hc := lerpf(gen.height_at(px, pz) - 0.2, target, edge_w)
+			if dz <= hw + 1.5:
+				# never inside the tube: near the portals the blend used to bring the rock down to the
+				# road, a solid ramp that blocked the tunnel (cars crashed into it at any speed)
+				hc = maxf(hc, y + hh + 1.4)
+			hs[j * (nx + 1) + i] = hc
 			ns[j * (nx + 1) + i] = Vector3.UP
 			cs[j * (nx + 1) + i] = Color.WHITE
 	# recompute normals

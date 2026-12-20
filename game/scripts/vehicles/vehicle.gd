@@ -82,6 +82,11 @@ var rotor: Node3D
 var tail_rotor: Node3D
 var rotor_speed := 0.0
 var in_water := false
+var flooded := false        # the engine drowned in deep water: dead until the vehicle is repaired
+var water_depth := 0.0      # water above the wheels' contact line (m); 0 on dry land
+var _flood := 0.0           # 0..1 water getting into the engine (power fades, then it stalls)
+var _cabin_water := 0.0     # 0..1 how full of water the body is: a car floats for a while, then sinks
+var _under_t := 0.0         # time the driver has spent completely under water
 var reverse_request := false   # set by the AI when it wants to back up
 var _idle_t := 0.0
 var brake_mult := 1.0          # per-model brakes (spec "brk")
@@ -124,7 +129,9 @@ func setup(id: String, c1: Color, c2 := Color.WHITE) -> void:
 	collision_mask = Layers.WORLD | Layers.VEHICLE | Layers.PROP
 	contact_monitor = true
 	max_contacts_reported = 6
-	continuous_cd = false
+	# swept collision: at hundreds of km/h a car moves several metres per physics step and would
+	# otherwise pass through thin walls, the ground surface or other cars
+	continuous_cd = true
 	can_sleep = true
 	angular_damp = 1.2 if kind == "car" else 2.0
 	linear_damp = 0.02
@@ -363,6 +370,7 @@ func _drive_car(delta: float) -> void:
 	speed = linear_velocity.dot(fwd)
 	var aspeed := absf(speed)
 	var can_drive := mode == Mode.DRIVEN and health > 0.0 and (driver != null or npc_driver or ai != null)
+	var pw := _car_water(delta) if kind in ["car", "bike"] else 1.0   # engine power left in deep water
 	var thr := throttle if can_drive else 0.0
 	if driver != null and tank_l > 0.0 and fuel_l <= 0.0:
 		thr = 0.0   # empty tank: the engine has nothing to burn
@@ -384,6 +392,10 @@ func _drive_car(delta: float) -> void:
 	driven = maxi(driven, 1)
 	var drive_force := 0.0
 	var pm := cheat_speed if driver != null else 1.0
+	if pw < 1.0:
+		thr *= pw
+		if pw <= 0.0:
+			reverse = false
 	if reverse:
 		drive_force = -power * pm * 0.55 * brk * clampf(1.0 - aspeed / 9.0, 0.0, 1.0)
 	elif thr > 0.0:
@@ -620,7 +632,9 @@ func _handle_impacts(delta: float) -> void:
 			return
 		dv = 5.0 + (dv - 16.0) * 0.4
 	if dv > 5.0 and not _contacts.is_empty():
-		var amount := (dv - 4.0) * 22.0 / armor
+		# one crash, however fast, takes at most 60 % of the health: a car survives a big hit and
+		# burns out after the next one instead of blowing up on the first touch at 400 km/h
+		var amount := minf((dv - 4.0) * 22.0 / armor, max_health * 0.6)
 		damage(amount, "crash")
 		var c0: Array = _contacts[0]
 		var local_p: Vector3 = to_local(c0[3])
@@ -647,6 +661,64 @@ func knock(impulse: Vector3, by: Vehicle) -> void:
 		# (knocked traffic cars used to stay in the world for ever and pile up in chases)
 		if GameWorld.instance and GameWorld.instance.spawner:
 			GameWorld.instance.spawner.track_loose(self)
+
+## Cars and bikes in deep water (the sea, the river): the water brakes them hard, the engine fills
+## with water and fades out, then stalls for good (until the vehicle is repaired); the body floats for
+## a little while and then sinks to the bottom. Bicycles can't be pedalled in deep water either.
+## Returns the share of engine power left (0..1).
+func _car_water(delta: float) -> float:
+	var gp := global_position
+	var gw := GameWorld.instance
+	var ground := gw.gen.height_at(gp.x, gp.z) if gw != null and gw.gen != null else 99.0
+	var wh := VPhys.water_height(gp.x, gp.z) if ground < 0.25 else -1e6
+	water_depth = maxf(0.0, wh - gp.y)
+	in_water = water_depth > 0.12
+	var bicycle := String(spec.get("cls", "")) == "bicycle"
+	if not in_water:
+		_under_t = 0.0
+		_flood = maxf(0.0, _flood - delta * 0.05)
+		_cabin_water = maxf(0.0, _cabin_water - delta * 0.02)
+		return 0.0 if flooded else 1.0
+	var roof := maxf(float(data["center_y"]) * 2.0, 0.9)
+	var sub := clampf(water_depth / roof, 0.0, 1.0)
+	# drag: very strong at speed (hitting water at 300 km/h is like hitting a wall of foam),
+	# written so that one step can never reverse the velocity
+	var v := linear_velocity
+	var hv := Vector3(v.x, 0.0, v.z)
+	var kh := minf(sub * (1.2 + 0.03 * hv.length()) * delta, 0.8)
+	var kv := minf(sub * (2.5 + 0.03 * absf(v.y)) * delta, 0.8)
+	apply_central_force(-(hv * kh + Vector3(0.0, v.y * kv, 0.0)) * mass / delta)
+	apply_torque(-angular_velocity * mass * 2.0 * sub)
+	# buoyancy: a closed car floats, then fills with water and sinks slowly
+	_cabin_water = minf(1.0, _cabin_water + delta * (0.03 + 0.05 * sub) * (1.0 if sub > 0.25 else 0.0))
+	var buoy := lerpf(1.2, 0.3, _cabin_water) if kind == "car" else 0.25
+	apply_central_force(Vector3.UP * mass * 9.81 * buoy * sub)
+	# the engine: wading is fine, water at the air intake floods it
+	var intake := 0.45 if kind == "bike" else 0.6
+	var power_left := 1.0 - 0.5 * clampf(water_depth / intake, 0.0, 1.0)
+	if bicycle:
+		return power_left * (1.0 - clampf((water_depth - 0.5) / 0.4, 0.0, 1.0))
+	if water_depth > intake and not flooded:
+		_flood += delta * (0.2 + 0.25 * clampf(water_depth - intake, 0.0, 1.0))
+		if _flood >= 1.0:
+			_flood = 1.0
+			flooded = true
+			throttle = 0.0
+			if driver != null and driver.is_in_group("player") and gw != null and gw.hud != null:
+				gw.hud.notify("Двигатель захлебнулся водой — машина заглохла. Нужен ремонт.", 5.0, Color(1.0, 0.7, 0.4))
+	elif water_depth < intake * 0.7:
+		_flood = maxf(0.0, _flood - delta * 0.1)
+	# the driver can't stay in a car that is completely under water
+	if driver != null and driver.is_in_group("player") and water_depth > roof + 0.2:
+		_under_t += delta
+		if _under_t > 6.0 and driver.has_method("exit_vehicle"):
+			_under_t = 0.0
+			driver.exit_vehicle(true)
+	else:
+		_under_t = 0.0
+	if flooded:
+		return 0.0
+	return power_left * (1.0 - _flood * 0.85)
 
 func fuel_frac() -> float:
 	return clampf(fuel_l / tank_l, 0.0, 1.0) if tank_l > 0.0 else 1.0
@@ -717,6 +789,9 @@ func _explode() -> void:
 
 func repair() -> void:
 	health = max_health
+	flooded = false
+	_flood = 0.0
+	_cabin_water = 0.0
 	if smoke:
 		smoke.queue_free(); smoke = null
 	if fire:
@@ -850,7 +925,7 @@ func _update_sounds(delta: float) -> void:
 	if _snd_timer <= 0.0:
 		_snd_timer = 0.5
 		var near := _near_camera(70.0 if driver == null else 1000.0)
-		var running := (mode == Mode.DRIVEN or mode == Mode.TRAFFIC) and health > 0.0 and (driver != null or npc_driver or ai != null)
+		var running := (mode == Mode.DRIVEN or mode == Mode.TRAFFIC) and health > 0.0 and not flooded and (driver != null or npc_driver or ai != null)
 		if near and running and engine_snd == null:
 			engine_snd = Audio.make_emitter(self, String(spec.get("sound", "engine_car")), -6.0 if driver == null else -2.0, 70.0)
 			engine_snd.play(randf() * 0.5)

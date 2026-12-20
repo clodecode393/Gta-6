@@ -186,6 +186,89 @@ func _unstick_player() -> void:
 	player.global_position = Vector3(np.x, gen.height_at(np.x, np.z) + 0.6, np.z)
 	print("[world] player moved out of a building to the street")
 
+# ------------------------------------------------------------------ safety net
+var _rescue_t := 0.0
+var _rescue_ray := PhysicsRayQueryParameters3D.new()
+var _last_good := {}   # instance id -> last finite position
+var rescues := 0
+
+## Nothing may end up under the ground or outside the world: the player and the player's vehicle are
+## checked every physics step, all other vehicles twice a second; whatever is found under the terrain
+## (or beyond the sea walls, or with a broken NaN position) is put back on top of the ground.
+func _physics_process(delta: float) -> void:
+	if not ready_done or player == null or interactions == null or interactions.inside != null:
+		return
+	_rescue_body(player.vehicle if player.vehicle != null else player)
+	_rescue_t -= delta
+	if _rescue_t <= 0.0:
+		_rescue_t = 0.5
+		for v in get_tree().get_nodes_in_group("vehicles"):
+			if v != player.vehicle and is_instance_valid(v) and not (v as Node).is_queued_for_deletion():
+				_rescue_body(v as Node3D)
+
+func _rescue_body(b: Node3D) -> bool:
+	if b == null or not b.is_inside_tree():
+		return false
+	var p := b.global_position
+	var id := b.get_instance_id()
+	if not (is_finite(p.x) and is_finite(p.y) and is_finite(p.z)):
+		var lg: Vector3 = _last_good.get(id, gen.spawn_points.get("castillo", [Vector3(-1500, 5, 300), 0.0])[0])
+		_put_on_ground(b, lg, "NaN position")
+		return true
+	var lim := WorldGen.HALF - WorldBuilder.WALL_INSET - 2.0
+	if absf(p.x) > lim or absf(p.z) > lim:
+		_put_on_ground(b, Vector3(clampf(p.x, -lim + 30.0, lim - 30.0), p.y, clampf(p.z, -lim + 30.0, lim - 30.0)), "outside the world")
+		return true
+	var g := gen.height_at(p.x, p.z)
+	var deep := g - p.y
+	if deep < 1.5:
+		if deep < 0.5 and (b == player or b == player.vehicle):
+			if _last_good.size() > 32:
+				_last_good.clear()
+			_last_good[id] = p
+		return false
+	if deep < 8.0:
+		# just under the surface: make sure the terrain really is above (and it is not just a steep slope)
+		_rescue_ray.from = p + Vector3(0, 0.2, 0)
+		_rescue_ray.to = Vector3(p.x, g + 1.0, p.z)
+		_rescue_ray.collision_mask = Layers.WORLD
+		_rescue_ray.hit_back_faces = true
+		if get_world_3d().direct_space_state.intersect_ray(_rescue_ray).is_empty():
+			return false
+	_put_on_ground(b, p, "%.1f m under the ground" % deep)
+	return true
+
+func _put_on_ground(b: Node3D, p: Vector3, why: String) -> void:
+	var g := gen.height_at(p.x, p.z)
+	_rescue_ray.from = Vector3(p.x, g + 60.0, p.z)
+	_rescue_ray.to = Vector3(p.x, g - 2.5, p.z)
+	_rescue_ray.collision_mask = Layers.WORLD
+	_rescue_ray.hit_back_faces = false
+	var hit := get_world_3d().direct_space_state.intersect_ray(_rescue_ray)
+	var top := g
+	if not hit.is_empty():
+		top = (hit["position"] as Vector3).y
+	var np := Vector3(p.x, maxf(top, g) + 1.2, p.z)
+	if top > g + 2.5:
+		# a building (or the tunnel cover) stands here: out onto the nearest street instead of its roof
+		var rp: Vector3 = gen.nearest_road_point(p)[2]
+		np = Vector3(rp.x, gen.height_at(rp.x, rp.z) + 1.2, rp.z)
+	if b is RigidBody3D:
+		var rb := b as RigidBody3D
+		var lv := rb.linear_velocity
+		if not is_finite(lv.length()):
+			lv = Vector3.ZERO
+		rb.global_position = np
+		rb.linear_velocity = Vector3(lv.x, maxf(lv.y, 0.0), lv.z) * 0.5
+		rb.angular_velocity = Vector3.ZERO if not is_finite(rb.angular_velocity.length()) else rb.angular_velocity * 0.3
+	elif b is CharacterBody3D:
+		b.global_position = np
+		(b as CharacterBody3D).velocity = Vector3.ZERO
+	else:
+		b.global_position = np
+	rescues += 1
+	print("[world] %s put back on the ground (%s)" % [b.name, why])
+
 func _process(delta: float) -> void:
 	if not ready_done or player == null:
 		return
@@ -400,7 +483,9 @@ func respawn(kind: String) -> void:
 func teleport(pos: Vector3, yaw: float) -> void:
 	builder.force_load(pos)
 	streamer.force_load(pos)
-	var g := ground_at(pos + Vector3(0, 30, 0))
+	# look for the ground from above the terrain too: a target point given at sea level in the
+	# mountains used to leave the player inside the mountain
+	var g := ground_at(Vector3(pos.x, maxf(pos.y, gen.height_at(pos.x, pos.z)) + 30.0, pos.z))
 	if not is_nan(g):
 		pos.y = maxf(pos.y, g + 0.1)
 	player.global_position = pos

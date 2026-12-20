@@ -64,6 +64,10 @@ func _ready() -> void:
 		"m4van": await _m4_van()
 		"allcars": await _all_cars()
 		"hyper": await _hyper()
+		"tunnel": await _tunnel_drive()
+		"carwater": await _car_water()
+		"shell": await _shell_test()
+		"mapshot": await _map_shot()
 	print("==== AUTOTEST RESULTS ====")
 	var fails := 0
 	for r in results:
@@ -2197,6 +2201,7 @@ func _hyper() -> void:
 		var worst := 99.0
 		var under := 0
 		var bad := ""
+		var last_hp := v.health
 		while t < dur:
 			await get_tree().process_frame
 			t += get_process_delta_time()
@@ -2212,6 +2217,13 @@ func _hyper() -> void:
 			if clr < -2.5:
 				under += 1
 			vmax = maxf(vmax, v.linear_velocity.length())
+			if v.health < last_hp - 50.0:
+				var what := []
+				for c in v._contacts:
+					var o: Object = c[0]
+					what.append("%s%s@%s n=%s" % [o.get_class() if o else "?", (" " + String((o as Node).name)) if o is Node else "", str((c[3] as Vector3).round()), str((c[4] as Vector3).snapped(Vector3.ONE * 0.01))])
+				print("HYPER HIT %s at (%.0f, %.1f, %.0f) %.0f km/h hp %.0f -> %.0f: %s" % [name, p.x, p.y, p.z, v.linear_velocity.length() * 3.6, last_hp, v.health, str(what)])
+			last_hp = v.health
 			log_t -= get_process_delta_time()
 			if log_t <= 0.0:
 				log_t = 0.5
@@ -2230,3 +2242,232 @@ func _hyper() -> void:
 			v.queue_free()
 		await _secs(0.5)
 	Vehicle.cheat_speed = 1.0
+
+
+## drive through the highway tunnel in both directions at a normal speed
+func _tunnel_drive() -> void:
+	var pl := w.player
+	for dirn: float in [-1.0, 1.0]:
+		var x0 := -1180.0 if dirn < 0.0 else -2060.0
+		var lane := -2406.0 if dirn < 0.0 else -2394.0
+		var start := Vector3(x0, w.gen.height_at(x0, lane) + 0.8, lane)
+		var yaw := atan2(-dirn, 0.0)
+		w.teleport(start, yaw)
+		await _secs(1.0)
+		var v := w.spawner.spawn("mirado", start, yaw, Vehicle.Mode.DRIVEN)
+		v.refuel_full()
+		await _secs(0.3)
+		pl.enter_vehicle(v)
+		await _secs(0.3)
+		var t := 0.0
+		var minx := 1e9
+		var maxx := -1e9
+		while t < 80.0 and is_instance_valid(v):
+			var sp := v.linear_velocity.length()
+			if sp < 22.0:
+				Input.action_press("move_forward")
+			else:
+				Input.action_release("move_forward")
+			# keep the lane
+			var dz := lane - v.global_position.z
+			var head := -v.global_basis.z
+			var err := head.signed_angle_to(Vector3(dirn, 0, dz * 0.04).normalized(), Vector3.UP)
+			Input.action_release("move_left"); Input.action_release("move_right")
+			if err > 0.03:
+				Input.action_press("move_left")
+			elif err < -0.03:
+				Input.action_press("move_right")
+			await get_tree().physics_frame
+			t += 1.0 / 60.0
+			minx = minf(minx, v.global_position.x)
+			maxx = maxf(maxx, v.global_position.x)
+			if (dirn < 0.0 and v.global_position.x < -2080.0) or (dirn > 0.0 and v.global_position.x > -1160.0):
+				break
+		Input.action_release("move_forward"); Input.action_release("move_left"); Input.action_release("move_right")
+		var through := (dirn < 0.0 and minx < -2000.0) or (dirn > 0.0 and maxx > -1240.0)
+		if is_instance_valid(v):
+			print("TUNNEL dir %d: x %.0f..%.0f, at (%.0f, %.1f, %.0f) hp %.0f" % [int(dirn), minx, maxx, v.global_position.x, v.global_position.y, v.global_position.z, v.health])
+		_check("tunnel_dir_%d" % int(dirn), through, "x %.0f..%.0f" % [minx, maxx])
+		if is_instance_valid(v) and pl.vehicle == v:
+			pl.exit_vehicle(true)
+		await _secs(0.3)
+		if is_instance_valid(v):
+			v.queue_free()
+
+
+## a free spot on the east river bank (land, no building) to drive into the river from
+func _river_bank() -> Vector3:
+	var q := PhysicsRayQueryParameters3D.new()
+	q.collision_mask = Layers.WORLD | Layers.PROP
+	for zi in 80:
+		var z := -500.0 + zi * 23.0
+		var ok := true
+		for x: float in [-985.0, -975.0, -965.0, -955.0]:
+			var g := w.gen.height_at(x, z)
+			q.from = Vector3(x, g + 40.0, z)
+			q.to = Vector3(x, g - 1.0, z)
+			var hit := w.get_world_3d().direct_space_state.intersect_ray(q)
+			if hit.is_empty() or (hit["position"] as Vector3).y > g + 0.6:
+				ok = false
+				break
+		if ok and w.gen.height_at(-985.0, z) > 3.0 and w.gen.height_at(-925.0, z) < -3.0:
+			return Vector3(-985.0, w.gen.height_at(-985.0, z) + 0.8, z)
+	return Vector3.INF
+
+## cars in deep water: drag, the engine floods and stalls (no driving along the river bed), the body
+## sinks, the driver gets out and swims; a repaired car runs again; shallow water is fine
+func _car_water() -> void:
+	var pl := w.player
+	var p0 := Vector3(-1100.0, 5.0, 0.0)
+	w.teleport(p0, 0.0)
+	await _secs(1.0)
+	var start := _river_bank()
+	_check("water_bank_found", start != Vector3.INF, str(start))
+	if start == Vector3.INF:
+		return
+	var yaw := atan2(-1.0, 0.0)   # facing +X, into the river
+	w.teleport(start + Vector3(-4, 0, 0), yaw)
+	await _secs(1.0)
+	var v := w.spawner.spawn("mirado", start, yaw, Vehicle.Mode.DRIVEN)
+	v.refuel_full()
+	await _secs(0.3)
+	pl.enter_vehicle(v)
+	await _secs(0.3)
+	Input.action_press("move_forward")
+	var t := 0.0
+	var entered_t := -1.0
+	var stalled_t := -1.0
+	var max_in := 0.0
+	while t < 14.0 and is_instance_valid(v):
+		await get_tree().physics_frame
+		t += 1.0 / 60.0
+		if v.in_water and entered_t < 0.0:
+			entered_t = t
+			print("WATER entered at %.1f s, %.0f km/h, x=%.0f" % [t, v.linear_velocity.length() * 3.6, v.global_position.x])
+		if entered_t > 0.0:
+			max_in = maxf(max_in, v.linear_velocity.length())
+		if v.flooded and stalled_t < 0.0:
+			stalled_t = t
+			print("WATER stalled at %.1f s (%.1f s in water), depth %.1f m, %.0f km/h" % [t, t - entered_t, v.water_depth, v.linear_velocity.length() * 3.6])
+		if pl.vehicle == null:
+			break
+	var x_stall := v.global_position.x
+	# keep the throttle down: a drowned engine must not push the car along the bottom
+	await _secs(4.0)
+	var crawl := absf(v.global_position.x - x_stall)
+	Input.action_release("move_forward")
+	print("WATER after stall: moved %.1f m in 4 s, speed %.1f, depth %.1f, y %.1f, in car %s" % [crawl, v.linear_velocity.length(), v.water_depth, v.global_position.y, str(pl.vehicle == v)])
+	_check("water_entered", entered_t > 0.0, "entered after %.1f s" % entered_t)
+	_check("water_stalls", stalled_t > 0.0 and stalled_t - entered_t < 7.0, "stalled %.1f s after entering" % (stalled_t - entered_t))
+	_check("water_no_bottom_driving", crawl < 2.5, "moved %.1f m with the throttle down after the stall" % crawl)
+	# the car sinks and the driver bails out and swims
+	var t2 := 0.0
+	while t2 < 40.0 and pl.vehicle == v:
+		await _secs(0.5)
+		t2 += 0.5
+	await _secs(2.0)
+	print("WATER car y %.1f (bed %.1f), player in car %s, swimming %s" % [v.global_position.y, w.gen.height_at(v.global_position.x, v.global_position.z), str(pl.vehicle == v), str(pl.swimming)])
+	_check("water_car_sinks", v.global_position.y < w.gen.height_at(v.global_position.x, v.global_position.z) + 2.0, "car y %.1f" % v.global_position.y)
+	_check("water_driver_swims", pl.vehicle == null and pl.swimming, "out of the car and swimming")
+	v.repair()
+	_check("water_repair_unfloods", not v.flooded, "")
+	if is_instance_valid(v):
+		v.queue_free()
+	await _secs(0.5)
+	# shallow water at the beach: wading is fine
+	var bx := WorldGen.coast_x(600.0) - 6.0
+	var bs := Vector3(bx - 30.0, w.gen.height_at(bx - 30.0, 600.0) + 0.8, 600.0)
+	w.teleport(bs + Vector3(-4, 0, 0), yaw)
+	await _secs(1.0)
+	var v2 := w.spawner.spawn("grizzly", bs, yaw, Vehicle.Mode.DRIVEN)
+	v2.refuel_full()
+	await _secs(0.3)
+	pl.enter_vehicle(v2)
+	await _secs(0.3)
+	var deepest := 0.0
+	Input.action_press("move_forward")
+	var t3 := 0.0
+	while t3 < 6.0 and is_instance_valid(v2):
+		await get_tree().physics_frame
+		t3 += 1.0 / 60.0
+		deepest = maxf(deepest, v2.water_depth)
+		if v2.water_depth > 0.4:
+			break
+	Input.action_release("move_forward")
+	print("WATER shallow: deepest %.2f m, flooded %s, x %.0f" % [deepest, str(v2.flooded), v2.global_position.x])
+	_check("water_shallow_ok", deepest > 0.05 and not v2.flooded, "deepest %.2f m" % deepest)
+	if pl.vehicle == v2:
+		pl.exit_vehicle(true)
+	await _secs(0.3)
+	if is_instance_valid(v2):
+		v2.queue_free()
+
+## the ground can't be passed: a car dropped at 1000 km/h straight down, a car fired horizontally at
+## 1000 km/h into the sea wall, bodies put under the ground or outside the world all end up on top
+func _shell_test() -> void:
+	var pl := w.player
+	print("SHELL boxes %d" % w.builder.shell_boxes)
+	var spots := [Vector3(-200.0, 0, 120.0), Vector3(-1700.0, 0, -1500.0), Vector3(1500.0, 0, -2000.0), Vector3(2600.0, 0, 300.0)]
+	var fails := []
+	for p: Vector3 in spots:
+		w.teleport(p + Vector3(8, 0, 8), 0.0)
+		await _secs(1.0)
+		var g := w.gen.height_at(p.x, p.z)
+		var v := w.spawner.spawn("bugatti_chiron", Vector3(p.x, g + 40.0, p.z), 0.0, Vehicle.Mode.DRIVEN)
+		await get_tree().physics_frame
+		v.linear_velocity = Vector3(0, -280.0, 0)
+		var lowest := 1e9
+		for i in 150:
+			await get_tree().physics_frame
+			if not is_instance_valid(v):
+				break
+			lowest = minf(lowest, v.global_position.y - w.gen.height_at(v.global_position.x, v.global_position.z))
+		print("SHELL drop at (%.0f, %.0f): ground %.1f, lowest clearance %.1f, rescues %d" % [p.x, p.z, g, lowest, w.rescues])
+		if lowest < -3.0:
+			fails.append("drop %s %.1f" % [str(p), lowest])
+		if is_instance_valid(v):
+			v.queue_free()
+	_check("shell_drop_1000kmh", fails.is_empty(), str(fails))
+	# under the ground: put back on top
+	var p2 := Vector3(-300.0, 0, 200.0)
+	w.teleport(p2, 0.0)
+	await _secs(1.0)
+	var r0 := w.rescues
+	var v2 := w.spawner.spawn("mirado", Vector3(p2.x + 10, w.gen.height_at(p2.x + 10, p2.z) - 12.0, p2.z), 0.0, Vehicle.Mode.DRIVEN)
+	await _secs(1.5)
+	var clr := v2.global_position.y - w.gen.height_at(v2.global_position.x, v2.global_position.z)
+	_check("shell_rescue_car", w.rescues > r0 and clr > -1.0, "clearance %.1f after rescue, rescues %d" % [clr, w.rescues - r0])
+	v2.queue_free()
+	pl.global_position = Vector3(p2.x, w.gen.height_at(p2.x, p2.z) - 20.0, p2.z)
+	await _secs(0.5)
+	clr = pl.global_position.y - w.gen.height_at(pl.global_position.x, pl.global_position.z)
+	_check("shell_rescue_player", clr > -1.0, "clearance %.1f" % clr)
+	# a car fired at the edge of the world at 1000 km/h stays inside
+	var e := WorldGen.HALF - 400.0
+	var ps := Vector3(e, 2.0, 100.0)
+	w.teleport(Vector3(e - 30.0, 2.0, 100.0), 0.0)
+	await _secs(1.0)
+	var v3 := w.spawner.spawn("bugatti_chiron", ps, -PI * 0.5, Vehicle.Mode.DRIVEN)
+	await get_tree().physics_frame
+	v3.linear_velocity = Vector3(280.0, 0, 0)
+	var maxx := -1e9
+	for i in 240:
+		await get_tree().physics_frame
+		if not is_instance_valid(v3):
+			break
+		maxx = maxf(maxx, v3.global_position.x)
+		if i % 20 == 0:
+			v3.linear_velocity.x = maxf(v3.linear_velocity.x, 200.0)
+	print("SHELL edge: furthest x %.0f (wall at %.0f), y %.1f" % [maxx, WorldGen.HALF - WorldBuilder.WALL_INSET, v3.global_position.y if is_instance_valid(v3) else 0.0])
+	_check("shell_edge_wall", maxx < WorldGen.HALF - WorldBuilder.WALL_INSET + 1.0 and is_instance_valid(v3) and v3.global_position.y > -60.0, "furthest x %.0f" % maxx)
+	if is_instance_valid(v3):
+		v3.queue_free()
+
+
+## the whole world map as an image (needs a renderer: run under xvfb)
+func _map_shot() -> void:
+	await _secs(1.0)
+	var img := w.hud.map_tex.get_image()
+	if img:
+		img.save_png(shots + "worldmap.png")
+		print("MAPSHOT saved %dx%d" % [img.get_width(), img.get_height()])

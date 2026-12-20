@@ -50,6 +50,7 @@ func build(g: WorldGen) -> void:
 	await get_tree().process_frame
 	_build_height_texture()
 	_build_terrain_collision()
+	_build_world_shell()
 	await _build_terrain()
 	progress.emit(0.50, "Улицы и кварталы...")
 	await get_tree().process_frame
@@ -112,6 +113,57 @@ func _build_terrain_collision() -> void:
 	cs.scale = Vector3.ONE * WorldGen.HM_STEP
 	body.add_child(cs)
 	add_child(body)
+
+## The ground is solid all the way down, so nothing can tunnel through it even at 1000+ km/h:
+## under the thin heightmap surface every 128 m tile is a block of rock from 3 m below its lowest
+## point down to a 1.4 km thick bedrock slab under the whole world; tall invisible walls stand
+## out at sea along the edges of the world, so nothing can leave it either.
+const BEDROCK_TOP := -60.0
+const BEDROCK_BOTTOM := -1500.0
+const WALL_TOP := 2600.0
+const WALL_INSET := 40.0
+var shell_boxes := 0
+
+func _build_world_shell() -> void:
+	var col := new_collider(self, Layers.WORLD)
+	var H := WorldGen.HALF
+	col.add_aabb(Vector3(-H - 300.0, BEDROCK_BOTTOM, -H - 300.0), Vector3(H + 300.0, BEDROCK_TOP, H + 300.0))
+	var N := WorldGen.HM_N
+	var per := 16                      # heightmap samples per tile side (16 * 8 m = 128 m)
+	var tiles := int(ceil(float(N - 1) / per))
+	var step := per * WorldGen.HM_STEP
+	for tj in tiles:
+		var j0 := tj * per
+		var j1 := mini(j0 + per, N - 1)
+		var run_i := -1
+		var run_top := 0.0
+		for ti in tiles + 1:
+			var top := NAN
+			if ti < tiles:
+				var i0 := ti * per
+				var i1 := mini(i0 + per, N - 1)
+				var mn := 1e9
+				for j in range(j0, j1 + 1):
+					var row := j * N
+					for i in range(i0, i1 + 1):
+						mn = minf(mn, gen.height[row + i])
+				top = floorf(mn - 3.0)
+			if run_i >= 0 and top != run_top:
+				var x0 := -H + run_i * step
+				var x1 := minf(-H + ti * step, H)
+				col.add_aabb(Vector3(x0, BEDROCK_TOP - 1.0, -H + j0 * WorldGen.HM_STEP), Vector3(x1, run_top, -H + j1 * WorldGen.HM_STEP))
+				shell_boxes += 1
+				run_i = -1
+			if ti < tiles and run_i < 0 and top > BEDROCK_TOP:
+				run_i = ti
+				run_top = top
+	# walls: inner faces WALL_INSET inside the heightmap edge, so the sea floor runs under them
+	var e := H - WALL_INSET
+	col.add_aabb(Vector3(-H - 300.0, BEDROCK_BOTTOM, -H - 300.0), Vector3(H + 300.0, WALL_TOP, -e))
+	col.add_aabb(Vector3(-H - 300.0, BEDROCK_BOTTOM, e), Vector3(H + 300.0, WALL_TOP, H + 300.0))
+	col.add_aabb(Vector3(-H - 300.0, BEDROCK_BOTTOM, -e), Vector3(-e, WALL_TOP, e))
+	col.add_aabb(Vector3(e, BEDROCK_BOTTOM, -e), Vector3(H + 300.0, WALL_TOP, e))
+	shell_boxes += 5
 
 func _terrain_color(x: float, z: float, h: float) -> Color:
 	# splat weights r=grass g=sand b=rock a=dirt
