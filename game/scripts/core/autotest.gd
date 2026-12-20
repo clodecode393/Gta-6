@@ -73,6 +73,9 @@ func _ready() -> void:
 		"weapons": await _weapons_test()
 		"trainshots": await _train_shots()
 		"slopes": await _slopes_test()
+		"noseshot": await _nose_shot()
+		"trainmodel": await _train_model_shot()
+		"metro": await _metro_test()
 	print("==== AUTOTEST RESULTS ====")
 	var fails := 0
 	for r in results:
@@ -2797,8 +2800,8 @@ func _weapons_test() -> void:
 	pl._update_weapon_mesh()
 
 
-## put train 0 at about x (searching its timetable) so a shot shows it passing
-func _train_to(x: float) -> void:
+## put train 0 at about arc length s on its timetable (moving or standing) for a shot
+func _train_to(s_want: float, moving: bool) -> void:
 	var rw := w.railway
 	var off: float = rw.trains[0]["offset"]
 	var best := 0.0
@@ -2806,34 +2809,72 @@ func _train_to(x: float) -> void:
 	var t := 0.0
 	while t < rw.cycle:
 		var st := rw.state_at(t + off)
-		if absf(float(st[0]) - x) < bd and absf(float(st[1])) > 10.0:
-			bd = absf(float(st[0]) - x)
+		if absf(float(st[0]) - s_want) < bd and (absf(float(st[1])) > 30.0) == moving:
+			bd = absf(float(st[0]) - s_want)
 			best = t
-		t += 0.5
+		t += 0.25
 	rw.clock = best
 	rw._physics_process(0.0)
 
 func _train_shots() -> void:
 	var pl := w.player
-	var views := [["street_under", Vector3(-300, 0, 13.5), PI * 0.5, 0.32, 12.0, -400.0],
-		["side_train", Vector3(-640, 0, 70), 0.0, 0.12, 12.0, -600.0],
-		["river_bridge", Vector3(-760, 0, 85), 0.55, 0.16, 12.0, -900.0],
-		["station_night", Vector3(260, 0, 16), PI * 0.5, 0.2, 21.0, 2000.0],
-		["desert_line", Vector3(-3250, 0, 60), 0.35, 0.1, 17.0, -3250.0]]
-	for v in views:
-		Game.time_hours = float(v[4])
-		var p: Vector3 = v[1]
-		p.y = w.gen.height_at(p.x, p.z) + 0.3
-		w.teleport(p, float(v[2]))
-		pl.yaw = float(v[2])
-		pl.pitch = float(v[3])
-		_train_to(float(v[5]))
-		await _secs(2.5)
-		pl.yaw = float(v[2])
-		pl.pitch = float(v[3])
-		await _secs(0.5)
-		await _shot("trainview_" + String(v[0]))
-
+	var rw := w.railway
+	Game.time_hours = 12.0
+	# the nose of a train standing at the airport station, seen from the platform
+	_train_to(rw._st_s[1], false)
+	var tr: Dictionary = rw.trains[0]
+	var cars: Array = tr["cars"]
+	var nose: Node3D = cars[0]
+	var np: Vector3 = nose.global_transform * Vector3(0, 0, -Railway.CAR_LEN * 0.5)
+	var c: Vector2 = rw._st_c[1]
+	var side := -1.0 if float(Railway.TRACKS[0]) * signf(rw.dir_at(rw._st_s[1]).x) < 0.0 else 1.0
+	var standp := Vector3(np.x - 14.0, Railway.PLAT_TOP + 0.3, c.y + side * 6.5)
+	w.teleport(standp, 0.0)
+	_train_to(rw._st_s[1], false)
+	var d := np - standp
+	pl.yaw = atan2(-d.x, -d.z) + 0.35
+	pl.pitch = -0.05
+	await _secs(3.0)
+	await _shot("hsr_nose")
+	# a train flying over the sea viaduct, seen from the beach
+	var sea_s := rw.project(Vector2(2650, 1600))
+	var bp := Vector3(2330.0, 0, 1600.0)
+	bp.y = w.gen.height_at(bp.x, bp.z) + 0.3
+	w.teleport(bp, -PI * 0.5)
+	_train_to(sea_s, true)
+	pl.yaw = -PI * 0.5
+	pl.pitch = 0.12
+	await _secs(2.0)
+	_train_to(sea_s, true)
+	await _secs(0.4)
+	await _shot("hsr_sea")
+	# the desert station from the ground
+	var dc: Vector2 = rw._st_c[0]
+	var gp := Vector3(dc.x + 60.0, 0, dc.y + 60.0)
+	gp.y = w.gen.height_at(gp.x, gp.z) + 0.3
+	w.teleport(gp, 0.0)
+	_train_to(rw._st_s[0], false)
+	pl.yaw = atan2(-(dc.x - gp.x), -(dc.y - gp.z))
+	pl.pitch = 0.22
+	await _secs(3.0)
+	await _shot("hsr_desert_station")
+	# the island and its lighthouse at dusk
+	Game.time_hours = 20.0
+	var ip := Vector3(5980.0, 0, 300.0)
+	ip.y = w.gen.height_at(ip.x, ip.z) + 0.3
+	w.teleport(ip, 0.0)
+	pl.yaw = 0.3
+	pl.pitch = 0.15
+	await _secs(3.0)
+	await _shot("island_lighthouse")
+	Game.time_hours = 12.0
+	var tp := Vector3(3700.0, 0, 30.0)
+	tp.y = w.gen.height_at(tp.x, tp.z) + 0.3
+	w.teleport(tp, PI * 0.5)
+	pl.yaw = PI * 0.5
+	pl.pitch = 0.0
+	await _secs(3.0)
+	await _shot("island_town")
 
 ## roads and houses on hillsides: the ground across a sloped street is as high as its centre line
 ## (the asphalt no longer floats over / sinks into the slope), houses stand on level pads, and a car
@@ -2924,3 +2965,113 @@ func _slopes_test() -> void:
 		w.player.exit_vehicle(true)
 		await _secs(0.3)
 		v.queue_free()
+
+
+## close-ups of the bullet train's nose: from the platform, from the side, from the front
+func _nose_shot() -> void:
+	var pl := w.player
+	var rw := w.railway
+	Game.time_hours = 12.5
+	var c: Vector2 = rw._st_c[1]
+	w.teleport(Vector3(c.x, Railway.PLAT_TOP + 0.3, c.y + 6.0), 0.0)
+	await _secs(1.0)
+	for view in 3:
+		_train_to(rw._st_s[1], false)
+		var tr: Dictionary = rw.trains[0]
+		var st := rw.state_at(rw.clock + float(tr["offset"]))
+		var cars: Array = tr["cars"]
+		var nose: Node3D = cars[0]
+		var tip: Vector3 = nose.global_transform * Vector3(0, 2.0, -Railway.CAR_LEN * 0.5)
+		var side := signf(nose.global_position.z - c.y)
+		var cam_at: Vector3 = [tip + Vector3(16.0, 0.0, side * 5.5), tip + Vector3(-4.0, 0.0, side * 6.0), tip + Vector3(-14.0, 1.0, side * 2.0)][view]
+		print("NOSE view %d: train at s %.0f (station %d), tip %s, camera %s" % [view, float(st[0]), int(st[2]), str(tip.round()), str(cam_at.round())])
+		pl.global_position = Vector3(cam_at.x, Railway.PLAT_TOP + 0.2 if view < 2 else Railway.DECK_Y + 0.3, cam_at.z)
+		await _secs(0.5)
+		var d := tip - pl.camera.global_position
+		pl.yaw = atan2(-d.x, -d.z)
+		pl.pitch = clampf(atan2(d.y, Vector2(d.x, d.z).length()), -0.5, 0.5)
+		await _secs(1.5)
+		await _shot("nose_%d" % view)
+
+
+## the bullet train's cab car on its own, high in the sky, from three sides
+func _train_model_shot() -> void:
+	var rw := w.railway
+	Game.time_hours = 12.5
+	var root := Node3D.new()
+	w.add_child(root)
+	root.global_position = Vector3(0, 900, 0)
+	for i in 2:
+		var mi := MeshInstance3D.new()
+		mi.mesh = rw._car_mesh(i == 0)
+		mi.material_override = rw._mat
+		mi.position = Vector3(0, 0, i * (Railway.CAR_LEN + Railway.CAR_GAP))
+		root.add_child(mi)
+	var cam := Camera3D.new()
+	root.add_child(cam)
+	cam.current = true
+	cam.fov = 50.0
+	var views := [Vector3(14.0, 4.0, -18.0), Vector3(-9.0, 2.5, -2.0), Vector3(0.5, 3.2, -24.0)]
+	for k in views.size():
+		cam.position = views[k]
+		cam.look_at(root.global_position + Vector3(0, 2.0, -6.0), Vector3.UP)
+		await _secs(1.0)
+		await _shot("trainmodel_%d" % k)
+	root.queue_free()
+
+
+## the metro: entrances on the streets, the hall with passengers and trains, a ride to another line's
+## station on the island, out of that pavilion; passers-by going in and out
+func _metro_test() -> void:
+	var g := w.gen
+	var pl := w.player
+	print("METRO %d stations: %s" % [g.metro.size(), str(g.metro.map(func(e: Dictionary) -> String: return String(e["name"])))])
+	_check("metro_stations", g.metro.size() >= 13, "%d entrances" % g.metro.size())
+	var here := -1
+	var dest := -1
+	for k in g.metro.size():
+		if g.metro[k]["name"] == "Даунтаун":
+			here = k
+		if g.metro[k]["name"] == "Лагуна-Бэй":
+			dest = k
+	var poi: Dictionary = g.poi_by_id["metro_%d" % here]
+	# outside: people walk in and come out
+	w.teleport((poi["pos"] as Vector3) + Vector3(0, 0.3, 0) + Vector3((poi["face"] as Vector2).x, 0, (poi["face"] as Vector2).y) * 6.0, 0.0)
+	var vanish0 := 0
+	var came := 0
+	for i in 40:
+		await _secs(0.5)
+		for pd in w.peds.peds:
+			if pd.state == Ped.S.VANISH and pd.target.distance_to(poi["pos"]) < 2.0:
+				vanish0 += 1
+			elif pd.state == Ped.S.GOTO and pd.global_position.distance_to(poi["pos"]) < 6.0:
+				came += 1
+	var n_in := int(w.get_meta("metro_in", 0))
+	var n_out := int(w.get_meta("metro_out", 0))
+	print("METRO street: %d people went down, %d came up (%d / %d samples), peds %d of %d" % [n_in, n_out, vanish0, came, w.peds.peds.size(), w.peds.max_peds()])
+	_check("metro_people_use_it", n_in + n_out > 0 and vanish0 + came > 0, "in %d, out %d" % [n_in, n_out])
+	await _shot("metro_entrance")
+	# down into the hall
+	await w.interactions.enter_interior(poi)
+	await _secs(1.0)
+	var it: Dictionary = w.interactions.inside
+	_check("metro_hall", it != null and String(it.get("type", "")) == "metro" and w.interactions._interior_npcs.size() >= 8, "%d people inside" % w.interactions._interior_npcs.size())
+	await _shot("metro_hall")
+	var b0 := int(w.get_meta("metro_boarded", 0))
+	var ht: Node3D = it["hall_train"]
+	ht.t = 0.0
+	await _secs(9.0)
+	await _shot("metro_train_in")
+	_check("metro_train_passengers", int(w.get_meta("metro_boarded", 0)) > b0 and ht.visible, "boarded %d" % (int(w.get_meta("metro_boarded", 0)) - b0))
+	# ride to the island on the red line
+	var money := Game.money
+	w.metro.start_ride(here, dest)
+	await _secs(2.0)
+	_check("metro_riding", w.metro.riding_metro() and pl.global_position.distance_to(it["car"]) < 3.0, "")
+	await _shot("metro_ride")
+	w.metro.skip()
+	await _secs(3.0)
+	var e: Dictionary = g.metro[dest]
+	var dd := pl.global_position.distance_to(e["pos"])
+	print("METRO arrived %.1f m from «%s», inside %s" % [dd, e["name"], str(w.interactions.inside != null)])
+	_check("metro_arrive", not w.metro.riding_metro() and w.interactions.inside == null and dd < 6.0, "%.1f m from the pavilion" % dd)

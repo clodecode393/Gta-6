@@ -1560,6 +1560,87 @@ func _define_railway() -> void:
 		var c: Vector2 = HSR_STATIONS[k][0]
 		add_poi("station_%d" % k, "station", "Вокзал «%s» (скоростной поезд)" % HSR_STATIONS[k][1], Vector3(c.x + 104.0, height_at(c.x + 104.0, c.y + 10.6), c.y + 10.6), -PI * 0.5, {"x": c.x})
 
+## Metro (see Metro): three underground lines; each station has an entrance pavilion on the sidewalk of
+## the street nearest to its point. [line name, colour, [[station name, point], ...]]
+const METRO_LINES := [
+	["Красная линия", Color(0.9, 0.2, 0.2), [["Пуэбло-Секо", Vector2(-3780, 60)], ["Палм-Вэлли", Vector2(-2580, 60)], ["Ржавый квартал", Vector2(-1380, 60)],
+		["Даунтаун", Vector2(180, 60)], ["Корал-Бич", Vector2(1860, 60)], ["Лагуна-Бэй", Vector2(3720, 60)]]],
+	["Синяя линия", Color(0.25, 0.5, 1.0), [["Деловой квартал", Vector2(540, -1140)], ["Центральная", Vector2(540, -180)],
+		["Саут-Сайд", Vector2(540, 1140)], ["Порт", Vector2(540, 2340)]]],
+	["Зелёная линия", Color(0.25, 0.8, 0.35), [["Аэропорт", Vector2(-1560, 1500)], ["Кастильо", Vector2(-1200, 520)],
+		["Мидтаун", Vector2(1260, 300)], ["Эльдорадо-Хиллз", Vector2(1260, -1560)]]],
+]
+var metro: Array = []   # {line, name, color, pos (entrance), center, dir (along the street), side}
+
+func _define_metro() -> void:
+	var cc: Dictionary = poi_by_id.get("autoshop_castillo", {})
+	for li in METRO_LINES.size():
+		var line: Array = METRO_LINES[li]
+		for st in line[2]:
+			var want: Vector2 = st[1]
+			if String(st[0]) == "Кастильо" and not cc.is_empty():
+				var cp: Vector3 = cc["pos"]
+				want = Vector2(cp.x + 60.0, cp.z + 40.0)
+			var e := _metro_spot(want)
+			if e.is_empty():
+				continue
+			e["line"] = li
+			e["name"] = st[0]
+			e["color"] = line[1]
+			metro.append(e)
+			var k := metro.size() - 1
+			var face: Vector2 = e["dir"]
+			add_poi("metro_%d" % k, "metro", "Метро «%s» (%s)" % [st[0], line[0]], e["pos"], atan2(face.x, face.y), {"metro": k, "face": face})
+
+## a free spot for a 2.6 x 6 m pavilion on the sidewalk (or just behind it) of the street nearest to p
+func _metro_spot(p: Vector2) -> Dictionary:
+	var rp := nearest_road_point(Vector3(p.x, 0, p.y))
+	var e: int = rp[0]
+	if e < 0:
+		return {}
+	var ed: Dictionary = edges[e]
+	var a := nodes[ed["a"]]
+	var b := nodes[ed["b"]]
+	var d := Vector2(b.x - a.x, b.z - a.z).normalized()
+	var n := Vector2(-d.y, d.x)
+	var q := Vector2((rp[2] as Vector3).x, (rp[2] as Vector3).z)
+	var side := signf((p - q).dot(n))
+	if side == 0.0:
+		side = 1.0
+	var hw := float(ed["width"]) * 0.5
+	var len_e := Vector2(a.x, a.z).distance_to(Vector2(b.x, b.z))
+	var t0 := Vector2(a.x, a.z).distance_to(q)
+	for off: float in [hw + 2.0, hw + 3.6, hw + 5.5]:
+		for slide: float in [0.0, 12.0, -12.0, 24.0, -24.0, 36.0, -36.0]:
+			var t := clampf(t0 + slide, 22.0, len_e - 22.0)
+			var c := Vector2(a.x, a.z) + d * t + n * side * off
+			# the pavilion's own footprint (6.8 along the street, 3.2 across)
+			var foot := Rect2(c, Vector2.ZERO)
+			for cs: Vector2 in [d * 3.4 + n * 1.6, d * 3.4 - n * 1.6, -d * 3.4 + n * 1.6, -d * 3.4 - n * 1.6]:
+				foot = foot.expand(c + cs)
+			var blocked := false
+			for bd in buildings:
+				if (bd["rect"] as Rect2).grow(0.6).intersects(foot):
+					blocked = true
+					break
+			if blocked:
+				continue
+			var y := height_at(c.x, c.y)
+			var cell: Dictionary = cells.get(Vector2i(floori(c.x / GRID), floori(c.y / GRID)), {})
+			if not cell.is_empty() and not bool(cell["sloped"]):
+				y = float(cell["y"]) + 0.15
+			# the open end of the pavilion (where people go in) faces along the street
+			return {"center": Vector3(c.x, y, c.y), "pos": Vector3(c.x + d.x * 3.4, y, c.y + d.y * 3.4), "dir": d, "side": side}
+	return {}
+
+## is p within r of a metro pavilion (street props keep away from them)
+func near_metro(p: Vector3, r: float) -> bool:
+	for e in metro:
+		var c: Vector3 = e["center"]
+		if absf(c.x - p.x) < r and absf(c.z - p.z) < r:
+			return true
+	return false
+
 ## the old elevated line over the avenue is gone: nothing is under a railway any more
 func under_rail(_e: int) -> bool:
 	return false
@@ -1732,3 +1813,4 @@ func generate(cache_path: String) -> void:
 	_level_pads()
 	build_gameplay_points()
 	_define_railway()
+	_define_metro()

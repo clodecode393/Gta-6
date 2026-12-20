@@ -27,6 +27,7 @@ var fx: WorldFX
 var tricks: BikeTricks
 var railway: Railway
 var projectiles: Projectiles
+var metro: Metro
 var player: Player
 var hud: HUD
 var god_mode := false
@@ -77,6 +78,10 @@ func build_world() -> void:
 	railway.name = "Railway"
 	add_child(railway)
 	railway.setup(self)
+	metro = Metro.new()
+	metro.name = "Metro"
+	add_child(metro)
+	metro.setup(self)
 	projectiles = Projectiles.new()
 	projectiles.name = "Projectiles"
 	add_child(projectiles)

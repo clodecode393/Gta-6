@@ -15,9 +15,10 @@ const ICONS := {
 	"marina": ["boat", Color(0.45, 0.8, 1.0), "Яхт-клуб"], "hangar": ["heli", Color(0.7, 0.8, 1.0), "Ангар"],
 	"carwash": ["drop", Color(0.5, 0.8, 1.0), "Автомойка"], "taxi_co": ["taxi", Color(1.0, 0.85, 0.1), "Таксопарк"],
 	"tower": ["tower", Color(1.0, 0.8, 0.45), "Башня Кейна"], "jobcenter": ["briefcase", Color(0.6, 0.85, 1.0), "Биржа труда"],
-	"parking": ["P", Color(0.55, 0.7, 0.95), "Парковка"], "station": ["train", Color(0.98, 0.82, 0.35), "Станция поезда"],
+	"parking": ["P", Color(0.55, 0.7, 0.95), "Парковка"], "station": ["train", Color(0.98, 0.82, 0.35), "Скоростной поезд"],
+	"metro": ["М", Color(1.0, 0.3, 0.3), "Метро"],
 }
-const LEGEND := ["hospital", "autoshop", "police", "gas", "store", "food", "jobcenter", "parking", "clothes", "guns", "dealer", "bank", "hotel", "property", "station"]
+const LEGEND := ["hospital", "autoshop", "police", "gas", "store", "food", "jobcenter", "parking", "clothes", "guns", "dealer", "bank", "hotel", "property", "station", "metro"]
 var full_map := false
 var world: GameWorld
 var tex: Texture2D

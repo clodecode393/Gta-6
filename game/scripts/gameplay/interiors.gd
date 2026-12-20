@@ -65,6 +65,8 @@ static func build(type: String, poi: Dictionary) -> Dictionary:
 	var npcs := []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(String(poi.get("id", type)))
+	if type == "metro":
+		return Metro.build_interior(o, root, col, poi)
 	if type == "hospital" and poi.get("big", false):
 		return _hospital(o, root, holder, mb, glow, col, rng)
 	var w := 16.0

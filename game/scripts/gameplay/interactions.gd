@@ -3,7 +3,7 @@ extends Node3D
 ## Doors, markers, interiors, shops and services.
 
 const DOOR_TYPES := ["food", "store", "bar", "club", "clothes", "guns", "dealer", "hotel", "hospital", "police", "bank", "mall", "tower",
-	"property", "airport", "marina", "hangar", "carwash", "taxi_co", "autoshop", "gas", "jobcenter"]
+	"property", "airport", "marina", "hangar", "carwash", "taxi_co", "autoshop", "gas", "jobcenter", "metro"]
 const DEALER_STOCK := {
 	"dealer_midtown": ["kronos", "bison", "strela", "vesper", "volt", "phantom", "grizzly", "skat", "chopper"],
 	"dealer_rust": ["bee", "mirado", "farmer", "courier", "ranger", "taxi", "bmx"],
@@ -121,6 +121,8 @@ func _nearest_pump(p: Vector3) -> float:
 func _door_text(t: String, poi: Dictionary) -> String:
 	var name := String(poi["name"])
 	match t:
+		"metro":
+			return "Спуститься в " + name
 		"property":
 			if Game.has_property(String(poi["id"])):
 				return "Войти: " + name + " (ваше)"
@@ -202,6 +204,9 @@ func _do(action: String, poi: Dictionary) -> void:
 	var hud := world().hud
 	if action == "rail":
 		world().railway.interact()
+		return
+	if action == "metro":
+		world().metro.open_menu()
 		return
 	if action == "talk":
 		var ped: Ped = current.get("ped")

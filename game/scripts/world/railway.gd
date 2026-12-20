@@ -598,7 +598,7 @@ func _car_mesh(cab: bool) -> ArrayMesh:
 		mb.add_box(Vector3(-0.5, 4.15, -1.2), Vector3(0.5, 4.35, 1.2))
 		mb.add_box(Vector3(-0.05, 4.35, -0.8), Vector3(0.05, 5.0, 0.8))
 	# bogies
-	for bz: float in [-hl + 3.5, hl - 3.5]:
+	for bz: float in [(-hl + NOSE + 2.2) if cab else (-hl + 3.5), hl - 3.5]:
 		mb.col = Color(0.14, 0.14, 0.15)
 		mb.add_box(Vector3(-1.15, 0.25, bz - 1.5), Vector3(1.15, 0.95, bz + 1.5))
 		mb.col = Color(0.32, 0.32, 0.34)
