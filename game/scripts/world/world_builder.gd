@@ -806,6 +806,13 @@ func _building(mb: MeshBuilder, deco: MeshBuilder, pools: MeshBuilder, col: Stat
 		else:
 			var x := r2.position.x if f.x < 0 else r2.end.x
 			deco.add_box(Vector3(minf(x, x + f.x * 2.0), ay, r2.position.y + 1), Vector3(maxf(x, x + f.x * 2.0), ay + 0.25, r2.end.y - 1))
+	# stone foundation of a house on a slope (the floor sits on the highest ground under it)
+	if b.has("plinth"):
+		var pr0: Rect2 = b["rect"]
+		var py: float = b["plinth"]
+		deco.col = Color(0.55, 0.52, 0.48)
+		deco.add_box(Vector3(pr0.position.x - 0.15, py, pr0.position.y - 0.15), Vector3(pr0.end.x + 0.15, y0 + 0.05, pr0.end.y + 0.15))
+		col.add_aabb(Vector3(pr0.position.x, py, pr0.position.y), Vector3(pr0.end.x, y0, pr0.end.y))
 	# mansion pool + garden walls
 	if b.get("pool", false):
 		var lot: Rect2 = b.get("lot", b["rect"])

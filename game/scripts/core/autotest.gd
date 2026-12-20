@@ -72,6 +72,7 @@ func _ready() -> void:
 		"train": await _train_test()
 		"weapons": await _weapons_test()
 		"trainshots": await _train_shots()
+		"slopes": await _slopes_test()
 	print("==== AUTOTEST RESULTS ====")
 	var fails := 0
 	for r in results:
@@ -2811,3 +2812,94 @@ func _train_shots() -> void:
 		pl.pitch = float(v[3])
 		await _secs(0.5)
 		await _shot("trainview_" + String(v[0]))
+
+
+## roads and houses on hillsides: the ground across a sloped street is as high as its centre line
+## (the asphalt no longer floats over / sinks into the slope), houses stand on level pads, and a car
+## driven up a hill street stays on the road surface
+func _slopes_test() -> void:
+	var g := w.gen
+	var worst_road := 0.0
+	var n_edges := 0
+	var hill_edge := -1
+	for e in g.edges.size():
+		var ed: Dictionary = g.edges[e]
+		if ed.get("dead", false) or ed["bridge"] or ed["tunnel"]:
+			continue
+		var a: Vector3 = g.nodes[ed["a"]]
+		var b: Vector3 = g.nodes[ed["b"]]
+		if (absf(a.y - b.y) < 1.0 and absf(a.y - WorldGen.CITY_Y) < 0.1) or float(ed["len"]) < 90.0:
+			continue
+		n_edges += 1
+		var d2 := Vector2(b.x - a.x, b.z - a.z).normalized()
+		var nr := Vector2(-d2.y, d2.x)
+		var hw := float(ed["width"]) * 0.5
+		for t: float in [0.3, 0.5, 0.7]:
+			var c := a.lerp(b, t)
+			var hc := g.height_at(c.x, c.z)
+			for sd: float in [-1.0, 1.0]:
+				var dd := absf(g.height_at(c.x + nr.x * hw * sd, c.z + nr.y * hw * sd) - hc)
+				if dd > worst_road:
+					worst_road = dd
+					print("SLOPES worse road %.2f at %s edge %d len %.0f type %d" % [dd, str(c.round()), e, float(ed["len"]), int(ed["type"])])
+		if hill_edge < 0 and absf(a.y - b.y) > 4.0 and float(ed["len"]) > 100.0:
+			hill_edge = e
+	print("SLOPES %d sloped streets, worst height difference across a road %.2f m" % [n_edges, worst_road])
+	_check("slopes_roads_level_across", n_edges > 20 and worst_road < 0.35, "%d streets, worst %.2f m" % [n_edges, worst_road])
+	var worst_house := 0.0
+	var n_houses := 0
+	for bd in g.buildings:
+		var cell: Dictionary = g.cells.get(bd["cell"], {})
+		if cell.is_empty() or not cell["sloped"]:
+			continue
+		n_houses += 1
+		var r: Rect2 = bd["rect"]
+		var y0: float = float(bd["y0"]) - 0.15
+		var pl0: float = float(bd.get("plinth", y0 - 0.4))
+		for c2: Vector2 in [r.position, Vector2(r.end.x, r.position.y), Vector2(r.position.x, r.end.y), r.end, r.get_center()]:
+			# buried = ground above the floor; floating = ground below the foundation
+			var gh := g.height_at(c2.x, c2.y)
+			var dh := maxf(gh - y0, pl0 - gh)
+			if dh > worst_house:
+				worst_house = dh
+				print("SLOPES worse house %.2f at %s rect %s" % [dh, str(c2.round()), str(r)])
+	print("SLOPES %d houses on slopes, worst burial/float %.2f m" % [n_houses, worst_house])
+	_check("slopes_houses_on_pads", n_houses > 20 and worst_house < 0.1, "%d houses, worst %.2f m" % [n_houses, worst_house])
+	# drive up a hill street: the car rides on the asphalt (no sinking through it)
+	if hill_edge >= 0:
+		var ed2: Dictionary = g.edges[hill_edge]
+		var lo: Vector3 = g.nodes[ed2["a"]]
+		var hi: Vector3 = g.nodes[ed2["b"]]
+		if lo.y > hi.y:
+			var tmp := lo
+			lo = hi
+			hi = tmp
+		var dir := Vector3(hi.x - lo.x, 0, hi.z - lo.z).normalized()
+		var start := lo + dir * 18.0 + Vector3(-dir.z, 0, dir.x) * 2.0
+		start.y = g.height_at(start.x, start.z) + 0.8
+		w.teleport(start - dir * 4.0, atan2(-dir.x, -dir.z))
+		await _secs(1.0)
+		var v := w.spawner.spawn("mirado", start, atan2(-dir.x, -dir.z), Vehicle.Mode.DRIVEN)
+		v.refuel_full()
+		await _secs(0.3)
+		w.player.enter_vehicle(v)
+		await _secs(0.3)
+		Input.action_press("move_forward")
+		var lowest := 99.0
+		var t := 0.0
+		while t < 5.0:
+			await get_tree().physics_frame
+			t += 1.0 / 60.0
+			if v.linear_velocity.length() > 12.0:
+				Input.action_release("move_forward")
+			elif t < 4.0:
+				Input.action_press("move_forward")
+			var p := v.global_position
+			lowest = minf(lowest, p.y - g.height_at(p.x, p.z))
+		Input.action_release("move_forward")
+		print("SLOPES drove up %.1f m of hill street, lowest clearance %.2f m" % [hi.y - lo.y, lowest])
+		_check("slopes_car_on_road", lowest > -0.3, "lowest %.2f m" % lowest)
+		await _shot("slopes_hill_street")
+		w.player.exit_vehicle(true)
+		await _secs(0.3)
+		v.queue_free()

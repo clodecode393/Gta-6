@@ -1442,12 +1442,171 @@ func under_rail(e: int) -> bool:
 	var b := nodes[ed["b"]]
 	return absf(a.z) < 1.0 and absf(b.z) < 1.0 and maxf(a.x, b.x) > RAIL_X.x and minf(a.x, b.x) < RAIL_X.y
 
+# ================================================================= roads & houses on slopes
+## On hillsides the road surface used to be a flat strip laid across a slope: half of it hung in the air
+## above the real (collision) ground and half was buried in it, so cars sank through the asphalt. The
+## heightmap is now levelled under every sloped street (flat across its width, following the hill along
+## it) and around its junctions; houses on slopes get a flat pad instead of sinking into the hill.
+## Applied after loading the cached raw heightmap, so it is the same on every start.
+var _bed := PackedByteArray()      # 1 where a road bed fixed the ground height exactly
+
+func _h_of(arr: PackedFloat32Array, x: float, z: float) -> float:
+	var fx := clampf((x + HALF) / HM_STEP, 0.0, HM_N - 1.001)
+	var fz := clampf((z + HALF) / HM_STEP, 0.0, HM_N - 1.001)
+	var i := int(fx)
+	var j := int(fz)
+	var tx := fx - i
+	var tz := fz - j
+	var k := j * HM_N + i
+	return lerpf(lerpf(arr[k], arr[k + 1], tx), lerpf(arr[k + HM_N], arr[k + HM_N + 1], tx), tz)
+
+func _level_roadbeds() -> void:
+	var orig := height.duplicate()
+	var best_w := PackedFloat32Array()
+	best_w.resize(HM_N * HM_N)
+	best_w.fill(0.0)
+	var best_h := PackedFloat32Array()
+	best_h.resize(HM_N * HM_N)
+	_bed.resize(HM_N * HM_N)
+	_bed.fill(0)
+	var band := 7.0
+	var touched := {}
+	var level := []
+	for e in edges.size():
+		var ed: Dictionary = edges[e]
+		if ed.get("dead", false) or ed["bridge"] or ed["tunnel"]:
+			continue
+		var a := nodes[ed["a"]]
+		var b := nodes[ed["b"]]
+		var a2 := Vector2(a.x, a.z)
+		var b2 := Vector2(b.x, b.z)
+		var hw := float(ed["width"]) * 0.5 + 1.2
+		# only where the ground across or along the road is not flat already
+		var dir := (b2 - a2).normalized()
+		var nrm := Vector2(-dir.y, dir.x)
+		var vary := absf(a.y - b.y)
+		for t: float in [0.15, 0.5, 0.85]:
+			var c := a2.lerp(b2, t)
+			var hc := _h_of(orig, c.x, c.y)
+			vary = maxf(vary, maxf(absf(_h_of(orig, c.x + nrm.x * hw, c.y + nrm.y * hw) - hc), absf(_h_of(orig, c.x - nrm.x * hw, c.y - nrm.y * hw) - hc)))
+		if vary < 0.25:
+			continue
+		touched[ed["a"]] = true
+		touched[ed["b"]] = true
+		level.append(e)
+	# junctions first: flat at the junction's height under the junction patch (they win ties)
+	for n in touched.keys():
+		var np := nodes[n]
+		var r := maxf(node_radius(n), 4.0) + 1.0
+		var c2 := Vector2(np.x, np.z)
+		var hn := np.y
+		_bed_area(orig, best_w, best_h, Rect2(c2, Vector2.ZERO).grow(r + HM_STEP + band), func(p: Vector2) -> Vector2:
+			return Vector2(p.distance_to(c2), hn), r + HM_STEP * 0.5, band)
+	# streets: an even grade from junction to junction, flat across the road (one heightmap cell, 8 m,
+	# beyond the shoulder, or the ground between the samples would still tilt)
+	for e in level:
+		var ed2: Dictionary = edges[e]
+		var a3 := nodes[ed2["a"]]
+		var b3 := nodes[ed2["b"]]
+		var pa := Vector2(a3.x, a3.z)
+		var pb := Vector2(b3.x, b3.z)
+		var ra := maxf(node_radius(ed2["a"]), 4.0) + 1.0
+		var rb := maxf(node_radius(ed2["b"]), 4.0) + 1.0
+		var ln := pa.distance_to(pb)
+		var hw2 := float(ed2["width"]) * 0.5 + 1.2
+		_bed_area(orig, best_w, best_h, Rect2(pa, Vector2.ZERO).expand(pb).grow(hw2 + HM_STEP + band), func(p: Vector2) -> Vector2:
+			var q := Geometry2D.get_closest_point_to_segment(p, pa, pb)
+			var s := pa.distance_to(q)
+			var t := clampf((s - ra) / maxf(ln - ra - rb, 1.0), 0.0, 1.0)
+			return Vector2(p.distance_to(q), lerpf(a3.y, b3.y, t)), hw2 + HM_STEP, band)
+	var changed := 0
+	for k in best_w.size():
+		if best_w[k] > 0.0:
+			height[k] = best_h[k]
+			changed += 1
+			if best_w[k] >= 0.999:
+				_bed[k] = 1
+	print("[world] road beds levelled on slopes: %d streets, %d ground samples" % [level.size(), changed])
+
+## level the samples in `area`: `f(p)` gives [distance from the road/pad, wanted height]
+func _bed_area(orig: PackedFloat32Array, best_w: PackedFloat32Array, best_h: PackedFloat32Array, area: Rect2, f: Callable, inner: float, band: float) -> void:
+	var i0 := maxi(int((area.position.x + HALF) / HM_STEP), 0)
+	var i1 := mini(int((area.end.x + HALF) / HM_STEP) + 1, HM_N - 1)
+	var j0 := maxi(int((area.position.y + HALF) / HM_STEP), 0)
+	var j1 := mini(int((area.end.y + HALF) / HM_STEP) + 1, HM_N - 1)
+	for j in range(j0, j1 + 1):
+		for i in range(i0, i1 + 1):
+			var p := Vector2(-HALF + i * HM_STEP, -HALF + j * HM_STEP)
+			var dh: Vector2 = f.call(p)
+			if dh.x > inner + band:
+				continue
+			var w := 1.0 if dh.x <= inner else 1.0 - smoothstep(inner, inner + band, dh.x)
+			var k := j * HM_N + i
+			if w > best_w[k]:
+				best_w[k] = w
+				best_h[k] = lerpf(orig[k], dh.y, w)
+
+## houses on slopes (the hills): one flat pad under the house, its wing and its pool
+func _level_pads() -> void:
+	var orig := height.duplicate()
+	var best_w := PackedFloat32Array()
+	best_w.resize(HM_N * HM_N)
+	best_w.fill(0.0)
+	var best_h := PackedFloat32Array()
+	best_h.resize(HM_N * HM_N)
+	var n := 0
+	for b in buildings:
+		var ck: Vector2i = b["cell"]
+		var cell: Dictionary = cells.get(ck, {})
+		if cell.is_empty() or not cell["sloped"]:
+			continue
+		var rect: Rect2 = b["rect"]
+		var pad := rect
+		if b.get("wing", false):
+			pad = pad.merge(Rect2(rect.position.x - rect.size.x * 0.45, rect.position.y + rect.size.y * 0.3, rect.size.x * 0.5, rect.size.y * 0.6))
+		if b.get("pool", false):
+			var f2: Vector2 = b.get("face", Vector2(0, -1))
+			var pz2 := rect.end.y + 3.0 if f2.y < 0 else rect.position.y - 11.0
+			pad = pad.merge(Rect2(rect.get_center().x - 6.8, pz2 - 0.8, 13.6, 8.6))
+		pad = pad.grow(1.5)
+		var y := (_h_of(orig, pad.position.x, pad.position.y) + _h_of(orig, pad.end.x, pad.position.y) + _h_of(orig, pad.position.x, pad.end.y)
+			+ _h_of(orig, pad.end.x, pad.end.y) + 2.0 * _h_of(orig, pad.get_center().x, pad.get_center().y)) / 6.0
+		b["y0"] = y + 0.15
+		n += 1
+		_bed_area(orig, best_w, best_h, pad.grow(HM_STEP + 8.0), func(p: Vector2) -> Vector2:
+			var dx := maxf(maxf(pad.position.x - p.x, p.x - pad.end.x), 0.0)
+			var dz := maxf(maxf(pad.position.y - p.y, p.y - pad.end.y), 0.0)
+			return Vector2(sqrt(dx * dx + dz * dz), y), HM_STEP, 8.0)
+	for k in best_w.size():
+		if best_w[k] > 0.0 and _bed[k] == 0:
+			height[k] = best_h[k]
+	# what is left of the slope (next to a steep street): the floor goes on the highest ground under the
+	# house, a stone foundation fills the gap down to the lowest - never a wall buried in the hill
+	for b2 in buildings:
+		var cell2: Dictionary = cells.get(b2["cell"], {})
+		if cell2.is_empty() or not cell2["sloped"]:
+			continue
+		var r2: Rect2 = b2["rect"]
+		var hi := -1e9
+		var lo := 1e9
+		for c3: Vector2 in [r2.position, Vector2(r2.end.x, r2.position.y), Vector2(r2.position.x, r2.end.y), r2.end, r2.get_center(),
+				Vector2(r2.get_center().x, r2.position.y), Vector2(r2.get_center().x, r2.end.y), Vector2(r2.position.x, r2.get_center().y), Vector2(r2.end.x, r2.get_center().y)]:
+			var hh := height_at(c3.x, c3.y)
+			hi = maxf(hi, hh)
+			lo = minf(lo, hh)
+		b2["y0"] = hi + 0.15
+		if hi - lo > 0.2:
+			b2["plinth"] = lo - 0.4
+	print("[world] %d houses on slopes stand on levelled pads" % n)
+
 func chunk_of(x: float, z: float) -> Vector2i:
 	return Vector2i(floori(x / CHUNK), floori(z / CHUNK))
 
 func generate(cache_path: String) -> void:
 	build_heightmap(cache_path)
 	build_roads()
+	_level_roadbeds()
 	build_blocks()
+	_level_pads()
 	build_gameplay_points()
 	_define_railway()
