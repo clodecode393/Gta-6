@@ -554,7 +554,7 @@ func _dealer_stock(poi_id: String) -> Array:
 			continue
 		var is_premium := RealCars.brand_of(sp) in RealCars.PREMIUM_BRANDS
 		if String(sp["kind"]) == "bike":
-			is_premium = false
+			is_premium = RealCars.brand_of(sp) in RealCars.BIKE_PREMIUM
 		if is_premium == premium:
 			out.append(id)
 	return out
@@ -570,7 +570,9 @@ func _dealer_menu(poi: Dictionary, stock: Array) -> void:
 	var brands := {}
 	for m in cars:
 		var sp := VehicleCatalog.spec(m)
-		var br := RealCars.brand_of(sp) if String(sp["kind"]) == "car" else "Мотоциклы и велосипеды"
+		var br := RealCars.brand_of(sp)
+		if String(sp["kind"]) == "bike":
+			br = "%s — %s" % [br, "велосипеды" if String(sp.get("cls", "")) == "bicycle" else "мотоциклы"]
 		if not brands.has(br):
 			brands[br] = []
 		(brands[br] as Array).append(m)

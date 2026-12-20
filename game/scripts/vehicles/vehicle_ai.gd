@@ -19,7 +19,10 @@ var laps_done := 0
 var _repath := 0.0
 var _stuck := 0.0
 var _reverse := 0.0
-var _avoid := 0.0
+var _avoid := 0.0           # seconds left of passing an obstacle on side _avoid_side
+var _avoid_side := 0.0      # -1 left, +1 right (vehicle frame)
+var _hold := 0.0            # after backing away from a car: wait so it can drive off (traffic yields to us too)
+var _hold_next := 0.0
 var arrived := false
 var lane_offset := 2.0
 var ray: PhysicsRayQueryParameters3D
@@ -50,9 +53,11 @@ func set_race(cps: Array, speed := 60.0) -> void:
 	desired = speed
 
 func _plan(v: Vehicle, to: Vector3) -> void:
+	# route() already starts at the junction ahead; skipping a junction that is merely "near"
+	# (it used to be 25 m) sent the car diagonally through the corner building
 	path = gen.route(v.global_position, to)
 	path_i = 0
-	if path.size() > 1 and v.global_position.distance_to(path[0]) < 25.0:
+	if path.size() > 1 and v.global_position.distance_to(path[0]) < _pass_radius(v.global_position):
 		path_i = 1
 
 func _target_point(v: Vehicle) -> Vector3:
@@ -102,8 +107,9 @@ func _target_point(v: Vehicle) -> Vector3:
 				_plan(v, to)
 		Goal.STOP:
 			return p
-	# follow path points (with lane offset to the right)
-	while path_i < path.size() and p.distance_to(path[path_i]) < 14.0:
+	# follow path points (with lane offset to the right). A junction where the route turns is only
+	# passed close to its centre: taking it early cut the corner straight into the corner building.
+	while path_i < path.size() and p.distance_to(path[path_i]) < _pass_radius(p):
 		path_i += 1
 	if path_i >= path.size():
 		if goal == Goal.GOTO:
@@ -111,12 +117,83 @@ func _target_point(v: Vehicle) -> Vector3:
 			return target_pos
 		return p + (-v.global_basis.z) * 10.0
 	var q := path[path_i]
-	if path_i > 0 and goal != Goal.PURSUE:
-		var d := (q - path[path_i - 1])
+	if goal != Goal.PURSUE:
+		# keep to the right-hand lane, also on the way to the first point after a replan
+		# (it drove on the centre line there and met the oncoming cars head-on)
+		var d := q - (path[path_i - 1] if path_i > 0 else p)
 		d.y = 0
-		d = d.normalized()
-		q += Vector3(-d.z, 0, d.x) * lane_offset
+		if d.length() > 1.0:
+			d = d.normalized()
+			q += Vector3(-d.z, 0, d.x) * lane_offset
 	return q
+
+## which side of the car is free to drive past an obstacle ahead: -1 left, +1 right, 0 neither
+func _free_side(v: Vehicle) -> float:
+	var space := v.get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.new()
+	q.collision_mask = Layers.WORLD | Layers.VEHICLE | Layers.PROP
+	q.exclude = [v.get_rid()]
+	var fwd := -v.global_basis.z
+	var right := v.global_basis.x
+	for side: float in [-1.0, 1.0]:
+		var o := v.global_position + Vector3(0, 0.8, 0) + right * side * 3.6
+		q.from = v.global_position + Vector3(0, 0.8, 0)
+		q.to = o
+		if not space.intersect_ray(q).is_empty():
+			continue
+		q.from = o
+		q.to = o + fwd * 12.0
+		if space.intersect_ray(q).is_empty():
+			return side
+	return 0.0
+
+## stunt ramps stand in a lane of some avenues: AI drivers pass beside them instead of over them
+func _ramp_dodge(v: Vehicle, q: Vector3) -> Vector3:
+	if gen == null or gen.stunt_jumps.is_empty():
+		return q
+	var p := v.global_position
+	var line := q - p
+	line.y = 0.0
+	var ll := line.length()
+	if ll < 1.0:
+		return q
+	var fwd := line / ll
+	var right := Vector3(-fwd.z, 0, fwd.x)
+	for j in gen.stunt_jumps:
+		var to: Vector3 = (j["pos"] as Vector3) - p
+		to.y = 0.0
+		var along := to.dot(fwd)
+		if along < -5.0 or along > minf(ll, 40.0) + 6.0:
+			continue
+		var lat := to.dot(right)
+		if absf(lat) < 3.6:
+			# keep ~4.6 m of the ramp centre (ramp 4 m wide + half a car), on the side we are already on
+			return p + fwd * maxf(along, 4.0) + right * (lat - 4.6 if lat >= 0.0 else lat + 4.6) + Vector3(0, q.y - p.y, 0)
+	return q
+
+## how much the route turns at path point i: 0 straight on, 1 = 90°, 2 = turning back
+func _turn_at(i: int, p: Vector3) -> float:
+	if i < 0 or i + 1 >= path.size():
+		return 0.0
+	var prev := path[i - 1] if i > 0 else p
+	var d_in := path[i] - prev
+	var d_out := path[i + 1] - path[i]
+	d_in.y = 0.0
+	d_out.y = 0.0
+	if d_in.length() < 0.5 or d_out.length() < 0.5:
+		return 0.0
+	return 1.0 - d_in.normalized().dot(d_out.normalized())
+
+func _pass_radius(p: Vector3) -> float:
+	var r := lerpf(14.0, 5.0, clampf(_turn_at(path_i, p) * 1.5, 0.0, 1.0))
+	# a right turn starts a little before the junction centre, or the car swings out into the oncoming lane
+	if path_i + 1 < path.size() and _turn_at(path_i, p) > 0.5:
+		var prev := path[path_i - 1] if path_i > 0 else p
+		var d_in := path[path_i] - prev
+		var d_out := path[path_i + 1] - path[path_i]
+		if d_in.cross(d_out).y < 0.0:
+			r = 8.0
+	return r
 
 func update(v: Vehicle, dt: float) -> void:
 	_repath -= dt
@@ -127,7 +204,11 @@ func update(v: Vehicle, dt: float) -> void:
 		v.handbrake = true
 		v.steer = 0.0
 		return
-	var tp := _target_point(v)
+	var tp := _ramp_dodge(v, _target_point(v))
+	if _avoid > 0.0:
+		# passing a car that blocks the lane: aim beside it
+		_avoid -= dt
+		tp += v.global_basis.x * _avoid_side * 3.8
 	var local := v.to_local(tp)
 	var ang := atan2(local.x, -local.z)
 	var dist := Vector2(local.x, local.z).length()
@@ -137,6 +218,13 @@ func update(v: Vehicle, dt: float) -> void:
 		if dist < 6.0:
 			want = 0.0
 	want *= clampf(1.0 - absf(ang) / 1.4, 0.3, 1.0)
+	# slow down before a junction where the route turns
+	if goal != Goal.RACE and path_i < path.size():
+		var turn := _turn_at(path_i, v.global_position)
+		if turn > 0.25:
+			var dj := v.global_position.distance_to(path[path_i])
+			if dj < 40.0:
+				want = minf(want, lerpf(6.0, desired, clampf((dj - 8.0) / 32.0, 0.0, 1.0)) if turn < 1.4 else 5.0)
 	if goal == Goal.PURSUE and is_instance_valid(target):
 		var d2 := v.global_position.distance_to(target.global_position)
 		if d2 < 12.0:
@@ -146,18 +234,27 @@ func update(v: Vehicle, dt: float) -> void:
 		ray = PhysicsRayQueryParameters3D.new()
 		ray.collision_mask = Layers.WORLD | Layers.VEHICLE | Layers.PROP
 	ray.exclude = [v.get_rid()]
+	# level look-ahead: a car pitched on a kerb or a bump must not take the road surface for a wall
 	var fwd := -v.global_basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized() if fwd.length() > 0.1 else Vector3.FORWARD
 	var look := clampf(absf(v.speed) * 1.2, 6.0, 35.0)
 	ray.from = v.global_position + Vector3(0, 0.8, 0) + fwd * 2.5
 	ray.to = ray.from + fwd.rotated(Vector3.UP, -clampf(ang, -0.5, 0.5)) * look
 	var hit := v.get_world_3d().direct_space_state.intersect_ray(ray)
 	var steer_bias := 0.0
+	var blocked := false
+	var blocked_by_car := false
+	if not hit.is_empty() and (hit["normal"] as Vector3).y > 0.7:
+		hit = {}   # ground / ramp surface ahead, not an obstacle
 	if not hit.is_empty():
 		var hd: float = (hit["position"] as Vector3).distance_to(ray.from)
 		var is_target: bool = goal == Goal.PURSUE and hit.get("collider") == target
 		if not is_target:
 			want = minf(want, hd * 0.5)
 			steer_bias = 0.6 if local.x >= 0.0 else -0.6
+			blocked = want < 1.0
+			blocked_by_car = hit.get("collider") is Vehicle
 	var steer := clampf(ang * 2.0 + steer_bias, -1.0, 1.0)
 	# stuck detection & reverse manoeuvre
 	if _reverse > 0.0:
@@ -165,14 +262,35 @@ func update(v: Vehicle, dt: float) -> void:
 		v.throttle = 0.0
 		v.brake = 1.0
 		v.reverse_request = true
+		v.handbrake = false   # left on from the stop before, it held the driven wheels: the car barely crept back
 		v.steer = -steer
+		if _reverse <= 0.0:
+			_hold = _hold_next
+			_hold_next = 0.0
 		return
-	if v.throttle > 0.5 and absf(v.speed) < 1.0:
+	if _hold > 0.0:
+		# give way: a traffic car that stopped for us sees the way clear now and drives on
+		_hold -= dt
+		v.throttle = 0.0
+		v.brake = 1.0
+		v.steer = steer
+		return
+	# stuck: pushing without moving, or standing in front of a wall / corner it cannot steer around
+	# (it used to brake there for ever): back up with the wheels turned the other way, then go on
+	if absf(v.speed) < 1.0 and (v.throttle > 0.5 or (blocked and desired > 1.0 and not arrived)):
 		_stuck += dt
-		if _stuck > 1.8:
+		# a wall / corner: back up quickly; a car in the way may still drive off, so wait longer for it
+		if _stuck > (1.8 if not blocked else (4.0 if blocked_by_car else 1.2)):
 			_stuck = 0.0
 			_reverse = 1.6
 			_repath = 0.0
+			# a car that does not move off: after backing up, pass it on the free side
+			var side := _free_side(v)
+			if side != 0.0:
+				_avoid_side = side
+				_avoid = 1.6 + 2.2 + 4.5
+			if blocked_by_car:
+				_hold_next = 2.2
 	else:
 		_stuck = 0.0
 	v.steer = steer

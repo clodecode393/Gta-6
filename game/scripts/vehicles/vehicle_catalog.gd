@@ -390,6 +390,46 @@ static func _lod_mesh(s: Dictionary, pr: Dictionary, clearance: float, axles: Ar
 			mb.add_box(Vector3(sd * W * 0.5 - 0.15, 0.0, float(az) - wr), Vector3(sd * W * 0.5 + 0.15, wr * 2.0, float(az) + wr))
 	return mb.commit(null, paint_mat())
 
+## bicycle wheel: tyre ring with depth on both faces, thin rim, 8 spokes, hub (see-through, unlike a car wheel)
+static func _spoked_wheel_mesh(r: float, w: float) -> ArrayMesh:
+	var key := "swheel_%.2f_%.3f" % [r, w]
+	if _cache.has(key):
+		return _cache[key]
+	var mb := MeshBuilder.new()
+	var segs := 16
+	for part_i in 2:
+		_part(mb, 3 if part_i == 0 else 4)
+		var r_out := r if part_i == 0 else r * 0.9
+		var r_in := r * 0.9 if part_i == 0 else r * 0.84
+		for sx: float in [1.0, -1.0]:
+			var x := sx * (w * 0.5 + 0.002 * part_i)
+			for k in segs:
+				var a0 := TAU * k / segs
+				var a1 := TAU * (k + 1) / segs
+				var o0 := Vector3(x, cos(a0) * r_out, sin(a0) * r_out)
+				var o1 := Vector3(x, cos(a1) * r_out, sin(a1) * r_out)
+				var i0 := Vector3(x, cos(a0) * r_in, sin(a0) * r_in)
+				var i1 := Vector3(x, cos(a1) * r_in, sin(a1) * r_in)
+				if sx > 0.0:
+					mb.add_quad(i0, i1, o1, o0, Vector3(1, 0, 0))
+				else:
+					mb.add_quad(o0, o1, i1, i0, Vector3(-1, 0, 0))
+	_part(mb, 3)
+	mb.add_cylinder(Vector3(-w * 0.5, 0, 0), Vector3(w * 0.5, 0, 0), r, r, segs, false)   # tread
+	_part(mb, 2)
+	mb.add_cylinder(Vector3(-0.04, 0, 0), Vector3(0.04, 0, 0), 0.03, 0.03, 6, true)       # hub
+	for k in 8:
+		var a := TAU * k / 8.0
+		var dir := Vector3(0, cos(a), sin(a))
+		var side := Vector3(0, -sin(a), cos(a)) * 0.004
+		for sx: float in [1.0, -1.0]:
+			var hub := Vector3(sx * 0.03, 0, 0)
+			var rim := Vector3(sx * 0.004, 0, 0) + dir * r * 0.85
+			mb.add_quad(hub - side, hub + side, rim + side, rim - side, Vector3(sx, 0, 0))
+	var m := mb.commit(null, paint_mat())
+	_cache[key] = m
+	return m
+
 static func _wheel_mesh(r: float, w: float) -> ArrayMesh:
 	var key := "wheel_%.2f_%.2f" % [r, w]
 	if _cache.has(key):
@@ -416,50 +456,227 @@ static func _bike(s: Dictionary) -> Dictionary:
 	var L: float = s["len"]
 	var wr: float = s["wr"]
 	var style: String = s["style"]
+	style = {"moto": "sport", "chopper": "cruiser"}.get(style, style)
+	var bicycle := style in ["bicycle", "bmx", "mtb", "road", "ebike", "folding"]
 	var mb := MeshBuilder.new()
 	var lights := MeshBuilder.new()
 	var y := wr + 0.1
 	var fz := -L * 0.5 + wr
 	var rz := L * 0.5 - wr
-	if style == "bicycle":
-		_part(mb, 0)
-		var seat := Vector3(0, y + 0.55, rz * 0.2)
-		var bb := Vector3(0, y + 0.05, 0.05)
-		var head := Vector3(0, y + 0.6, fz + 0.12)
-		mb.add_cylinder(Vector3(0, y, rz), bb, 0.025, 0.025, 6)
-		mb.add_cylinder(bb, seat, 0.025, 0.025, 6)
-		mb.add_cylinder(seat, head, 0.025, 0.025, 6)
-		mb.add_cylinder(bb, head, 0.03, 0.03, 6)
-		mb.add_cylinder(head, Vector3(0, y, fz), 0.022, 0.022, 6)
-		mb.add_cylinder(Vector3(0, y, rz), seat, 0.02, 0.02, 6)
-		_part(mb, 1)
-		mb.add_box(Vector3(-0.08, seat.y, seat.z - 0.12), Vector3(0.08, seat.y + 0.05, seat.z + 0.1))
-		mb.add_box(Vector3(-0.3, head.y + 0.1, head.z - 0.03), Vector3(0.3, head.y + 0.14, head.z + 0.03))
+	var seat := Vector3(0, y + 0.05, 0.2)       # where the rider sits (body origin space)
+	var head := Vector3(0, y + 0.6, fz - 0.08)  # headlight
+	var tail := Vector3(0, y + 0.52, rz + 0.12)
+	var tw := 0.12
+	if bicycle:
+		tw = {"bmx": 0.05, "bicycle": 0.045, "mtb": 0.065, "road": 0.028, "ebike": 0.055, "folding": 0.04}.get(style, 0.045)
+		_bicycle_frame(mb, lights, style, y, fz, rz, wr)
+		seat = Vector3(0, y + (0.1 if style in ["bicycle", "bmx"] else 0.22), 0.2 if style != "folding" else 0.12)
+		head = Vector3(0, y + 0.5, fz + 0.05)
+		tail = Vector3(0, y + 0.35, rz + 0.05)
 	else:
-		_part(mb, 1)
-		mb.add_cylinder(Vector3(0, y + 0.1, rz), Vector3(0, y + 0.25, 0.0), 0.06, 0.06, 6)
-		mb.add_cylinder(Vector3(0, y + 0.6, fz + 0.15), Vector3(0, y, fz), 0.04, 0.04, 6)
-		_part(mb, 2)
-		mb.add_box(Vector3(-0.18, y, -0.3), Vector3(0.18, y + 0.35, 0.25))   # engine
-		_part(mb, 0)
-		mb.add_sphere(Vector3(0, y + 0.55, -0.15), Vector3(0.2, 0.15, 0.35), 10, 6)  # tank
-		if style == "moto":
-			mb.add_box(Vector3(-0.22, y + 0.35, fz - 0.05), Vector3(0.22, y + 0.75, fz + 0.45))  # fairing
-			mb.add_box(Vector3(-0.15, y + 0.4, rz - 0.4), Vector3(0.15, y + 0.62, rz + 0.1))   # tail
-		_part(mb, 1)
-		mb.add_box(Vector3(-0.15, y + 0.55, 0.05), Vector3(0.15, y + 0.65, 0.55))   # seat
-		mb.add_box(Vector3(-0.35, y + 0.72, fz + 0.15), Vector3(0.35, y + 0.76, fz + 0.2))  # handlebar
-		lights.col = Color(0, 0, 0)
-		lights.add_box(Vector3(-0.08, y + 0.55, fz - 0.1), Vector3(0.08, y + 0.65, fz - 0.05))
-		lights.col = Color(0.2, 0, 0)
-		lights.add_box(Vector3(-0.07, y + 0.5, rz + 0.1), Vector3(0.07, y + 0.57, rz + 0.14))
+		match style:
+			"sport":
+				tw = 0.16
+				_moto_core(mb, y, fz, rz, 0.0)
+				_part(mb, 0)
+				mb.add_box(Vector3(-0.22, y + 0.3, fz + 0.0), Vector3(0.22, y + 0.72, fz + 0.5))      # nose fairing
+				mb.add_box(Vector3(-0.2, y - 0.05, -0.35), Vector3(0.2, y + 0.3, 0.3))               # side panels
+				_part(mb, 0, true)
+				mb.add_box(Vector3(-0.17, y - 0.12, -0.3), Vector3(0.17, y + 0.02, 0.25))            # belly pan (2nd colour)
+				_part(mb, 0)
+				mb.add_box(Vector3(-0.13, y + 0.42, rz - 0.45), Vector3(0.13, y + 0.66, rz + 0.12))  # tall tail
+				_part(mb, 1)
+				mb.add_box(Vector3(-0.16, y + 0.72, fz + 0.12), Vector3(0.16, y + 0.86, fz + 0.36))  # screen
+				mb.add_box(Vector3(-0.3, y + 0.62, fz + 0.4), Vector3(0.3, y + 0.65, fz + 0.45))     # clip-ons
+				head = Vector3(0, y + 0.55, fz - 0.02)
+			"naked":
+				tw = 0.15
+				_moto_core(mb, y, fz, rz, 0.0)
+				_part(mb, 2)
+				mb.add_cylinder(Vector3(0.0, y + 0.0, -0.25), Vector3(0.0, y + 0.3, -0.05), 0.12, 0.12, 8)   # exposed engine
+				mb.add_cylinder(Vector3(-0.14, y - 0.02, 0.0), Vector3(-0.14, y + 0.12, rz + 0.1), 0.05, 0.05, 6)  # exhaust
+				_part(mb, 1)
+				mb.add_box(Vector3(-0.2, y + 0.15, -0.42), Vector3(0.2, y + 0.42, -0.36))            # radiator
+				mb.add_box(Vector3(-0.38, y + 0.76, fz + 0.2), Vector3(0.38, y + 0.79, fz + 0.25))   # wide bar
+				_part(mb, 0)
+				mb.add_box(Vector3(-0.12, y + 0.45, rz - 0.4), Vector3(0.12, y + 0.6, rz))           # short tail
+				_part(mb, 2)
+				mb.add_sphere(Vector3(0, y + 0.62, fz - 0.02), Vector3(0.11, 0.11, 0.08), 8, 5)    # round headlight
+				head = Vector3(0, y + 0.62, fz - 0.1)
+			"adventure":
+				tw = 0.13
+				y += 0.08
+				_moto_core(mb, y, fz, rz, 0.06)
+				_part(mb, 0)
+				mb.add_box(Vector3(-0.1, wr + 0.12, fz - 0.28), Vector3(0.1, wr + 0.2, fz + 0.18))   # beak
+				mb.add_box(Vector3(-0.24, y + 0.35, fz + 0.05), Vector3(0.24, y + 0.75, fz + 0.45))  # front cowl
+				_part(mb, 1)
+				mb.add_box(Vector3(-0.2, y + 0.75, fz + 0.12), Vector3(0.2, y + 1.08, fz + 0.3))     # tall screen
+				mb.add_box(Vector3(-0.42, y + 0.8, fz + 0.38), Vector3(0.42, y + 0.83, fz + 0.43))   # high wide bar
+				mb.add_box(Vector3(-0.42, y + 0.05, rz - 0.55), Vector3(-0.24, y + 0.45, rz - 0.05)) # panniers
+				mb.add_box(Vector3(0.24, y + 0.05, rz - 0.55), Vector3(0.42, y + 0.45, rz - 0.05))
+				mb.add_box(Vector3(-0.2, y + 0.6, rz - 0.15), Vector3(0.2, y + 0.92, rz + 0.25))     # top box
+				_part(mb, 2)
+				for sx: float in [-1.0, 1.0]:
+					mb.add_cylinder(Vector3(sx * 0.3, y - 0.05, -0.35), Vector3(sx * 0.3, y + 0.35, -0.2), 0.02, 0.02, 5)  # crash bars
+				seat.y += 0.1
+				head = Vector3(0, y + 0.55, fz + 0.0)
+				tail = Vector3(0, y + 0.55, rz + 0.27)
+			"cruiser", "bagger":
+				tw = 0.17
+				y -= 0.06
+				_part(mb, 2)
+				mb.add_cylinder(Vector3(0, y + 0.78, fz + 0.42), Vector3(0, wr + 0.12, fz), 0.045, 0.04, 6)   # raked fork
+				mb.add_cylinder(Vector3(-0.08, y + 0.05, -0.2), Vector3(-0.08, y + 0.38, -0.32), 0.1, 0.1, 8)  # V-twin
+				mb.add_cylinder(Vector3(0.08, y + 0.05, -0.05), Vector3(0.08, y + 0.38, 0.05), 0.1, 0.1, 8)
+				mb.add_cylinder(Vector3(0.2, y - 0.02, -0.15), Vector3(0.2, y + 0.06, rz + 0.25), 0.055, 0.05, 6)  # long pipes
+				_part(mb, 1)
+				mb.add_box(Vector3(-0.16, y - 0.06, -0.45), Vector3(0.16, y + 0.06, rz))             # frame rail
+				_part(mb, 0)
+				mb.add_sphere(Vector3(0, y + 0.55, -0.22), Vector3(0.2, 0.13, 0.32), 10, 6)          # teardrop tank
+				mb.add_box(Vector3(-0.16, wr + 0.18, rz - 0.3), Vector3(0.16, wr + 0.34, rz + 0.35))   # fat rear fender
+				mb.add_box(Vector3(-0.12, wr + 0.12, fz - 0.25), Vector3(0.12, wr + 0.24, fz + 0.2))   # front fender
+				_part(mb, 5)
+				mb.add_box(Vector3(-0.18, y + 0.38, 0.0), Vector3(0.18, y + 0.48, 0.45))             # low leather seat
+				_part(mb, 2)
+				mb.add_box(Vector3(-0.42, y + 0.82, fz + 0.3), Vector3(0.42, y + 0.85, fz + 0.36))   # pull-back bar
+				seat = Vector3(0, y - 0.05, 0.25)
+				head = Vector3(0, y + 0.62, fz + 0.28)
+				if style == "bagger":
+					_part(mb, 0)
+					mb.add_sphere(Vector3(0, y + 0.72, fz + 0.38), Vector3(0.42, 0.22, 0.2), 10, 6)   # batwing fairing
+					mb.add_box(Vector3(-0.44, y + 0.0, rz - 0.4), Vector3(-0.22, y + 0.38, rz + 0.12)) # saddlebags
+					mb.add_box(Vector3(0.22, y + 0.0, rz - 0.4), Vector3(0.44, y + 0.38, rz + 0.12))
+					_part(mb, 1)
+					mb.add_box(Vector3(-0.22, y + 0.88, fz + 0.3), Vector3(0.22, y + 1.02, fz + 0.4))  # screen
+					if bool(s.get("topbox", false)):
+						_part(mb, 0)
+						mb.add_box(Vector3(-0.24, y + 0.5, rz - 0.05), Vector3(0.24, y + 0.85, rz + 0.35))
+					head = Vector3(0, y + 0.66, fz + 0.15)
+			"mx":
+				tw = 0.1
+				y += 0.12
+				_part(mb, 1)
+				mb.add_cylinder(Vector3(0, y + 0.1, rz), Vector3(0, y + 0.28, 0.0), 0.04, 0.04, 6)    # swingarm
+				_part(mb, 2)
+				mb.add_cylinder(Vector3(0, y + 0.66, fz + 0.18), Vector3(0, wr + 0.12, fz), 0.045, 0.04, 6)   # long fork
+				mb.add_cylinder(Vector3(0.15, y + 0.35, -0.1), Vector3(0.15, y + 0.55, rz - 0.05), 0.045, 0.04, 6)  # high pipe
+				_part(mb, 1)
+				mb.add_box(Vector3(-0.12, y - 0.05, -0.28), Vector3(0.12, y + 0.25, 0.15))           # engine
+				_part(mb, 0)
+				mb.add_box(Vector3(-0.17, y + 0.32, -0.42), Vector3(0.17, y + 0.55, -0.02))          # shrouds / tank
+				mb.add_box(Vector3(-0.08, y + 0.5, fz - 0.42), Vector3(0.08, y + 0.54, fz + 0.12))   # high front fender
+				mb.add_box(Vector3(-0.09, y + 0.5, rz - 0.3), Vector3(0.09, y + 0.56, rz + 0.42))    # rear fender
+				_part(mb, 0, true)
+				mb.add_box(Vector3(-0.13, y + 0.45, fz + 0.16), Vector3(0.13, y + 0.68, fz + 0.2))   # number plate
+				_part(mb, 1)
+				mb.add_box(Vector3(-0.1, y + 0.55, -0.1), Vector3(0.1, y + 0.62, rz - 0.15))         # long flat seat
+				mb.add_box(Vector3(-0.42, y + 0.76, fz + 0.24), Vector3(0.42, y + 0.79, fz + 0.29))  # MX bar
+				seat = Vector3(0, y + 0.17, 0.15)
+				head = Vector3(0, y + 0.56, fz + 0.12)
+				tail = Vector3(0, y + 0.58, rz + 0.4)
+			"scooter":
+				tw = 0.11
+				y -= 0.05
+				_part(mb, 1)
+				mb.add_box(Vector3(-0.17, y - 0.08, fz + 0.3), Vector3(0.17, y + 0.0, 0.05))         # floorboard
+				_part(mb, 2)
+				mb.add_cylinder(Vector3(0, y + 0.75, fz + 0.18), Vector3(0, wr + 0.12, fz), 0.035, 0.035, 6)
+				_part(mb, 0)
+				mb.add_box(Vector3(-0.22, y - 0.05, fz + 0.15), Vector3(0.22, y + 0.72, fz + 0.32))  # leg shield
+				mb.add_sphere(Vector3(0, y + 0.25, rz - 0.15), Vector3(0.24, 0.26, 0.42), 10, 6)     # rear body
+				mb.add_box(Vector3(-0.1, wr + 0.12, fz - 0.22), Vector3(0.1, wr + 0.2, fz + 0.18))   # front mudguard
+				_part(mb, 1)
+				mb.add_box(Vector3(-0.16, y + 0.45, -0.05), Vector3(0.16, y + 0.55, rz + 0.05))      # seat
+				mb.add_box(Vector3(-0.3, y + 0.76, fz + 0.14), Vector3(0.3, y + 0.8, fz + 0.24))     # bar
+				_part(mb, 0)
+				mb.add_box(Vector3(-0.12, y + 0.72, fz + 0.1), Vector3(0.12, y + 0.86, fz + 0.28))   # headset cowl
+				seat = Vector3(0, y + 0.0, 0.22)
+				head = Vector3(0, y + 0.8, fz + 0.05)
+				tail = Vector3(0, y + 0.42, rz + 0.22)
+			_:
+				_moto_core(mb, y, fz, rz, 0.0)
+		if not style in ["cruiser", "bagger", "mx"]:
+			_part(mb, 1)
+			mb.add_box(Vector3(-0.15, y + 0.55, 0.05), Vector3(0.15, y + 0.65, 0.55))   # seat
+	lights.col = Color(0, 0, 0)
+	lights.add_box(head + Vector3(-0.07, -0.05, -0.03), head + Vector3(0.07, 0.05, 0.02))
+	lights.col = Color(0.2, 0, 0)
+	lights.add_box(tail + Vector3(-0.06, -0.03, -0.02), tail + Vector3(0.06, 0.03, 0.02))
 	var mesh := mb.commit(null, paint_mat())
 	lights.commit(mesh, lights_mat())
 	var wheels := [{"pos": Vector3(0, wr + 0.12, fz), "steer": true, "drive": false, "r": wr},
 		{"pos": Vector3(0, wr + 0.12, rz), "steer": false, "drive": true, "r": wr}]
-	var tw := 0.12 if style != "bicycle" else 0.04
-	return {"body": mesh, "wheel": _wheel_mesh(wr, tw), "wheels": wheels, "seat": Vector3(0, y + 0.05 if style != "bicycle" else y + 0.1, 0.2),
-		"exit": Vector3(-0.9, 0.3, 0.0), "size": Vector3(0.6, 1.0, L), "center_y": y + 0.3, "lod": mesh, "head_y": y + 0.6}
+	var size := Vector3(float(s.get("wid", 0.6)), float(s.get("hgt", 1.0)), L)
+	return {"body": mesh, "wheel": _spoked_wheel_mesh(wr, tw) if bicycle else _wheel_mesh(wr, tw), "wheels": wheels, "seat": seat,
+		"exit": Vector3(-0.9, 0.3, 0.0), "size": size, "center_y": y + 0.3, "lod": mesh, "head_y": head.y}
+
+## frame, swingarm, fork, engine block, tank: shared by sport / naked / adventure motorcycles
+static func _moto_core(mb: MeshBuilder, y: float, fz: float, rz: float, lift: float) -> void:
+	_part(mb, 1)
+	mb.add_cylinder(Vector3(0, y + 0.1, rz), Vector3(0, y + 0.25, 0.0), 0.06, 0.06, 6)   # swingarm
+	_part(mb, 2)
+	mb.add_cylinder(Vector3(0, y + 0.62 + lift, fz + 0.15), Vector3(0, y - lift, fz), 0.04, 0.04, 6)   # fork
+	_part(mb, 1)
+	mb.add_box(Vector3(-0.18, y, -0.3), Vector3(0.18, y + 0.35, 0.25))   # engine
+	_part(mb, 0)
+	mb.add_sphere(Vector3(0, y + 0.55, -0.15), Vector3(0.2, 0.15, 0.35), 10, 6)   # tank
+
+## bicycles: diamond / step-through / BMX / folding frames, forks, bars, saddles, e-bike battery
+static func _bicycle_frame(mb: MeshBuilder, lights: MeshBuilder, style: String, y: float, fz: float, rz: float, wr: float) -> void:
+	var tube := 0.025 if style != "road" else 0.02
+	var seat_h := 0.55 if style in ["bicycle", "bmx"] else (0.72 if style in ["road", "mtb"] else 0.62)
+	var seat := Vector3(0, y + seat_h, rz * 0.25)
+	var bb := Vector3(0, y + 0.02, 0.05)
+	var headtube := Vector3(0, y + seat_h * 0.95, fz + 0.14)
+	var rear := Vector3(0, y, rz)
+	var front := Vector3(0, y, fz)
+	_part(mb, 0)
+	mb.add_cylinder(rear, bb, tube, tube, 6)               # chain stay
+	mb.add_cylinder(bb, seat, tube, tube, 6)               # seat tube
+	mb.add_cylinder(rear, seat, tube * 0.8, tube * 0.8, 6) # seat stay
+	if style in ["ebike", "folding"]:
+		mb.add_cylinder(bb, headtube, tube * 1.6, tube * 1.6, 6)   # step-through down tube
+	else:
+		mb.add_cylinder(seat, headtube, tube, tube, 6)              # top tube
+		mb.add_cylinder(bb, headtube, tube * 1.25, tube * 1.25, 6)  # down tube
+	if style == "mtb":
+		_part(mb, 2)
+		mb.add_cylinder(headtube, front + Vector3(0, 0.18, 0), 0.03, 0.03, 6)   # suspension fork stanchions
+		_part(mb, 1)
+		mb.add_cylinder(front + Vector3(0, 0.2, 0), front, 0.035, 0.035, 6)
+		mb.add_box(Vector3(-0.05, y + 0.25, 0.0), Vector3(0.05, y + 0.32, 0.18))   # rear shock
+	else:
+		_part(mb, 0)
+		mb.add_cylinder(headtube, front, tube * 0.9, tube * 0.9, 6)
+	_part(mb, 1)
+	mb.add_box(Vector3(-0.07, seat.y, seat.z - 0.13), Vector3(0.07, seat.y + 0.045, seat.z + 0.1))   # saddle
+	mb.add_cylinder(headtube, headtube + Vector3(0, 0.1, 0.03), 0.02, 0.02, 5)                         # stem
+	var bar := headtube + Vector3(0, 0.1, 0.03)
+	match style:
+		"road":
+			mb.add_box(bar + Vector3(-0.21, -0.015, -0.015), bar + Vector3(0.21, 0.015, 0.015))
+			for sx: float in [-1.0, 1.0]:
+				mb.add_cylinder(bar + Vector3(sx * 0.2, 0, 0), bar + Vector3(sx * 0.2, -0.1, -0.1), 0.015, 0.015, 5)   # drops
+				mb.add_cylinder(bar + Vector3(sx * 0.2, -0.1, -0.1), bar + Vector3(sx * 0.2, -0.16, 0.0), 0.015, 0.015, 5)
+		"mtb":
+			mb.add_box(bar + Vector3(-0.36, -0.015, -0.015), bar + Vector3(0.36, 0.015, 0.015))
+		"bmx", "bicycle":
+			mb.add_box(bar + Vector3(-0.3, 0.05, -0.015), bar + Vector3(0.3, 0.09, 0.015))
+			mb.add_cylinder(bar, bar + Vector3(0, 0.08, 0), 0.02, 0.02, 5)
+		_:
+			mb.add_box(bar + Vector3(-0.28, -0.015, 0.0), bar + Vector3(0.28, 0.015, 0.06))
+	if style == "ebike":
+		_part(mb, 1)
+		mb.add_cylinder(bb.lerp(headtube, 0.2), bb.lerp(headtube, 0.75), 0.05, 0.05, 6)   # battery
+		_part(mb, 2)
+		mb.add_cylinder(rear + Vector3(-0.05, 0, 0), rear + Vector3(0.05, 0, 0), 0.08, 0.08, 8)   # hub motor
+	if style in ["ebike", "folding"]:
+		_part(mb, 0, true)
+		mb.add_box(Vector3(-0.06, wr * 2.0 + 0.14, fz - 0.25), Vector3(0.06, wr * 2.0 + 0.17, fz + 0.15))   # mudguards
+		mb.add_box(Vector3(-0.06, wr * 2.0 + 0.14, rz - 0.15), Vector3(0.06, wr * 2.0 + 0.17, rz + 0.25))
+		_part(mb, 1)
+		mb.add_box(Vector3(-0.1, y + 0.38, rz - 0.2), Vector3(0.1, y + 0.4, rz + 0.12))   # rack
 
 static func _hull(mb: MeshBuilder, L: float, W: float, H: float) -> void:
 	# deck outline (top view), bow at -Z

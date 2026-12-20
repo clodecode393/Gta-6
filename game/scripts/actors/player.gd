@@ -149,7 +149,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			crouching = not crouching
 
 func _radio(dir: int) -> void:
-	if vehicle and vehicle.kind in ["car", "bike", "boat"] and vehicle.model_id != "bmx":
+	if vehicle and vehicle.kind in ["car", "bike", "boat"] and not (vehicle.kind == "bike" and vehicle.is_bicycle()):
 		var n := Audio.radio_cycle(dir)
 		Audio.radio_enable(Audio.radio_station >= 0)
 		Game.notify.emit("📻 " + n, 2.0)
@@ -406,7 +406,7 @@ func enter_vehicle(v: Vehicle) -> void:
 	weapon_node.visible = false
 	Audio.play_at("car_door", v.global_position, -2.0)
 	yaw = v.global_rotation.y
-	if v.kind in ["car", "bike", "boat"] and v.model_id != "bmx":
+	if v.kind in ["car", "bike", "boat"] and not (v.kind == "bike" and v.is_bicycle()):
 		Audio.radio_enable(true)
 		Game.notify.emit("📻 " + Audio.station_name(Audio.radio_station), 2.5)
 	entered_vehicle.emit(v)

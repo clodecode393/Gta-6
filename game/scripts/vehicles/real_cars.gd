@@ -202,12 +202,124 @@ const EXISTING := {
 const RENAMES := {
 	"courier": "Ford Transit", "hauler": "Volvo FH16 (тягач)", "bus": "Mercedes-Benz Citaro (автобус)",
 	"swat": "Lenco BearCat (спецназ)", "ambulance": "Mercedes-Benz Sprinter (скорая)", "tow": "Ford F-550 (эвакуатор)",
-	"garbage": "Mack LR (мусоровоз)", "skat": "Yamaha YZF-R1", "chopper": "Harley-Davidson Fat Boy", "bmx": "Велосипед BMX",
+	"garbage": "Mack LR (мусоровоз)", 
 	"mako": "Boston Whaler 270 Dauntless", "jetski": "Sea-Doo RXP-X", "police_boat": "Полицейский катер SAFE Boats",
 	"kolibri": "Robinson R44", "police_heli": "Bell 407 (полиция)", "albatros": "Cessna 172 Skyhawk",
 }
+## Real motorcycles, scooters and bicycles (approximate public figures).
+## [id, brand, model, style, length m, width m, height m, wheel radius m, hp (bicycles: rider force N), kg, top km/h, price $, extra]
+## styles: sport, naked, adventure, cruiser, bagger, mx, scooter | bmx, mtb, road, ebike, folding
+const BIKES := [
+	["skat", "Yamaha", "YZF-R1", "sport", 2.06, 0.69, 1.15, 0.31, 200, 201, 299, 18000, {}],
+	["yamaha_r3", "Yamaha", "YZF-R3", "sport", 2.09, 0.73, 1.14, 0.30, 42, 169, 180, 5500, {}],
+	["yamaha_mt09", "Yamaha", "MT-09", "naked", 2.09, 0.82, 1.19, 0.31, 117, 189, 240, 10000, {}],
+	["yamaha_yz450f", "Yamaha", "YZ450F", "mx", 2.17, 0.83, 1.29, 0.36, 60, 111, 150, 10000, {}],
+	["yamaha_tmax", "Yamaha", "TMAX 560", "scooter", 2.20, 0.78, 1.42, 0.29, 47, 220, 160, 12000, {}],
+	["kawasaki_zx10r", "Kawasaki", "Ninja ZX-10R", "sport", 2.08, 0.75, 1.18, 0.31, 203, 207, 299, 17500, {}],
+	["kawasaki_h2", "Kawasaki", "Ninja H2", "sport", 2.09, 0.77, 1.13, 0.31, 228, 238, 337, 31000, {}],
+	["kawasaki_ninja400", "Kawasaki", "Ninja 400", "sport", 1.99, 0.71, 1.11, 0.30, 45, 168, 190, 5300, {}],
+	["kawasaki_z900", "Kawasaki", "Z900", "naked", 2.07, 0.84, 1.08, 0.31, 123, 212, 240, 9000, {}],
+	["honda_cbr1000", "Honda", "CBR1000RR-R Fireblade SP", "sport", 2.10, 0.75, 1.14, 0.31, 214, 201, 299, 29000, {}],
+	["honda_cb650r", "Honda", "CB650R", "naked", 2.12, 0.78, 1.07, 0.31, 94, 203, 220, 9000, {}],
+	["honda_africa_twin", "Honda", "CRF1100L Africa Twin", "adventure", 2.33, 0.96, 1.39, 0.36, 101, 226, 200, 14500, {}],
+	["honda_crf450r", "Honda", "CRF450R", "mx", 2.18, 0.83, 1.27, 0.36, 60, 111, 150, 10000, {}],
+	["honda_goldwing", "Honda", "Gold Wing Tour", "bagger", 2.58, 0.93, 1.43, 0.33, 125, 390, 200, 28000, {"topbox": true}],
+	["honda_pcx125", "Honda", "PCX 125", "scooter", 1.93, 0.74, 1.11, 0.27, 13, 132, 100, 3800, {}],
+	["suzuki_gsxr1000", "Suzuki", "GSX-R1000R", "sport", 2.08, 0.71, 1.15, 0.31, 199, 203, 299, 18500, {}],
+	["ducati_panigale_v4", "Ducati", "Panigale V4 S", "sport", 2.11, 0.81, 1.11, 0.31, 215, 195, 305, 31000, {}],
+	["ducati_monster", "Ducati", "Monster", "naked", 2.08, 0.80, 1.11, 0.31, 111, 188, 240, 12000, {}],
+	["bmw_s1000rr", "BMW Motorrad", "S 1000 RR", "sport", 2.07, 0.85, 1.21, 0.31, 207, 197, 303, 19000, {}],
+	["bmw_r1250gs", "BMW Motorrad", "R 1250 GS", "adventure", 2.21, 0.95, 1.43, 0.34, 136, 249, 220, 18000, {}],
+	["aprilia_rsv4", "Aprilia", "RSV4 Factory", "sport", 2.05, 0.75, 1.13, 0.31, 217, 202, 305, 26000, {}],
+	["ktm_1290_superduke", "KTM", "1290 Super Duke R", "naked", 2.10, 0.86, 1.20, 0.31, 180, 200, 290, 20000, {}],
+	["ktm_390_duke", "KTM", "390 Duke", "naked", 2.00, 0.84, 1.27, 0.30, 44, 165, 170, 5800, {}],
+	["ktm_1290_adventure", "KTM", "1290 Super Adventure S", "adventure", 2.26, 0.95, 1.46, 0.34, 160, 245, 240, 20000, {}],
+	["ktm_450sxf", "KTM", "450 SX-F", "mx", 2.18, 0.83, 1.27, 0.36, 63, 103, 150, 11000, {}],
+	["triumph_street_triple", "Triumph", "Street Triple 765 RS", "naked", 2.07, 0.79, 1.08, 0.31, 128, 188, 250, 13000, {}],
+	["triumph_bonneville", "Triumph", "Bonneville T120", "naked", 2.17, 0.80, 1.11, 0.32, 79, 236, 190, 12500, {}],
+	["triumph_tiger900", "Triumph", "Tiger 900 Rally", "adventure", 2.30, 0.94, 1.45, 0.35, 94, 219, 210, 15500, {}],
+	["chopper", "Harley-Davidson", "Fat Boy 114", "cruiser", 2.37, 0.94, 1.10, 0.33, 94, 317, 180, 21000, {}],
+	["hd_street_glide", "Harley-Davidson", "Street Glide", "bagger", 2.43, 0.97, 1.32, 0.33, 105, 375, 180, 28000, {}],
+	["hd_livewire", "Harley-Davidson", "LiveWire One", "naked", 2.14, 0.83, 1.08, 0.31, 100, 255, 177, 22000, {"ev": true}],
+	["indian_scout", "Indian", "Scout", "cruiser", 2.31, 0.88, 1.07, 0.32, 100, 255, 190, 13000, {}],
+	["zero_srf", "Zero", "SR/F", "naked", 2.11, 0.87, 1.05, 0.31, 110, 220, 200, 21000, {"ev": true}],
+	["vespa_gts300", "Vespa", "GTS 300", "scooter", 1.95, 0.76, 1.37, 0.27, 24, 160, 128, 7500, {}],
+	# bicycles: "hp" = rider (or motor-assisted) drive force in N, kg = bicycle only (the rider is added for physics)
+	["bmx", "Mongoose", "Legion L100 (BMX)", "bmx", 1.60, 0.68, 1.00, 0.27, 700, 11, 38, 500, {}],
+	["gt_performer", "GT", "Performer (BMX)", "bmx", 1.62, 0.70, 1.00, 0.27, 700, 11, 38, 450, {}],
+	["trek_marlin7", "Trek", "Marlin 7", "mtb", 1.82, 0.76, 1.10, 0.37, 760, 14, 42, 900, {}],
+	["giant_talon", "Giant", "Talon 1", "mtb", 1.80, 0.74, 1.10, 0.37, 750, 14, 42, 700, {}],
+	["specialized_stumpjumper", "Specialized", "Stumpjumper", "mtb", 1.85, 0.78, 1.12, 0.37, 780, 14, 44, 4200, {}],
+	["specialized_tarmac", "Specialized", "Tarmac SL8", "road", 1.70, 0.42, 1.05, 0.34, 840, 7, 58, 8000, {}],
+	["trek_madone", "Trek", "Madone SL 6", "road", 1.70, 0.42, 1.05, 0.34, 830, 8, 57, 6000, {}],
+	["cannondale_supersix", "Cannondale", "SuperSix EVO", "road", 1.70, 0.42, 1.05, 0.34, 830, 8, 56, 4500, {}],
+	["cervelo_s5", "Cervélo", "S5", "road", 1.70, 0.42, 1.05, 0.34, 850, 8, 59, 8500, {}],
+	["specialized_turbo_levo", "Specialized", "Turbo Levo (электро)", "ebike", 1.85, 0.78, 1.15, 0.37, 1150, 23, 45, 9000, {}],
+	["vanmoof_s5", "VanMoof", "S5 (электро)", "ebike", 1.80, 0.62, 1.10, 0.35, 1100, 23, 40, 3500, {}],
+	["brompton_c", "Brompton", "C Line (складной)", "folding", 1.40, 0.56, 1.00, 0.21, 620, 11, 32, 1800, {}],
+]
+const BIKE_PREMIUM := ["Ducati", "BMW Motorrad", "Harley-Davidson", "Indian", "Aprilia", "Zero"]
+
+## physics/visual spec for a real two-wheeler
+static func make_bike_spec(r: Array) -> Dictionary:
+	var style: String = r[3]
+	var bicycle := style in ["bmx", "mtb", "road", "ebike", "folding"]
+	var feat: Dictionary = r[12]
+	var hp := float(r[8])
+	var kg := float(r[9])
+	var ev := bool(feat.get("ev", false))
+	var s := {"name": "%s %s" % [r[1], r[2]], "brand": r[1], "model": r[2], "kind": "bike", "cls": "bicycle" if bicycle else "moto",
+		"price": int(r[11]), "drive": "rwd", "len": float(r[4]), "wid": float(r[5]), "hgt": float(r[6]), "wr": float(r[7]),
+		"style": style, "seats": 1, "real": true, "top": float(r[10])}
+	if bicycle:
+		s["mass"] = kg + 80.0          # rider included: a 7 kg body alone would be unstable
+		s["power"] = hp
+		s["grip"] = {"mtb": 1.55, "road": 1.35, "bmx": 1.45, "ebike": 1.45, "folding": 1.3}.get(style, 1.4)
+		s["brk"] = 0.9
+		s["susp"] = 0.2 if style == "mtb" else 0.17
+		s["sound"] = "bicycle"
+		s["tank"] = 0.0
+		s["kg"] = kg
+	else:
+		s["mass"] = kg
+		s["power"] = clampf(hp * 21.0, 300.0, 4900.0)
+		s["hp"] = int(hp)
+		s["grip"] = {"sport": 1.75, "naked": 1.62, "adventure": 1.5, "cruiser": 1.35, "bagger": 1.3, "mx": 1.5, "scooter": 1.35}.get(style, 1.5)
+		s["brk"] = {"sport": 1.35, "naked": 1.25, "adventure": 1.15, "cruiser": 0.95, "bagger": 0.95, "mx": 1.1, "scooter": 0.9}.get(style, 1.0)
+		s["susp"] = {"adventure": 0.27, "mx": 0.32, "scooter": 0.18}.get(style, 0.22)
+		s["sound"] = "engine_car" if ev else "engine_moto"
+		s["tank"] = 0.0 if ev else {"sport": 17.0, "naked": 14.0, "adventure": 20.0, "cruiser": 19.0, "bagger": 22.0, "mx": 6.3, "scooter": 8.0}.get(style, 15.0)
+		if ev:
+			s["ev"] = true
+	for k in feat.keys():
+		if k != "ev":
+			s[k] = feat[k]
+	return s
+
 ## signature paints per brand (dealers/traffic pick these most of the time)
 const BRAND_COLORS := {
+	"Kawasaki": [Color(0.3, 0.75, 0.1), Color(0.05, 0.05, 0.06), Color(0.92, 0.92, 0.93)],
+	"Ducati": [Color(0.78, 0.04, 0.04), Color(0.92, 0.92, 0.93), Color(0.05, 0.05, 0.06)],
+	"Yamaha": [Color(0.08, 0.2, 0.7), Color(0.05, 0.05, 0.06), Color(0.92, 0.92, 0.93)],
+	"Honda": [Color(0.8, 0.05, 0.05), Color(0.92, 0.92, 0.93), Color(0.05, 0.05, 0.06)],
+	"KTM": [Color(0.95, 0.42, 0.02), Color(0.05, 0.05, 0.06)],
+	"BMW Motorrad": [Color(0.92, 0.92, 0.93), Color(0.1, 0.25, 0.7), Color(0.05, 0.05, 0.06)],
+	"Suzuki": [Color(0.1, 0.25, 0.75), Color(0.92, 0.92, 0.93), Color(0.05, 0.05, 0.06)],
+	"Aprilia": [Color(0.05, 0.05, 0.06), Color(0.7, 0.05, 0.05)],
+	"Harley-Davidson": [Color(0.04, 0.04, 0.05), Color(0.55, 0.06, 0.05), Color(0.1, 0.35, 0.4), Color(0.5, 0.5, 0.52)],
+	"Indian": [Color(0.55, 0.05, 0.05), Color(0.04, 0.04, 0.05), Color(0.85, 0.82, 0.75)],
+	"Triumph": [Color(0.05, 0.05, 0.06), Color(0.6, 0.62, 0.65), Color(0.1, 0.2, 0.45), Color(0.6, 0.05, 0.05)],
+	"Zero": [Color(0.04, 0.04, 0.05), Color(0.6, 0.62, 0.65)],
+	"Vespa": [Color(0.6, 0.85, 0.8), Color(0.92, 0.9, 0.82), Color(0.8, 0.1, 0.1), Color(0.95, 0.75, 0.2), Color(0.25, 0.35, 0.55)],
+	"Mongoose": [Color(0.05, 0.05, 0.06), Color(0.8, 0.1, 0.1), Color(0.1, 0.4, 0.8)],
+	"GT": [Color(0.92, 0.92, 0.93), Color(0.05, 0.05, 0.06), Color(0.9, 0.5, 0.05)],
+	"Trek": [Color(0.05, 0.05, 0.06), Color(0.7, 0.05, 0.06), Color(0.1, 0.3, 0.6)],
+	"Specialized": [Color(0.7, 0.04, 0.05), Color(0.05, 0.05, 0.06), Color(0.35, 0.4, 0.3)],
+	"Cannondale": [Color(0.4, 0.8, 0.15), Color(0.05, 0.05, 0.06), Color(0.92, 0.92, 0.93)],
+	"Cervélo": [Color(0.05, 0.05, 0.06), Color(0.85, 0.85, 0.86), Color(0.7, 0.1, 0.1)],
+	"Giant": [Color(0.1, 0.3, 0.7), Color(0.05, 0.05, 0.06), Color(0.95, 0.55, 0.05)],
+	"VanMoof": [Color(0.45, 0.47, 0.5), Color(0.08, 0.08, 0.09)],
+	"Brompton": [Color(0.85, 0.15, 0.1), Color(0.1, 0.25, 0.45), Color(0.92, 0.9, 0.85), Color(0.2, 0.45, 0.3)],
 	"Ferrari": [Color(0.75, 0.03, 0.03), Color(0.95, 0.78, 0.05), Color(0.05, 0.05, 0.06), Color(0.92, 0.92, 0.93)],
 	"Lamborghini": [Color(0.45, 0.8, 0.1), Color(0.95, 0.45, 0.02), Color(0.95, 0.8, 0.05), Color(0.06, 0.06, 0.07), Color(0.92, 0.92, 0.93)],
 	"McLaren": [Color(0.98, 0.45, 0.05), Color(0.1, 0.3, 0.75), Color(0.92, 0.92, 0.93), Color(0.06, 0.06, 0.07)],
@@ -275,6 +387,8 @@ static func apply(models: Dictionary) -> void:
 			models[id]["name"] = RENAMES[id]
 	for r in CARS:
 		models[r[0]] = make_spec(r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10], r[11], r[12], r[13])
+	for r in BIKES:
+		models[r[0]] = make_bike_spec(r)
 
 static func brand_of(spec: Dictionary) -> String:
 	return String(spec.get("brand", String(spec.get("name", "")).split(" ")[0]))

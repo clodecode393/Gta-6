@@ -612,6 +612,12 @@ func _handle_impacts(delta: float) -> void:
 				continue
 			if other.mode == Mode.TRAFFIC or other.mode == Mode.PARKED:
 				other.knock(_prev_vel * 0.6, self)
+	if dv > 5.0 and not _contacts.is_empty() and kind == "bike" and global_basis.y.y > 0.7 and (_contacts[0][4] as Vector3).y > 0.6:
+		# a two-wheeler landing upright after a jump (the suspension bottoms out): no crash damage
+		# unless the drop is huge; landing on the side / the head still counts in full
+		if dv < 16.0:
+			return
+		dv = 5.0 + (dv - 16.0) * 0.4
 	if dv > 5.0 and not _contacts.is_empty():
 		var amount := (dv - 4.0) * 22.0 / armor
 		damage(amount, "crash")

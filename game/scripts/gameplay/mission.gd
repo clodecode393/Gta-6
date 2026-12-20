@@ -159,6 +159,29 @@ func road_near(p: Vector3, offset := 0.0) -> Array:
 	pos.y = world.gen.height_at(pos.x, pos.z) + 0.7
 	return [pos, yaw]
 
+## like road_near, but on the lane and facing the direction of the route to `dest`,
+## so an AI car starts off without a U-turn or a sharp turn at a junction
+func road_toward(p: Vector3, dest: Vector3) -> Array:
+	var rp := world.gen.nearest_road_point(p)
+	var pos: Vector3 = rp[2]
+	var e: int = rp[0]
+	if e < 0:
+		return road_near(p)
+	var ed: Dictionary = world.gen.edges[e]
+	var dir := world.gen.edge_dir(e, ed["a"])
+	var path := world.gen.route(pos, dest)
+	for q in path:
+		var to := q - pos
+		to.y = 0.0
+		if to.length() > 10.0:
+			if to.dot(dir) < 0.0:
+				dir = -dir
+			break
+	# back from the junction ahead so the car has room to turn there
+	pos += Vector3(-dir.z, 0, dir.x) * float(ed["width"]) * 0.25
+	pos.y = world.gen.height_at(pos.x, pos.z) + 0.7
+	return [pos, atan2(-dir.x, -dir.z)]
+
 func poi_pos(id: String) -> Vector3:
 	var p: Dictionary = world.gen.poi_by_id.get(id, {})
 	return p.get("pos", player().global_position)

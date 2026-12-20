@@ -17,6 +17,10 @@
 Aston Martin, Bentley, Rolls-Royce, Maserati, Koenigsegg, VW, Toyota, Honda, Nissan, Mazda, Subaru, Ford, Chevrolet, Dodge,
 Tesla, Hyundai, Kia, Škoda, Volvo, Renault, Peugeot, Opel…) с близкими к реальным размерами, мощностью, массой, скоростью,
 разгоном и ценами — `game/scripts/vehicles/real_cars.gd`; кузова — параметрические стилизованные модели (`VehicleCatalog._body_profile`).
+**Мотоциклы, скутеры и велосипеды**: 46 реальных моделей — Yamaha, Kawasaki, Honda, Suzuki, Ducati, BMW Motorrad, Aprilia, KTM,
+Triumph, Harley-Davidson, Indian, Zero, Vespa (спортбайки, нейкеды, туристические эндуро, мотокросс, круизеры, турэндуро-«багеры»,
+скутеры, электромотоциклы) и Mongoose, GT, Trek, Giant, Specialized, Cannondale, Cervélo, VanMoof, Brompton (BMX, горные,
+шоссейные, электро, складной) — `RealCars.BIKES`; у каждого свой корпус, колёса, мощность, масса, скорость и цена.
 Логотипы не используются; названия — товарные знаки их владельцев, проект с производителями не связан.
 **Окно читера** (Настройки → «Окно читера», F8 / F9): деньги, NPC, транспорт, персонаж, телепортация, мир, полиция,
 поиск по функциям — `game/scripts/ui/cheat_window.gd`, `game/scripts/gameplay/cheats.gd`.

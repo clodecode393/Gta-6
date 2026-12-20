@@ -285,10 +285,13 @@ func _m4(m: Mission) -> bool:
 	var ray := _ray_npc(m)
 	if not await _cut_at(m, ["m4_01"], ray): return false
 	var dest := m.poi_front("port_warehouse", 4.0)
-	var rp := m.road_near(_front("autoshop_castillo", 30.0), 0.0)
+	# the van stops on the street in front of the warehouse: the last metres to the door are off the
+	# road, between parked cars, and the van kept trying to squeeze through there
+	var stop: Vector3 = m.road_near(dest, 0.0)[0]
+	var rp := m.road_toward(_front("autoshop_castillo", 30.0), stop)
 	var truck := m.spawn_vehicle("courier", rp[0], rp[1], Color(0.85, 0.85, 0.82))
 	var ai := VehicleAI.new()
-	ai.set_goto(dest, 12.0)
+	ai.set_goto(stop, 12.0)
 	truck.ai = ai
 	truck.npc_driver = true
 	if pl.vehicle == null:
@@ -314,7 +317,7 @@ func _m4(m: Mission) -> bool:
 		m.markers = [[truck.global_position, Color(0.3, 0.8, 1.0), "Ф", "Фургон"]]
 		var d2 := truck.global_position.distance_to(pl.global_position)
 		world.hud.set_objective("Следуйте за фургоном на расстоянии (%d м)" % int(d2), truck.global_position)
-		return ai.arrived or truck.global_position.distance_to(dest) < 25.0, ""): return false
+		return ai.arrived or truck.global_position.distance_to(stop) < 25.0 or truck.global_position.distance_to(dest) < 25.0, ""): return false
 	m.checks.clear()
 	m.markers = []
 	var holt_look := {"body": "m", "skin": Humanoid.SKIN_TONES[0], "hair": "short", "hair_color": Color(0.5, 0.35, 0.2), "shirt": Color(0.6, 0.6, 0.55),

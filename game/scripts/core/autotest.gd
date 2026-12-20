@@ -49,6 +49,8 @@ func _ready() -> void:
 		"fxshots": await _fx_shots()
 		"cheatclick": await _cheat_click()
 		"stunts": await _stunts()
+		"bikeshots": await _bike_shots()
+		"m4van": await _m4_van()
 		"allcars": await _all_cars()
 	print("==== AUTOTEST RESULTS ====")
 	var fails := 0
@@ -459,6 +461,7 @@ func _all_cars() -> void:
 	var fastest := ["", 0.0]
 	var quickest := ["", 0.0]
 	var n := 0
+	Engine.time_scale = 3.0   # same fixed physics step, three per frame: ~210 models in a third of the time
 	for id in ids:
 		var spd: Dictionary = VehicleCatalog.spec(id)
 		var v := w.spawner.spawn(id, Vector3(-2500.0, WorldGen.CITY_Y + 0.7, 2160.0), -PI * 0.5, Vehicle.Mode.DRIVEN)
@@ -488,6 +491,7 @@ func _all_cars() -> void:
 		await _secs(0.2)
 		v.queue_free()
 		await _secs(0.1)
+	Engine.time_scale = 1.0
 	print("ALLCARS %d driven, quickest after 2.5 s: %s (%.0f km/h)" % [n, quickest[0], float(quickest[1]) * 3.6])
 	_check("all_cars_drive", bad.is_empty(), "%d cars & bikes accelerate, brake, stay upright %s" % [n, str(bad)])
 
@@ -772,13 +776,14 @@ func _air_trick(v: Vehicle, h: float, spd: float, actions: Array, axis: String, 
 	await _secs(1.0)
 
 func _stunts() -> void:
+	Engine.time_scale = 2.0
 	w.cheats.set_god(true)
 	w.cheats.set_police_off(true)
 	Game.time_hours = 12.0
 	w.teleport(Vector3(-2860, 5, 2150), 0.0)
 	await _secs(3.0)
-	for model: String in ([] if OS.get_environment("STUNT_RAMP_ONLY") != "" else ["skat", "chopper", "bmx"]):
-		var bicycle := model == "bmx"
+	for model: String in ([] if OS.get_environment("STUNT_RAMP_ONLY") != "" else ["skat", "chopper", "bmx", "ktm_450sxf", "trek_marlin7"]):
+		var bicycle := String(VehicleCatalog.spec(model).get("cls", "")) == "bicycle"
 		# wheelie: speed up, then lean back with the throttle open
 		var v := await _stunt_bike(model)
 		_press_all(["move_forward"], true)
@@ -929,10 +934,164 @@ func _stunts() -> void:
 		var lr: Dictionary = w.tricks.last
 		_check("%s_ramp_backflip" % model, took_off and lr.get("kind", "") == "air" and int(lr.get("flips", 0)) == 1 and w.player.vehicle == rb,
 			"air %.2f s, last=%s %s" % [air_max, str(lr.get("name", "-")), str(lr.get("parts", lr.get("reason", "")))])
+	Engine.time_scale = 1.0
 	print("TRICKS money earned in test: $", Game.stats.get("money_earned", 0), " tricks=", Game.stats.get("bike_tricks", 0))
 	_release_all()
 	if w.player.vehicle:
 		w.player.exit_vehicle(true)
+
+## Story mission 4 "Хвост" played for real: the van drives itself to the port, the player keeps a
+## safe distance behind it (as a player would). Reports where the van hits buildings or gets stuck.
+var _m4_trace: Array = []
+
+func _m4_van() -> void:
+	var pl := w.player
+	w.cheats.set_god(true)
+	var shop: Dictionary = w.gen.poi_by_id["autoshop_castillo"]
+	var f: Vector2 = shop.get("face", Vector2(0, 1))
+	w.teleport((shop["pos"] as Vector3) + Vector3(f.x, 0, f.y) * 12.0, 0.0)
+	await _secs(3.0)
+	Game.story_index = 3
+	w.missions.start(3)
+	var van: Vehicle = null
+	var t := 0.0
+	var stuck := 0.0
+	var stuck_events := 0
+	var wall_hits := 0
+	var last_hit_pos := Vector3.INF
+	var max_stuck := 0.0
+	var log_t := 0.0
+	var start_d := 0.0
+	var passed := false
+	var fail_reason := ""
+	Engine.time_scale = 3.0   # same fixed physics step, three steps per frame: the 4 km drive takes ~3 min
+	var t_max := float(OS.get_environment("M4_T")) if OS.get_environment("M4_T") != "" else 900.0
+	while t < t_max:
+		await get_tree().physics_frame
+		var dt := get_physics_process_delta_time()
+		t += dt
+		var m := w.missions.active
+		if m == null:
+			fail_reason = "mission ended: " + str(w.hud.objective_l.text)
+			break
+		if pl.cutscene:
+			m.skip = true
+			continue
+		if van == null:
+			for sp in m.spawned:
+				if sp is Vehicle and is_instance_valid(sp) and (sp as Vehicle).model_id == "courier":
+					van = sp
+			if van == null:
+				continue
+			start_d = van.global_position.distance_to(van.ai.target_pos)
+			print("M4 van start ", van.global_position.round(), " dest ", van.ai.target_pos.round(), " dist ", roundi(start_d))
+		if not is_instance_valid(van):
+			fail_reason = "van freed"
+			break
+		if not w.hud.objective_l.text.contains("Следуйте за фургоном"):
+			if w.hud.objective_l.text.contains("Подойдите к складу") or van.ai.arrived:
+				passed = true
+				break
+			continue
+		# the player trails ~45 m behind on the van's path (never closer than 14 m, never farther than 260 m)
+		log_t -= dt
+		if log_t <= 0.0:
+			log_t = 1.0
+			var back := van.global_position - (-van.global_basis.z) * 45.0
+			back.y = w.gen.height_at(back.x, back.z) + 1.5
+			if pl.global_position.distance_to(van.global_position) > 70.0 or pl.global_position.distance_to(van.global_position) < 20.0:
+				pl.global_position = back
+				pl.velocity = Vector3.ZERO
+		if fmod(t, 0.25) < dt:
+			var tq: Vector3 = van.ai._target_point(van)
+			_m4_trace.append("M4T mode %d ai %s stuck %.1f | t=%.2f pos %s yaw %.2f v %.1f thr %.2f brk %.2f st %.2f pi %d/%d tgt %s rev %.1f" % [van.mode, str(van.ai != null), van.ai._stuck if van.ai else -1.0, t, str(Vector2(van.global_position.x, van.global_position.z).round()), van.global_rotation.y, van.speed, van.throttle, van.brake, van.steer, van.ai.path_i, van.ai.path.size(), str(Vector2(tq.x, tq.z).round()), van.ai._reverse])
+			if _m4_trace.size() > 48:
+				_m4_trace.pop_front()
+		# building contacts (static world) and being stuck
+		for c in van._contacts:
+			var col: Object = c[0]
+			if col is StaticBody3D and (c[4] as Vector3).y < 0.6:
+				var hp: Vector3 = van.global_position
+				if last_hit_pos == Vector3.INF or hp.distance_to(last_hit_pos) > 8.0:
+					wall_hits += 1
+					last_hit_pos = hp
+					print("M4 WALL HIT t=%.1f at %s speed %.1f path_i %d/%d target %s" % [t, str(hp.round()), van.speed, van.ai.path_i, van.ai.path.size(), str(van.ai._target_point(van).round())])
+		if absf(van.speed) < 1.0:
+			stuck += dt
+			max_stuck = maxf(max_stuck, stuck)
+			if stuck > 3.0 and fmod(stuck, 3.0) < dt:
+				stuck_events += 1
+				if stuck_events == 1:
+					for line in _m4_trace:
+						print(line)
+				if stuck_events <= 3:
+					var pts := []
+					for i in mini(6, van.ai.path.size()):
+						pts.append(van.ai.path[i].round())
+					var hits := []
+					for c in van._contacts:
+						hits.append([str(c[0]), (c[4] as Vector3).snapped(Vector3.ONE * 0.1)])
+					var q := PhysicsRayQueryParameters3D.new()
+					q.collision_mask = Layers.WORLD | Layers.VEHICLE | Layers.PROP
+					q.exclude = [van.get_rid()]
+					q.from = van.global_position + Vector3(0, 0.8, 0) + (-van.global_basis.z) * 2.5
+					q.to = q.from + (-van.global_basis.z) * 8.0
+					var rh := van.get_world_3d().direct_space_state.intersect_ray(q)
+					print("M4 RAY hit ", "none" if rh.is_empty() else str(rh["collider"]) + " layer " + str((rh["collider"] as CollisionObject3D).collision_layer if rh["collider"] is CollisionObject3D else -1) + " at " + str((rh["position"] as Vector3).round()) + " d=" + str(snappedf((rh["position"] as Vector3).distance_to(q.from), 0.1)) + " meta " + str((rh["collider"] as Object).get_meta_list()))
+					print("M4 STUCK t=%.1f at %s for %.0f s | yaw %.2f up %s | thr %.2f brk %.2f steer %.2f rev %.1f | path_i %d path %s | target %s | contacts %s" % [t, str(van.global_position.round()), stuck,
+						van.global_rotation.y, str(van.global_basis.y.snapped(Vector3.ONE * 0.01)), van.throttle, van.brake, van.steer, van.ai._reverse, van.ai.path_i, str(pts), str(van.ai._target_point(van).round()), str(hits)])
+		else:
+			stuck = 0.0
+	Engine.time_scale = 1.0
+	var left := van.global_position.distance_to(van.ai.target_pos) if is_instance_valid(van) else -1.0
+	print("M4 result passed=%s t=%.0f wall_hits=%d stuck_events=%d max_stuck=%.1f left=%d fail=%s" % [str(passed), t, wall_hits, stuck_events, max_stuck, roundi(left), fail_reason])
+	_check("m4_van_reaches_port", passed, "t=%.0f s, %d m left" % [t, roundi(left)])
+	_check("m4_van_no_wall_hits", wall_hits == 0, "%d wall hits" % wall_hits)
+	_check("m4_van_never_stuck", max_stuck < 12.0, "longest stop %.1f s, %d stops over 3 s" % [max_stuck, stuck_events])
+
+## lineup screenshots of all real two-wheelers (8 per picture) on the airport runway
+func _bike_shots() -> void:
+	Game.time_hours = 12.5
+	var ids: Array = []
+	for r in RealCars.BIKES:
+		ids.append(r[0])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var group := 0
+	var i0 := 0
+	while i0 < ids.size():
+		var made: Array = []
+		var z := 2165.0
+		var x0 := -2600.0
+		for i in mini(8, ids.size() - i0):
+			var id: String = ids[i0 + i]
+			var v := w.spawner.spawn(id, Vector3(x0 + i * 2.6, WorldGen.CITY_Y + 0.6, z), PI * 0.5, Vehicle.Mode.DRIVEN, VehicleCatalog.pick_color(id, rng))
+			made.append(v)
+		await _secs(1.5)
+		for v in made:
+			(v as Vehicle).set_mode(Vehicle.Mode.PARKED)
+		w.teleport(Vector3(x0 - 20.0, WorldGen.CITY_Y + 0.5, z - 20.0), 0.0)
+		await _secs(0.5)
+		var prev_cam := get_viewport().get_camera_3d()
+		var cam := Camera3D.new()
+		w.add_child(cam)
+		cam.fov = 50.0
+		for half in 2:
+			var cx := x0 + (1.5 + half * 4.0) * 2.6
+			cam.global_position = Vector3(cx + 1.2, WorldGen.CITY_Y + 1.7, z + 6.2)
+			cam.look_at(Vector3(cx, WorldGen.CITY_Y + 0.55, z))
+			cam.make_current()
+			await _secs(0.3)
+			await _shot("bikes_%d_%d" % [group, half])
+		cam.queue_free()
+		if prev_cam:
+			prev_cam.make_current()
+		for v in made:
+			v.queue_free()
+		await _secs(0.3)
+		group += 1
+		i0 += 8
+	_check("bike_shots_done", true, "%d models" % ids.size())
 
 func AUTOTEST_SHOTS_ON() -> bool:
 	return OS.get_environment("AUTOTEST_SHOTS") != ""

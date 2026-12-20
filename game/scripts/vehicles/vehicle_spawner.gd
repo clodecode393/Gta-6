@@ -12,6 +12,8 @@ var owned_spawned := {}   # owned id -> Vehicle
 var _t := 0.0
 var _rng := RandomNumberGenerator.new()
 var special_points: Array = []
+const MOTO_PARKED := ["yamaha_mt09", "honda_cb650r", "vespa_gts300", "honda_pcx125", "kawasaki_z900", "ktm_390_duke",
+	"triumph_bonneville", "yamaha_r3", "kawasaki_ninja400", "yamaha_tmax", "indian_scout", "ducati_monster"]
 
 func setup(g: WorldGen, s: Streamer, lm: Landmarks) -> void:
 	gen = g
@@ -32,12 +34,16 @@ func setup(g: WorldGen, s: Streamer, lm: Landmarks) -> void:
 	if kt.has("roof"):
 		special_points.append(["heli_kane", (kt["roof"] as Vector3) + Vector3(0, 0.6, 0), 0.0, "kolibri"])
 	# bicycles & scooters along the beach and in parks
+	var cycles := ["bmx", "trek_marlin7", "specialized_tarmac", "vanmoof_s5", "gt_performer", "brompton_c"]
 	for k in 6:
 		var z := -1500.0 + k * 520.0
-		special_points.append(["bmx_%d" % k, Vector3(WorldGen.coast_x(z) - 132.0, gen.height_at(WorldGen.coast_x(z) - 132.0, z) + 0.3, z), PI * 0.5, "bmx"])
+		special_points.append(["bmx_%d" % k, Vector3(WorldGen.coast_x(z) - 132.0, gen.height_at(WorldGen.coast_x(z) - 132.0, z) + 0.3, z), PI * 0.5, cycles[k]])
 	# a few bikes / off-roaders at the mountain & farm roads
 	special_points.append(["ranger_mtn", Vector3(-2880, gen.height_at(-2880, -1200) + 0.6, -1200), 0.0, "ranger"])
 	special_points.append(["skat_farm", Vector3(10, gen.height_at(10, -1800) + 0.6, -1800), 0.0, "skat"])
+	# motocross bikes on the mountain and farm tracks
+	special_points.append(["mx_mtn", Vector3(-2860, gen.height_at(-2860, -1180) + 0.6, -1180), 0.0, "ktm_450sxf"])
+	special_points.append(["mx_farm", Vector3(30, gen.height_at(30, -1800) + 0.6, -1800), 0.0, "honda_crf450r"])
 	# service district around Castillo Customs: ambulances, taxis, buses, tow trucks, police cars…
 	for hv in gen.hub.get("vehicles", []):
 		special_points.append(hv)
@@ -100,6 +106,9 @@ func _update_parked(c: Vector3) -> void:
 			model = VehicleCatalog.TRAFFIC_RICH[_rng.randi() % VehicleCatalog.TRAFFIC_RICH.size()]
 		if model == "taxi":
 			model = "mirado"
+		if _rng.randf() < 0.1:
+			# now and then a motorcycle or scooter in the parking slot
+			model = MOTO_PARKED[_rng.randi() % MOTO_PARKED.size()]
 		var v2 := spawn(model, pos + Vector3(0, 0.05, 0), float(s[1]), Vehicle.Mode.PARKED)
 		parked[key] = v2
 		added += 1
@@ -120,7 +129,7 @@ func _update_specials(c: Vector3, pl: Player) -> void:
 				"bus": c1 = Color(0.15, 0.45, 0.8)
 				"hauler": c1 = Color(0.75, 0.15, 0.12)
 			var v := spawn(model, pos, float(sp[2]), Vehicle.Mode.PARKED if VehicleCatalog.spec(model)["kind"] != "boat" else Vehicle.Mode.WRECK, c1)
-			v.set_meta("free", model == "bmx")
+			v.set_meta("free", VehicleCatalog.spec(model).get("cls", "") == "bicycle")
 			specials[key] = v
 		elif d > 320.0 and specials.has(key):
 			var v2 = specials[key]   # untyped: may have been freed (e.g. taken over by a job)

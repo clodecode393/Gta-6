@@ -529,7 +529,30 @@ func route(from: Vector3, to: Vector3) -> PackedVector3Array:
 	var b := astar.get_closest_point(to)
 	if a < 0 or b < 0:
 		return PackedVector3Array()
-	return astar.get_point_path(a, b)
+	var ids := astar.get_id_path(a, b)
+	if ids.is_empty():
+		return PackedVector3Array()
+	# The closest node may lie behind: if `from` is on the road between the first two nodes of the
+	# path, start at the second one (no driving back to a junction and turning round there).
+	# Same at the end: do not run past `to` to the far junction and come back.
+	var s := 0
+	var e := ids.size()
+	if e >= 2:
+		var rs := nearest_road_point(from)
+		if int(rs[0]) >= 0 and _edge_joins(int(rs[0]), ids[0], ids[1]):
+			s = 1
+	if e - s >= 2:
+		var re := nearest_road_point(to)
+		if int(re[0]) >= 0 and _edge_joins(int(re[0]), ids[e - 1], ids[e - 2]):
+			e -= 1
+	var out := PackedVector3Array()
+	for i in range(s, e):
+		out.append(astar.get_point_position(ids[i]))
+	return out
+
+func _edge_joins(e: int, n1: int, n2: int) -> bool:
+	var ed: Dictionary = edges[e]
+	return (int(ed["a"]) == n1 and int(ed["b"]) == n2) or (int(ed["a"]) == n2 and int(ed["b"]) == n1)
 
 # ================================================================= blocks & buildings
 func _edge_between(i0: int, j0: int, i1: int, j1: int) -> int:
@@ -1062,7 +1085,7 @@ func _hub_shops(cell: Dictionary) -> void:
 				add_poi(String(u[0]), String(u[1]), String(u[2]), dp, 0.0, {"building": buildings.size() - 1, "face": face, "lot": B})
 		if String(u[1]) == "food":
 			_hub_job("food", "Доставка еды из кафе «Гараж»", dp + Vector3(uw * 0.5 - 1.0, 0, 0.6), 0.0)
-			_hub_vehicle("scooter_0", "skat", rect.end.x - 2.0, rect.end.y + 3.0, y, _yaw_of(Vector2(0, 1)))
+			_hub_vehicle("scooter_0", "honda_pcx125", rect.end.x - 2.0, rect.end.y + 3.0, y, _yaw_of(Vector2(0, 1)))
 	# a block of flats behind the shops, small car park between
 	var flats := Rect2(B.position.x + 6.0, B.position.y + 3.0, B.size.x - 12.0, 24.0)
 	_add_building(cell, flats, 5 * 3.3 + 1.0, BS.APARTMENT, {"color": Color(0.88, 0.84, 0.76), "face": Vector2(0, -1), "roof_items": true})

@@ -1182,7 +1182,7 @@ func _fuel() -> void:
 	pl.exit_vehicle(true)
 	# own fuel per car, consumption, empty tank stalls
 	var bike := w.spawner.spawn("bmx", pl.global_position + Vector3(3, 0.5, 0), 0.0, Vehicle.Mode.PARKED)
-	_check("fuel_bicycle_no_tank", bike.tank_l == 0.0 and VehicleCatalog.tank_of("skat") == 15.0 and VehicleCatalog.tank_of("bus") == 250.0, "")
+	_check("fuel_bicycle_no_tank", bike.tank_l == 0.0 and VehicleCatalog.tank_of("skat") == 17.0 and VehicleCatalog.tank_of("ktm_450sxf") == 6.3 and VehicleCatalog.tank_of("zero_srf") == 0.0 and VehicleCatalog.tank_of("bus") == 250.0, "")
 	for v in [bike, truck, car]:
 		if is_instance_valid(v):
 			(v as Node).queue_free()

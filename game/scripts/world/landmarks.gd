@@ -106,12 +106,17 @@ func _bridges() -> void:
 		# deck slab
 		concrete.add_box_t(Transform3D(basis, mid + Vector3(0, -0.7, 0)), Vector3(w, 1.4, len + 2.0))
 		col.add_box(Transform3D(basis, mid + Vector3(0, -0.5, 0)), Vector3(w, 1.0, len + 2.0))
-		# sidewalks + parapets
+		# sidewalks + parapets. They stop short of a junction at either end: running across it, the
+		# parapet walled off half of the crossing street (cars got stuck on it at the bridge ends).
+		var ia := _junction_inset(int(ed["a"]), e, dir)
+		var ib := _junction_inset(int(ed["b"]), e, -dir)
+		var plen := maxf(len + 2.0 - ia - ib, 1.0)
+		var pmid := mid + dir * (ia - ib) * 0.5
 		for sd: float in [-1.0, 1.0]:
 			var off := right * (w * 0.5 - 1.25) * sd
-			concrete.add_box_t(Transform3D(basis, mid + off + Vector3(0, 0.1, 0)), Vector3(2.5, 0.2, len + 2.0))
-			concrete.add_box_t(Transform3D(basis, mid + right * (w * 0.5 - 0.2) * sd + Vector3(0, 0.7, 0)), Vector3(0.4, 1.2, len + 2.0))
-			col.add_box(Transform3D(basis, mid + right * (w * 0.5 - 0.2) * sd + Vector3(0, 0.7, 0)), Vector3(0.4, 1.2, len + 2.0))
+			concrete.add_box_t(Transform3D(basis, pmid + off + Vector3(0, 0.1, 0)), Vector3(2.5, 0.2, plen))
+			concrete.add_box_t(Transform3D(basis, pmid + right * (w * 0.5 - 0.2) * sd + Vector3(0, 0.7, 0)), Vector3(0.4, 1.2, plen))
+			col.add_box(Transform3D(basis, pmid + right * (w * 0.5 - 0.2) * sd + Vector3(0, 0.7, 0)), Vector3(0.4, 1.2, plen))
 		# piers into the river bed
 		var nseg := maxi(1, int(len / 40.0))
 		for k in range(1, nseg + 1):
@@ -121,6 +126,18 @@ func _bridges() -> void:
 		# the grand suspension bridge on the main avenue
 		if absf(mid.z) < 1.0 and absf(mid.x - WorldGen.RIVER_X) < 70.0:
 			_grand_bridge(a, b, w, basis, right)
+
+## how far a bridge's parapets must keep back from `node` so crossing streets stay open
+## (`out_dir` points from the node along the bridge); 1 m = the old overhang if nothing crosses
+func _junction_inset(node: int, bridge_e: int, out_dir: Vector3) -> float:
+	var inset := 0.0
+	for e2 in gen.node_edges[node]:
+		if e2 == bridge_e or not gen.live_edge(e2):
+			continue
+		var d2 := gen.edge_dir(e2, node)
+		if absf(d2.dot(out_dir)) < 0.7:
+			inset = maxf(inset, float(gen.edges[e2]["width"]) * 0.5 + 1.5)
+	return inset + 1.0 if inset > 0.0 else 0.0
 
 func _grand_bridge(a: Vector3, b: Vector3, w: float, basis: Basis, right: Vector3) -> void:
 	var red := Color(0.72, 0.18, 0.12)
