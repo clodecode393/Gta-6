@@ -242,7 +242,7 @@ func _player_bumps() -> void:
 ## crime/threat event: nearby peds react (flee, cower, call police)
 func alarm(pos: Vector3, radius: float, severity: float, by_player := true) -> void:
 	for p in peds:
-		if p.cop or p.state in [Ped.S.DEAD, Ped.S.KNOCKED, Ped.S.FIGHT]:
+		if p.cop or p.state in [Ped.S.DEAD, Ped.S.KNOCKED, Ped.S.FIGHT] or p.mission_tag == "station":
 			continue
 		var d := p.global_position.distance_to(pos)
 		if d > radius:

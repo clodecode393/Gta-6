@@ -2,7 +2,7 @@ class_name MapRenderer
 extends Node
 ## Renders the whole island map once into a texture (GPU) for the minimap & world map.
 
-const SIZE := 2048
+const SIZE := 2560
 const M_PER_PX := WorldGen.HALF * 2.0 / SIZE
 
 var viewport: SubViewport
@@ -40,14 +40,17 @@ class Painter extends Control:
 			elif int(ed["type"]) == WorldGen.RT.COUNTRY:
 				col2 = Color(0.85, 0.8, 0.7)
 			draw_line(tf.call(gen.nodes[ed["a"]]), tf.call(gen.nodes[ed["b"]]), col2, w, true)
-		# the railway along the main avenue
-		var ra: Vector2 = tf.call(Vector3(WorldGen.RAIL_X.x, 0, 0))
-		var rb: Vector2 = tf.call(Vector3(WorldGen.RAIL_X.y, 0, 0))
-		draw_line(ra, rb, Color(0.25, 0.2, 0.2), maxf(9.0 * s, 2.5))
-		var n := int(ra.distance_to(rb) / 6.0)
-		for k in n:
-			var q: Vector2 = ra.lerp(rb, (k + 0.5) / n)
-			draw_line(q + Vector2(0, -2.0), q + Vector2(0, 2.0), Color(0.85, 0.8, 0.75), 1.0)
+		# the high-speed railway
+		var hp := PackedVector2Array()
+		for q in WorldGen.HSR_PTS:
+			hp.append(tf.call(Vector3((q as Vector2).x, 0, (q as Vector2).y)))
+		draw_polyline(hp, Color(0.25, 0.2, 0.2), maxf(9.0 * s, 2.5), true)
+		for k in hp.size() - 1:
+			var n := int(hp[k].distance_to(hp[k + 1]) / 6.0)
+			for j in n:
+				var q2: Vector2 = hp[k].lerp(hp[k + 1], (j + 0.5) / maxf(n, 1))
+				var dd := (hp[k + 1] - hp[k]).normalized()
+				draw_line(q2 - Vector2(-dd.y, dd.x) * 2.0, q2 + Vector2(-dd.y, dd.x) * 2.0, Color(0.85, 0.8, 0.75), 1.0)
 		for sp in gen.specials:
 			if String(sp["type"]) == "airport":
 				var rw: Rect2 = sp["runway"]

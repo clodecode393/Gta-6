@@ -36,6 +36,7 @@ func build(builder: WorldBuilder, g: WorldGen) -> void:
 			"pier": _pier(s)
 			"marina": _marina(s)
 			"sign": _sign(s)
+			"lighthouse": _lighthouse(s)
 			"turbine": _turbine(s)
 			"radio_tower": _radio_tower(s)
 			"barn": _barn(s)
@@ -80,6 +81,8 @@ func _process(delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return
+	if lighthouse_beam:
+		lighthouse_beam.visible = Game.time_hours < 6.6 or Game.time_hours > 19.2
 	for s in spinners:
 		var n: Node3D = s[0]
 		if n.global_position.distance_squared_to(cam.global_position) < 1500.0 * 1500.0:
@@ -117,12 +120,16 @@ func _bridges() -> void:
 			concrete.add_box_t(Transform3D(basis, pmid + off + Vector3(0, 0.1, 0)), Vector3(2.5, 0.2, plen))
 			concrete.add_box_t(Transform3D(basis, pmid + right * (w * 0.5 - 0.2) * sd + Vector3(0, 0.7, 0)), Vector3(0.4, 1.2, plen))
 			col.add_box(Transform3D(basis, pmid + right * (w * 0.5 - 0.2) * sd + Vector3(0, 0.7, 0)), Vector3(0.4, 1.2, plen))
-		# piers into the river bed
+		# piers down to the river bed / the sea floor
 		var nseg := maxi(1, int(len / 40.0))
 		for k in range(1, nseg + 1):
 			var p := a.lerp(b, float(k) / (nseg + 1))
-			concrete.add_box_t(Transform3D(basis, Vector3(p.x, -3.0, p.z)), Vector3(w * 0.6, 12.0, 3.0))
-			col.add_box(Transform3D(basis, Vector3(p.x, -3.0, p.z)), Vector3(w * 0.6, 12.0, 3.0))
+			var bottom := minf(gen.height_at(p.x, p.z) - 1.0, -9.0)
+			var top := WorldGen.CITY_Y - 1.2
+			if top - bottom < 1.0:
+				continue
+			concrete.add_box_t(Transform3D(basis, Vector3(p.x, (top + bottom) * 0.5, p.z)), Vector3(w * 0.6, top - bottom, 3.0))
+			col.add_box(Transform3D(basis, Vector3(p.x, (top + bottom) * 0.5, p.z)), Vector3(w * 0.6, top - bottom, 3.0))
 		# the grand suspension bridge on the main avenue
 		if absf(mid.z) < 1.0 and absf(mid.x - WorldGen.RIVER_X) < 70.0:
 			_grand_bridge(a, b, w, basis, right)
@@ -462,6 +469,53 @@ func _marina(s: Dictionary) -> void:
 	vcol.add_box(Vector3(x - 90, 0.0, z - 3), Vector3(x - 60, y, z + 3))
 
 # ------------------------------------------------------------------ misc
+## the island's lighthouse: white tower with red bands, gallery, lantern; a beam turns at night
+func _lighthouse(s: Dictionary) -> void:
+	var p: Vector3 = s["pos"]
+	var base := p.y - 0.5
+	var hgt := 34.0
+	var bands := 6
+	for k in bands:
+		var y0 := base + hgt * k / bands
+		var y1 := base + hgt * (k + 1) / bands
+		vcol.col = Color(0.95, 0.95, 0.93) if k % 2 == 0 else Color(0.8, 0.12, 0.1)
+		vcol.add_cylinder(Vector3(p.x, y0, p.z), Vector3(p.x, y1, p.z), lerpf(4.2, 2.6, float(k) / bands), lerpf(4.2, 2.6, float(k + 1) / bands), 16)
+	col.add_cyl(Vector3(p.x, base, p.z), 4.0, hgt)
+	metal.col = Color(0.15, 0.15, 0.16)
+	metal.add_cylinder(Vector3(p.x, base + hgt, p.z), Vector3(p.x, base + hgt + 0.4, p.z), 3.6, 3.6, 16)
+	for k in 12:
+		var a := TAU * k / 12.0
+		metal.add_cylinder(Vector3(p.x + cos(a) * 3.4, base + hgt + 0.4, p.z + sin(a) * 3.4), Vector3(p.x + cos(a) * 3.4, base + hgt + 1.4, p.z + sin(a) * 3.4), 0.05, 0.05, 4, false)
+	glow.col = Color(1.0, 0.95, 0.7)
+	glow.add_cylinder(Vector3(p.x, base + hgt + 0.4, p.z), Vector3(p.x, base + hgt + 3.2, p.z), 1.8, 1.8, 12)
+	metal.col = Color(0.8, 0.12, 0.1)
+	metal.add_cylinder(Vector3(p.x, base + hgt + 3.2, p.z), Vector3(p.x, base + hgt + 5.0, p.z), 2.2, 0.2, 12)
+	# keeper's house
+	vcol.col = Color(0.95, 0.95, 0.92)
+	vcol.add_box(Vector3(p.x - 14.0, base, p.z - 4.0), Vector3(p.x - 6.0, base + 4.5, p.z + 4.0))
+	col.add_aabb(Vector3(p.x - 14.0, base, p.z - 4.0), Vector3(p.x - 6.0, base + 4.5, p.z + 4.0))
+	# the beam: two long soft cones turning around the lantern (visible at night)
+	var beam := MeshInstance3D.new()
+	var bm := MeshBuilder.new()
+	bm.col = Color(1.0, 0.95, 0.75, 0.0)
+	for sd: float in [-1.0, 1.0]:
+		bm.add_cylinder(Vector3.ZERO, Vector3(sd * 160.0, 0, 0), 0.6, 9.0, 10, false)
+	var bmat := StandardMaterial3D.new()
+	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	bmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	bmat.albedo_color = Color(1.0, 0.92, 0.7, 0.18)
+	beam.mesh = bm.commit(null, bmat)
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	beam.position = Vector3(p.x, base + hgt + 1.8, p.z)
+	beam.name = "LighthouseBeam"
+	add_child(beam)
+	spinners.append([beam, Vector3.UP, 0.6])
+	lighthouse_beam = beam
+
+var lighthouse_beam: MeshInstance3D
+
 func _sign(s: Dictionary) -> void:
 	var p: Vector3 = s["pos"]
 	p.y = gen.height_at(p.x, p.z) + 4.0

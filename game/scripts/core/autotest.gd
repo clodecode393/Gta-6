@@ -2498,29 +2498,32 @@ func _west_shots() -> void:
 		print("SHOT %s at %s district %s" % [v[0], str(p.round()), WorldGen.DISTRICT_NAMES[WorldGen.district_at(p.x, p.z)]])
 
 
-## the railway: climb the stairs from the street, wait for a train on the platform, ride it to the next
-## station and get off there; screenshots of the viaduct, a station and a train
+## the high-speed railway: climb the stairs to the airport station, wait for a train, ride it (fast) to the
+## next station and get off; then hang on to the outside of a train and (very likely) slip off
 func _train_test() -> void:
 	var rw := w.railway
 	var pl := w.player
-	print("TRAIN cycle %.0f s, stations %s" % [rw.cycle, str(rw._xs)])
-	# 1) the stairs: from the sidewalk at the foot of the south stairs of Даунтаун up to the platform
-	var cx: float = rw._xs[1]
-	var foot := cx + 27.0 + (Railway.PLAT_TOP - (w.gen.height_at(cx + 40.0, 10.0) + 0.15)) / tan(Railway.STAIR_SLOPE)
-	w.teleport(Vector3(foot + 2.0, w.gen.height_at(foot, 9.8) + 0.3, 9.8), PI * 0.5)
+	w.god_mode = true
+	print("TRAIN line %.0f m, cycle %.0f s, stations at %s" % [rw.length, rw.cycle, str(rw._st_s)])
+	var c: Vector2 = rw._st_c[1]
+	var zc := c.y + (Railway.PLAT_OUT + Railway.STAIR_W * 0.5 + 0.5)
+	var x_top := c.x + Railway.PLAT_HALF - 3.0
+	var bottom := w.gen.height_at(x_top + 14.0, zc) + 0.15
+	var foot := x_top + (Railway.PLAT_TOP - bottom) / tan(Railway.STAIR_SLOPE)
+	w.teleport(Vector3(foot + 2.0, bottom + 0.3, zc), PI * 0.5)
 	pl.yaw = PI * 0.5   # facing -x (west), up the stairs
 	await _secs(1.0)
 	Input.action_press("move_forward")
 	var t := 0.0
-	while t < 12.0 and pl.global_position.y < Railway.PLAT_TOP - 0.3:
+	while t < 16.0 and pl.global_position.y < Railway.PLAT_TOP - 0.3:
 		await get_tree().physics_frame
 		t += 1.0 / 60.0
-	await _secs(0.4)
+	await _secs(0.5)
 	Input.action_release("move_forward")
 	print("TRAIN stairs: y %.2f (platform %.2f) after %.1f s at %s" % [pl.global_position.y, Railway.PLAT_TOP, t, str(pl.global_position.round())])
 	_check("train_stairs_climb", pl.global_position.y > Railway.PLAT_TOP - 0.5, "y %.1f" % pl.global_position.y)
-	# 2) on the south platform: the prompt offers to wait, waiting brings the train
-	w.teleport(Vector3(cx, Railway.PLAT_TOP + 0.3, 6.0), 0.0)
+	# on the south platform: wait, then board
+	w.teleport(Vector3(c.x, Railway.PLAT_TOP + 0.3, c.y + 6.0), 0.0)
 	await _secs(1.0)
 	var pr := rw.prompt_text()
 	print("TRAIN prompt: " + pr)
@@ -2528,10 +2531,9 @@ func _train_test() -> void:
 		await rw.interact()
 		await _secs(1.0)
 		pr = rw.prompt_text()
-		print("TRAIN after waiting: " + pr)
 	_check("train_arrives", pr.begins_with("Сесть"), pr)
-	await _shot("train_station")
-	# 3) board, ride to the next station, get off
+	await _secs(1.0)
+	var boarded_npcs := int(w.get_meta("hsr_boarded", 0))
 	rw.interact()
 	await _secs(0.5)
 	_check("train_board", rw.riding() and pl.train_car != null, "")
@@ -2539,35 +2541,54 @@ func _train_test() -> void:
 	var t2 := 0.0
 	var vmax := 0.0
 	var tr: Dictionary = rw._ride.get("train", {})
-	while t2 < 200.0 and rw.riding():
-		await _secs(0.5)
-		t2 += 0.5
+	Engine.time_scale = 3.0
+	while t2 < 300.0 and rw.riding():
+		await _secs(0.25)
+		t2 += 0.25 * 3.0
 		vmax = maxf(vmax, absf(float(tr.get("v", 0.0))))
-		if int(tr.get("stop", -1)) >= 0 and int(tr["stop"]) != 1 and t2 > 5.0:
-			if t2 < 60.0 or int(t2 * 2) % 20 == 0:
-				pass
-			print("TRAIN at station %s after %.0f s, top speed %.0f km/h" % [rw._names[int(tr["stop"])], t2, vmax * 3.6])
-			await _shot("train_ride")
+		if int(tr.get("stop", -1)) >= 0 and int(tr["stop"]) != 1 and t2 > 10.0:
+			Engine.time_scale = 1.0
+			await _secs(0.5)
+			print("TRAIN at %s after ~%.0f s, top speed %.0f km/h" % [rw._names[int(tr["stop"])], t2, vmax * 3.6])
 			rw.interact()
 			break
+	Engine.time_scale = 1.0
 	await _secs(1.0)
 	var at := pl.global_position
-	print("TRAIN got off at %s (from x %.0f), riding %s" % [str(at.round()), from_x, str(rw.riding())])
-	_check("train_ride_next_station", not rw.riding() and absf(at.x - from_x) > 800.0 and at.y > Railway.PLAT_TOP - 0.5, "at %s" % str(at.round()))
-	# 4) walk down the stairs to the street
-	await _secs(1.0)
-	_check("train_player_on_platform", rw._platform_of(pl.global_position).size() == 2, str(pl.global_position.round()))
-	# views
-	Game.time_hours = 20.5
-	w.teleport(Vector3(-600.0, w.gen.height_at(-600.0, 30.0) + 0.3, 30.0), PI * 0.75)
-	pl.pitch = 0.25
+	print("TRAIN got off at %s (from x %.0f)" % [str(at.round()), from_x])
+	_check("train_fast", vmax * 3.6 > 280.0, "top %.0f km/h" % (vmax * 3.6))
+	_check("train_ride_next_station", not rw.riding() and absf(at.x - from_x) > 1500.0 and at.y > Railway.PLAT_TOP - 0.5, "at %s" % str(at.round()))
+	_check("train_npcs_board", int(w.get_meta("hsr_boarded", 0)) > boarded_npcs or rw._station_npcs.size() > 0, "%d waiting, %d boarded" % [rw._station_npcs.size(), int(w.get_meta("hsr_boarded", 0))])
+	# train surfing: hang on to a moving train, the grip goes, the player flies off and gets hurt
+	w.god_mode = false
+	Game.set_health(Game.max_health, 100.0)
+	var tr0: Dictionary = rw.trains[0]
+	for k in 600:
+		if absf(float(tr0["v"])) > 60.0:
+			break
+		rw.clock += 1.0
+		rw._physics_process(0.0)
+	var car: Node3D = tr0["cars"][3]
+	pl.global_position = car.global_transform * Vector3(-1.9, 1.1, 0.0)
+	await get_tree().physics_frame
+	var grabbed := rw.try_grab()
+	_check("surf_grab", grabbed and rw.hanging(), "speed %.0f km/h" % (absf(float(tr0["v"])) * 3.6))
+	var held := 0.0
+	var on_car := true
+	while held < 30.0 and rw.hanging():
+		await get_tree().physics_frame
+		held += 1.0 / 60.0
+		if held > 0.3 and held < 1.2:
+			var lp := car.to_local(pl.global_position)
+			on_car = on_car and absf(lp.x) < 3.0 and absf(lp.z) < Railway.CAR_LEN * 0.5 + 2.0 and lp.y > -1.0 and lp.y < 5.0
+	var hp_left := Game.health + Game.armor
+	print("SURF held on %.1f s at %.0f km/h, then %s; health+armour left %.0f" % [held, absf(float(tr0["v"])) * 3.6, "slipped" if not rw.hanging() else "still on", hp_left])
+	_check("surf_rides_with_train", on_car, "")
+	_check("surf_slips_off_fast", not rw.hanging() and held < 15.0 and pl.train_car == null, "held %.1f s" % held)
+	_check("surf_hurts", hp_left < Game.max_health + 100.0 - 20.0, "health+armour %.0f" % hp_left)
+	w.god_mode = true
 	await _secs(3.0)
-	await _shot("train_viaduct_night")
-	Game.time_hours = 12.0
-	w.teleport(Vector3(-860.0, 5.0, 40.0), PI * 0.8)
-	pl.pitch = 0.2
-	await _secs(3.0)
-	await _shot("train_bridge")
+	w.god_mode = false
 
 
 ## point the camera (and so the crosshair) at a world point

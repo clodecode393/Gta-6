@@ -108,7 +108,9 @@ func _process(delta: float) -> void:
 			var rt := world().railway.prompt_text()
 			if rt != "":
 				current = {"text": rt, "action": "rail"}
-	world().hud.set_prompt(current.get("text", ""))
+			elif not world().railway._surf_target().is_empty():
+				current = {"text": "Зацепиться за поезд снаружи (опасно!)", "action": "", "key": "enter_vehicle"}
+	world().hud.set_prompt(current.get("text", ""), String(current.get("key", "interact")))
 
 func _nearest_pump(p: Vector3) -> float:
 	var best := 999.0
@@ -187,7 +189,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	var pl := world().player
 	if pl == null or not pl.input_enabled or world().hud.menu_open():
 		return
-	if event.is_action_pressed("interact") and not current.is_empty():
+	if event.is_action_pressed("interact") and not current.is_empty() and String(current.get("action", "")) != "":
 		get_viewport().set_input_as_handled()
 		_do(String(current["action"]), current.get("poi", {}))
 	elif event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).physical_keycode == KEY_Q and not current.is_empty():

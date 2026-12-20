@@ -493,8 +493,8 @@ func attach_cheats() -> void:
 	root.add_child(cheat_window)
 	cheat_window.setup(world)
 
-func set_prompt(text: String) -> void:
-	prompt_l.text = ("[%s] %s" % [Settings.binding_text("interact"), text]) if text != "" else ""
+func set_prompt(text: String, action := "interact") -> void:
+	prompt_l.text = ("[%s] %s" % [Settings.binding_text(action), text]) if text != "" else ""
 
 func notify(text: String, duration := 3.0, color := Color.WHITE) -> void:
 	var l := UIStyle.label(text, 20, color, false, 6)

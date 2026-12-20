@@ -43,6 +43,8 @@ var _enter_t := 0.0
 var cutscene := false
 var indoor := false
 var train_car: Node3D = null    # riding a train (see Railway): the player sits in this car
+var train_local := Vector3(0, 1.2, 0)   # where in the car (outside it when hanging on like a train surfer)
+var _fling_t := 0.0             # tumbling through the air after coming off a train
 var rpg_lock: Node3D = null      # vehicle locked on by the RPG while aiming (rockets home onto it)
 var _lock_t := 0.0
 var _spin := 0.0                 # minigun barrels spinning up
@@ -135,6 +137,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("enter_vehicle"):
 		if vehicle:
 			exit_vehicle()
+		elif GameWorld.instance and GameWorld.instance.railway and nearest_vehicle(4.0) == null and GameWorld.instance.railway.try_grab():
+			pass   # hanging on to a train from the outside
 		else:
 			try_enter_vehicle()
 	elif event.is_action_pressed("camera_toggle"):
@@ -180,7 +184,7 @@ func _physics_process(delta: float) -> void:
 	_regen(delta)
 	if train_car != null:
 		if is_instance_valid(train_car):
-			global_position = train_car.global_position + Vector3(0, 1.2, 0)
+			global_position = train_car.global_transform * train_local
 			velocity = Vector3.ZERO
 			Game.player_pos = global_position
 			Game.player_yaw = yaw
@@ -252,11 +256,21 @@ func _regen(delta: float) -> void:
 			Game.set_health(Game.health + 1.0, Game.armor)
 
 func _input_dir() -> Vector2:
-	if not input_enabled or cutscene:
+	if not input_enabled or cutscene or _fling_t > 0.0:
 		return Vector2.ZERO
 	return Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 
+## thrown off a train: hurt by the speed, tumbling for a moment with no control
+func fling(speed: float) -> void:
+	_fling_t = 1.4
+	var k := clampf(speed / 97.0, 0.0, 1.2)
+	take_damage(k * k * 140.0 + (6.0 if speed > 3.0 else 0.0), null)
+	body.play("fall", 0.1)
+	Audio.play_at("hit_body", global_position, 0.0)
+
 func _on_foot(delta: float) -> void:
+	if _fling_t > 0.0:
+		_fling_t -= delta
 	var water_y := VPhys.water_height(global_position.x, global_position.z)
 	var ground_y := GameWorld.gen_height(global_position.x, global_position.z)
 	swimming = (water_y - ground_y) > 1.3 and global_position.y < water_y - 0.9 and not indoor
@@ -495,8 +509,9 @@ func try_enter_vehicle() -> void:
 	enter_vehicle(v)
 
 ## sit down in a train car (the body is hidden, physics off; the camera orbits the train)
-func board_train(car: Node3D) -> void:
+func board_train(car: Node3D, local := Vector3(0, 1.2, 0)) -> void:
 	train_car = car
+	train_local = local
 	_ride_layers = Vector2i(collision_layer, collision_mask)
 	collision_layer = 0
 	collision_mask = 0

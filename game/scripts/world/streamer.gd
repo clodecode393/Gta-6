@@ -343,7 +343,7 @@ func _forest(key: Vector2i) -> Array:
 			var x := x0 + (i + rng.randf()) * spacing
 			var z := z0 + (j + rng.randf()) * spacing
 			var dd := WorldGen.district_at(x, z)
-			if dd in [WorldGen.D.OCEAN, WorldGen.D.RIVER, WorldGen.D.BEACH, WorldGen.D.AIRPORT, WorldGen.D.PORT, WorldGen.D.TOWN]:
+			if dd in [WorldGen.D.OCEAN, WorldGen.D.RIVER, WorldGen.D.BEACH, WorldGen.D.AIRPORT, WorldGen.D.PORT, WorldGen.D.TOWN, WorldGen.D.ISLE_TOWN]:
 				continue
 			var dens := 0.0
 			var type := "tree"
@@ -358,6 +358,11 @@ func _forest(key: Vector2i) -> Array:
 				WorldGen.D.HILLS, WorldGen.D.SUBURBS:
 					dens = 0.25
 					type = "tree"
+				WorldGen.D.ISLAND:
+					# palms along the beaches, a jungle of palms and broadleaf trees on the hills
+					var hh := gen.height_at(x, z)
+					dens = 0.18 if hh < 8.0 else 0.55 + nz * 0.25
+					type = "palm" if hh < 8.0 or rng.randf() < 0.45 else "tree"
 				WorldGen.D.DESERT:
 					# saguaro cacti, dry shrubs and boulders, sparse
 					dens = 0.09 + 0.06 * nz
