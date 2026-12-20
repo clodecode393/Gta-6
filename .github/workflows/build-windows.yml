@@ -71,12 +71,12 @@ jobs:
             exit 1
           }
 
-      - name: Movement & vehicles (facing, curbs, no self-reverse), all 207 cars & bikes drive, bike tricks, mission 4 van drive, NPCs vs walls, nothing inside buildings, long chaos soak, streaming, memory leaks
+      - name: Movement & vehicles (facing, curbs, no self-reverse), all cars & bikes drive, bike tricks, mission 4 van drive, NPCs vs walls, nothing inside buildings, long chaos soak, streaming, memory leaks, trains, weapons, slopes, metro, blood levels, chapter 2 fights
         shell: pwsh
         timeout-minutes: 120
         run: |
           cd Game
-          foreach ($m in @("orient", "curb", "allcars", "stunts", "m4van", "pedwalls", "sanity", "soak", "stream", "leak", "tunnel", "carwater", "shell", "train", "weapons")) {
+          foreach ($m in @("orient", "curb", "allcars", "stunts", "m4van", "pedwalls", "sanity", "soak", "stream", "leak", "tunnel", "carwater", "shell", "train", "weapons", "slopes", "metro", "blood", "ch2")) {
             ./SanMirado.console.exe --headless -- --autotest=$m 2>&1 | Tee-Object -FilePath "$m.log"
             if (-not (Select-String -Path "$m.log" -Pattern "==== \d+ passed, 0 failed ====")) {
               Write-Error "Test $m failed"
@@ -84,7 +84,7 @@ jobs:
             }
           }
 
-      - name: Extended QA (10 story missions, 12 jobs, district & hospital, GPS, fuel stations, cheat window, shops, flows, stress)
+      - name: Extended QA (15 story missions, 12 jobs, district & hospital, GPS, fuel stations, cheat window, shops, flows, stress)
         shell: pwsh
         timeout-minutes: 65
         run: |
@@ -115,5 +115,9 @@ jobs:
             Game/shell.log
             Game/train.log
             Game/weapons.log
+            Game/slopes.log
+            Game/metro.log
+            Game/blood.log
+            Game/ch2.log
             Game/stream.log
             Game/leak.log

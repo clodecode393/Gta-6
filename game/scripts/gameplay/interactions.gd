@@ -208,6 +208,9 @@ func _do(action: String, poi: Dictionary) -> void:
 	if action == "metro":
 		world().metro.open_menu()
 		return
+	if action.begins_with("mission_"):
+		world().missions.mission_action(action.trim_prefix("mission_"))
+		return
 	if action == "talk":
 		var ped: Ped = current.get("ped")
 		if is_instance_valid(ped):
@@ -380,6 +383,7 @@ func _spawn_interior_npcs(it: Dictionary) -> void:
 		if n[3] == "cop":
 			pass
 		var p := world().peds.spawn_npc(n[0], look, "interior")
+		world().peds.animate_inside(p)
 		p.rotation.y = float(n[1])
 		p.play(String(n[2]))
 		p.y_off = 0.0

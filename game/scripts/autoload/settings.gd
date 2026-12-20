@@ -59,6 +59,7 @@ func _defaults() -> Dictionary:
 		"mouse_sens": 0.25,
 		"invert_y": false,
 		"show_fps": false,
+		"violence": 2,
 		"vol_master": 0.9,
 		"vol_music": 0.6,
 		"vol_sfx": 0.9,

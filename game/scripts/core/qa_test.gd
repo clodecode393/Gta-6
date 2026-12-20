@@ -84,7 +84,7 @@ func _mission_vehicles(m: Mission) -> Array:
 # =============================================================== missions
 func _missions() -> void:
 	var only := OS.get_environment("QA_MISSIONS")
-	for idx in 10:
+	for idx in MissionManager.STORY.size():
 		if only != "" and not str(idx + 1) in only.split(","):
 			continue
 		await _play_mission(idx)
@@ -164,6 +164,50 @@ func _play_mission(idx: int) -> void:
 			hv.global_position = Vector3(tgt.x + 8.0, w.gen.height_at(tgt.x + 8.0, tgt.z) + 0.4, tgt.z)
 			hv.linear_velocity = Vector3.ZERO
 			hv.angular_velocity = Vector3.ZERO
+			continue
+		# chapter 2: gunfights, the helicopter, the bank job, the metro chase
+		if obj.contains("Устраните"):
+			for s in m.spawned:
+				if s is Gunmen and is_instance_valid(s):
+					(s as Gunmen).kill_all()
+			continue
+		if obj.contains("Собьите вертолёт"):
+			for s in m.spawned:
+				if s is HostileHeli and is_instance_valid(s) and (s as HostileHeli).alive():
+					(s as HostileHeli).heli.damage(99999.0)
+			continue
+		if obj.contains("Войдите в банк") and w.interactions.inside == null:
+			_tp(tgt)
+			await _secs(0.8)
+			await w.interactions.enter_interior(m.data["bank_poi"])
+			await _secs(0.5)
+			continue
+		if obj.contains("Заложите C4"):
+			w.missions.mission_action("vault")
+			continue
+		if obj.contains("взорвите заряд"):
+			w.missions.detonate_mission()
+			continue
+		if obj.contains("Заберите деньги"):
+			for i in 3:
+				w.missions.mission_action("cash%d" % i)
+			continue
+		if obj.contains("Уходите из банка") and w.interactions.inside != null:
+			await w.interactions.leave_interior()
+			continue
+		if obj.contains("Спуститесь за ним в метро") and w.interactions.inside == null:
+			_tp(tgt)
+			await _secs(0.8)
+			await w.interactions.enter_interior(m.data["metro_poi"])
+			await _secs(0.5)
+			continue
+		if obj.contains("Езжайте на метро") and w.interactions.inside != null:
+			w.metro.start_ride(int(m.data["metro_from"]), int(m.data["metro_to"]))
+			await _secs(1.5)
+			w.metro.skip()
+			await _secs(2.5)
+			continue
+		if obj.contains("убегает в метро"):
 			continue
 		if obj.contains("Уничтожьте"):
 			for v in _mission_vehicles(m):

@@ -187,6 +187,10 @@ func _game_tab() -> Control:
 	_row(g, "Чувствительность мыши", _slider(float(Settings.g("mouse_sens")), 0.05, 1.0, 0.01, func(x: float) -> void: Settings.set_value("mouse_sens", x, false)))
 	_row(g, "Инверсия оси Y", _option(["Нет", "Да"], 1 if Settings.g("invert_y") else 0, func(i: int) -> void: Settings.set_value("invert_y", i == 1, false)))
 	_row(g, "Поле зрения (FOV)", _slider(float(Settings.g("fov")), 55.0, 100.0, 1.0, func(x: float) -> void: Settings.set_value("fov", x, false)))
+	_row(g, "Уровень жестокости", _option(["Минимальный (почти без крови)", "Низкий", "Средний", "Высокий", "Максимальный (очень много крови)"],
+		int(Settings.g("violence")), func(i: int) -> void:
+			Settings.set_value("violence", i, false)
+			Blood.trim()))
 	return r[0]
 
 func _input(event: InputEvent) -> void:

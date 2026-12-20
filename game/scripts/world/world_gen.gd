@@ -1630,8 +1630,28 @@ func _metro_spot(p: Vector2) -> Dictionary:
 			if not cell.is_empty() and not bool(cell["sloped"]):
 				y = float(cell["y"]) + 0.15
 			# the open end of the pavilion (where people go in) faces along the street
-			return {"center": Vector3(c.x, y, c.y), "pos": Vector3(c.x + d.x * 3.4, y, c.y + d.y * 3.4), "dir": d, "side": side}
+			return {"center": Vector3(c.x, y, c.y), "pos": Vector3(c.x + d.x * 3.4, y, c.y + d.y * 3.4), "dir": d, "side": side, "gap": off - hw}
 	return {}
+
+## the sidewalk walk of a block can pass where a metro pavilion stands: such points are moved round the
+## pavilion on its back (block) side, easing in and out, so people walk round it, not through its walls
+func metro_detour(p: Vector2) -> Vector2:
+	for e in metro:
+		var c: Vector3 = e["center"]
+		var rx := p.x - c.x
+		var rz := p.y - c.z
+		if rx * rx + rz * rz > 49.0:
+			continue
+		var d: Vector2 = e["dir"]
+		var n: Vector2 = Vector2(-d.y, d.x) * float(e["side"])   # from the road towards the block
+		var rel := Vector2(rx, rz)
+		var along := absf(rel.dot(d))
+		var across := rel.dot(n)
+		if along > 5.6 or across > 2.2 or across < -2.4:
+			continue
+		var k := 1.0 - smoothstep(3.8, 5.6, along)
+		return p + n * maxf(2.2 - across, 0.0) * k
+	return p
 
 ## is p within r of a metro pavilion (street props keep away from them)
 func near_metro(p: Vector3, r: float) -> bool:

@@ -48,6 +48,54 @@ func _get_ped() -> Ped:
 	peds.append(p)
 	return p
 
+## gives a ped that was put somewhere outside the normal flow (out of the metro, a station, after a
+## scene) the sidewalk ring of the block it stands by, so that it can walk on like everyone else; false
+## when there is no block close by
+func adopt_sidewalk(p: Ped, near: Vector3) -> bool:
+	var best: Dictionary = {}
+	var bd := 1e9
+	var k0 := Vector2i(floori(near.x / WorldGen.GRID), floori(near.z / WorldGen.GRID))
+	var n2 := Vector2(near.x, near.z)
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			var key := k0 + Vector2i(dx, dz)
+			if not gen.cells.has(key):
+				continue
+			var c: Dictionary = gen.cells[key]
+			if not c.has("slab"):
+				continue
+			var r: Rect2 = (c["slab"] as Rect2).grow(-1.8)
+			var dd := Vector2(clampf(n2.x, r.position.x, r.end.x), clampf(n2.y, r.position.y, r.end.y)).distance_to(n2)
+			if r.has_point(n2):
+				dd = minf(minf(n2.x - r.position.x, r.end.x - n2.x), minf(n2.y - r.position.y, r.end.y - n2.y))
+			if dd < bd:
+				bd = dd
+				best = c
+	if best.is_empty() or bd > 25.0:
+		return false
+	p.cell = best
+	p.rect = (best["slab"] as Rect2).grow(-1.8)
+	p.dir = 1.0 if _rng.randf() < 0.5 else -1.0
+	p.speed = _rng.randf_range(1.0, 1.5)
+	var per := p.perimeter()
+	var bt := 0.0
+	var bdd := 1e9
+	for k in 64:
+		var tt := per * k / 64.0
+		var d2 := p.walk_point(tt).distance_squared_to(near)
+		if d2 < bdd:
+			bdd = d2
+			bt = tt
+	p.t = bt
+	return true
+
+## a ped inside an interior: the ped manager is switched off there (nothing walks or thinks), but the
+## people inside should still move — sit, talk, look at their phones — so their animation keeps running
+func animate_inside(p: Ped) -> void:
+	p.process_mode = Node.PROCESS_MODE_PAUSABLE
+	p.body.anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+	p.body.set_lod(0)
+
 func recycle(p: Ped) -> void:
 	if not peds.has(p):
 		return

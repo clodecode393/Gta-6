@@ -1,6 +1,7 @@
 class_name MissionManager
 extends Node
-## Story campaign: mission givers, start/fail/pass flow and the 10 scripted missions.
+## Story campaign: mission givers, start/fail/pass flow and the scripted missions (chapter 1: Kane and
+## Holt; chapter 2: the «Ла Сомбра» gang, with the island, the high-speed train, the metro and the bank).
 
 const STORY := [
 	{"id": "story_1", "title": "Возвращение домой", "giver": "ray", "reward": 500},
@@ -13,6 +14,11 @@ const STORY := [
 	{"id": "story_8", "title": "Предательство", "giver": "ray", "reward": 0},
 	{"id": "story_9", "title": "Компромат", "giver": "nina", "reward": 8000},
 	{"id": "story_10", "title": "Последний рейс", "giver": "nina", "reward": 25000},
+	{"id": "story_11", "title": "Новые хозяева", "giver": "nina", "reward": 6000, "chapter": "ГЛАВА 2: «ЛА СОМБРА»"},
+	{"id": "story_12", "title": "Экспресс до Пуэбло", "giver": "ray", "reward": 5000},
+	{"id": "story_13", "title": "Под землёй", "giver": "nina", "reward": 4000},
+	{"id": "story_14", "title": "Мираж", "giver": "ray", "reward": 8000},
+	{"id": "story_15", "title": "Пятница", "giver": "nina", "reward": 50000},
 ]
 
 var world: GameWorld
@@ -112,6 +118,9 @@ func start(index: int) -> void:
 	m.mm = self
 	m.world = world
 	active = m
+	if s.has("chapter"):
+		world.hud.big_message(String(s["chapter"]), Color(0.95, 0.7, 0.35), 3.0)
+		await get_tree().create_timer(3.2).timeout
 	world.hud.big_message(String(s["title"]).to_upper(), Color(1.0, 0.85, 0.4), 3.0)
 	Audio.play("notify", -4.0)
 	var ok: bool = await call("_m%d" % (index + 1), m)
@@ -151,6 +160,18 @@ func _failed(m: Mission) -> void:
 func fail_active(reason: String) -> void:
 	if active:
 		active.fail(reason)
+
+## E at one of the active mission's own interaction points (Mission.add_point)
+func mission_action(name: String) -> void:
+	if active:
+		active.flags[name] = true
+
+## G (detonate) while a mission charge is planted and nothing of the player's own is out there
+func detonate_mission() -> bool:
+	if active and active.flags.has("vault") and not active.flags.has("detonate"):
+		active.flags["detonate"] = true
+		return true
+	return false
 
 # ====================================================================== missions
 func _ray_npc(m: Mission) -> Ped:
@@ -593,5 +614,543 @@ func _m10(m: Mission) -> bool:
 	if not await m.wait_until(func() -> bool: return pl.global_position.distance_to(kane.global_position) < 12.0, "Подойдите к Кейну", kane.global_position): return false
 	if not await _cut_at(m, ["m10_03", "m10_04", "m10_05", "m10_06", "m10_07"], kane): return false
 	world.hud.big_message("КОНЕЦ?", Color(1.0, 0.85, 0.4), 5.0)
-	world.hud.notify("Сюжет пройден! Сан-Мирадо открыт для свободной игры: гонки, работы, тайники, трюки, недвижимость.", 8.0, Color(1, 0.9, 0.5))
+	world.hud.notify("Первая глава пройдена! Продолжение — глава 2 «Ла Сомбра»: Нина ждёт на пляже.", 8.0, Color(1, 0.9, 0.5))
+	return true
+
+# ====================================================================== chapter 2: «Ла Сомбра»
+func _gunmen(m: Mission) -> Gunmen:
+	var g := Gunmen.new(world, m)
+	world.add_child(g)
+	m.spawned.append(g)
+	m.on_cleanup.append(g.release_all)
+	return g
+
+## gunfight: wait until every gunman is down, with red dots on the minimap
+func _fight(m: Mission, g: Gunmen, text: String) -> bool:
+	var ok := await m.wait_until(func() -> bool:
+		var n := g.alive()
+		m.markers = g.markers()
+		var near := g.nearest(world.player.global_position)
+		world.hud.set_objective("%s (осталось: %d)" % [text, n], near.global_position if near else Vector3.INF)
+		return n == 0, "")
+	m.markers = []
+	return ok
+
+## an open spot on the ground near `p`: not inside a building or on its roof, not in the sea
+func _open_spot(p: Vector3) -> Vector3:
+	var space := world.get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.new()
+	q.collision_mask = Layers.WORLD | Layers.PROP
+	for k in 14:
+		var a := float(k) * 2.4
+		var c := p + Vector3(cos(a), 0, sin(a)) * (0.0 if k == 0 else 1.5 + k * 1.1)
+		var gy := world.gen.height_at(c.x, c.z)
+		if gy < 0.6:
+			continue
+		q.from = Vector3(c.x, gy + 40.0, c.z)
+		q.to = Vector3(c.x, gy - 2.0, c.z)
+		var h := space.intersect_ray(q)
+		if h.is_empty() or (h["position"] as Vector3).y < gy + 0.5:
+			return Vector3(c.x, gy + 0.05, c.z)
+	return Vector3(p.x, world.gen.height_at(p.x, p.z) + 0.05, p.z)
+
+func _poi_named(type: String, part: String) -> Dictionary:
+	for p in world.gen.pois:
+		if String(p["type"]) == type and String(p["name"]).contains(part):
+			return p
+	return {}
+
+func _metro_idx(name: String) -> int:
+	for k in world.gen.metro.size():
+		if String(world.gen.metro[k]["name"]) == name:
+			return k
+	return -1
+
+## a car at the kerb near `p` for a player who came on foot, by train or by metro
+func _getaway(m: Mission, p: Vector3, model := "kronos", c := Color(-1, 0, 0)) -> Vehicle:
+	var rp := m.road_near(p, 2.0)
+	var v := m.spawn_vehicle(model, rp[0], rp[1], c)
+	v.set_meta("free", true)
+	return v
+
+## the island's middle seen from `p` (the lighthouse stands on the east tip)
+func _inland(p: Vector3) -> Vector3:
+	var d := Vector3(WorldGen.ISLE_C.x - p.x, 0.0, WorldGen.ISLE_C.y - p.z)
+	return d.normalized() if d.length() > 1.0 else Vector3.LEFT
+
+func _terrain_los(a: Vector3, b: Vector3) -> bool:
+	var n := maxi(2, int(a.distance_to(b) / 4.0))
+	for i in range(1, n):
+		var p := a.lerp(b, float(i) / n)
+		if world.gen.height_at(p.x, p.z) > p.y - 0.4:
+			return false
+	return true
+
+## a firing position about `dist` from `target` with a clear view over the dunes, on the highest ground
+func _overlook(target: Vector3, dist: float) -> Vector3:
+	var gen := world.gen
+	var best := Vector3.INF
+	var best_s := -1e9
+	var tgt := target + Vector3(0, 1.3, 0)
+	for k in 24:
+		var a := TAU * k / 24.0
+		for dd: float in [dist, dist * 0.85, dist * 1.15]:
+			var q := target + Vector3(cos(a), 0, sin(a)) * dd
+			var gy := gen.height_at(q.x, q.z)
+			if gy < 1.0 or WorldGen.district_at(q.x, q.z) != WorldGen.D.DESERT:
+				continue
+			var sl := absf(gen.height_at(q.x + 2.0, q.z) - gen.height_at(q.x - 2.0, q.z)) + absf(gen.height_at(q.x, q.z + 2.0) - gen.height_at(q.x, q.z - 2.0))
+			if sl > 1.6:
+				continue
+			q.y = gy
+			if not _terrain_los(q + Vector3(0, 1.6, 0), tgt):
+				continue
+			var s := gy - target.y - sl
+			if s > best_s:
+				best_s = s
+				best = q
+	if best == Vector3.INF:
+		best = target + Vector3(dist, 0, 0)
+		best.y = gen.height_at(best.x, best.z)
+	return best + Vector3(0, 0.1, 0)
+
+func _crate(m: Mission, p: Vector3) -> Node3D:
+	var mb := MeshBuilder.new()
+	mb.col = Color(0.3, 0.34, 0.2)
+	mb.add_box(p + Vector3(-0.6, 0.0, -0.4), p + Vector3(0.6, 0.75, 0.4), true)
+	mb.col = Color(0.85, 0.75, 0.2)
+	mb.add_box(p + Vector3(-0.61, 0.3, -0.41), p + Vector3(0.61, 0.42, 0.41), true)
+	var mi := MeshInstance3D.new()
+	mi.mesh = mb.commit(null, Mats.get_mat("vcolor"))
+	world.add_child(mi)
+	m.spawned.append(mi)
+	return mi
+
+func _col_box(body: StaticBody3D, a: Vector3, b: Vector3) -> void:
+	var cs := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = (b - a).abs()
+	cs.shape = sh
+	cs.position = (a + b) * 0.5
+	body.add_child(cs)
+
+## the bank's vault for the heist: a steel strongroom in the back right corner of the hall (24 × 16 m,
+## the street door at +z) with a round door facing the hall and cash on pallets inside
+func _build_vault(m: Mission, it: Dictionary) -> Dictionary:
+	var o: Vector3 = (it["exit"] as Vector3) - Vector3(0, 0, 6.8)
+	var node := Node3D.new()
+	node.name = "MissionVault"
+	(it["root"] as Node3D).add_child(node)
+	m.spawned.append(node)
+	var z0 := -7.9
+	var z1 := -3.4
+	var body := StaticBody3D.new()
+	body.collision_layer = Layers.WORLD
+	body.collision_mask = 0
+	node.add_child(body)
+	var mb := MeshBuilder.new()
+	mb.col = Color(0.4, 0.42, 0.45)
+	for wb in [[Vector3(5.4, 0, z0), Vector3(5.75, 3.3, z1)], [Vector3(5.4, 0, z1 - 0.35), Vector3(7.7, 3.3, z1)],
+			[Vector3(9.7, 0, z1 - 0.35), Vector3(11.8, 3.3, z1)], [Vector3(7.7, 2.5, z1 - 0.35), Vector3(9.7, 3.3, z1)],
+			[Vector3(5.4, 3.3, z0), Vector3(11.8, 3.55, z1)]]:
+		var a: Vector3 = o + (wb[0] as Vector3)
+		var b: Vector3 = o + (wb[1] as Vector3)
+		mb.add_box(a, b, true)
+		_col_box(body, a, b)
+	mb.col = Color(0.22, 0.23, 0.25)
+	mb.add_box(o + Vector3(7.45, 0, z1), o + Vector3(7.7, 2.65, z1 + 0.14), true)
+	mb.add_box(o + Vector3(9.7, 0, z1), o + Vector3(9.95, 2.65, z1 + 0.14), true)
+	mb.add_box(o + Vector3(7.45, 2.5, z1), o + Vector3(9.95, 2.75, z1 + 0.14), true)
+	var cash := []
+	var cash_pos := []
+	for i in 3:
+		var pal := o + Vector3(6.6 + i * 2.1, 0, z0 + 1.0)
+		mb.col = Color(0.45, 0.33, 0.2)
+		mb.add_box(pal + Vector3(-0.6, 0, -0.5), pal + Vector3(0.6, 0.15, 0.5), true)
+		var cmb := MeshBuilder.new()
+		for yy in 4:
+			for xx in 3:
+				cmb.col = Color(0.2, 0.45, 0.22) if (xx + yy) % 2 == 0 else Color(0.27, 0.52, 0.28)
+				var p0 := pal + Vector3(-0.55 + xx * 0.37, 0.15 + yy * 0.2, -0.45)
+				cmb.add_box(p0, p0 + Vector3(0.35, 0.19, 0.9), true)
+		var cm := MeshInstance3D.new()
+		cm.mesh = cmb.commit(null, Mats.get_mat("vcolor"))
+		node.add_child(cm)
+		cash.append(cm)
+		cash_pos.append(pal + Vector3(0, 0, 1.2))
+	var mi := MeshInstance3D.new()
+	mi.mesh = mb.commit(null, Mats.get_mat("vcolor"))
+	node.add_child(mi)
+	Interiors._light(node, o + Vector3(8.7, 2.9, z0 + 2.0), Color(1.0, 0.95, 0.85), 1.2, 7.0)
+	# the round door, blown off later
+	var dmb := MeshBuilder.new()
+	dmb.col = Color(0.62, 0.64, 0.67)
+	dmb.add_cylinder(Vector3(0, 0, -0.18), Vector3(0, 0, 0.18), 1.15, 1.15, 24)
+	dmb.col = Color(0.3, 0.3, 0.32)
+	dmb.add_cylinder(Vector3(0, 0, 0.18), Vector3(0, 0, 0.3), 0.35, 0.35, 12)
+	dmb.add_box(Vector3(-0.6, -0.05, 0.26), Vector3(0.6, 0.05, 0.34), true)
+	dmb.add_box(Vector3(-0.05, -0.6, 0.26), Vector3(0.05, 0.6, 0.34), true)
+	var door := MeshInstance3D.new()
+	door.mesh = dmb.commit(null, Mats.get_mat("vcolor"))
+	door.position = o + Vector3(8.7, 1.25, z1 + 0.02)
+	node.add_child(door)
+	var door_body := StaticBody3D.new()
+	door_body.collision_layer = Layers.WORLD
+	door_body.collision_mask = 0
+	node.add_child(door_body)
+	_col_box(door_body, o + Vector3(7.7, 0, z1 - 0.4), o + Vector3(9.7, 2.5, z1 + 0.25))
+	# the charge, shown once it is planted
+	var charge := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.35, 0.25, 0.12)
+	charge.mesh = bm
+	var cmat := StandardMaterial3D.new()
+	cmat.albedo_color = Color(0.35, 0.33, 0.2)
+	cmat.emission_enabled = true
+	cmat.emission = Color(1.0, 0.1, 0.05)
+	cmat.emission_energy_multiplier = 0.5
+	charge.material_override = cmat
+	charge.position = o + Vector3(8.7, 1.25, z1 + 0.42)
+	charge.visible = false
+	node.add_child(charge)
+	return {"door": door, "door_body": door_body, "charge": charge, "door_pos": o + Vector3(8.7, 0.0, z1 + 1.3),
+		"cash": cash, "cash_pos": cash_pos}
+
+func _blow_vault(v: Dictionary) -> void:
+	var d: Node3D = v["door"]
+	var dp := d.position
+	(v["charge"] as Node3D).visible = false
+	world.explode(dp + Vector3(0, 0, 0.6), 4.0, 120.0, world.player)
+	(v["door_body"] as Node).queue_free()
+	d.position = Vector3(dp.x - 0.4, 0.2 + dp.y - 1.25, dp.z + 2.0)   # torn off, lying on the floor
+	d.rotation = Vector3(-PI * 0.5, 0.0, 0.35)
+
+func _rivas_look() -> Dictionary:
+	return {"body": "m", "skin": Humanoid.SKIN_TONES[2], "hair": "short", "hair_color": Color(0.08, 0.07, 0.07), "shirt": Color(0.92, 0.9, 0.85),
+		"pants": Color(0.88, 0.86, 0.8), "shoes": Color(0.3, 0.2, 0.1), "sleeves": 2, "legs": 1, "hat": true, "hat_color": Color(0.9, 0.88, 0.8), "height": 1.03}
+
+func _felix_look() -> Dictionary:
+	return {"body": "m", "skin": Humanoid.SKIN_TONES[1], "hair": "short", "hair_color": Color(0.15, 0.1, 0.08), "shirt": Color(0.75, 0.78, 0.85),
+		"pants": Color(0.25, 0.25, 0.28), "shoes": Color(0.25, 0.15, 0.08), "sleeves": 2, "legs": 1, "hat": false, "height": 0.95}
+
+## mission 11: the new gang has a stash at the lighthouse on the island
+func _m11(m: Mission) -> bool:
+	var pl := m.player()
+	var nina := _nina_npc(m, giver_pos("nina") + Vector3(0, 0.1, 1.5))
+	if not await _cut_at(m, ["m11_01", "m11_02", "m11_03"], nina): return false
+	nina.visible = false
+	if pl.vehicle == null:
+		_getaway(m, pl.global_position + Vector3(-12, 0, 6), "kronos", Color(0.1, 0.1, 0.12))
+	if not Game.weapons.has("smg"):
+		Game.give_weapon("smg", 180)
+		world.hud.notify("Нина дала вам пистолет-пулемёт (%s / %s — смена оружия)" % [Settings.binding_text("weapon_next"), Settings.binding_text("weapon_prev")], 5.0)
+	var lh: Dictionary = world.gen.poi_by_id.get("lighthouse", {})
+	var lpos: Vector3 = lh.get("pos", Vector3(WorldGen.LIGHTHOUSE.x, 0, WorldGen.LIGHTHOUSE.y))
+	if not await m.goto(lpos, 230.0, "Езжайте к старому маяку на Острове Лагуна (через мост Лагуна)", false, "М"): return false
+	# the crew is there before the player comes into sight of the place
+	world.builder.force_load(lpos, 140.0)    # the keeper's house and the rest must be there for the spot checks
+	var g := _gunmen(m)
+	suppress_police = true
+	var inland := _inland(lpos)
+	var side := Vector3(-inland.z, 0, inland.x)
+	var spots := [[14.0, -8.0], [18.0, 7.0], [26.0, -3.0], [30.0, 12.0], [36.0, -14.0], [22.0, 18.0]]
+	var guns := ["smg", "pistol", "shotgun", "smg", "rifle", "pistol"]
+	for i in spots.size():
+		g.add(_open_spot(lpos + inland * float(spots[i][0]) + side * float(spots[i][1])), guns[i])
+	if not await m.wait_until(func() -> bool: return g.alerted or pl.global_position.distance_to(lpos) < 75.0,
+		"Подъезжайте к маяку осторожно", lpos): return false
+	if not await m.say("m11_04"): return false
+	g.alert()
+	if not await _fight(m, g, "Устраните людей «Ла Сомбры» у маяка"): return false
+	suppress_police = false
+	if not await m.goto(_open_spot(lpos + inland * 5.0), 3.0, "Осмотрите маяк", false, "?"): return false
+	Audio.play("pickup", -2.0)
+	if not await m.say_all(["m11_05", "m11_06", "m11_07"]): return false
+	return true
+
+## mission 12: take the courier's case off him at the high-speed train station in Пуэбло-Секо
+func _m12(m: Mission) -> bool:
+	var pl := m.player()
+	var ray := _ray_npc(m)
+	if not await _cut_at(m, ["m12_01", "m12_02", "m12_03"], ray): return false
+	var st := _poi_named("station", "Пуэбло-Секо")
+	var spos: Vector3 = st.get("pos", Vector3(-3756, 0, 770))
+	if not await m.goto(spos, 45.0, "Доберитесь до вокзала «Пуэбло-Секо» (быстрее всего — скоростным поездом от вокзала «Аэропорт»)", false, "П"): return false
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1212
+	var look := Humanoid.random_look(rng, 0.0)
+	look["shirt"] = Color(0.85, 0.85, 0.8)
+	look["pants"] = Color(0.12, 0.12, 0.14)
+	look["hat"] = false
+	var courier := m.spawn_npc(_open_spot(spos + Vector3(9, 0, 5)), look)
+	courier.play("phone")
+	if not await m.wait_until(func() -> bool:
+		m.markers = [[courier.global_position, Color(1, 0.3, 0.3), "!", "Курьер"]]
+		return pl.global_position.distance_to(courier.global_position) < 16.0, "Найдите у вокзала курьера «Сомбры» с кейсом", courier.global_position): return false
+	courier._face(pl.global_position - courier.global_position)
+	if not await m.say("m12_04"): return false
+	courier.state = Ped.S.FLEE
+	courier.threat = pl.global_position
+	courier.timer = 9999.0
+	courier.speed = 4.0
+	m.checks.append(func() -> String: return "Курьер скрылся" if courier.global_position.distance_to(pl.global_position) > 200.0 else "")
+	if not await m.wait_until(func() -> bool:
+		m.markers = [[courier.global_position, Color(1, 0.3, 0.3), "!", "Курьер"]]
+		return courier.health < 100.0, "Догоните курьера и отберите кейс (ЛКМ)"): return false
+	m.checks.clear()
+	m.markers = []
+	if courier.is_alive():
+		courier.state = Ped.S.HANDS_UP
+		courier.timer = 9999.0
+		if not await m.say("m12_05"): return false
+	Audio.play("pickup", -2.0)
+	world.hud.notify("Кейс у вас", 2.5)
+	# Ray's man left a car by the station; Sombra's men come for the case
+	if pl.vehicle == null:
+		_getaway(m, spos + Vector3(20, 0, 20), "vesper", Color(0.8, 0.1, 0.1))
+	var chasers: Array[Vehicle] = []
+	for k in 2:
+		var rp := m.road_near(spos + Vector3(0, 0, 230.0 + k * 35.0))
+		var cv := m.spawn_vehicle("kronos", rp[0], rp[1], Color(0.06, 0.06, 0.07))
+		cv.npc_driver = true
+		var ai := VehicleAI.new()
+		ai.set_pursue(pl.vehicle if pl.vehicle else pl, 34.0)
+		ai.aggressive = 0.8
+		cv.ai = ai
+		chasers.append(cv)
+	if not await m.say("m12_06"): return false
+	if not await m.wait_until(func() -> bool:
+		var mk := []
+		for cv in chasers:
+			if is_instance_valid(cv) and cv.health > 0.0 and cv.ai:
+				cv.ai.target = pl.vehicle if pl.vehicle else pl
+				mk.append([cv.global_position, Color(1, 0.2, 0.2), "!", "Погоня"])
+		mk.append([giver_pos("ray"), Color(1.0, 0.85, 0.2), "Р", "Мастерская Рэя"])
+		m.markers = mk
+		world.hud.set_objective("Отвезите кейс Рэю в «Кастильо Кастомс». За вами погоня «Сомбры»!", giver_pos("ray"))
+		return pl.global_position.distance_to(giver_pos("ray")) < 12.0, ""): return false
+	m.markers = []
+	for cv in chasers:
+		if is_instance_valid(cv) and cv.ai:
+			cv.ai.goal = VehicleAI.Goal.STOP
+	if not await m.wait_until(func() -> bool: return pl.vehicle == null or absf(pl.vehicle.speed) < 1.5, "Остановитесь"): return false
+	if not is_instance_valid(ray):
+		ray = _ray_npc(m)
+	if not await _cut_at(m, ["m12_07", "m12_08"], ray): return false
+	return true
+
+## mission 13: the gang's accountant runs into the metro; follow him on the red line
+func _m13(m: Mission) -> bool:
+	var pl := m.player()
+	if not await m.say_all(["m13_01", "m13_02"]): return false
+	var a := _metro_idx("Даунтаун")
+	var b := _metro_idx("Корал-Бич")
+	if a < 0 or b < 0:
+		a = 0
+		b = mini(1, world.gen.metro.size() - 1)
+	var ea: Dictionary = world.gen.metro[a]
+	var eb: Dictionary = world.gen.metro[b]
+	var door_a: Vector3 = ea["pos"]
+	var door_b: Vector3 = eb["pos"]
+	var fa: Vector2 = ea["dir"]
+	var felix := m.spawn_npc(_open_spot(door_a + Vector3(fa.x, 0, fa.y) * 9.0), _felix_look())   # on the pavement, beyond the pavilion
+	felix.play("phone")
+	if not await m.wait_until(func() -> bool:
+		m.markers = [[felix.global_position, Color(1, 0.3, 0.3), "!", "Феликс"]]
+		return pl.global_position.distance_to(felix.global_position) < 22.0, "Найдите Феликса у входа в метро «%s»" % ea["name"], felix.global_position): return false
+	felix._face(pl.global_position - felix.global_position)
+	if not await m.say("m13_03"): return false
+	# he runs down into the metro (driven from here: COP_CHASE is an inert state for a non-police ped)
+	felix.state = Ped.S.COP_CHASE
+	var run_t := [0.0]
+	if not await m.wait_until(func() -> bool:
+		var dt := world.get_process_delta_time()
+		run_t[0] += dt
+		m.markers = [[felix.global_position, Color(1, 0.3, 0.3), "!", "Феликс"]]
+		felix.play("sprint")
+		felix.move_to(door_a, 6.0, dt)
+		return felix.global_position.distance_to(door_a) < 1.3 or run_t[0] > 12.0, "Феликс убегает в метро!", felix.global_position): return false
+	m.spawned.erase(felix)
+	world.peds.recycle(felix)
+	m.markers = []
+	m.data["metro_poi"] = world.gen.poi_by_id.get("metro_%d" % a, {})
+	m.data["metro_from"] = a
+	m.data["metro_to"] = b
+	if not await m.wait_until(func() -> bool:
+		var it: Variant = world.interactions.inside
+		return it != null and String((it as Dictionary).get("type", "")) == "metro", "Спуститесь за ним в метро (E у входа)", door_a): return false
+	if not await m.say("m13_04"): return false
+	if not await m.wait_until(func() -> bool:
+		var inside: bool = world.interactions.inside != null
+		world.hud.set_objective(("Езжайте на метро до станции «%s» (жетон и выбор станции — у кассы, E)" if inside else "Доберитесь до станции метро «%s»") % eb["name"], door_b)
+		return not inside and pl.global_position.distance_to(door_b) < 40.0, ""): return false
+	if not await m.say("m13_05"): return false
+	var fb: Vector2 = eb["dir"]
+	var felix2 := m.spawn_npc(_open_spot(door_b + Vector3(fb.x, 0, fb.y) * 12.0), _felix_look())
+	felix2.state = Ped.S.FLEE
+	felix2.threat = pl.global_position
+	felix2.timer = 9999.0
+	felix2.speed = 4.0
+	m.checks.append(func() -> String: return "Феликс скрылся" if felix2.global_position.distance_to(pl.global_position) > 180.0 else "")
+	m.checks.append(func() -> String: return "Феликс погиб — он был нужен живым" if felix2.state == Ped.S.DEAD else "")
+	if not await m.wait_until(func() -> bool:
+		m.markers = [[felix2.global_position, Color(1, 0.3, 0.3), "!", "Феликс"]]
+		return felix2.health < 100.0, "Догоните Феликса и прижмите его (ЛКМ)"): return false
+	m.checks.clear()
+	m.markers = []
+	felix2.state = Ped.S.HANDS_UP
+	felix2.timer = 9999.0
+	if not await _cut_at(m, ["m13_06", "m13_07"], felix2): return false
+	felix2.state = Ped.S.FLEE
+	felix2.timer = 20.0
+	if not await m.say("m13_08"): return false
+	return true
+
+## mission 14: an arms deal in the desert: snipe the guards, shoot down their helicopter, take the explosives
+func _m14(m: Mission) -> bool:
+	var pl := m.player()
+	var ray := _ray_npc(m)
+	if not await _cut_at(m, ["m14_01", "m14_02", "m14_03", "m14_04"], ray): return false
+	Game.give_weapon("sniper", 20)
+	Game.give_weapon("rpg", 4)
+	world.hud.notify("Рэй дал вам снайперскую винтовку и РПГ (%s / %s — смена оружия, ПКМ — прицел)" % [Settings.binding_text("weapon_next"), Settings.binding_text("weapon_prev")], 6.0)
+	if pl.vehicle == null:
+		_getaway(m, pl.global_position + Vector3(10, 0, -8), "bison", Color(0.55, 0.45, 0.3))
+	var rd := m.road_near(Vector3(-3300, 0, -1500))
+	var deal: Vector3 = rd[0]
+	deal.y = world.gen.height_at(deal.x, deal.z)
+	var perch := _overlook(deal, 135.0)
+	if not await m.goto(perch, 8.0, "Займите позицию в пустыне Аренас, в 130 м от места сделки", false, "С"): return false
+	var yaw: float = rd[1]
+	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
+	var right := Vector3(-fwd.z, 0, fwd.x)
+	var t1 := m.spawn_vehicle("bison", deal + fwd * 6.0 + Vector3(0, 0.7, 0), yaw, Color(0.5, 0.42, 0.3))
+	var t2 := m.spawn_vehicle("courier", deal - fwd * 7.0 + Vector3(0, 0.7, 0), yaw + PI, Color(0.3, 0.32, 0.3))
+	t1.set_meta("free", true)
+	t2.set_meta("free", true)
+	var crate_pos := _open_spot(deal + right * 4.5)
+	var crate := _crate(m, crate_pos)
+	var g := _gunmen(m)
+	g.notice = 22.0
+	suppress_police = true
+	var spots := [Vector3(3, 0, 2), Vector3(-3, 0, 3), Vector3(6, 0, -2), Vector3(-5, 0, -3), Vector3(1, 0, 9), Vector3(-1, 0, -10)]
+	var guns := ["rifle", "smg", "rifle", "shotgun", "smg", "rifle"]
+	for i in spots.size():
+		var o3: Vector3 = spots[i]
+		var gm := g.add(deal + right * o3.x + fwd * o3.z, guns[i])
+		gm._face(deal - gm.global_position)
+	if not await _fight(m, g, "Устраните охрану сделки (снайперская винтовка: ПКМ — прицел)"): return false
+	if not await m.say("m14_05"): return false
+	var hv := m.spawn_vehicle("kolibri", pl.global_position + Vector3(330, 90, -240), 0.0, Color(0.08, 0.08, 0.09))
+	var hh := HostileHeli.new(world, hv)
+	world.add_child(hh)
+	m.spawned.append(hh)
+	if int(Game.ammo.get("rpg", 0)) < 2:
+		Game.give_weapon("rpg", 3)
+	var topup := [0.0]
+	if not await m.wait_until(func() -> bool:
+		topup[0] -= world.get_process_delta_time()
+		if int(Game.ammo.get("rpg", 0)) <= 0 and topup[0] <= 0.0:
+			topup[0] = 10.0
+			Game.give_weapon("rpg", 2)
+			world.hud.notify("Рэй подбросил ещё две ракеты", 2.5)
+		m.markers = [[hv.global_position, Color(1, 0.25, 0.25), "В", "Вертолёт «Сомбры»"]] if is_instance_valid(hv) else []
+		world.hud.set_objective("Собьите вертолёт «Сомбры» (РПГ: ПКМ — прицел, держите цель для захвата)", hv.global_position if is_instance_valid(hv) else Vector3.INF)
+		return not hh.alive(), ""): return false
+	m.markers = []
+	suppress_police = false
+	if not await m.goto(crate_pos, 3.0, "Заберите ящик со взрывчаткой", false, "Я"): return false
+	crate.visible = false
+	Audio.play("pickup", -2.0)
+	if not await m.say("m14_06"): return false
+	if not await m.goto(giver_pos("ray"), 12.0, "Отвезите ящик Рэю в «Кастильо Кастомс»", true): return false
+	if not await m.wait_until(func() -> bool: return pl.vehicle == null or absf(pl.vehicle.speed) < 1.5, "Остановитесь"): return false
+	if not is_instance_valid(ray):
+		ray = _ray_npc(m)
+	if not await _cut_at(m, ["m14_07"], ray): return false
+	return true
+
+## mission 15: the bank job on Friday night, then the showdown with Rivas at the lighthouse
+func _m15(m: Mission) -> bool:
+	var pl := m.player()
+	var nina := _nina_npc(m, giver_pos("nina") + Vector3(0, 0.1, 1.5))
+	if not await _cut_at(m, ["m15_01", "m15_02", "m15_03"], nina): return false
+	nina.visible = false
+	if Game.time_hours > 6.0 and Game.time_hours < 21.0:
+		Game.time_hours = 22.0
+	if pl.vehicle == null:
+		_getaway(m, pl.global_position + Vector3(-10, 0, 8), "kronos", Color(0.05, 0.05, 0.06))
+	if not Game.weapons.has("smg"):
+		Game.give_weapon("smg", 180)
+	m.data["bank_poi"] = world.gen.poi_by_id.get("bank", {})
+	if not await m.goto(m.poi_front("bank", 5.0), 10.0, "Езжайте к банку «Сан-Мирадо Траст»", false, "Б"): return false
+	if not await m.wait_until(func() -> bool:
+		var it0: Variant = world.interactions.inside
+		return it0 != null and String((it0 as Dictionary).get("type", "")) == "bank", "Войдите в банк (E у двери)", m.poi_pos("bank")): return false
+	var it: Dictionary = world.interactions.inside
+	var vault := _build_vault(m, it)
+	for p in world.interactions._interior_npcs:
+		if is_instance_valid(p):
+			p.state = Ped.S.COWER
+			p.timer = 9999.0
+			p.play("cower")
+	if not await m.say("m15_04"): return false
+	m.timer_left = 180.0
+	var door_pt := m.add_point(it, vault["door_pos"], "Заложить C4 на дверь хранилища", "vault")
+	if not await m.wait_until(func() -> bool: return m.flags.has("vault"), "Заложите C4 на дверь хранилища (E)", vault["door_pos"]): return false
+	(it["points"] as Array).erase(door_pt)
+	(vault["charge"] as Node3D).visible = true
+	Audio.play("beep_high", -4.0)
+	if not await m.say("m15_05"): return false
+	if not await m.wait_until(func() -> bool: return m.flags.has("detonate"),
+		"Отойдите от двери и взорвите заряд (%s)" % Settings.binding_text("detonate"), vault["door_pos"]): return false
+	_blow_vault(vault)
+	if not await m.wait(1.2): return false
+	var pts := []
+	for i in 3:
+		pts.append(m.add_point(it, vault["cash_pos"][i], "Забрать деньги", "cash%d" % i))
+	if not await m.wait_until(func() -> bool:
+		var n := 0
+		for i in 3:
+			if m.flags.has("cash%d" % i):
+				n += 1
+				var cm: Node3D = vault["cash"][i]
+				if cm.visible:
+					cm.visible = false
+					(it["points"] as Array).erase(pts[i])
+					Audio.play("pickup", -2.0)
+					world.hud.notify("Пачки денег в сумке", 1.5)
+		world.hud.set_objective("Заберите деньги из хранилища (%d / 3)" % n, vault["cash_pos"][mini(n, 2)])
+		return n >= 3, ""): return false
+	if not await m.say("m15_06"): return false
+	if not await m.wait_until(func() -> bool: return world.interactions.inside == null, "Уходите из банка (E у двери)", it["exit"]): return false
+	m.timer_left = -1.0
+	Game.set_wanted(4)
+	world.police.last_seen = pl.global_position
+	if not await m.say("m15_07"): return false
+	if not await m.wait_until(func() -> bool: return Game.wanted == 0, "Оторвитесь от полиции"): return false
+	var lh: Dictionary = world.gen.poi_by_id.get("lighthouse", {})
+	var lpos: Vector3 = lh.get("pos", Vector3(WorldGen.LIGHTHOUSE.x, 0, WorldGen.LIGHTHOUSE.y))
+	if not await m.goto(lpos, 30.0, "Езжайте к маяку на Острове Лагуна — там ждёт Нина", false, "Н"): return false
+	if not await m.wait_until(func() -> bool: return pl.vehicle == null or absf(pl.vehicle.speed) < 1.5, "Остановитесь"): return false
+	var g := _gunmen(m)
+	suppress_police = true
+	var inland := _inland(lpos)
+	var side := Vector3(-inland.z, 0, inland.x)
+	var to_l := lpos - pl.global_position
+	to_l.y = 0.0
+	var rdir := to_l.normalized() if to_l.length() > 3.0 else inland
+	var rivas := g.add(_open_spot(pl.global_position + rdir * 7.0), "rifle", _rivas_look())
+	rivas.health = 300.0
+	var guns := ["smg", "shotgun", "rifle", "smg", "pistol"]
+	for i in guns.size():
+		g.add(_open_spot(lpos + inland * (12.0 + i * 4.0) + side * (float(i % 2) * 2.0 - 1.0) * (6.0 + i * 2.5)), guns[i])
+	if not await _cut_at(m, ["m15_08", "m15_09"], rivas): return false
+	g.alert()
+	if not await _fight(m, g, "Устраните Риваса и его людей"): return false
+	suppress_police = false
+	var nina2 := _nina_npc(m, _open_spot(pl.global_position + Vector3(2.5, 0, 2.5)))
+	if not await _cut_at(m, ["m15_10", "m15_11", "m15_12"], nina2): return false
+	world.hud.big_message("КОНЕЦ", Color(1.0, 0.85, 0.4), 5.0)
+	world.hud.notify("Сюжет пройден! Сан-Мирадо ваш: гонки, работы, трюки, метро, скоростной поезд, недвижимость.", 8.0, Color(1, 0.9, 0.5))
 	return true

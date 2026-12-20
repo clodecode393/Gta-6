@@ -76,6 +76,9 @@ func _ready() -> void:
 		"noseshot": await _nose_shot()
 		"trainmodel": await _train_model_shot()
 		"metro": await _metro_test()
+		"blood": await _blood_test()
+		"ch2": await _ch2_test()
+		"probeshot": await _probe_shot()
 	print("==== AUTOTEST RESULTS ====")
 	var fails := 0
 	for r in results:
@@ -3039,8 +3042,21 @@ func _metro_test() -> void:
 	w.teleport((poi["pos"] as Vector3) + Vector3(0, 0.3, 0) + Vector3((poi["face"] as Vector2).x, 0, (poi["face"] as Vector2).y) * 6.0, 0.0)
 	var vanish0 := 0
 	var came := 0
+	var through := 0
+	var near_walkers := 0
 	for i in 40:
 		await _secs(0.5)
+		for e in g.metro:
+			var c: Vector3 = e["center"]
+			var dd: Vector2 = e["dir"]
+			var nn := Vector2(-dd.y, dd.x)
+			for pd in w.peds.peds:
+				if pd.state != Ped.S.WALK or pd.global_position.distance_to(c) > 9.0:
+					continue
+				near_walkers += 1
+				var rel := Vector2(pd.global_position.x - c.x, pd.global_position.z - c.z)
+				if absf(rel.dot(dd)) < 3.4 and absf(rel.dot(nn)) < 1.6:
+					through += 1
 		for pd in w.peds.peds:
 			if pd.state == Ped.S.VANISH and pd.target.distance_to(poi["pos"]) < 2.0:
 				vanish0 += 1
@@ -3050,12 +3066,24 @@ func _metro_test() -> void:
 	var n_out := int(w.get_meta("metro_out", 0))
 	print("METRO street: %d people went down, %d came up (%d / %d samples), peds %d of %d" % [n_in, n_out, vanish0, came, w.peds.peds.size(), w.peds.max_peds()])
 	_check("metro_people_use_it", n_in + n_out > 0 and vanish0 + came > 0, "in %d, out %d" % [n_in, n_out])
+	_check("metro_walkers_go_round", through == 0, "%d of %d walker samples by a pavilion were inside it" % [through, near_walkers])
+	var fc: Vector2 = poi["face"]
+	w.teleport((poi["pos"] as Vector3) + Vector3(fc.x, 0.3, fc.y) * 9.0 + Vector3(fc.y, 0, -fc.x) * 3.0, atan2(fc.x, fc.y))
+	pl.pitch = -0.12
+	await _secs(1.5)
 	await _shot("metro_entrance")
 	# down into the hall
 	await w.interactions.enter_interior(poi)
 	await _secs(1.0)
 	var it: Dictionary = w.interactions.inside
 	_check("metro_hall", it != null and String(it.get("type", "")) == "metro" and w.interactions._interior_npcs.size() >= 8, "%d people inside" % w.interactions._interior_npcs.size())
+	var ho: Vector3 = (it["spawn"] as Vector3) - Vector3(-26.5, 0.1, -6.0)
+	pl.global_position = ho + Vector3(-6.0, 0.1, -6.5)
+	pl.velocity = Vector3.ZERO
+	pl.yaw = -PI * 0.82
+	pl.rotation.y = pl.yaw
+	pl.pitch = -0.08
+	await _secs(1.0)
 	await _shot("metro_hall")
 	var b0 := int(w.get_meta("metro_boarded", 0))
 	var ht: Node3D = it["hall_train"]
@@ -3075,3 +3103,230 @@ func _metro_test() -> void:
 	var dd := pl.global_position.distance_to(e["pos"])
 	print("METRO arrived %.1f m from «%s», inside %s" % [dd, e["name"], str(w.interactions.inside != null)])
 	_check("metro_arrive", not w.metro.riding_metro() and w.interactions.inside == null and dd < 6.0, "%.1f m from the pavilion" % dd)
+
+
+## violence levels: minimal = no blood at all and bodies vanish soon; maximal = sprays, splats on the
+## ground and walls, pools under the dead, red screen edges when the player is hurt
+func _blood_test() -> void:
+	var pl := w.player
+	var base := w.gen.nearest_road_point(Vector3(-150, 5, 410))
+	var p0: Vector3 = base[2]
+	w.teleport(p0 + Vector3(0, 0.3, 0), atan2(-5.5, -3.0))
+	pl.pitch = -0.25
+	await _secs(1.0)
+	for lv in [0, 4]:
+		Settings.set_value("violence", lv, false)
+		var d0 := 0
+		for dd in Blood._decals:
+			if is_instance_valid(dd) and dd.visible:
+				d0 += 1
+		var victims := []
+		for k in 3:
+			var vp := p0 + Vector3(4.0 + k * 1.5, 0.2, 3.0)
+			var v := w.peds.spawn_npc(vp, Humanoid.random_look(RandomNumberGenerator.new(), 0.5), "test")
+			v.state = Ped.S.IDLE
+			victims.append(v)
+		await _secs(0.3)
+		for v in victims:
+			for shot in 4:
+				(v as Ped).take_hit(30.0, pl.global_position + Vector3(0, 1.4, 0), false)
+		await _secs(0.1)
+		var corpse: float = (victims[0] as Ped).timer   # how long the body will stay
+		await _secs(7.4)   # pools spread for 6 s after a body falls
+		var d1 := 0
+		var big := 0
+		for dd in Blood._decals:
+			if is_instance_valid(dd) and dd.visible:
+				d1 += 1
+				if dd.scale.x > 1.5:
+					big += 1
+		Blood.screen = 0.0
+		var god := w.god_mode
+		w.god_mode = false
+		Game.set_health(Game.max_health, 100.0)
+		pl.take_damage(30.0, null)
+		var scr := Blood.screen
+		print("BLOOD level %d: %d new splats, %d pools grown, screen %.2f, corpse stays %.0f s" % [lv, d1 - d0, big, scr, corpse])
+		if lv == 0:
+			_check("blood_minimal_none", d1 - d0 == 0 and scr == 0.0 and corpse <= 10.0, "%d splats, screen %.2f, corpse %.0f s" % [d1 - d0, scr, corpse])
+		else:
+			_check("blood_maximal_lots", d1 - d0 >= 12 and big >= 2 and scr > 0.3 and corpse >= 60.0, "%d splats, %d pools, screen %.2f, corpse %.0f s" % [d1 - d0, big, scr, corpse])
+			await _shot("blood_max")
+		w.god_mode = god
+		for v in victims:
+			w.peds.recycle(v)
+		await _secs(0.5)
+	Settings.set_value("violence", 2, false)
+
+
+## chapter 2 mechanics, played for real: gang gunmen close in, shoot and fall to the player's rifle; the
+## gang helicopter circles, shoots and comes down to an RPG rocket; the bank vault door holds until the
+## charge goes off with G, then the cash inside can be reached; the sniper perch sees the desert deal
+func _ch2_test() -> void:
+	var pl := w.player
+	var mm := w.missions
+	var m := Mission.new()
+	m.id = "test_ch2"
+	m.world = w
+	m.mm = mm
+	var space := pl.get_world_3d().direct_space_state
+	# 1) the sniper perch over the desert deal
+	var rd := m.road_near(Vector3(-3300, 0, -1500))
+	var deal: Vector3 = rd[0]
+	deal.y = w.gen.height_at(deal.x, deal.z)
+	var perch := mm._overlook(deal, 135.0)
+	var to_deal := deal - perch
+	w.teleport(perch + Vector3(0, 0.3, 0), atan2(-to_deal.x, -to_deal.z))
+	await _secs(2.5)
+	var q := PhysicsRayQueryParameters3D.create(perch + Vector3(0, 1.6, 0), deal + Vector3(0, 1.2, 0), Layers.WORLD | Layers.PROP)
+	var hit := space.intersect_ray(q)
+	print("CH2 perch %s, deal %s, %.0f m apart, %.1f m higher, view %s" % [perch, deal, perch.distance_to(deal), perch.y - deal.y, "clear" if hit.is_empty() else "blocked at %s" % hit["position"]])
+	_check("ch2_perch_sees_deal", hit.is_empty() and WorldGen.district_at(perch.x, perch.z) == WorldGen.D.DESERT and perch.distance_to(deal) > 90.0,
+		"%.0f m, %s" % [perch.distance_to(deal), "clear view" if hit.is_empty() else "blocked"])
+	# 2) a gunfight on the road at the deal (in the missions the police stay out of gang fights)
+	mm.suppress_police = true
+	w.police.reset_all()
+	w.teleport(deal + Vector3(0, 0.5, 0), 0.0)
+	await _secs(1.5)
+	w.god_mode = false
+	Game.set_health(Game.max_health, 0.0)
+	var p0 := pl.global_position
+	var g := mm._gunmen(m)
+	for k in 3:
+		var a := -PI * 0.5 + (k - 1) * 0.3
+		g.add(p0 + Vector3(cos(a), 0, sin(a)) * 34.0, ["smg", "rifle", "pistol"][k])
+	var c0 := g.nearest(p0).global_position
+	await _aim_at(c0 + Vector3(0, 1.2, 0))
+	await _secs(0.5)
+	var d0 := g.nearest(p0).global_position.distance_to(p0)
+	var h0 := Game.health
+	g.alert()
+	await _secs(7.0)
+	var d1 := g.nearest(p0).global_position.distance_to(p0) if g.nearest(p0) else 0.0
+	var h1 := Game.health
+	print("CH2 gunmen: closest %.0f -> %.0f m, player health %.0f -> %.0f" % [d0, d1, h0, h1])
+	_check("ch2_gunmen_fight", h1 < h0 and d1 < d0 - 2.0, "health %.0f -> %.0f, closest %.0f -> %.0f m" % [h0, h1, d0, d1])
+	await _shot("ch2_gunmen")
+	w.god_mode = true
+	Game.give_weapon("rifle", 300)
+	Game.current_weapon = "rifle"
+	pl._update_weapon_mesh()
+	Input.action_press("aim")
+	var shots := 0
+	for tries in 80:
+		var t := g.nearest(pl.global_position)
+		if t == null:
+			break
+		await _aim_at(t.global_position + Vector3(0, 1.3, 0))
+		await _fire_once()
+		shots += 1
+		await _secs(0.15)
+		if shots == 40:
+			print("CH2 still standing after 40 shots: %s" % str(g.list.filter(func(x: Ped) -> bool: return is_instance_valid(x) and x.is_alive()).map(func(x: Ped) -> String: return "%.0f m, hp %.0f, state %d" % [x.global_position.distance_to(pl.global_position), x.health, x.state])))
+	Input.action_release("aim")
+	_check("ch2_gunmen_killable", g.alive() == 0, "%d left after %d shots" % [g.alive(), shots])
+	# 3) the gang helicopter
+	w.god_mode = false
+	Game.set_health(Game.max_health, 0.0)
+	var hv := m.spawn_vehicle("kolibri", pl.global_position + Vector3(160, 60, -110), 0.0, Color(0.08, 0.08, 0.09))
+	var hh := HostileHeli.new(w, hv)
+	w.add_child(hh)
+	m.spawned.append(hh)
+	var hs := hv.global_position
+	var hp0 := Game.health
+	var low := 1e9
+	for sec in 24:
+		await _secs(0.5)
+		low = minf(low, hv.global_position.y - w.gen.height_at(hv.global_position.x, hv.global_position.z))
+	var hd := hv.global_position.distance_to(pl.global_position)
+	print("CH2 heli: %.0f m from the player, %.0f m above, moved %.0f m, lowest %.0f m over the ground, player health %.0f -> %.0f" % [hd, hv.global_position.y - pl.global_position.y, hv.global_position.distance_to(hs), low, hp0, Game.health])
+	_check("ch2_heli_circles", hd < 120.0 and hv.global_position.distance_to(hs) > 40.0 and hv.global_position.y > pl.global_position.y + 12.0 and low > 3.0 and not pl.dead,
+		"%.0f m away, %.0f m up, lowest %.0f m over the ground, player health %.0f -> %.0f" % [hd, hv.global_position.y - pl.global_position.y, low, hp0, Game.health])
+	await _shot("ch2_heli")
+	w.god_mode = true
+	Game.give_weapon("rpg", 4)
+	Game.current_weapon = "rpg"
+	pl._update_weapon_mesh()
+	var tries2 := 0
+	var locked := false
+	while hh.alive() and tries2 < 3:
+		tries2 += 1
+		Input.action_press("aim")
+		for i in 8:
+			await _aim_at(hv.global_position)
+		locked = locked or pl.rpg_locked()
+		await _fire_once()
+		await _secs(3.5)
+		Input.action_release("aim")
+	await _secs(4.0)
+	var over := hv.global_position.y - w.gen.height_at(hv.global_position.x, hv.global_position.z)
+	print("CH2 heli: down %s after %d rockets (locked %s), now %.1f m over the ground" % [not hh.alive(), tries2, locked, over])
+	_check("ch2_heli_shot_down", not hh.alive() and over < 6.0, "%d rockets, lock %s, wreck %.1f m over the ground" % [tries2, locked, over])
+	# 4) the bank vault
+	var bank: Dictionary = w.gen.poi_by_id["bank"]
+	w.teleport((bank["pos"] as Vector3) + Vector3(0, 0.5, 0), 0.0)
+	await _secs(1.0)
+	await w.interactions.enter_interior(bank)
+	await _secs(0.5)
+	var it: Dictionary = w.interactions.inside
+	var v := mm._build_vault(m, it)
+	await _secs(0.3)
+	var dp: Vector3 = v["door_pos"]
+	var cash1: Vector3 = v["cash_pos"][1]
+	q = PhysicsRayQueryParameters3D.create(dp + Vector3(0, 1.0, 0), Vector3(cash1.x, dp.y + 1.0, cash1.z - 0.6), Layers.WORLD)
+	var blocked := not space.intersect_ray(q).is_empty()
+	pl.global_position = dp + Vector3(0, 0.1, 0)
+	pl.velocity = Vector3.ZERO
+	pl.yaw = 0.0
+	await _hold("move_forward", 2.0)
+	var held_z := pl.global_position.z
+	_check("ch2_vault_door_holds", blocked and held_z > dp.z - 1.6, "ray %s, walked to z %.1f (door at %.1f)" % ["blocked" if blocked else "open", held_z - dp.z, -1.3])
+	mm.active = m
+	m.flags["vault"] = true
+	(v["charge"] as Node3D).visible = true
+	pl.global_position = dp + Vector3(0, 0.1, 5.0)
+	await _secs(0.3)
+	await _push_key(KEY_G)
+	await _secs(0.2)
+	var det := m.flags.has("detonate")
+	mm._blow_vault(v)
+	await _secs(0.6)
+	var blocked2 := not space.intersect_ray(q).is_empty()
+	pl.global_position = dp + Vector3(0, 0.1, 0)
+	pl.velocity = Vector3.ZERO
+	pl.yaw = 0.0
+	await _hold("move_forward", 2.2)
+	var in_z := pl.global_position.z
+	print("CH2 vault: G detonates %s, door ray after %s, walked to %.1f m past the door" % [det, "blocked" if blocked2 else "open", dp.z - 1.3 - in_z])
+	_check("ch2_vault_opens_with_g", det and not blocked2 and in_z < dp.z - 2.5, "G %s, walked %.1f m in" % [det, dp.z - in_z])
+	pl.yaw = PI
+	pl.pitch = -0.15
+	pl.global_position = dp + Vector3(0.0, 0.1, 1.5)
+	await _secs(0.5)
+	pl.yaw = 0.0
+	await _secs(0.5)
+	await _shot("ch2_vault")
+	mm.active = null
+	mm.suppress_police = false
+	m.cleanup()
+	await w.interactions.leave_interior()
+	await _secs(0.5)
+
+
+## a look at any spot: PROBE_FROM="x,y,z" PROBE_AT="x,y,z" (y of the target: terrain height when empty)
+func _probe_shot() -> void:
+	var a := OS.get_environment("PROBE_FROM").split(",")
+	var b := OS.get_environment("PROBE_AT").split(",")
+	var at := Vector3(float(b[0]), 0.0, float(b[2]))
+	at.y = w.gen.height_at(at.x, at.z) if b[1] == "" else float(b[1])
+	var from := Vector3(float(a[0]), float(a[1]), float(a[2]))
+	w.teleport(at + Vector3(0, 1, 0), 0.0)
+	await _secs(4.0)
+	var cam := Camera3D.new()
+	w.add_child(cam)
+	cam.global_position = from
+	cam.look_at(at, Vector3.UP if absf((at - from).normalized().y) < 0.98 else Vector3.FORWARD)
+	cam.make_current()
+	await _secs(1.5)
+	await _shot("probe_" + OS.get_environment("PROBE_NAME"))
+	cam.queue_free()

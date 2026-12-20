@@ -130,7 +130,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return   # on a train: only looking around; getting off is offered at the stations
 	if event.is_action_pressed("detonate"):
 		var nb := GameWorld.instance.projectiles.detonate_all(self) if GameWorld.instance and GameWorld.instance.projectiles else 0
-		if nb == 0:
+		if nb == 0 and GameWorld.instance and GameWorld.instance.missions and GameWorld.instance.missions.detonate_mission():
+			Audio.play_at("detonator", global_position, -4.0)   # the charge on the bank vault (story)
+		elif nb == 0:
 			Game.notify.emit("Нет заложенных мин C4", 1.5)
 		else:
 			Audio.play_at("detonator", global_position, -4.0)
@@ -839,6 +841,7 @@ func take_damage(amount: float, _from: Variant) -> void:
 	if GameWorld.instance and GameWorld.instance.god_mode:
 		return
 	_last_hit = Time.get_ticks_msec() / 1000.0
+	Blood.player_hit(get_tree(), global_position, amount)
 	var arm := Game.armor
 	var absorbed := minf(arm, amount * 0.7)
 	Game.set_health(Game.health - (amount - absorbed), arm - absorbed)

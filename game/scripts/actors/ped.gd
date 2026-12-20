@@ -112,6 +112,8 @@ func walk_point(tt: float) -> Vector3:
 		p = Vector2(rect.end.x - (tt - w - h), rect.end.y)
 	else:
 		p = Vector2(rect.position.x, rect.end.y - (tt - 2.0 * w - h))
+	if gen and not gen.metro.is_empty():
+		p = gen.metro_detour(p)
 	return Vector3(p.x, ground_y(p.x, p.y), p.y)
 
 func ground_y(x: float, z: float) -> float:
@@ -266,6 +268,7 @@ func take_hit(dmg: float, from: Vector3, by_player: bool) -> void:
 	if state == S.DEAD:
 		return
 	health -= dmg
+	Blood.hit(get_tree(), global_position + Vector3(0, 1.2, 0), from, dmg)
 	body.set_flash(0.6)
 	get_tree().create_timer(0.1).timeout.connect(func() -> void:
 		if is_instance_valid(self): body.set_flash(0.0))
@@ -275,7 +278,7 @@ func take_hit(dmg: float, from: Vector3, by_player: bool) -> void:
 		die(by_player)
 		return
 	Audio.play_at("hit_body", global_position, -4.0)
-	if cop:
+	if cop or has_meta("gunman"):   # police and mission gunmen keep fighting when hit
 		state = S.COP_CHASE
 		return
 	if mission_tag == "event_thief":
@@ -297,7 +300,10 @@ func die(by_player: bool) -> void:
 	body.play("dead", 0.15)
 	body.rotation.x = -PI * 0.5
 	body.position.y = 0.2
-	timer = 40.0
+	timer = Blood.corpse_time()
+	var bp := global_position
+	var tr := get_tree()
+	tr.create_timer(0.6).timeout.connect(func() -> void: Blood.pool(tr, bp))
 	if mgr and mgr.has_method("on_ped_died"):
 		mgr.on_ped_died(self, by_player)
 
@@ -374,6 +380,13 @@ func tick(dt: float, player: Player) -> void:
 				if state == S.CHAT and is_instance_valid(partner):
 					partner.partner = null
 				partner = null
+				if cell.is_empty():
+					# put here from outside the street flow (no sidewalk of its own): find one, or stay put
+					if mission_tag == "" and not cop and mgr and mgr.has_method("adopt_sidewalk") and mgr.adopt_sidewalk(self, global_position):
+						_return_to_sidewalk()
+					else:
+						timer = 30.0
+					return
 				state = S.WALK
 				play("walk", speed / 1.3)
 		S.FLEE:

@@ -403,11 +403,13 @@ func explode(pos: Vector3, radius: float, dmg: float, src: Node) -> void:
 	Effects.explosion(get_tree(), pos)
 	Audio.play_at("explosion", pos, 8.0, randf_range(0.9, 1.05), 700.0)
 	var by_player := src == player
+	var victims := 0
 	for pd in get_tree().get_nodes_in_group("peds"):
 		var ped := pd as Ped
 		var d := ped.global_position.distance_to(pos)
 		if d < radius and ped.is_alive():
 			var f := 1.0 - d / radius
+			victims += 1
 			ped.take_hit(dmg * f * 1.2 + 15.0, pos, by_player)
 			if ped.is_alive():
 				ped.knock((ped.global_position - pos).normalized() * (radius - d) * 3.0 + Vector3(0, 5, 0), by_player)
@@ -436,6 +438,7 @@ func explode(pos: Vector3, radius: float, dmg: float, src: Node) -> void:
 		if by_player:
 			v.last_hit_by_player = Time.get_ticks_msec() / 1000.0
 	peds.alarm(pos, 60.0, 1.0, by_player)
+	Blood.blast(get_tree(), pos, victims)
 	if by_player:
 		report_crime("explosion", pos, 1.0)
 	# camera shake when close

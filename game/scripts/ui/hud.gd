@@ -29,6 +29,7 @@ var notify_box: VBoxContainer
 var fade_rect: ColorRect
 var letterbox: Array[ColorRect] = []
 var crosshair: Control
+var blood_rect: TextureRect
 var fps_l: Label
 var district_l: Label
 var timer_l: Label
@@ -300,6 +301,26 @@ func _build() -> void:
 		lb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		root.add_child(lb)
 		letterbox.append(lb)
+	# red at the screen edges when the player is hurt (strength from the violence setting, see Blood)
+	blood_rect = TextureRect.new()
+	var gr := Gradient.new()
+	gr.set_color(0, Color(0.55, 0.0, 0.0, 0.0))
+	gr.set_color(1, Color(0.5, 0.0, 0.0, 0.95))
+	gr.add_point(0.55, Color(0.5, 0.0, 0.0, 0.0))
+	var gt := GradientTexture2D.new()
+	gt.gradient = gr
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.05, 0.5)
+	gt.width = 256
+	gt.height = 256
+	blood_rect.texture = gt
+	blood_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	blood_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	blood_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	blood_rect.modulate.a = 0.0
+	blood_rect.visible = false
+	root.add_child(blood_rect)
 	fade_rect = ColorRect.new()
 	fade_rect.color = Color(0, 0, 0, 0)
 	fade_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -308,6 +329,10 @@ func _build() -> void:
 	root.add_child(fade_rect)
 
 func _process(delta: float) -> void:
+	if blood_rect:
+		Blood.screen = maxf(0.0, Blood.screen - delta * 0.3)
+		blood_rect.visible = Blood.screen > 0.01
+		blood_rect.modulate.a = Blood.screen
 	var pl := world.player
 	if pl == null:
 		return

@@ -125,7 +125,11 @@ func _process(delta: float) -> void:
 			var d: Vector2 = e["dir"]
 			var np := world.peds.spawn_npc(door, Humanoid.random_look(RandomNumberGenerator.new(), randf()), "")
 			if np:
-				np.target = door + Vector3(d.x, 0, d.y) * randf_range(12.0, 25.0)
+				if world.peds.adopt_sidewalk(np, door):
+					np.t += np.dir * randf_range(12.0, 25.0)     # off along the sidewalk ring of this block
+					np.target = np.walk_point(np.t)
+				else:
+					np.target = door + Vector3(d.x, 0, d.y) * randf_range(12.0, 25.0)
 				np.state = Ped.S.GOTO
 				np.play("walk", np.speed / 1.3)
 				world.set_meta("metro_out", int(world.get_meta("metro_out", 0)) + 1)
@@ -162,7 +166,8 @@ static func build_interior(o: Vector3, root: Node3D, col2: StaticCollider, poi: 
 		mb.add_box(o + Vector3(-L * 0.5, 1.6, wz - 0.22), o + Vector3(L * 0.5, 2.0, wz + 0.22))
 		col2.add_aabb(o + Vector3(-L * 0.5 - 1.0, -2.0, wz - 0.5), o + Vector3(L * 0.5 + 1.0, 6.0, wz + 0.5))
 	mb.col = Color(0.82, 0.82, 0.8)
-	mb.add_box(o + Vector3(-L * 0.5, 6.0, -9.0), o + Vector3(L * 0.5, 6.3, 7.0))
+	mb.add_box(o + Vector3(-L * 0.5, 6.0, -9.0), o + Vector3(L * 0.5, 6.3, 7.0), true)   # the ceiling: its underside is what shows
+	col2.add_aabb(o + Vector3(-L * 0.5, 6.0, -10.0), o + Vector3(L * 0.5, 7.0, 8.0))
 	# ends: the platform ends in walls, the track runs on into dark tunnel mouths
 	for ex: float in [-L * 0.5, L * 0.5]:
 		var sx := signf(ex)
@@ -190,8 +195,8 @@ static func build_interior(o: Vector3, root: Node3D, col2: StaticCollider, poi: 
 	glow.col = Color(1.0, 0.96, 0.88)
 	var lx := -L * 0.5 + 4.0
 	while lx < L * 0.5:
-		glow.add_box(o + Vector3(lx - 1.5, 5.85, -6.5), o + Vector3(lx + 1.5, 5.95, -6.1))
-		glow.add_box(o + Vector3(lx - 1.5, 5.85, -1.4), o + Vector3(lx + 1.5, 5.95, -1.0))
+		glow.add_box(o + Vector3(lx - 1.5, 5.85, -6.5), o + Vector3(lx + 1.5, 5.95, -6.1), true)
+		glow.add_box(o + Vector3(lx - 1.5, 5.85, -1.4), o + Vector3(lx + 1.5, 5.95, -1.0), true)
 		lx += 7.0
 	for lp in [Vector3(-20, 5, -4), Vector3(0, 5, -4), Vector3(20, 5, -4)]:
 		Interiors._light(root, o + lp, Color(1.0, 0.95, 0.85), 2.2, 26.0)
@@ -249,12 +254,13 @@ static func _build_car(root: Node3D, col2: StaticCollider, o: Vector3, lc: Color
 	var mb := MeshBuilder.new()
 	var L := 20.0
 	var W := 3.0
-	var H := 2.4
+	var H := 2.7
 	mb.col = Color(0.35, 0.36, 0.38)
 	mb.add_box(o + Vector3(-L * 0.5, -0.2, -W * 0.5), o + Vector3(L * 0.5, 0.0, W * 0.5))
 	col2.add_aabb(o + Vector3(-L * 0.5, -1.0, -W * 0.5), o + Vector3(L * 0.5, 0.0, W * 0.5))
 	mb.col = Color(0.88, 0.88, 0.86)
-	mb.add_box(o + Vector3(-L * 0.5, H, -W * 0.5), o + Vector3(L * 0.5, H + 0.2, W * 0.5))
+	mb.add_box(o + Vector3(-L * 0.5, H, -W * 0.5), o + Vector3(L * 0.5, H + 0.2, W * 0.5), true)
+	col2.add_aabb(o + Vector3(-L * 0.5, H, -W * 0.5), o + Vector3(L * 0.5, H + 1.0, W * 0.5))   # keeps the camera under the roof
 	for sz: float in [-1.0, 1.0]:
 		var wz := sz * W * 0.5
 		mb.col = Color(0.85, 0.85, 0.83)
@@ -282,7 +288,7 @@ static func _build_car(root: Node3D, col2: StaticCollider, o: Vector3, lc: Color
 		px += 4.0
 	var glow := MeshBuilder.new()
 	glow.col = Color(1.0, 0.97, 0.9)
-	glow.add_box(o + Vector3(-L * 0.5 + 0.5, H - 0.04, -0.3), o + Vector3(L * 0.5 - 0.5, H, 0.3))
+	glow.add_box(o + Vector3(-L * 0.5 + 0.5, H - 0.04, -0.3), o + Vector3(L * 0.5 - 0.5, H, 0.3), true)
 	var mi := MeshInstance3D.new()
 	mi.mesh = mb.commit(null, Mats.get_mat("vcolor"))
 	root.add_child(mi)
@@ -368,6 +374,7 @@ class HallTrain extends Node3D:
 		for k in randi_range(2, 4):
 			var np := w.peds.spawn_npc(o + Vector3(randf_range(-24.0, 26.0), 0.0, randf_range(-2.5, -0.8)), Humanoid.random_look(RandomNumberGenerator.new(), randf()), "interior")
 			if np:
+				w.peds.animate_inside(np)
 				np.y_off = 0.0
 				np.play(["idle", "phone"][randi() % 2])
 				list.append(np)
@@ -452,6 +459,6 @@ func _arrive() -> void:
 	var d: Vector2 = e["dir"]
 	var door: Vector3 = e["pos"]
 	world.interactions._return_pos = door + Vector3(d.x, 0.3, d.y) * 2.0
-	world.interactions._return_yaw = atan2(-d.x, -d.y) + PI
+	world.interactions._return_yaw = atan2(-d.x, -d.y)   # facing the street, the stairs behind
 	await world.interactions.leave_interior()
 	world.hud.notify("Метро «%s» — %s" % [e["name"], WorldGen.METRO_LINES[int(e["line"])][0]], 3.0)

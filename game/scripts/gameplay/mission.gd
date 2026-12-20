@@ -16,6 +16,9 @@ var timer_left := -1.0
 var target_node: Node3D = null
 var cam: Camera3D
 var skip := false
+var flags := {}              # set by mission actions (interaction points of a mission: plant a charge, take the cash)
+var data := {}               # mission state other code may read (QA auto-play hints)
+var on_cleanup: Array[Callable] = []
 
 func tree() -> SceneTree:
 	return world.get_tree()
@@ -191,7 +194,18 @@ func poi_front(id: String, dist := 6.0) -> Vector3:
 	var f: Vector2 = p.get("face", Vector2(0, 1))
 	return (p.get("pos", player().global_position) as Vector3) + Vector3(f.x, 0.2, f.y) * dist
 
+## a mission interaction point inside the interior the player is in (or will enter): E there sets flags[name]
+func add_point(it: Dictionary, pos: Vector3, text: String, name: String) -> Dictionary:
+	var pt := {"pos": pos, "text": text, "action": "mission_" + name}
+	(it["points"] as Array).append(pt)
+	on_cleanup.append(func() -> void: (it["points"] as Array).erase(pt))
+	return pt
+
 func cleanup() -> void:
+	for c in on_cleanup:
+		if c.is_valid():
+			c.call()
+	on_cleanup.clear()
 	for s in spawned:
 		if not is_instance_valid(s):
 			continue

@@ -87,7 +87,7 @@ func _finish_ground() -> void:
 	var t := float(g["t"])
 	var d := float(g["d"])
 	var wheelie: bool = g["kind"] == "wheelie"
-	if t < (MIN_WHEELIE_S if wheelie else 0.5) or d < 3.0:
+	if t < (MIN_WHEELIE_S if wheelie else 0.4) or d < 3.0:   # a stoppie is short by nature: 0.4 s counts
 		return
 	var reward := maxi(5, roundi(d * (0.8 if wheelie else 1.6)))
 	var name := "Вилли" if wheelie else "Стоппи"
