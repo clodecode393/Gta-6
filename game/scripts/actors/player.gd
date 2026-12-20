@@ -810,7 +810,10 @@ func _fire_projectile(w: String, d: Dictionary) -> void:
 func _crosshair_point(dist: float) -> Vector3:
 	var from := camera.global_position
 	var dir := -camera.global_basis.z
-	var q := PhysicsRayQueryParameters3D.create(from + dir * 1.5, from + dir * dist, Layers.WORLD | Layers.VEHICLE | Layers.PED | Layers.PROP)
+	# start in front of the character: whatever stands between the shoulder camera and the player (a
+	# passer-by, a lamp post behind) must not become the target, or a grenade would fly backwards
+	var start := maxf(1.5, from.distance_to(global_position + Vector3(0, 1.4, 0)) + 0.6)
+	var q := PhysicsRayQueryParameters3D.create(from + dir * start, from + dir * dist, Layers.WORLD | Layers.VEHICLE | Layers.PED | Layers.PROP)
 	q.exclude = [get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	return (hit["position"] as Vector3) if not hit.is_empty() else from + dir * dist

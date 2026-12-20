@@ -2662,14 +2662,24 @@ func _weapons_test() -> void:
 	await _secs(2.0)
 	_check("weapons_molotov_fire", w.projectiles.fires.size() > 0, "%d fires" % w.projectiles.fires.size())
 	# 5) C4 thrown onto a car, then one button
-	var car2 := w.spawner.spawn("mirado", p0 + dir * 9.0 + Vector3(0, 0.6, 0), 0.0, Vehicle.Mode.DRIVEN)
+	# in the empty desert (on the street a passing car could catch the charge instead)
+	var dq := Vector3(-3560.0, 0, -620.0)
+	dq.y = w.gen.height_at(dq.x, dq.z) + 0.3
+	w.teleport(dq, atan2(-dir.x, -dir.z))
+	await _secs(1.0)
+	var car2 := w.spawner.spawn("mirado", dq + dir * 7.0 + Vector3(0, 0.4, 0), 0.0, Vehicle.Mode.DRIVEN)
 	await _secs(1.0)
 	Game.current_weapon = "c4"
 	pl._update_weapon_mesh()
-	await _aim_at(car2.global_position + Vector3(0, 1.4, 0))
+	await _aim_at(car2.global_position + Vector3(0, 0.9, 0))
+	await _secs(0.6)   # let the shoulder camera settle before the throw
+	await _aim_at(car2.global_position + Vector3(0, 0.9, 0))
 	await _fire_once()
 	await _secs(1.2)
 	var stuck := w.projectiles.c4_count()
+	for pj in w.projectiles.list:
+		if pj["kind"] == "c4":
+			print("WEAPONS c4 at %s on %s (car at %s)" % [str((pj["pos"] as Vector3).round()), str(pj["stuck_to"]), str(car2.global_position.round())])
 	var ev := InputEventAction.new()
 	ev.action = "detonate"
 	ev.pressed = true
