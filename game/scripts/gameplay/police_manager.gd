@@ -449,8 +449,8 @@ func _spawn_roadblock() -> void:
 
 func _cleanup_far() -> void:
 	for i in range(roadblock.size() - 1, -1, -1):
-		var v: Vehicle = roadblock[i]
-		if not is_instance_valid(v) or v.global_position.distance_to(player.global_position) > 250.0:
+		var v = roadblock[i]   # untyped: it may have been freed meanwhile (assigning that to a typed var errors)
+		if not is_instance_valid(v) or (v as Vehicle).global_position.distance_to(player.global_position) > 250.0:
 			if is_instance_valid(v):
 				v.queue_free()
 			roadblock.remove_at(i)

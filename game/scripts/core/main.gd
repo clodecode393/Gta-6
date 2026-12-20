@@ -45,7 +45,26 @@ func _ready() -> void:
 		var t: Node = load("res://scripts/core/qa_test.gd" if autotest.begins_with("qa_") else "res://scripts/core/autotest.gd").new()
 		add_child(t)
 		return
+	var cw := CrashWatch.new()
+	cw.name = "CrashWatch"
+	add_child(cw)
 	show_menu()
+	if CrashWatch.crashed_last_time:
+		_crash_notice.call_deferred()
+
+## shown once after a session that ended abruptly
+func _crash_notice() -> void:
+	if not is_instance_valid(menu):
+		return
+	var p := _text_panel("ИГРА ЗАКРЫЛАСЬ АВАРИЙНО", [
+		"В прошлый раз игра закрылась не через меню — скорее всего, сбой видеодрайвера или нехватка памяти.",
+		"Подробности записаны в журналы (папка logs): godot.log — ошибки движка, status.log — что происходило в игре каждые 15 секунд.",
+		"Если это повторяется: обновите драйвер видеокарты, выберите пресет «Низкие» или режим LOW-END PC (OpenGL) в настройках графики.",
+		"Пришлите оба файла разработчику — по ним видно причину."])
+	var b := UIStyle.button("Открыть папку с журналами", func() -> void: OS.shell_open(CrashWatch.log_dir()))
+	var v := p.get_child(0) as VBoxContainer
+	v.add_child(b)
+	v.move_child(b, v.get_child_count() - 2)
 
 func show_menu() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -126,40 +145,52 @@ func _open_settings() -> void:
 	sp.position = Vector2(440, 60)
 	menu.add_child(sp)
 
-func _controls() -> void:
+## text panel centred on the screen, lines wrapped to the window width (fixed x = 460 ran off a 1280 px screen)
+func _text_panel(title: String, lines: Array) -> PanelContainer:
 	var p := PanelContainer.new()
-	p.position = Vector2(460, 120)
+	var sb := StyleBoxFlat.new()   # opaque: the menu buttons showed through the text
+	sb.bg_color = Color(0.06, 0.06, 0.09, 0.97)
+	sb.set_corner_radius_all(8)
+	sb.set_content_margin_all(18)
+	sb.border_color = Color(1.0, 0.35, 0.55, 0.6)
+	sb.set_border_width_all(2)
+	p.add_theme_stylebox_override("panel", sb)
 	menu.add_child(p)
 	var v := VBoxContainer.new()
 	p.add_child(v)
-	v.add_child(UIStyle.label("УПРАВЛЕНИЕ", 30, UIStyle.ACCENT, true))
-	var lines := ["Пешком: WASD — ходьба, Shift — бег/спринт, Alt — шаг, Пробел — прыжок, C — присесть",
-		"ЛКМ — атака/выстрел, ПКМ — прицел, R — перезарядка, колесо/1/3 — оружие",
+	v.add_child(UIStyle.label(title, 30, UIStyle.ACCENT, true))
+	var vp := get_viewport().get_visible_rect().size
+	for l in lines:
+		var lb := UIStyle.label(String(l), 19)
+		lb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lb.custom_minimum_size = Vector2(minf(900.0, vp.x - 120.0), 0)
+		v.add_child(lb)
+	v.add_child(UIStyle.button("Закрыть", p.queue_free))
+	(func() -> void:
+		if is_instance_valid(p):
+			var vs := get_viewport().get_visible_rect().size
+			p.position = ((vs - p.size) * 0.5).max(Vector2(10, 10))).call_deferred()
+	return p
+
+func _controls() -> void:
+	_text_panel("УПРАВЛЕНИЕ", ["Пешком: WASD — ходьба, Shift — бег/спринт, Alt — шаг, Пробел — прыжок, C — присесть",
+		"ЛКМ — атака/выстрел, ПКМ — прицел, R — перезарядка, колесо/1/3 — оружие. С огнестрельным оружием персонаж смотрит туда же, куда камера, прицел всегда на экране",
 		"F — сесть/выйти из транспорта (угон, если внутри водитель), E — действие/разговор/вход",
 		"Машина: W — газ, S — тормоз/назад, A/D — руль, Пробел — ручник, H — сигнал (сирена у полиции)",
-		"L — фары, Z/X — поворотники, N/. — радио, V — камера, B — взгляд назад",
+		"L — фары, Z/X — поворотники, N/. — радио, V — камера (в т.ч. вид из салона), B — взгляд назад",
+		"Мотоцикл/велосипед: Shift — вилли, в воздухе сальто назад; Ctrl — стоппи, в воздухе сальто вперёд; A/D и Q/E в воздухе — повороты и бочка; Пробел на велосипеде — банни-хоп",
 		"Вертолёт: Shift/Ctrl — вверх/вниз, W/S — наклон, A/D — поворот, Q/E — крен",
 		"Самолёт: Shift/Ctrl — тяга, W/S — тангаж, A/D — крен, Q/E — руль направления",
 		"M — карта, Tab — телефон, Esc — пауза, F5 — быстрое сохранение, F3 — FPS, J — подработка",
-		"Геймпад поддерживается (левый стик, A — прыжок, Y — транспорт, X — действие)",
-		"Переназначить клавиши: Настройки → Управление"]
-	for l in lines:
-		v.add_child(UIStyle.label(l, 19))
-	v.add_child(UIStyle.button("Закрыть", p.queue_free))
+		"Геймпад поддерживается (левый стик, A — прыжок, Y — транспорт, X — действие, LB/RB — наклон на байке)",
+		"Переназначить клавиши: Настройки → Управление"])
 
 func _about() -> void:
-	var p := PanelContainer.new()
-	p.position = Vector2(460, 140)
-	menu.add_child(p)
-	var v := VBoxContainer.new()
-	p.add_child(v)
-	v.add_child(UIStyle.label("ОБ ИГРЕ", 30, UIStyle.ACCENT, true))
-	for l in ["«Сан-Мирадо» — открытый мир на движке Godot 4 (бесплатно, MIT).",
+	_text_panel("ОБ ИГРЕ", ["«Сан-Мирадо» — открытый мир на движке Godot 4 (бесплатно, MIT).",
 		"Весь город, модели, текстуры, музыка и звуки сгенерированы процедурно.",
 		"Озвучка: синтезатор речи RHVoice. Шрифты: Russo One, Oswald (SIL OFL).",
-		"Все совпадения с реальными людьми и компаниями случайны."]:
-		v.add_child(UIStyle.label(l, 19))
-	v.add_child(UIStyle.button("Закрыть", p.queue_free))
+		"Марки и модели автомобилей, мотоциклов и велосипедов — товарные знаки их владельцев; логотипы не используются, проект с производителями не связан.",
+		"Персонажи и события вымышлены; совпадения с реальными людьми случайны."])
 
 func _load_menu() -> void:
 	var p := PanelContainer.new()

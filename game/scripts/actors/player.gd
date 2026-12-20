@@ -90,7 +90,8 @@ func _setup_camera() -> void:
 	cam_pivot.add_child(cam_pitch)
 	spring = SpringArm3D.new()
 	spring.spring_length = 3.6
-	spring.collision_mask = Layers.WORLD | Layers.PROP
+	# cars too: otherwise the camera slid into a car standing next to the player and its upper half vanished
+	spring.collision_mask = Layers.WORLD | Layers.PROP | Layers.VEHICLE
 	spring.margin = 0.25
 	var sph := SphereShape3D.new()
 	sph.radius = 0.25
@@ -231,7 +232,10 @@ func _on_foot(delta: float) -> void:
 			body.play("jump", 0.1)
 			Audio.play_at("step_0", global_position, -6.0)
 	var was_air := not is_on_floor()
+	var want := Vector3(velocity.x, 0.0, velocity.z)
 	move_and_slide()
+	if not swimming and not was_air and want.length() > 0.5:
+		_step_up(want * delta)
 	if was_air and is_on_floor() and _land_v < -14.0:
 		take_damage((-_land_v - 14.0) * 6.0, null)
 		Audio.play_at("jump_land", global_position)
@@ -239,7 +243,7 @@ func _on_foot(delta: float) -> void:
 		_land_v = 0.0
 	# face movement or aim direction
 	var hspeed := Vector2(velocity.x, velocity.z).length()
-	if aiming:
+	if aiming or is_armed():
 		rotation.y = lerp_angle(rotation.y, yaw, clampf(delta * 18.0, 0.0, 1.0))
 	elif hspeed > 0.3:
 		rotation.y = lerp_angle(rotation.y, atan2(-velocity.x, -velocity.z), clampf(delta * 10.0, 0.0, 1.0))
@@ -274,7 +278,17 @@ func _animate(hspeed: float, delta: float) -> void:
 	if work_anim != "" and hspeed < 0.6:
 		body.play(work_anim, 0.2)
 		return
-	if aiming and Game.current_weapon != "fists" and not Weapons.DATA[Game.current_weapon].get("melee", false):
+	var armed := is_armed()
+	# firing from the hip raises the gun too (it used to shoot with the arm hanging down)
+	var gun_up := aiming or (armed and input_enabled and not cutscene and Input.is_action_pressed("attack"))
+	if armed and not gun_up and not crouching and hspeed > 0.3:
+		# facing the camera: forwards = normal gait, sideways / backwards = stepping with the gun up
+		var lv2 := global_basis.inverse() * Vector3(velocity.x, 0.0, velocity.z)
+		if -lv2.z < 0.7 * hspeed:
+			var sp2 := clampf(hspeed / WALK, 0.6, 1.8)
+			body.play("aim_walk", 0.15, sp2 if -lv2.z >= -0.3 * hspeed else -sp2)
+			return
+	if gun_up and armed:
 		if hspeed > 0.3:
 			# body keeps facing the aim direction; legs step forwards or backwards
 			var lv := global_basis.inverse() * Vector3(velocity.x, 0.0, velocity.z)
@@ -336,9 +350,16 @@ func _update_camera(delta: float) -> void:
 		spring.spring_length = lerpf(spring.spring_length, dist, clampf(delta * 4.0, 0.0, 1.0))
 		spring.position = Vector3(0, h * 0.5, 0)
 		camera.fov = lerpf(camera.fov, float(Settings.g("fov")) + clampf(absf(v.speed) * 0.25, 0.0, 14.0), clampf(delta * 2.0, 0.0, 1.0))
-		if _cam_mode == 2 and v.kind in ["car", "bike"]:
+		var inside := _cam_mode == 2 and v.kind in ["car", "bike"]
+		v.set_interior_view(inside and v.kind == "car")
+		if inside:
 			spring.spring_length = 0.0
-			cam_pivot.global_position = v.seat_transform() * Vector3(0, 1.15, -0.1)
+			spring.position = Vector3.ZERO   # the chase-camera lift (h / 2) put the eye 1.1 m above the roof
+			# eye height under the roof (it used to sit above the roof of a low car: no car in view)
+			var seat_y: float = (v.data["seat"] as Vector3).y
+			var roof_y: float = float(v.data["center_y"]) + sz.y * 0.5
+			var eye_up := 1.15 if v.kind != "car" else clampf(roof_y - 0.22 - seat_y, 0.5, 1.15)
+			cam_pivot.global_position = v.seat_transform() * Vector3(0, eye_up, -0.1)
 			cam_pivot.rotation = Vector3(0, vy + (yaw - vy) * 0.0, 0)
 			cam_pitch.rotation.x = -0.05
 	else:
@@ -351,12 +372,17 @@ func _update_camera(delta: float) -> void:
 		if aiming:
 			length = 1.6
 			side = 0.55
+		elif is_armed():
+			length = 2.7 if _cam_mode == 0 else 4.0
+			side = 0.5
 		if _cam_mode == 2:
 			length = 0.0
+			side = 0.0   # first person: the eye, not over the shoulder
 		spring.spring_length = lerpf(spring.spring_length, length, clampf(delta * 10.0, 0.0, 1.0))
 		spring.position = spring.position.lerp(Vector3(side, 0.15, 0), clampf(delta * 10.0, 0.0, 1.0))
 		camera.fov = lerpf(camera.fov, float(Settings.g("fov")) - (12.0 if aiming else 0.0), clampf(delta * 8.0, 0.0, 1.0))
-	body.visible = not (_cam_mode == 2 and vehicle == null and spring.spring_length < 0.3)
+	# first person: no own body in the way (on foot, and in the driver's seat where the arms filled the screen)
+	body.visible = not (_cam_mode == 2 and ((vehicle == null and spring.spring_length < 0.3) or (vehicle != null and vehicle.kind in ["car", "bike"])))
 
 # ------------------------------------------------------------------ vehicles
 func nearest_vehicle(radius := 4.0) -> Vehicle:
@@ -389,6 +415,8 @@ func try_enter_vehicle() -> void:
 
 func enter_vehicle(v: Vehicle) -> void:
 	vehicle = v
+	# driving: only walls stop the camera (traffic passing behind would make it jump in and out)
+	spring.collision_mask = Layers.WORLD | Layers.PROP
 	v.driver = self
 	v.npc_driver = false
 	v.ai = null
@@ -430,6 +458,8 @@ func exit_vehicle(force := false) -> void:
 	v.handbrake = true
 	v.steer = 0.0
 	v.remove_from_group("player_vehicle")
+	spring.collision_mask = Layers.WORLD | Layers.PROP | Layers.VEHICLE   # on foot: never inside a car body
+	v.set_interior_view(false)
 	vehicle = null
 	body.reparent(self, false)
 	body.position = Vector3.ZERO
@@ -447,6 +477,7 @@ func _drive(delta: float) -> void:
 	var v := vehicle
 	if not is_instance_valid(v):
 		vehicle = null
+		spring.collision_mask = Layers.WORLD | Layers.PROP | Layers.VEHICLE
 		return
 	global_position = v.seat_transform().origin
 	var on := input_enabled and not cutscene
@@ -473,6 +504,47 @@ func _drive(delta: float) -> void:
 			exit_vehicle(true)
 	# stats
 	Game.stats["distance_driven"] = float(Game.stats["distance_driven"]) + absf(v.speed) * delta
+
+## Climb a low ledge (curb, kerbstone, a stair step) the capsule ran into instead of stopping at it:
+## its rounded bottom meets a 15 cm edge at ~58°, steeper than a walkable floor, so the curb acted as a wall.
+const STEP_MAX := 0.42
+func _step_up(motion: Vector3) -> void:
+	var blocked := false
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		var nrm := c.get_normal()
+		if nrm.y < 0.6 and nrm.dot(motion.normalized()) < -0.25:
+			blocked = true
+			break
+	if not blocked:
+		return
+	var step_motion := motion.normalized() * maxf(motion.length(), 0.12)
+	var xf := global_transform
+	if test_move(xf, Vector3.UP * STEP_MAX):
+		return   # no head room
+	var up_xf := xf.translated(Vector3.UP * STEP_MAX)
+	if test_move(up_xf, step_motion):
+		return   # a real wall: still blocked when lifted
+	var fwd_xf := up_xf.translated(step_motion)
+	var col := KinematicCollision3D.new()
+	if not test_move(fwd_xf, Vector3.DOWN * (STEP_MAX + 0.05), col):
+		return   # nothing to stand on (a gap), keep the slide result
+	if col.get_normal().y < 0.7:
+		return
+	var landing := fwd_xf.origin + col.get_travel()
+	if landing.y - xf.origin.y < 0.02 or landing.y - xf.origin.y > STEP_MAX:
+		return
+	global_position = landing
+	velocity.y = 0.0
+	apply_floor_snap()
+
+## a firearm in hand on foot: the character turns with the camera, the crosshair is always on and the
+## camera sits over the right shoulder (not only while aiming with the right mouse button)
+func is_armed() -> bool:
+	if vehicle != null or swimming or dead:
+		return false
+	var w := Game.current_weapon
+	return w != "fists" and Weapons.DATA.has(w) and not Weapons.DATA[w].get("melee", false)
 
 func on_vehicle_impact(dv: float) -> void:
 	if dv > 18.0:
@@ -564,7 +636,7 @@ func _combat(delta: float) -> void:
 	for k in pellets:
 		var from := camera.global_position
 		var dir := -camera.global_basis.z
-		var spread := float(d["spread"]) * (1.0 if aiming else 2.5)
+		var spread := float(d["spread"]) * (1.0 if aiming else 1.8)
 		dir = (dir + Vector3(randf_range(-spread, spread), randf_range(-spread, spread), randf_range(-spread, spread))).normalized()
 		GameWorld.instance.shoot(self, from + dir * 1.5, dir, float(d["range"]), float(d["dmg"]))
 	GameWorld.instance.report_crime("gunshot", global_position, 0.6)

@@ -55,6 +55,7 @@ func _init() -> void:
 	add_to_group("damageable")
 
 func setup(l: Dictionary) -> void:
+	_detour = Vector3.INF   # pooled peds: forget the previous life's way round a building
 	look = l
 	female = String(l.get("body", "m")) == "f"
 	body.set_look(l)
@@ -131,18 +132,116 @@ func near_corner() -> int:
 			return k
 	return -1
 
+var _detour := Vector3.INF   # corner of a building being walked around on the way to the move_to goal
+var _detour_t := 0.0
+var _detour_goal := Vector3.INF
+
 func move_to(p: Vector3, spd: float, dt: float) -> bool:
-	var d := p - global_position
+	var goal := p
+	if _detour != Vector3.INF and _detour_goal.distance_to(p) > 8.0:
+		_detour = Vector3.INF   # the goal moved elsewhere (a new target, the player ran off): plan afresh
+	if _detour != Vector3.INF:
+		_detour_t -= dt
+		var dd := Vector2(_detour.x - global_position.x, _detour.z - global_position.z).length()
+		if _detour_t <= 0.0 or dd < 0.9:
+			_detour = Vector3.INF
+		else:
+			goal = _detour
+	var d := goal - global_position
 	d.y = 0
 	var dist := d.length()
 	if dist < 0.3:
+		if goal != p:
+			_detour = Vector3.INF
+			return false
 		return true
 	var step := minf(spd * dt, dist)
-	var np := global_position + d / dist * step
+	var dirn := _clear_dir(d / dist, step, p)
+	if dirn == Vector3.ZERO:
+		_face(d, clampf(dt * 10.0, 0.1, 1.0))
+		return false   # boxed in: wait rather than walk into the wall
+	var np := global_position + dirn * step
 	np.y = gen.height_at(np.x, np.z) + y_off if cell.is_empty() or bool(cell.get("sloped", true)) else ground_y(np.x, np.z)
 	_face(d, clampf(dt * 10.0, 0.1, 1.0))
 	global_position = np
 	return false
+
+static var _wall_q: PhysicsRayQueryParameters3D
+
+## Peds are moved directly (no physics body pushing them), so check walls themselves: a chest-high ray
+## along the step; on a hit slide along the wall or turn aside (they used to run straight through houses
+## when fleeing, fighting, chasing the player as cops or walking to a target).
+func _clear_dir(dirn: Vector3, step: float, final_goal := Vector3.INF) -> Vector3:
+	if not is_inside_tree():
+		return dirn
+	if _wall_q == null:
+		_wall_q = PhysicsRayQueryParameters3D.new()
+		_wall_q.collision_mask = Layers.WORLD | Layers.PROP
+	var space := get_world_3d().direct_space_state
+	var from := global_position + Vector3(0, 0.95 - y_off, 0)
+	var reach := step + 0.45
+	_wall_q.from = from
+	_wall_q.to = from + dirn * reach
+	var hit := space.intersect_ray(_wall_q)
+	if hit.is_empty():
+		return dirn
+	var n: Vector3 = hit["normal"]
+	n.y = 0.0
+	if n.length() < 0.1:
+		return dirn   # sloped ground ahead, not a wall
+	n = n.normalized()
+	# a building box in the way: head for the corner that makes the shorter way round to the goal
+	if final_goal != Vector3.INF and _detour == Vector3.INF:
+		var corner := _box_corner(hit, final_goal)
+		if corner != Vector3.INF:
+			_detour = corner
+			_detour_goal = final_goal
+			_detour_t = 12.0
+			var to_c := corner - global_position
+			to_c.y = 0.0
+			if to_c.length() > 0.3:
+				_wall_q.to = from + to_c.normalized() * reach
+				if space.intersect_ray(_wall_q).is_empty():
+					return to_c.normalized()
+	var tries: Array = []
+	var slide := dirn - n * dirn.dot(n)
+	if slide.length() > 0.25:
+		tries.append(slide.normalized())
+	for a: float in [0.8, -0.8, 1.6, -1.6]:
+		tries.append(dirn.rotated(Vector3.UP, a))
+	for t2: Vector3 in tries:
+		_wall_q.to = from + t2 * reach
+		if space.intersect_ray(_wall_q).is_empty():
+			return t2
+	return Vector3.ZERO
+
+## the corner (1.3 m out from the box) of the hit collision box that gives the shortest path to `goal`
+func _box_corner(hit: Dictionary, goal: Vector3) -> Vector3:
+	var rid: RID = hit.get("rid", RID())
+	var si: int = hit.get("shape", -1)
+	if not rid.is_valid() or si < 0 or si >= PhysicsServer3D.body_get_shape_count(rid):
+		return Vector3.INF
+	var shape := PhysicsServer3D.body_get_shape(rid, si)
+	if PhysicsServer3D.shape_get_type(shape) != PhysicsServer3D.SHAPE_BOX:
+		return Vector3.INF
+	var he: Vector3 = PhysicsServer3D.shape_get_data(shape)
+	if he.x < 2.5 and he.z < 2.5:
+		return Vector3.INF   # a prop (bus stop, bench, kiosk...): sliding past it is enough; corners only for buildings
+	var bx: Transform3D = PhysicsServer3D.body_get_state(rid, PhysicsServer3D.BODY_STATE_TRANSFORM) as Transform3D * PhysicsServer3D.body_get_shape_transform(rid, si)
+	var best := Vector3.INF
+	var best_len := INF
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			var c := bx * Vector3(sx * (he.x + 1.3), 0.0, sz * (he.z + 1.3))
+			c.y = global_position.y
+			var here := Vector2(c.x - global_position.x, c.z - global_position.z).length()
+			if here < 2.5:
+				continue   # already at this corner: the way on is via the next one
+			var l := here + Vector2(goal.x - c.x, goal.z - c.z).length()
+			if l < best_len:
+				best_len = l
+				best = c
+	return best
 
 func _face(d: Vector3, smooth := 0.0) -> void:
 	if d.length_squared() > 0.0001:
@@ -323,6 +422,10 @@ func tick(dt: float, player: Player) -> void:
 			fire_cd -= dt
 		S.KNOCKED:
 			vel.y -= 18.0 * dt
+			var hv := Vector3(vel.x, 0, vel.z)
+			if hv.length() > 0.1 and _clear_dir(hv.normalized(), hv.length() * dt) != hv.normalized():
+				vel.x = 0.0   # thrown against a wall: stop there, not inside the building
+				vel.z = 0.0
 			var np := global_position + vel * dt
 			var gy := gen.height_at(np.x, np.z) + 0.1
 			if not cell.is_empty():

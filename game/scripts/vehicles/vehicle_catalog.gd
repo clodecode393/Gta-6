@@ -134,6 +134,30 @@ static func paint_mat() -> ShaderMaterial:
 		_cache["paint"] = m
 	return _cache["paint"]
 
+## the player's own car seen from the driver's seat: both faces drawn, the inner side shaded as the
+## dark cabin trim (roof liner, pillars, door cards) — otherwise the first-person view showed no car at all
+static func paint_mat_inside() -> ShaderMaterial:
+	if not _cache.has("paint_in"):
+		var code: String = (load("res://shaders/vehicle_paint.gdshader") as Shader).code
+		code = code.replace("render_mode diffuse_lambert, specular_schlick_ggx;", "render_mode diffuse_lambert, specular_schlick_ggx, cull_disabled;")
+		code = code.replace("\tALBEDO = c;", "\tif (!FRONT_FACING) { c = vec3(0.07, 0.065, 0.06); rough = 0.85; metal = 0.0; NORMAL = -NORMAL; }\n\tALBEDO = c;")
+		code = code.replace("CLEARCOAT = part == 0 ?", "CLEARCOAT = (part == 0 && FRONT_FACING) ?")
+		var sh := Shader.new()
+		sh.code = code
+		var m := ShaderMaterial.new()
+		m.shader = sh
+		m.set_shader_parameter("noise_tex", Mats.tex("noise"))
+		_cache["paint_in"] = m
+	return _cache["paint_in"]
+
+static func glass_mat_inside() -> StandardMaterial3D:
+	if not _cache.has("glass_in"):
+		var m := glass_mat().duplicate() as StandardMaterial3D
+		m.albedo_color = Color(0.06, 0.08, 0.1, 0.12)   # see out of the windscreen
+		m.metallic = 0.3
+		_cache["glass_in"] = m
+	return _cache["glass_in"]
+
 static func lights_mat() -> ShaderMaterial:
 	if not _cache.has("lights"):
 		var m := ShaderMaterial.new()
@@ -274,7 +298,8 @@ static func _car(s: Dictionary) -> Dictionary:
 		var x0 := minf(top_pts[0].x, top_pts[1].x)
 		var x1 := maxf(top_pts[0].x, top_pts[1].x)
 		_part(paint, 0, livery == "police")
-		paint.add_box(Vector3(-cw * 0.5 + 0.03, H - 0.02, -x1 - 0.02), Vector3(cw * 0.5 - 0.03, H + 0.04, -x0 + 0.02))
+		# with its underside: seen from the driver's seat (first-person view) it is the roof liner
+		paint.add_box(Vector3(-cw * 0.5 + 0.03, H - 0.02, -x1 - 0.02), Vector3(cw * 0.5 - 0.03, H + 0.04, -x0 + 0.02), true)
 	if style in ["truck", "bus", "van"]:
 		# boxy: mostly painted with window band
 		_part(paint, 0, livery == "ambulance")

@@ -28,7 +28,7 @@ var big_l: Label
 var notify_box: VBoxContainer
 var fade_rect: ColorRect
 var letterbox: Array[ColorRect] = []
-var crosshair: Label
+var crosshair: Control
 var fps_l: Label
 var district_l: Label
 var timer_l: Label
@@ -275,13 +275,14 @@ func _build() -> void:
 		tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		tl.modulate.a = 0.0
 		root.add_child(tl)
-	crosshair = UIStyle.label("+", 30, Color(1, 1, 1, 0.9), false, 4)
+	# crosshair: 4 ticks + centre dot with a dark outline, drawn exactly at the screen centre (the shot ray)
+	crosshair = Control.new()
 	crosshair.anchor_left = 0.5
 	crosshair.anchor_top = 0.5
 	crosshair.anchor_right = 0.5
 	crosshair.anchor_bottom = 0.5
-	crosshair.offset_left = -8
-	crosshair.offset_top = -22
+	crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	crosshair.draw.connect(_draw_crosshair)
 	root.add_child(crosshair)
 	fps_l = UIStyle.label("", 16, Color(0.6, 1, 0.6), false, 4)
 	fps_l.anchor_left = 0.5
@@ -348,7 +349,13 @@ func _process(delta: float) -> void:
 		fuel_bar.get_parent().visible = true
 		fuel_bar.modulate = Color(1, 0.35, 0.3) if v.tank_l > 0.0 and v.fuel_frac() < 0.12 else Color.WHITE
 		vhp_bar.value = v.health / v.max_health * 100.0
-	crosshair.visible = pl.aiming and Game.current_weapon != "fists" and pl.vehicle == null
+	# always on with a firearm in hand; brighter while aiming
+	crosshair.visible = pl.is_armed() and not pl.cutscene and not menu_open()
+	crosshair.modulate.a = 1.0 if pl.aiming else 0.75
+	var gap := 4.0 if pl.aiming else 7.0
+	if absf(gap - _xhair_gap) > 0.05:
+		_xhair_gap = lerpf(_xhair_gap, gap, 0.35)
+		crosshair.queue_redraw()
 	fps_l.visible = bool(Settings.g("show_fps"))
 	if fps_l.visible:
 		fps_l.text = "FPS %d  |  %.1f мс  |  вызовов отрисовки %d  |  3D %d%%" % [Engine.get_frames_per_second(), 1000.0 / maxf(Engine.get_frames_per_second(), 1.0),
@@ -496,6 +503,18 @@ func big_message(text: String, color := Color.WHITE, duration := 3.0) -> void:
 	big_l.text = text
 	big_l.add_theme_color_override("font_color", color)
 	_big_t = duration
+
+var _xhair_gap := 7.0
+func _draw_crosshair() -> void:
+	var g := _xhair_gap
+	var l := 9.0
+	for pass_i in 2:
+		var col := Color(0, 0, 0, 0.75) if pass_i == 0 else Color(1, 1, 1, 0.95)
+		var wdt := 4.5 if pass_i == 0 else 2.5
+		var ext := 1.0 if pass_i == 0 else 0.0
+		for d: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.DOWN, Vector2.UP]:
+			crosshair.draw_line(d * (g - ext), d * (g + l + ext), col, wdt)
+		crosshair.draw_circle(Vector2.ZERO, 2.2 if pass_i == 0 else 1.2, col)
 
 ## a finished bike trick (name, details, reward)
 func show_trick(title: String, sub: String, color: Color, duration := 3.0) -> void:
@@ -938,4 +957,4 @@ func open_pause() -> void:
 	o.add_child(help)
 
 func _controls_help() -> String:
-	return "WASD — движение/газ • Shift — бег • Пробел — прыжок/ручник • C — присесть • F — сесть/выйти • E — действие • ЛКМ/ПКМ — атака/прицел\nH — сигнал/сирена • L — фары • Z/X — поворотники • N/колесо — радио • V — камера • M — карта • K — отменить маршрут • J — закончить смену • Tab — телефон • F5 — сохранение"
+	return "WASD — движение/газ • Shift — бег • Пробел — прыжок/ручник • C — присесть • F — сесть/выйти • E — действие • ЛКМ/ПКМ — атака/прицел\nH — сигнал/сирена • L — фары • Z/X — поворотники • N/колесо — радио • V — камера • M — карта • K — отменить маршрут • J — закончить смену • Tab — телефон • F5 — сохранение\nНа байке: Shift/Ctrl — вилли/стоппи и сальто • A/D, Q/E в воздухе — повороты и бочка • Пробел на велосипеде — банни-хоп"

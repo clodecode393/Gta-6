@@ -60,6 +60,10 @@ func _physics_process(delta: float) -> void:
 	_update_parked(c)
 	_update_specials(c, pl)
 	_cleanup_loose(c, pl)
+	_orphan_t -= 0.6
+	if _orphan_t <= 0.0:
+		_orphan_t = 5.0
+		_adopt_orphans(c)
 
 func _update_parked(c: Vector3) -> void:
 	var limit := int(Settings.car_count() * 0.6) + 4
@@ -152,6 +156,31 @@ func spawn(model: String, pos: Vector3, yaw: float, mode: int, c1 := Color(-1, 0
 	v.global_transform = Transform3D(Basis(Vector3.UP, yaw), pos)
 	v.set_mode(mode)
 	return v
+
+var _orphan_t := 5.0
+## Safety net: a standing / wrecked car nobody manages any more (not a parking-slot car, special, owned,
+## mission, police or traffic car) is handed to the loose list, which frees it when the player is far away.
+func _adopt_orphans(c: Vector3) -> void:
+	var managed := {}
+	for v in parked.values():
+		if is_instance_valid(v):
+			managed[v] = true
+	for v in specials.values():
+		if is_instance_valid(v):
+			managed[v] = true
+	for v in owned_spawned.values():
+		if is_instance_valid(v):
+			managed[v] = true
+	for n in get_tree().get_nodes_in_group("vehicles"):
+		var v := n as Vehicle
+		if v == null or managed.has(v) or loose.has(v) or v.driver != null or v.owned_id >= 0:
+			continue
+		if v.mode != Vehicle.Mode.PARKED and v.mode != Vehicle.Mode.WRECK:
+			continue
+		if v.has_meta("mission") or v.is_in_group("police_units") or v.is_in_group("player_vehicle") or v.is_police or v.ai != null:
+			continue   # police (roadblocks too) and AI cars are cleaned up by their own managers
+		if v.global_position.distance_to(c) > 320.0:
+			track_loose(v)
 
 func track_loose(v: Vehicle) -> void:
 	if not loose.has(v) and v.owned_id < 0:

@@ -35,6 +35,7 @@ func _ready() -> void:
 		"perf": await _perf()
 		"mission": await _mission()
 		"shots": await _shots()
+		"treeshot": await _tree_shot()
 		"profile": await _profile()
 		"orient": await _orient()
 		"reverse": await _reverse_test()
@@ -50,8 +51,19 @@ func _ready() -> void:
 		"cheatclick": await _cheat_click()
 		"stunts": await _stunts()
 		"bikeshots": await _bike_shots()
+		"carviews": await _car_views()
+		"treevis": await _tree_vis()
+		"curb": await _curb()
+		"pedwalls": await _ped_walls()
+		"armed": await _armed()
+		"pedprops": await _ped_props()
+		"sanity": await _sanity()
+		"soak": await _soak()
+		"probe": await _probe_spot()
+		"fxpool": await _fx_pool()
 		"m4van": await _m4_van()
 		"allcars": await _all_cars()
+		"hyper": await _hyper()
 	print("==== AUTOTEST RESULTS ====")
 	var fails := 0
 	for r in results:
@@ -943,6 +955,7 @@ func _stunts() -> void:
 ## Story mission 4 "Хвост" played for real: the van drives itself to the port, the player keeps a
 ## safe distance behind it (as a player would). Reports where the van hits buildings or gets stuck.
 var _m4_trace: Array = []
+var _m4_speed := {}
 
 func _m4_van() -> void:
 	var pl := w.player
@@ -1007,6 +1020,9 @@ func _m4_van() -> void:
 			_m4_trace.append("M4T mode %d ai %s stuck %.1f | t=%.2f pos %s yaw %.2f v %.1f thr %.2f brk %.2f st %.2f pi %d/%d tgt %s rev %.1f" % [van.mode, str(van.ai != null), van.ai._stuck if van.ai else -1.0, t, str(Vector2(van.global_position.x, van.global_position.z).round()), van.global_rotation.y, van.speed, van.throttle, van.brake, van.steer, van.ai.path_i, van.ai.path.size(), str(Vector2(tq.x, tq.z).round()), van.ai._reverse])
 			if _m4_trace.size() > 48:
 				_m4_trace.pop_front()
+		var kmh := absf(van.speed) * 3.6
+		var bucket := "0-20" if kmh < 20.0 else ("20-40" if kmh < 40.0 else ("40-55" if kmh < 55.0 else "55+"))
+		_m4_speed[bucket] = float(_m4_speed.get(bucket, 0.0)) + dt
 		# building contacts (static world) and being stuck
 		for c in van._contacts:
 			var col: Object = c[0]
@@ -1037,6 +1053,12 @@ func _m4_van() -> void:
 					q.from = van.global_position + Vector3(0, 0.8, 0) + (-van.global_basis.z) * 2.5
 					q.to = q.from + (-van.global_basis.z) * 8.0
 					var rh := van.get_world_3d().direct_space_state.intersect_ray(q)
+					var near := []
+					for n2 in get_tree().get_nodes_in_group("vehicles"):
+						var v2 := n2 as Vehicle
+						if v2 != van and v2.global_position.distance_to(van.global_position) < 8.0:
+							near.append("%s %s mode %d up %.2f h %.1f" % [v2.model_id, str(v2.global_position.round()), v2.mode, v2.global_basis.y.y, v2.global_position.y])
+					print("M4 NEAR ", near)
 					print("M4 RAY hit ", "none" if rh.is_empty() else str(rh["collider"]) + " layer " + str((rh["collider"] as CollisionObject3D).collision_layer if rh["collider"] is CollisionObject3D else -1) + " at " + str((rh["position"] as Vector3).round()) + " d=" + str(snappedf((rh["position"] as Vector3).distance_to(q.from), 0.1)) + " meta " + str((rh["collider"] as Object).get_meta_list()))
 					print("M4 STUCK t=%.1f at %s for %.0f s | yaw %.2f up %s | thr %.2f brk %.2f steer %.2f rev %.1f | path_i %d path %s | target %s | contacts %s" % [t, str(van.global_position.round()), stuck,
 						van.global_rotation.y, str(van.global_basis.y.snapped(Vector3.ONE * 0.01)), van.throttle, van.brake, van.steer, van.ai._reverse, van.ai.path_i, str(pts), str(van.ai._target_point(van).round()), str(hits)])
@@ -1044,6 +1066,7 @@ func _m4_van() -> void:
 			stuck = 0.0
 	Engine.time_scale = 1.0
 	var left := van.global_position.distance_to(van.ai.target_pos) if is_instance_valid(van) else -1.0
+	print("M4 speed time: ", _m4_speed)
 	print("M4 result passed=%s t=%.0f wall_hits=%d stuck_events=%d max_stuck=%.1f left=%d fail=%s" % [str(passed), t, wall_hits, stuck_events, max_stuck, roundi(left), fail_reason])
 	_check("m4_van_reaches_port", passed, "t=%.0f s, %d m left" % [t, roundi(left)])
 	_check("m4_van_no_wall_hits", wall_hits == 0, "%d wall hits" % wall_hits)
@@ -1092,6 +1115,489 @@ func _bike_shots() -> void:
 		group += 1
 		i0 += 8
 	_check("bike_shots_done", true, "%d models" % ids.size())
+
+## the player next to / inside cars from several camera angles (camera clipping into car bodies)
+func _car_views() -> void:
+	Game.time_hours = 13.0
+	var pl := w.player
+	var z := 2160.0
+	var x0 := -2600.0
+	var made: Array = []
+	for i in 3:
+		var id: String = ["mirado", "grizzly", "porsche_911"][i]
+		var v := w.spawner.spawn(id, Vector3(x0 + i * 8.0, WorldGen.CITY_Y + 0.6, z), 0.0, Vehicle.Mode.DRIVEN)
+		made.append(v)
+	await _secs(2.0)
+	for v in made:
+		(v as Vehicle).set_mode(Vehicle.Mode.PARKED)
+	# on foot, right beside the SUV: camera behind the player swings through the car
+	var suv: Vehicle = made[1]
+	var k := 0
+	for yaw: float in [0.0, PI * 0.5, PI, -PI * 0.5]:
+		w.teleport(suv.global_position + Vector3(1.6, 0.3, 0.0), yaw)
+		pl.yaw = yaw
+		pl.pitch = -0.15
+		pl._mouse_idle = 0.0
+		await _secs(1.0)
+		await _shot("carview_foot_%d" % k)
+		k += 1
+	# driving: the three camera modes
+	pl.enter_vehicle(made[0])
+	await _secs(1.0)
+	for mode in 3:
+		pl._cam_mode = mode
+		pl.yaw = made[0].global_rotation.y + 0.6
+		await _secs(1.5)
+		await _shot("carview_drive_mode%d" % mode)
+	pl._cam_mode = 0
+	pl.exit_vehicle(true)
+	for v in made:
+		v.queue_free()
+	_check("car_views_done", true)
+
+## Trees / small props near the camera must never be hidden by a visibility range (which Godot measures
+## to the centre of a whole 256 m chunk's MultiMesh). Checks spots at chunk corners on every preset.
+func _range_hides(gi: GeometryInstance3D, cam: Vector3) -> bool:
+	if not gi.is_visible_in_tree():
+		return true
+	var c := gi.global_transform * gi.get_aabb().get_center()
+	var d := cam.distance_to(c)
+	if gi.visibility_range_end > 0.0 and d > gi.visibility_range_end + gi.visibility_range_end_margin:
+		return true
+	return gi.visibility_range_begin > 0.0 and d < gi.visibility_range_begin - gi.visibility_range_begin_margin
+
+func _tree_vis() -> void:
+	var st := w.streamer
+	var spots := []
+	var C := WorldGen.CHUNK
+	# chunk corners and edge midpoints in the suburbs, the hills, downtown and the forest
+	for base: Vector2 in [Vector2(-2450, 650), Vector2(-150, 410), Vector2(1200, -1700), Vector2(-600, -2300), Vector2(-1500, 300)]:
+		var k := w.gen.chunk_of(base.x, base.y)
+		var x0 := k.x * C
+		var z0 := k.y * C
+		for o: Vector2 in [Vector2(6, 6), Vector2(C - 6, 6), Vector2(C * 0.5, 6), Vector2(6, C * 0.5)]:
+			spots.append(Vector3(x0 + o.x, 0, z0 + o.y))
+	for preset: String in ["lowend", "low", "medium"]:
+		Settings.apply_preset(preset)
+		Settings.changed.emit()
+		var bad := 0
+		var checked := 0
+		var worst := ""
+		for sp: Vector3 in spots:
+			var p := Vector3(sp.x, w.gen.height_at(sp.x, sp.z) + 1.0, sp.z)
+			w.teleport(p, 0.0)
+			st.force_load(p)
+			await _secs(0.8)
+			var cam := get_viewport().get_camera_3d().global_position
+			for k in st.loaded.keys():
+				for mmi in (st.loaded[k]["node"] as Node).get_children():
+					if not (mmi is MultiMeshInstance3D and mmi.has_meta("vis_kind")):
+						continue
+					var kind := String(mmi.get_meta("vis_kind"))
+					if not kind in ["tree", "pine", "palm", "bush", "bench", "hydrant", "trash", "lamp"]:
+						continue
+					var mm: MultiMesh = mmi.multimesh
+					var hidden := _range_hides(mmi, cam)
+					for i in mm.instance_count:
+						var wp := (mmi as Node3D).global_transform * mm.get_instance_transform(i).origin
+						if wp.distance_to(cam) < 40.0:
+							checked += 1
+							if hidden:
+								bad += 1
+								worst = "%s at %s (chunk %s)" % [kind, str(wp.round()), str(k)]
+		_check("near_props_visible_%s" % preset, bad == 0, "%d of %d props within 40 m hidden by range; e.g. %s" % [bad, checked, worst])
+	Settings.apply_preset("medium")
+	Settings.changed.emit()
+
+## walking (and running) from the road straight onto the sidewalk must climb the 15 cm curb without a jump
+func _curb() -> void:
+	var pl := w.player
+	var n_ok := 0
+	var n := 0
+	var fails := []
+	for base: Vector3 in [Vector3(-150, 5, 120), Vector3(900, 5, 300), Vector3(-2450, 5, 650), Vector3(-1500, 5, 300), Vector3(300, 5, 130)]:
+		for side: float in [-1.0, 1.0]:
+			var rp := w.gen.nearest_road_point(base)
+			var e: int = rp[0]
+			if e < 0:
+				continue
+			var ed: Dictionary = w.gen.edges[e]
+			var dir := w.gen.edge_dir(e, ed["a"])
+			var right := Vector3(-dir.z, 0, dir.x) * side
+			var start: Vector3 = (rp[2] as Vector3) + right * (float(ed["width"]) * 0.5 - 1.6) + dir * 6.0
+			start.y = w.gen.height_at(start.x, start.z) + 0.3
+			for run in [false, true]:
+				n += 1
+				w.teleport(start, atan2(-right.x, -right.z))
+				pl.yaw = atan2(-right.x, -right.z)
+				await _secs(0.8)
+				var y0 := pl.global_position.y
+				var p0 := pl.global_position
+				Input.action_press("move_forward")
+				if run:
+					Input.action_press("sprint")
+				await _secs(1.6)
+				Input.action_release("move_forward")
+				Input.action_release("sprint")
+				await _secs(0.3)
+				var moved := Vector2(pl.global_position.x - p0.x, pl.global_position.z - p0.z).length()
+				var rose := pl.global_position.y - y0
+				if moved > 2.6 and rose > 0.1:
+					n_ok += 1
+				else:
+					fails.append("%s moved %.1f rose %.2f" % [str(start.round()), moved, rose])
+	_check("curb_step_up", n_ok == n, "%d/%d onto the sidewalk; %s" % [n_ok, n, str(fails.slice(0, 3))])
+
+## peds that flee from a threat on the street side (straight into the houses), and cops chasing a player
+## standing behind a building, must never end up inside a building
+func _inside_building(p: Vector3) -> bool:
+	for b in w.gen.buildings:
+		var r: Rect2 = b["rect"]
+		if r.grow(-0.35).has_point(Vector2(p.x, p.z)) and p.y < float(b["y0"]) + float(b["h"]):
+			return true
+	return false
+
+func _ped_walls() -> void:
+	var pl := w.player
+	w.cheats.set_god(true)
+	w.cheats.set_police_off(true)
+	var inside := 0
+	var moved := 0
+	var total := 0
+	var bi := 0
+	var tested := 0
+	while tested < 14 and bi < w.gen.buildings.size():
+		var b: Dictionary = w.gen.buildings[bi]
+		bi += 37
+		var r: Rect2 = b["rect"]
+		if r.size.x < 10.0 or r.size.y < 10.0:
+			continue
+		var c3 := Vector3(r.get_center().x, 0, r.get_center().y)
+		# a sidewalk point 1.5 m in front of the south wall, the threat on the street beyond it
+		var sp := Vector3(c3.x, 0, r.end.y + 1.5)
+		sp.y = w.gen.height_at(sp.x, sp.z) + 0.2
+		if _inside_building(sp):
+			continue
+		tested += 1
+		w.teleport(sp + Vector3(0, 0, 12.0), 0.0)
+		await _secs(0.6)
+		var peds: Array = []
+		for k in 3:
+			var p := w.peds.spawn_npc(sp + Vector3(k * 1.5 - 1.5, 0, 0), {}, "test")
+			p.state = Ped.S.FLEE
+			p.threat = sp + Vector3(k * 1.5 - 1.5, 0, 8.0)
+			p.timer = 6.0
+			peds.append(p)
+		for f in 240:
+			await get_tree().physics_frame
+			for p in peds:
+				if _inside_building((p as Ped).global_position):
+					inside += 1
+		for p in peds:
+			total += 1
+			if (p as Ped).global_position.distance_to(sp) > 2.0:
+				moved += 1
+			w.peds.recycle(p)
+	_check("fleeing_peds_stay_outside_buildings", inside == 0, "%d inside-building frames, %d/%d peds ran away along the walls, %d buildings" % [inside, moved, total, tested])
+	# a cop chasing the player who stands on the far side of a building
+	var b2: Dictionary = {}
+	for b in w.gen.buildings:
+		var r2: Rect2 = b["rect"]
+		if r2.size.x > 14.0 and r2.size.y > 14.0 and float(b["h"]) > 8.0:
+			b2 = b
+			break
+	var rr: Rect2 = b2["rect"]
+	var front := Vector3(rr.get_center().x, 0, rr.end.y + 2.0)
+	var back := Vector3(rr.get_center().x, 0, rr.position.y - 2.0)
+	front.y = w.gen.height_at(front.x, front.z) + 0.2
+	back.y = w.gen.height_at(back.x, back.z) + 0.2
+	w.teleport(back, 0.0)
+	await _secs(0.5)
+	var cop := w.peds.spawn_npc(front, {}, "test")
+	var cop_in := 0
+	var reached := 1e9
+	Engine.time_scale = 3.0
+	for f in 3600:
+		await get_tree().physics_frame
+		cop.move_to(pl.global_position, 4.0, get_physics_process_delta_time())
+		if _inside_building(cop.global_position):
+			cop_in += 1
+		reached = minf(reached, Vector2(cop.global_position.x - pl.global_position.x, cop.global_position.z - pl.global_position.z).length())
+		if reached < 2.0:
+			break
+	Engine.time_scale = 1.0
+	w.peds.recycle(cop)
+	_check("chasing_ped_goes_around_building", cop_in == 0 and reached < 3.0, "%d inside frames, got within %.1f m of the player behind a %dx%d m building" % [cop_in, reached, roundi(rr.size.x), roundi(rr.size.y)])
+
+## with a firearm in hand (not aiming): crosshair on, the character turns with the camera even standing
+## still and while strafing, camera over the right shoulder; with fists the old free movement
+func _armed() -> void:
+	var pl := w.player
+	w.teleport(Vector3(-150, 5, 410), 0.0)
+	await _secs(1.0)
+	Game.weapons["pistol"] = 1
+	Game.ammo["pistol"] = 60
+	Game.current_weapon = "pistol"
+	pl._update_weapon_mesh()
+	var errs := []
+	for k in 3:
+		var yaw0: float = [0.6, -1.4, 2.5][k]
+		pl.yaw = yaw0
+		await _secs(0.8)
+		var d := absf(angle_difference(pl.rotation.y, yaw0))
+		if d > 0.08:
+			errs.append("standing yaw %.2f body %.2f" % [yaw0, pl.rotation.y])
+	if AUTOTEST_SHOTS_ON():
+		await _shot("armed_standing")
+	_check("armed_crosshair_on", w.hud.crosshair.visible, "")
+	_check("armed_shoulder_camera", pl.spring.position.x > 0.35 and pl.spring.spring_length < 3.0, "side %.2f length %.2f" % [pl.spring.position.x, pl.spring.spring_length])
+	# strafe right: the body keeps facing the camera
+	pl.yaw = 0.3
+	Input.action_press("move_right")
+	await _secs(1.2)
+	if AUTOTEST_SHOTS_ON():
+		await _shot("armed_strafe")
+	var ds := absf(angle_difference(pl.rotation.y, 0.3))
+	Input.action_release("move_right")
+	if ds > 0.1:
+		errs.append("strafing body %.2f vs camera 0.30" % pl.rotation.y)
+	Input.action_press("aim")
+	await _secs(0.8)
+	if AUTOTEST_SHOTS_ON():
+		await _shot("armed_aiming")
+	Input.action_release("aim")
+	_check("armed_faces_camera", errs.is_empty(), str(errs))
+	# fists: no crosshair, free facing
+	Game.current_weapon = "fists"
+	pl._update_weapon_mesh()
+	await _secs(0.3)
+	_check("fists_no_crosshair", not w.hud.crosshair.visible, "")
+
+## peds strolling on sidewalks must not walk through tree trunks, lamp posts, hydrants, benches...
+func _ped_props() -> void:
+	var st := w.streamer
+	var hits := {}
+	var samples := 0
+	for base: Vector3 in [Vector3(-150, 5, 410), Vector3(900, 5, 300), Vector3(-2450, 5, 650), Vector3(300, 5, 130), Vector3(-1500, 5, 300)]:
+		w.teleport(base, 0.0)
+		await _secs(4.0)
+		# colliding props near here: [type, world position, radius]
+		var props: Array = []
+		for k in st.loaded.keys():
+			for si in st.loaded[k]["shapes"].keys():
+				var e: Array = st.loaded[k]["shapes"][si]
+				var typ := String(e[0])
+				var xf: Transform3D = e[3]
+				var base_t := typ.trim_suffix("_tall")
+				var rad := 0.3
+				if PropLib.COLLIDE.has(base_t):
+					var c: Array = PropLib.COLLIDE[base_t]
+					rad = float(c[1]) * xf.basis.get_scale().x if c[0] == "cyl" else maxf((c[1] as Vector3).x, (c[1] as Vector3).z) * 0.5
+				props.append([typ, xf.origin, rad])
+		for f in 40:
+			await _secs(0.25)
+			for pd in w.peds.peds:
+				var ped := pd as Ped
+				if not ped.visible or ped.state != Ped.S.WALK:
+					continue
+				samples += 1
+				for pr in props:
+					var pp: Vector3 = pr[1]
+					if Vector2(pp.x - ped.global_position.x, pp.z - ped.global_position.z).length() < float(pr[2]) + 0.2:
+						hits[pr[0]] = int(hits.get(pr[0], 0)) + 1
+	var total := 0
+	for k in hits.keys():
+		total += int(hits[k])
+	print("PEDPROPS samples=%d overlaps=%s" % [samples, str(hits)])
+	_check("walking_peds_avoid_props", total == 0, "%d overlaps in %d ped samples: %s" % [total, samples, str(hits)])
+
+## nothing may stand inside a building: parked / traffic cars, peds, trees, lamps and other props
+func _sanity() -> void:
+	var st := w.streamer
+	var bad := {}
+	var examples := {}
+	var counted := {}
+	for base: Vector3 in [Vector3(-150, 5, 410), Vector3(900, 5, 300), Vector3(-2450, 5, 650), Vector3(300, 5, 130),
+			Vector3(-1500, 5, 300), Vector3(1200, 5, -1700), Vector3(-2100, 5, 1200), Vector3(600, 5, 1600), Vector3(-900, 5, -600)]:
+		w.teleport(base, 0.0)
+		await _secs(5.0)
+		var check := func(kind: String, p: Vector3) -> void:
+			counted[kind] = int(counted.get(kind, 0)) + 1
+			if _inside_building(p):
+				bad[kind] = int(bad.get(kind, 0)) + 1
+				if not examples.has(kind):
+					examples[kind] = str(p.round())
+		for k in st.loaded.keys():
+			for si in st.loaded[k]["shapes"].keys():
+				var e: Array = st.loaded[k]["shapes"][si]
+				check.call("prop:" + String(e[0]), (e[3] as Transform3D).origin)
+		for n in get_tree().get_nodes_in_group("vehicles"):
+			var v := n as Vehicle
+			if v.global_position.distance_to(base) < 400.0:
+				check.call("vehicle:" + ["parked", "traffic", "driven", "wreck"][v.mode], v.global_position + Vector3(0, 0.5, 0))
+		for pd in w.peds.peds:
+			if (pd as Ped).visible:
+				check.call("ped", (pd as Ped).global_position + Vector3(0, 0.5, 0))
+	var summary := []
+	for k in counted.keys():
+		if bad.has(k):
+			summary.append("%s %d/%d e.g. %s" % [k, bad[k], counted[k], examples[k]])
+	print("SANITY counted=", counted)
+	_check("nothing_inside_buildings", bad.is_empty(), str(summary))
+
+## Long "complex mission" soak: police at 5 stars (cars, helicopter, SWAT), exploding cars, hostile NPCs,
+## shooting, driving across districts — cycle after cycle. Watches memory, objects, nodes, orphan nodes,
+## physics bodies and NaN transforms (a NaN body can take the physics engine down).
+func _snap(tag: String) -> Dictionary:
+	var d := {"tag": tag,
+		"mem_mb": Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0,
+		"vmem_mb": Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0,
+		"objects": int(Performance.get_monitor(Performance.OBJECT_COUNT)),
+		"resources": int(Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT)),
+		"nodes": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
+		"orphans": int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)),
+		"bodies": int(Performance.get_monitor(Performance.PHYSICS_3D_ACTIVE_OBJECTS)),
+		"vehicles": get_tree().get_nodes_in_group("vehicles").size()}
+	var by := {}
+	for n in get_tree().get_nodes_in_group("vehicles"):
+		var v := n as Vehicle
+		var key := "%s/%s%s%s" % [v.model_id, ["parked", "traffic", "driven", "wreck"][v.mode], "/loose" if w.spawner.loose.has(v) else "",
+			"/far" if v.global_position.distance_to(w.player.global_position) > 400.0 else ""]
+		by[key] = int(by.get(key, 0)) + 1
+	print("SOAK   by kind: ", by)
+	print("SOAK %-10s mem %6.1f MB  vmem %6.1f MB  objects %7d  resources %6d  nodes %6d  orphans %4d  active bodies %4d  vehicles %3d" % [tag,
+		d["mem_mb"], d["vmem_mb"], d["objects"], d["resources"], d["nodes"], d["orphans"], d["bodies"], d["vehicles"]])
+	return d
+
+var _nan_found := 0
+func _nan_scan() -> void:
+	for n in get_tree().get_nodes_in_group("vehicles"):
+		var v := n as Node3D
+		if not v.global_transform.origin.is_finite() or not v.global_transform.basis.x.is_finite():
+			_nan_found += 1
+			print("SOAK NaN vehicle ", v.name)
+	for pd in w.peds.peds:
+		if not (pd as Node3D).global_position.is_finite():
+			_nan_found += 1
+			print("SOAK NaN ped")
+	if not w.player.global_position.is_finite():
+		_nan_found += 1
+		print("SOAK NaN player")
+
+func _soak() -> void:
+	var pl := w.player
+	var cycles := int(OS.get_environment("SOAK_CYCLES")) if OS.get_environment("SOAK_CYCLES") != "" else 8
+	w.cheats.set_god(true)
+	Game.weapons["smg"] = 1
+	Game.ammo["smg"] = 99999
+	var places := [Vector3(-150, 5, 410), Vector3(900, 5, 300), Vector3(-2450, 5, 650), Vector3(300, 5, 130), Vector3(-1500, 5, 300), Vector3(-2100, 5, 1200)]
+	var snaps: Array = [_snap("start")]
+	for c in cycles:
+		var base: Vector3 = places[c % places.size()]
+		w.teleport(base, 0.0)
+		await _secs(2.0)
+		# cars to blow up, hostiles, police at 5 stars
+		w.cheats.spawn_vehicles("mirado", 6, "player", false)
+		w.cheats.spawn_npcs("thug", 6, "hostile", "player")
+		w.cheats.set_wanted(5)
+		Game.current_weapon = "smg"
+		pl._update_weapon_mesh()
+		for t in 40:
+			await _secs(0.5)
+			_nan_scan()
+			if t % 4 == 0:
+				Input.action_press("attack")
+			elif t % 4 == 2:
+				Input.action_release("attack")
+			if t == 10:
+				for v in w.cheats.cars:
+					if is_instance_valid(v):
+						(v as Vehicle).damage(99999.0)
+		Input.action_release("attack")
+		# get in a car and drive off for a while
+		w.cheats.spawn_vehicles("bmw_m3", 1, "player", true)
+		Input.action_press("move_forward")
+		for t2 in 16:
+			await _secs(0.5)
+			pl.yaw += 0.05
+			_nan_scan()
+		Input.action_release("move_forward")
+		if pl.vehicle:
+			pl.exit_vehicle(true)
+		w.cheats.clear_wanted()
+		w.cheats.delete_cars()
+		w.cheats.delete_npcs()
+		await _secs(3.0)
+		snaps.append(_snap("cycle %d" % (c + 1)))
+	# growth from cycle 2 (warm caches) to the last cycle
+	var a: Dictionary = snaps[2] if snaps.size() > 3 else snaps[0]
+	var b: Dictionary = snaps[snaps.size() - 1]
+	var per := maxf(1.0, float(snaps.size() - 3))
+	var grow_obj := (int(b["objects"]) - int(a["objects"])) / per
+	var grow_nodes := (int(b["nodes"]) - int(a["nodes"])) / per
+	var grow_mem := (float(b["mem_mb"]) - float(a["mem_mb"])) / per
+	print("SOAK growth per cycle: objects %.0f nodes %.0f mem %.1f MB orphans %d NaN %d" % [grow_obj, grow_nodes, grow_mem, int(b["orphans"]), _nan_found])
+	_check("soak_no_nan", _nan_found == 0, "%d NaN transforms" % _nan_found)
+	_check("soak_no_leak", grow_nodes < 40.0 and grow_mem < 8.0 and int(b["orphans"]) < 50, "per cycle: %.0f objects, %.0f nodes, %.1f MB; %d orphan nodes" % [grow_obj, grow_nodes, grow_mem, int(b["orphans"])])
+
+## what collides at a spot (PROBE_AT="x,z"): collider names, shape kinds and heights
+func _probe_spot() -> void:
+	var a := OS.get_environment("PROBE_AT").split(",")
+	var p := Vector3(float(a[0]), 0, float(a[1]))
+	p.y = w.gen.height_at(p.x, p.z)
+	w.teleport(p + Vector3(0, 30, 0), 0.0)
+	await _secs(3.0)
+	var space := w.get_world_3d().direct_space_state
+	var q := PhysicsShapeQueryParameters3D.new()
+	var bx := BoxShape3D.new()
+	bx.size = Vector3(10, 3, 10)
+	q.shape = bx
+	q.transform = Transform3D(Basis(), p + Vector3(0, 1.6, 0))
+	q.collision_mask = 0xFFFF
+	var hits := space.intersect_shape(q, 64)
+	for h in hits:
+		var rid: RID = h["rid"]
+		var si: int = h["shape"]
+		var sh := PhysicsServer3D.body_get_shape(rid, si)
+		var info := "type %d" % PhysicsServer3D.shape_get_type(sh)
+		if PhysicsServer3D.shape_get_type(sh) == PhysicsServer3D.SHAPE_BOX:
+			var he: Vector3 = PhysicsServer3D.shape_get_data(sh)
+			var xf: Transform3D = PhysicsServer3D.body_get_shape_transform(rid, si)
+			info += " box he %s at %s" % [str(he.snapped(Vector3.ONE * 0.01)), str(xf.origin.snapped(Vector3.ONE * 0.1))]
+		var col: Object = h["collider"]
+		print("PROBE ", col.name if col is Node else str(col), " layer ", PhysicsServer3D.body_get_collision_layer(rid), " ", info)
+	print("PROBE ground ", GameWorld.ground_at(p + Vector3(0, 10, 0)), " gen ", p.y)
+
+## gunfire effects come from pools: a long burst must not create a node per shot
+func _fx_pool() -> void:
+	var pl := w.player
+	w.cheats.set_god(true)
+	w.teleport(Vector3(-2600, 5, 2150), 0.0)
+	await _secs(2.0)
+	var car := w.spawner.spawn("mirado", pl.global_position + Vector3(0, 0.6, -9.0), 0.0, Vehicle.Mode.PARKED)
+	await _secs(1.0)
+	Game.weapons["smg"] = 1
+	Game.ammo["smg"] = 9999
+	Game.current_weapon = "smg"
+	pl._update_weapon_mesh()
+	pl.yaw = 0.0
+	pl.pitch = -0.05
+	await _secs(0.5)
+	var nodes0 := int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
+	Input.action_press("attack")
+	await _secs(1.2)
+	if AUTOTEST_SHOTS_ON():
+		await _shot("fx_gunfire")
+	await _secs(2.0)
+	Input.action_release("attack")
+	await _secs(0.3)
+	var pool := get_tree().current_scene.get_node_or_null("EffectsPool")
+	var pooled := pool.get_child_count() if pool else 0
+	var nodes1 := int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
+	var muzzles := pl.find_children("MuzzleFlash", "OmniLight3D", true, false).size()
+	print("FXPOOL pooled emitters %d, nodes before %d after %d, muzzle lights %d, ammo left %d" % [pooled, nodes0, nodes1, muzzles, int(Game.ammo["smg"])])
+	_check("gunfire_effects_pooled", pooled <= 24 and muzzles == 1 and nodes1 - nodes0 <= 40, "%d emitters in the pool, +%d nodes after ~37 shots" % [pooled, nodes1 - nodes0])
+	car.queue_free()
 
 func AUTOTEST_SHOTS_ON() -> bool:
 	return OS.get_environment("AUTOTEST_SHOTS") != ""
@@ -1324,6 +1830,23 @@ func _ui() -> void:
 	main.show_menu()
 	await _secs(1.5)
 	await _shot("u1_menu")
+	main._crash_notice()
+	await _secs(0.4)
+	await _shot("u1_crash_notice")
+	for c in main.menu.get_children():
+		if c is PanelContainer and c.get_child_count() > 0:
+			_check("crash_notice_on_screen", get_viewport().get_visible_rect().encloses((c as Control).get_global_rect()), "")
+			c.queue_free()
+	for nm: String in ["_controls", "_about"]:
+		main.call(nm)
+		await _secs(0.4)
+		await _shot("u1_%s" % nm.trim_prefix("_"))
+		for c in main.menu.get_children():
+			if c is PanelContainer and c.get_child_count() > 0:
+				var pr := (c as Control).get_global_rect()
+				_check("menu_panel_on_screen%s" % nm, get_viewport().get_visible_rect().encloses(pr), str(pr))
+				c.queue_free()
+		await _secs(0.2)
 	main._new_game()
 	await _secs(1.5)
 	for c in main.get_children():
@@ -1351,11 +1874,19 @@ func _ui() -> void:
 	w.hud.open_pause()
 	await _secs(0.5)
 	await _shot("u5_pause")
-	var sp := SettingsPanel.new()
-	sp.position = Vector2(420, 60)
-	w.hud.overlay.add_child(sp)
-	await _secs(0.5)
+	# the way a player opens it: pause menu -> "Настройки"
+	var sb: Button = null
+	for c in w.hud.overlay.find_children("*", "Button", true, false):
+		if (c as Button).text == "Настройки":
+			sb = c
+	if sb:
+		sb.pressed.emit()
+	await _secs(0.6)
 	await _shot("u6_settings")
+	for c in w.hud.overlay.find_children("*", "SettingsPanel", true, false):
+		var pr := (c as Control).get_global_rect()
+		var vr := get_viewport().get_visible_rect()
+		_check("settings_panel_on_screen", vr.encloses(pr), "panel %s in %s" % [str(pr), str(vr)])
 	w.hud._close_overlay()
 	w.interactions._clothes_menu({"id": "clothes_midtown"})
 	await _secs(0.5)
@@ -1614,3 +2145,88 @@ func _toggle_children(n: Node, vis: bool, prefix: String) -> void:
 	for c in n.get_children():
 		if c is Node3D and String(c.name).begins_with(prefix):
 			(c as Node3D).visible = vis
+
+
+## same view in old and new builds: a street at a chunk edge on the LOW-END preset (trees used to vanish here)
+func _tree_shot() -> void:
+	Settings.apply_preset("lowend")
+	Settings.changed.emit()
+	Game.time_hours = 12.0
+	for i in 2:
+		var p: Vector3 = [Vector3(-1546, 5, 396), Vector3(-1290, 5, 248)][i]
+		w.teleport(p, [0.4, -2.2][i])
+		w.player.yaw = [0.4, -2.2][i]
+		w.player.pitch = -0.12
+		await _secs(4.0)
+		await _shot("treeshot_%d" % i)
+
+
+## cheat speed ×3 on the fastest hypercar, flat out along long straights, through the city and off the coast:
+## logs speed, ground clearance, streaming backlog and memory so a crash or a fall through the ground shows up
+func _hyper() -> void:
+	var pl := w.player
+	var runs := [
+		["highway_west", Vector3(-150.0, 0, -2406.0), Vector3(-1, 0, 0)],
+		["street_east", Vector3(-600.0, 0, 0.0), Vector3(1, 0, 0)],
+		["south_sea", Vector3(240.0, 0, 600.0), Vector3(0, 0, 1)],
+		["north_mtn", Vector3(-1500.0, 0, -700.0), Vector3(0, 0, -1)],
+	]
+	var only := OS.get_environment("HYPER_RUN")
+	var dur := float(OS.get_environment("HYPER_SECS")) if OS.get_environment("HYPER_SECS") != "" else 25.0
+	Vehicle.cheat_speed = 3.0
+	for r in runs:
+		var name: String = r[0]
+		if only != "" and name != only:
+			continue
+		var start: Vector3 = r[1]
+		var dir: Vector3 = r[2]
+		start.y = w.gen.height_at(start.x, start.z) + 0.8
+		var yaw := atan2(-dir.x, -dir.z)
+		w.teleport(start + Vector3(0, 0, 0), yaw)
+		await _secs(1.0)
+		var v := w.spawner.spawn("bugatti_chiron", start, yaw, Vehicle.Mode.DRIVEN)
+		v.refuel_full()
+		await _secs(0.3)
+		pl.global_position = start - dir * 3.0
+		pl.enter_vehicle(v)
+		await _secs(0.3)
+		Input.action_press("move_forward")
+		var t := 0.0
+		var log_t := 0.0
+		var vmax := 0.0
+		var worst := 99.0
+		var under := 0
+		var bad := ""
+		while t < dur:
+			await get_tree().process_frame
+			t += get_process_delta_time()
+			if not is_instance_valid(v):
+				bad = "vehicle freed"
+				break
+			var p := v.global_position
+			if not (is_finite(p.x) and is_finite(p.y) and is_finite(p.z)) or not is_finite(v.linear_velocity.length()):
+				bad = "NaN"
+				break
+			var clr := p.y - w.gen.height_at(p.x, p.z)
+			worst = minf(worst, clr)
+			if clr < -2.5:
+				under += 1
+			vmax = maxf(vmax, v.linear_velocity.length())
+			log_t -= get_process_delta_time()
+			if log_t <= 0.0:
+				log_t = 0.5
+				print("HYPER %s t=%.1f pos=(%.0f, %.1f, %.0f) %.0f km/h clr=%.1f chunks=%d q=%d built=%d fps=%d mem=%d MB vram=%d MB nodes=%d active=%d hp=%.0f" % [
+					name, t, p.x, p.y, p.z, v.linear_velocity.length() * 3.6, clr, w.streamer.loaded.size(), w.streamer.queue.size(),
+					w.builder.built.size(), Engine.get_frames_per_second(), OS.get_static_memory_usage() / 1048576,
+					int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)) / 1048576, int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
+					int(Performance.get_monitor(Performance.PHYSICS_3D_ACTIVE_OBJECTS)), v.health])
+		Input.action_release("move_forward")
+		print("HYPER %s done: max %.0f km/h, worst clearance %.1f m, %d frames under ground %s" % [name, vmax * 3.6, worst, under, bad])
+		_check("hyper_" + name, bad == "" and under == 0, "max %.0f km/h, worst clearance %.1f, under %d %s" % [vmax * 3.6, worst, under, bad])
+		if is_instance_valid(v) and pl.vehicle == v:
+			pl.exit_vehicle(true)
+		await _secs(0.2)
+		if is_instance_valid(v):
+			v.queue_free()
+		await _secs(0.5)
+	Vehicle.cheat_speed = 1.0

@@ -120,7 +120,8 @@ func setup(id: String, c1: Color, c2 := Color.WHITE) -> void:
 	downforce = float(spec.get("downforce", 0.0))
 	rest_len = float(spec.get("susp", 0.22))
 	collision_layer = Layers.VEHICLE
-	collision_mask = Layers.WORLD | Layers.VEHICLE | Layers.PROP | Layers.DEBRIS
+	# not DEBRIS: a knocked-down lamp pole lying across the road hung cars up on it (AI cars got stuck for good)
+	collision_mask = Layers.WORLD | Layers.VEHICLE | Layers.PROP
 	contact_monitor = true
 	max_contacts_reported = 6
 	continuous_cd = false
@@ -642,6 +643,10 @@ func knock(impulse: Vector3, by: Vehicle) -> void:
 			last_hit_by_player = Time.get_ticks_msec() / 1000.0
 		damage(80.0, "crash")
 		get_tree().call_group("traffic_manager", "on_car_knocked", self)
+		# no longer driven by the traffic system: the spawner cleans it up once the player is far away
+		# (knocked traffic cars used to stay in the world for ever and pile up in chases)
+		if GameWorld.instance and GameWorld.instance.spawner:
+			GameWorld.instance.spawner.track_loose(self)
 
 func fuel_frac() -> float:
 	return clampf(fuel_l / tank_l, 0.0, 1.0) if tank_l > 0.0 else 1.0
@@ -795,6 +800,23 @@ func _update_lights() -> void:
 
 var _beams: Array[SpotLight3D] = []
 var _light_key := Vector4i(-1, -1, -1, -1)
+var _interior_view := false
+## first-person view from the driver's seat: draw the inside of the body (see VehicleCatalog.paint_mat_inside)
+func set_interior_view(on: bool) -> void:
+	if on == _interior_view or body_mi == null or body_mi.mesh == null:
+		return
+	_interior_view = on
+	var m := body_mi.mesh
+	for i in m.get_surface_count():
+		var mat := m.surface_get_material(i)
+		var over: Material = null
+		# compare by kind: a dented car carries deep copies of the materials
+		if on and mat is ShaderMaterial and (mat as ShaderMaterial).shader == VehicleCatalog.paint_mat().shader:
+			over = VehicleCatalog.paint_mat_inside()
+		elif on and mat is StandardMaterial3D and (mat as StandardMaterial3D).transparency == BaseMaterial3D.TRANSPARENCY_ALPHA:
+			over = VehicleCatalog.glass_mat_inside()
+		body_mi.set_surface_override_material(i, over)
+
 func has_real_beams() -> bool:
 	return not _beams.is_empty()
 

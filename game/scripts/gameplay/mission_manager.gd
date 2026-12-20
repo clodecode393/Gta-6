@@ -291,7 +291,7 @@ func _m4(m: Mission) -> bool:
 	var rp := m.road_toward(_front("autoshop_castillo", 30.0), stop)
 	var truck := m.spawn_vehicle("courier", rp[0], rp[1], Color(0.85, 0.85, 0.82))
 	var ai := VehicleAI.new()
-	ai.set_goto(stop, 12.0)
+	ai.set_goto(stop, 18.0)   # ~65 km/h cruising (it crawled at 43 km/h, ~30 on average)
 	truck.ai = ai
 	truck.npc_driver = true
 	if pl.vehicle == null:

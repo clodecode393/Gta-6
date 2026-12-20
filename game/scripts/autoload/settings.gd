@@ -287,8 +287,10 @@ func detail_radius() -> float:
 	return [220.0, 300.0, 420.0, 560.0, 750.0][clampi(int(g("draw_distance")), 0, 4)]
 
 ## near (detailed) trees are drawn up to this distance; simplified forest beyond
+## trees within this distance of the camera are always drawn (measured to the nearest point of their chunk,
+## see Streamer._update_vis; it used to be the chunk centre, which hid trees next to the player)
 func tree_distance() -> float:
-	return [130.0, 180.0, 260.0, 360.0, 500.0][clampi(int(g("draw_distance")), 0, 4)]
+	return [100.0, 130.0, 200.0, 290.0, 420.0][clampi(int(g("draw_distance")), 0, 4)]
 
 ## shader detail: 0 = cheap (fewer texture fetches per pixel), 1 = normal, 2 = full
 func shader_quality() -> int:
@@ -330,7 +332,11 @@ func apply() -> void:
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	vp.use_taa = false
 	match aa:
-		1: vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+		1:
+			# FXAA exists only in Forward+ / Mobile. In OpenGL (Compatibility) level 1 stays off (MSAA here cost
+			# ~3x frame time on the software renderer, too much for weak GPUs); MSAA is level 2 and up.
+			if current_renderer != "gl_compatibility":
+				vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 		2: vp.msaa_3d = Viewport.MSAA_2X
 		3:
 			if current_renderer == "forward_plus":

@@ -256,20 +256,38 @@ func shoot(shooter: Node, from: Vector3, dir: Vector3, range: float, dmg: float)
 			Audio.play_at("bullet_impact", end, -8.0, randf_range(0.9, 1.3))
 	_tracer(from, end)
 
+## bullet tracers from a small pool sharing one mesh and material (each shot used to build a new
+## ImmediateMesh + material + node and free them 50 ms later)
+var _tracers: Array[MeshInstance3D] = []
+var _tracer_i := 0
 func _tracer(a: Vector3, b: Vector3) -> void:
-	var im := ImmediateMesh.new()
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = Color(1.0, 0.9, 0.5)
-	im.surface_begin(Mesh.PRIMITIVE_LINES, m)
-	im.surface_add_vertex(a)
-	im.surface_add_vertex(b)
-	im.surface_end()
-	var mi := MeshInstance3D.new()
-	mi.mesh = im
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
-	get_tree().create_timer(0.05).timeout.connect(mi.queue_free)
+	var len := a.distance_to(b)
+	if len < 0.2:
+		return
+	if _tracers.is_empty():
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.025, 0.025, 1.0)
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = Color(1.0, 0.9, 0.5)
+		bm.material = m
+		for i in 16:
+			var t := MeshInstance3D.new()
+			t.mesh = bm
+			t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			t.visible = false
+			add_child(t)
+			_tracers.append(t)
+	var mi := _tracers[_tracer_i % _tracers.size()]
+	_tracer_i += 1
+	var dir := (b - a) / len
+	var up := Vector3.UP if absf(dir.y) < 0.95 else Vector3.RIGHT
+	mi.global_transform = Transform3D(Basis.looking_at(dir, up).scaled_local(Vector3(1, 1, len)), (a + b) * 0.5)
+	mi.visible = true
+	mi.set_meta("until", Time.get_ticks_msec() + 50)
+	get_tree().create_timer(0.06).timeout.connect(func() -> void:
+		if is_instance_valid(mi) and Time.get_ticks_msec() >= int(mi.get_meta("until", 0)):
+			mi.visible = false)
 
 func melee_hit(attacker: Node, pos: Vector3, range: float, dmg: float) -> void:
 	var p := peds.nearest_ped(pos, range)

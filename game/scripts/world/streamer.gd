@@ -46,16 +46,30 @@ func setup(g: WorldGen, w: WorldBuilder) -> void:
 
 func _on_settings() -> void:
 	var dd := Settings.draw_distance()
-	var td := Settings.tree_distance()
 	for k in far_nodes.keys():
 		var n: MultiMeshInstance3D = far_nodes[k]
-		n.visibility_range_begin = td - 25.0
+		n.visibility_range_begin = 0.0
 		n.visibility_range_end = clampf(dd * 2.0, 700.0, 2600.0)
-	for k in loaded.keys():
-		for mmi in (loaded[k]["node"] as Node).get_children():
-			if mmi is GeometryInstance3D and mmi.has_meta("vis_kind"):
-				(mmi as GeometryInstance3D).visibility_range_end = _vis_end(String(mmi.get_meta("vis_kind")))
 	budget_usec = 2000 if Settings.is_lowend() else 3500
+	_update_vis()
+
+## Which prop groups of the loaded chunks are drawn, by the distance from the camera to the NEAREST point of
+## the chunk. (A visibility range on the MultiMesh is measured by Godot to the centre of the whole 256 m
+## chunk: standing near a chunk corner, its trees and benches vanished right next to the player on the
+## low presets.) The far-forest impostor of a chunk shows only while its real trees are off.
+func _update_vis() -> void:
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	var p := cam.global_position if cam else center
+	var td := Settings.tree_distance()
+	for k in loaded.keys():
+		var d := _chunk_dist(k, p)
+		for e in loaded[k]["vis"]:
+			(e[0] as GeometryInstance3D).visible = d < float(e[1])
+		if far_nodes.has(k):
+			(far_nodes[k] as GeometryInstance3D).visible = d >= td
+	for k in far_nodes.keys():
+		if not loaded.has(k):
+			(far_nodes[k] as GeometryInstance3D).visible = true
 
 const SMALL_PROPS := ["bench", "trash", "hydrant", "mailbox", "hedge", "cone", "barrel", "umbrella", "sunbed", "rock", "bush", "fountain"]
 
@@ -63,7 +77,7 @@ func _vis_end(type: String) -> float:
 	if type in ["tree", "pine", "palm"]:
 		return Settings.tree_distance()
 	if type in SMALL_PROPS:
-		return clampf(Settings.tree_distance() * 0.8, 100.0, 220.0)
+		return clampf(Settings.tree_distance() * 0.8, 80.0, 220.0)
 	return maxf(Settings.draw_distance(), 300.0)
 
 func _chunk_center(k: Vector2i) -> Vector3:
@@ -79,6 +93,7 @@ func _process(delta: float) -> void:
 	if _timer <= 0.0:
 		_timer = 0.25
 		_refresh()
+		_update_vis()
 	var t0 := Time.get_ticks_usec()
 	while not queue.is_empty() and Time.get_ticks_usec() - t0 < budget_usec:
 		var k: Vector2i = queue.pop_front()
@@ -97,6 +112,7 @@ func force_load(p: Vector3) -> void:
 		var k: Vector2i = queue.pop_front()
 		if not loaded.has(k):
 			_load(k)
+	_update_vis()
 
 func _refresh() -> void:
 	var R := Settings.detail_radius()
@@ -405,6 +421,7 @@ func _load(key: Vector2i) -> void:
 	var lists: Dictionary = data["lists"]
 	var shadows := int(Settings.g("shadow_quality")) >= 2
 	var sq_high := int(Settings.g("shadow_quality")) >= 3
+	var vis: Array = []   # [MultiMeshInstance3D, draw distance] — see _update_vis
 	for type in lists.keys():
 		var arr: Array = lists[type]
 		var mm := MultiMesh.new()
@@ -430,7 +447,7 @@ func _load(key: Vector2i) -> void:
 		mmi.material_override = PropLib.material(type)
 		mmi.position = origin
 		mmi.set_meta("vis_kind", type)
-		mmi.visibility_range_end = _vis_end(type)
+		vis.append([mmi, _vis_end(type)])
 		# shadow pass budget: trees/palms from medium, thin lamp poles only from high
 		var casts: bool = (shadows and type in ["tree", "pine", "palm", "bus_stop"]) or (sq_high and type in ["lamp", "lamp_tall"])
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casts else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -468,12 +485,20 @@ func _load(key: Vector2i) -> void:
 		l.visibility_range_end = 160.0
 		l.double_sided = false
 		node.add_child(l)
-	loaded[key] = {"node": node, "col": col, "shapes": shape_map, "tls": tls, "tl_mm": tl_mm, "lamps": data["lamps"]}
+	loaded[key] = {"node": node, "col": col, "shapes": shape_map, "tls": tls, "tl_mm": tl_mm, "lamps": data["lamps"], "vis": vis}
+	var cam := get_viewport().get_camera_3d()
+	var dk := _chunk_dist(key, cam.global_position if cam else center)
+	for e in vis:
+		(e[0] as GeometryInstance3D).visible = dk < float(e[1])
+	if far_nodes.has(key):
+		(far_nodes[key] as GeometryInstance3D).visible = dk >= Settings.tree_distance()
 	parking[key] = data["slots"]
 	obj_to_key[node.get_instance_id()] = key
 
 func _unload(key: Vector2i) -> void:
 	var d: Dictionary = loaded[key]
+	if far_nodes.has(key):
+		(far_nodes[key] as GeometryInstance3D).visible = true
 	(d["col"] as StaticCollider).free_all()
 	obj_to_key.erase((d["node"] as Node).get_instance_id())
 	(d["node"] as Node).queue_free()
@@ -546,7 +571,7 @@ func _spawn_debris(type: String, xf: Transform3D, impulse: Vector3) -> void:
 		rb.queue_free()
 	rb = RigidBody3D.new()
 	rb.collision_layer = Layers.DEBRIS
-	rb.collision_mask = Layers.WORLD | Layers.VEHICLE | Layers.DEBRIS | Layers.PROP
+	rb.collision_mask = Layers.WORLD | Layers.DEBRIS | Layers.PROP   # cars drive through fallen debris
 	var base := type.trim_suffix("_tall")
 	var c: Array = PropLib.COLLIDE.get(base, ["cyl", 0.3, 1.0])
 	var cs := CollisionShape3D.new()

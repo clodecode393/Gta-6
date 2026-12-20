@@ -11,7 +11,10 @@ var _info: Label
 
 func _ready() -> void:
 	theme = UIStyle.theme()
-	custom_minimum_size = Vector2(820, 560)
+	# never wider / taller than the window (at 1280x720 it ran off the right edge: LOW-END PC was cut off)
+	var vp := get_viewport_rect().size
+	custom_minimum_size = Vector2(minf(820.0, vp.x - 40.0), minf(560.0, vp.y - 40.0))
+	_center.call_deferred()
 	var v := VBoxContainer.new()
 	add_child(v)
 	var head := HBoxContainer.new()
@@ -98,10 +101,19 @@ func _slider(v0: float, mn: float, mx: float, step: float, cb: Callable) -> HSli
 		Settings.apply())
 	return s
 
+## centred on the screen, whatever position the caller gave (callers placed it at a fixed x = 420)
+func _center() -> void:
+	if not is_inside_tree():
+		return
+	var vp := get_viewport_rect().size
+	size = Vector2(minf(size.x, vp.x - 20.0), minf(size.y, vp.y - 20.0))
+	global_position = ((vp - size) * 0.5).max(Vector2(10, 10))
+
 func _graphics_tab() -> Control:
 	var r := _scroll_tab("Графика")
 	var g: GridContainer = r[1]
-	var presets := HBoxContainer.new()
+	var presets := HFlowContainer.new()   # wraps to a second line on narrow windows
+	presets.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for p in Settings.PRESETS:
 		var pp: String = p
 		var b := UIStyle.button(String(Settings.PRESET_NAMES[p]), func() -> void:

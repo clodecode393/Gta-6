@@ -23,6 +23,10 @@ var _avoid := 0.0           # seconds left of passing an obstacle on side _avoid
 var _avoid_side := 0.0      # -1 left, +1 right (vehicle frame)
 var _hold := 0.0            # after backing away from a car: wait so it can drive off (traffic yields to us too)
 var _hold_next := 0.0
+var _prog_pos := Vector3.INF # progress watchdog: where the car was when the 15 s window started
+var _prog_t := 0.0
+var _ghost: Vehicle = null   # last resort: the stuck-in-front car we may pass through for a few seconds
+var _ghost_t := 0.0
 var arrived := false
 var lane_offset := 2.0
 var ray: PhysicsRayQueryParameters3D
@@ -126,6 +130,35 @@ func _target_point(v: Vehicle) -> Vector3:
 			d = d.normalized()
 			q += Vector3(-d.z, 0, d.x) * lane_offset
 	return q
+
+## Mission cars must never sit for ever behind a car that will not move: after 15 s without 3 m of progress
+## while blocked by a standing car, drive through it for a few seconds (a last resort against soft-locks).
+func _watchdog(v: Vehicle, dt: float) -> void:
+	if _ghost != null:
+		_ghost_t -= dt
+		if _ghost_t <= 0.0 or not is_instance_valid(_ghost):
+			if is_instance_valid(_ghost):
+				v.remove_collision_exception_with(_ghost)
+			_ghost = null
+	if _prog_pos == Vector3.INF or v.global_position.distance_to(_prog_pos) > 3.0:
+		_prog_pos = v.global_position
+		_prog_t = 0.0
+		return
+	_prog_t += dt
+	if _prog_t < 15.0 or arrived or goal == Goal.STOP or _ghost != null:
+		return
+	_prog_t = 0.0
+	var fwd := -v.global_basis.z
+	var q := PhysicsRayQueryParameters3D.create(v.global_position + Vector3(0, 0.8, 0), v.global_position + Vector3(0, 0.8, 0) + fwd * 8.0, Layers.VEHICLE)
+	q.exclude = [v.get_rid()]
+	var hit := v.get_world_3d().direct_space_state.intersect_ray(q)
+	var other := hit.get("collider") as Vehicle if not hit.is_empty() else null
+	if other and other.driver == null and other.linear_velocity.length() < 1.0:
+		_ghost = other
+		_ghost_t = 6.0
+		v.add_collision_exception_with(other)
+		_reverse = 0.0
+		_hold = 0.0
 
 ## which side of the car is free to drive past an obstacle ahead: -1 left, +1 right, 0 neither
 func _free_side(v: Vehicle) -> float:
@@ -233,7 +266,8 @@ func update(v: Vehicle, dt: float) -> void:
 	if ray == null:
 		ray = PhysicsRayQueryParameters3D.new()
 		ray.collision_mask = Layers.WORLD | Layers.VEHICLE | Layers.PROP
-	ray.exclude = [v.get_rid()]
+	ray.exclude = [v.get_rid()] if _ghost == null else [v.get_rid(), _ghost.get_rid()]
+	_watchdog(v, dt)
 	# level look-ahead: a car pitched on a kerb or a bump must not take the road surface for a wall
 	var fwd := -v.global_basis.z
 	fwd.y = 0.0
@@ -255,6 +289,13 @@ func update(v: Vehicle, dt: float) -> void:
 			steer_bias = 0.6 if local.x >= 0.0 else -0.6
 			blocked = want < 1.0
 			blocked_by_car = hit.get("collider") is Vehicle
+			# a standing car ahead (broken down, wreck, parked in the lane): change lane early, on the move
+			var other := hit.get("collider") as Vehicle
+			if other and _avoid <= 0.0 and hd > 3.0 and other.linear_velocity.length() < 1.5 and other.mode != Vehicle.Mode.TRAFFIC:
+				var side := _free_side(v)
+				if side != 0.0:
+					_avoid_side = side
+					_avoid = 3.5
 	var steer := clampf(ang * 2.0 + steer_bias, -1.0, 1.0)
 	# stuck detection & reverse manoeuvre
 	if _reverse > 0.0:
@@ -301,7 +342,8 @@ func update(v: Vehicle, dt: float) -> void:
 		return
 	v.handbrake = false
 	if v.speed < want - 1.0:
-		v.throttle = 1.0 if want - v.speed > 4.0 else 0.6
+		# full throttle until close to the wanted speed (at 0.6 the cars levelled off well below it)
+		v.throttle = 1.0 if want - v.speed > 1.5 else 0.7
 		v.brake = 0.0
 	elif v.speed > want + 3.0:
 		v.throttle = 0.0
