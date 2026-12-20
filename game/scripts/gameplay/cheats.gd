@@ -450,6 +450,15 @@ func set_car_speed(mult: float) -> bool:
 	return msg("Мощность и скорость транспорта: ×%s" % str(snappedf(Vehicle.cheat_speed, 0.1)))
 
 # ================================================================ player
+func give_all_weapons() -> bool:
+	for id in Weapons.ORDER:
+		if id == "fists":
+			continue
+		var d: Dictionary = Weapons.DATA[id]
+		Game.give_weapon(id, int(d.get("ammo_pack", 1)) * 5)
+	world.player._update_weapon_mesh()
+	return msg("Всё оружие и боеприпасы выданы (колесо мыши / 1, 3 — выбор, [%s] — взорвать C4)" % Settings.binding_text("detonate"))
+
 func set_god(on: bool) -> bool:
 	world.god_mode = on
 	return msg("Бессмертие: %s" % ("ВКЛ" if on else "выкл"))

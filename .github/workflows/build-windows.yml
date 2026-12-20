@@ -73,10 +73,10 @@ jobs:
 
       - name: Movement & vehicles (facing, curbs, no self-reverse), all 207 cars & bikes drive, bike tricks, mission 4 van drive, NPCs vs walls, nothing inside buildings, long chaos soak, streaming, memory leaks
         shell: pwsh
-        timeout-minutes: 90
+        timeout-minutes: 120
         run: |
           cd Game
-          foreach ($m in @("orient", "curb", "allcars", "stunts", "m4van", "pedwalls", "sanity", "soak", "stream", "leak")) {
+          foreach ($m in @("orient", "curb", "allcars", "stunts", "m4van", "pedwalls", "sanity", "soak", "stream", "leak", "tunnel", "carwater", "shell", "train", "weapons")) {
             ./SanMirado.console.exe --headless -- --autotest=$m 2>&1 | Tee-Object -FilePath "$m.log"
             if (-not (Select-String -Path "$m.log" -Pattern "==== \d+ passed, 0 failed ====")) {
               Write-Error "Test $m failed"
@@ -110,5 +110,10 @@ jobs:
             Game/pedwalls.log
             Game/sanity.log
             Game/soak.log
+            Game/tunnel.log
+            Game/carwater.log
+            Game/shell.log
+            Game/train.log
+            Game/weapons.log
             Game/stream.log
             Game/leak.log

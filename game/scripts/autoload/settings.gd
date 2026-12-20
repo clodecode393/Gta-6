@@ -422,6 +422,7 @@ const ACTIONS := [
 	["attack", "Атака / стрельба", ["mouse_left"]],
 	["aim", "Прицел", ["mouse_right"]],
 	["reload", "Перезарядка", [KEY_R]],
+	["detonate", "Взорвать мины C4", [KEY_G]],
 	["weapon_next", "След. оружие", ["mouse_wheel_down", KEY_3]],
 	["weapon_prev", "Пред. оружие", ["mouse_wheel_up", KEY_1]],
 	["horn", "Сигнал / сирена", [KEY_H]],

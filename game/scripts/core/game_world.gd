@@ -25,6 +25,8 @@ var fuel: FuelSystem
 var cheats: Cheats
 var fx: WorldFX
 var tricks: BikeTricks
+var railway: Railway
+var projectiles: Projectiles
 var player: Player
 var hud: HUD
 var god_mode := false
@@ -71,6 +73,14 @@ func build_world() -> void:
 	hub.name = "ServiceHub"
 	add_child(hub)
 	hub.build(gen, builder)
+	railway = Railway.new()
+	railway.name = "Railway"
+	add_child(railway)
+	railway.setup(self)
+	projectiles = Projectiles.new()
+	projectiles.name = "Projectiles"
+	add_child(projectiles)
+	projectiles.setup(self)
 	loading.emit(0.86, "Небо и погода...")
 	await get_tree().process_frame
 	sky = SkyWeather.new()
@@ -382,6 +392,52 @@ func melee_hit(attacker: Node, pos: Vector3, range: float, dmg: float) -> void:
 			if p.health > 0.0 and dmg >= 14.0:
 				p.knock((p.global_position - player.global_position).normalized() * 2.5, true)
 
+## A blast (rockets, grenades, C4, mines): people around are hurt and thrown, cars and helicopters take
+## heavy damage (a direct hit blows them up) and are pushed away; the player is hurt too if close.
+func explode(pos: Vector3, radius: float, dmg: float, src: Node) -> void:
+	Effects.explosion(get_tree(), pos)
+	Audio.play_at("explosion", pos, 8.0, randf_range(0.9, 1.05), 700.0)
+	var by_player := src == player
+	for pd in get_tree().get_nodes_in_group("peds"):
+		var ped := pd as Ped
+		var d := ped.global_position.distance_to(pos)
+		if d < radius and ped.is_alive():
+			var f := 1.0 - d / radius
+			ped.take_hit(dmg * f * 1.2 + 15.0, pos, by_player)
+			if ped.is_alive():
+				ped.knock((ped.global_position - pos).normalized() * (radius - d) * 3.0 + Vector3(0, 5, 0), by_player)
+	if player.vehicle == null:
+		var dp := player.global_position.distance_to(pos)
+		if dp < radius:
+			player.take_damage(dmg * (1.0 - dp / radius) * 0.6, src)
+			player.velocity += ((player.global_position - pos).normalized() + Vector3(0, 0.6, 0)) * (radius - dp) * 1.5
+	for n in get_tree().get_nodes_in_group("vehicles"):
+		var v := n as Vehicle
+		if v == null or not is_instance_valid(v):
+			continue
+		var d2 := maxf(v.global_position.distance_to(pos) - 1.5, 0.0)
+		if d2 >= radius:
+			continue
+		var f2 := 1.0 - d2 / radius
+		if v.mode == Vehicle.Mode.TRAFFIC or v.mode == Vehicle.Mode.PARKED:
+			traffic.release(v)
+			v.set_mode(Vehicle.Mode.WRECK)
+			v.npc_driver = false
+			spawner.track_loose(v)
+		v.damage(dmg * 4.0 * f2 * f2 + 40.0, "explosion")
+		if not v.freeze:
+			var push := (v.global_position - pos).normalized() + Vector3(0, 0.8, 0)
+			v.apply_impulse(push * v.mass * 9.0 * f2, Vector3(randf_range(-0.5, 0.5), 0.3, randf_range(-0.5, 0.5)))
+		if by_player:
+			v.last_hit_by_player = Time.get_ticks_msec() / 1000.0
+	peds.alarm(pos, 60.0, 1.0, by_player)
+	if by_player:
+		report_crime("explosion", pos, 1.0)
+	# camera shake when close
+	if player.camera and player.camera.global_position.distance_to(pos) < radius * 5.0:
+		var k := 1.0 - player.camera.global_position.distance_to(pos) / (radius * 5.0)
+		player.shake(0.5 * k)
+
 func report_crime(type: String, pos: Vector3, witness_chance: float) -> void:
 	if jobs and jobs.job == "police" and type in ["car_theft", "carjack", "gunshot"]:
 		return
@@ -481,11 +537,15 @@ func respawn(kind: String) -> void:
 	Game.time_hours = fmod(Game.time_hours + 6.0, 24.0)
 
 func teleport(pos: Vector3, yaw: float) -> void:
+	if player.train_car != null:
+		player.leave_train(pos, yaw)   # teleporting off a train ends the ride
 	builder.force_load(pos)
 	streamer.force_load(pos)
-	# look for the ground from above the terrain too: a target point given at sea level in the
-	# mountains used to leave the player inside the mountain
-	var g := ground_at(Vector3(pos.x, maxf(pos.y, gen.height_at(pos.x, pos.z)) + 30.0, pos.z))
+	# look for the floor just above the target point (a point by a building used to put the player
+	# on its roof); a target below the terrain (sea level in the mountains) searches from above it
+	var terrain := gen.height_at(pos.x, pos.z)
+	var from_y := pos.y + 2.0 if pos.y > terrain - 1.0 else terrain + 30.0
+	var g := ground_at(Vector3(pos.x, from_y, pos.z))
 	if not is_nan(g):
 		pos.y = maxf(pos.y, g + 0.1)
 	player.global_position = pos

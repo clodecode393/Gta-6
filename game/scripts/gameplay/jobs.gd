@@ -798,10 +798,11 @@ func _gen_mechanic() -> void:
 	world.hud.notify("Вызов техпомощи: сломалась машина (%d неисправн.)." % (dfi + 1), 3.5, DEFS["mechanic"]["color"])
 
 func _tick_mechanic(_dt: float) -> void:
-	var car: Vehicle = task["car"]
-	if not is_instance_valid(car):
+	var car_v: Variant = task["car"]
+	if not is_instance_valid(car_v):
 		_fail("машина клиента пропала")
 		return
+	var car: Vehicle = car_v
 	var cp := car.global_position
 	if String(task["stage"]) == "drive":
 		_objective("Приезжайте к сломанной машине", cp)
@@ -1048,10 +1049,11 @@ func _gen_tow() -> void:
 	world.hud.notify("Заявка на эвакуацию: %s." % task["reason"], 3.5, DEFS["tow"]["color"])
 
 func _tick_tow(_dt: float) -> void:
-	var car: Vehicle = task["car"]
-	if not is_instance_valid(car):
+	var car_v: Variant = task["car"]
+	if not is_instance_valid(car_v):
 		_fail("машина пропала")
 		return
+	var car: Vehicle = car_v
 	if String(task["stage"]) == "reach":
 		_objective("Подъезжайте задом к машине и нажмите E, чтобы зацепить", car.global_position)
 		_set_beacons([[car.global_position, 3.0, 3.0, DEFS["tow"]["color"]]])
@@ -1099,9 +1101,10 @@ func _release_tow(car: Vehicle, place: Vector3) -> void:
 func _tow_follow() -> void:
 	if job != "tow" or task.is_empty() or String(task.get("stage", "")) != "deliver" or not is_instance_valid(veh):
 		return
-	var car: Vehicle = task.get("car")
-	if not is_instance_valid(car):
+	var car_v: Variant = task.get("car")
+	if not is_instance_valid(car_v):
 		return
+	var car: Vehicle = car_v
 	# towed car hangs behind the boom: front wheels lifted, rear wheels on the road
 	var back := veh.global_basis.z
 	var len_t := float(veh.data.get("size", Vector3(2, 2, 7.4)).z)
@@ -1234,10 +1237,11 @@ func _tick_police(_dt: float) -> void:
 				pts.pop_front()
 				Audio.play("pickup", -10.0)
 		"pursuit":
-			var c: Vehicle = task["crook"]
-			if not is_instance_valid(c):
+			var c_v: Variant = task["crook"]
+			if not is_instance_valid(c_v):
 				_fail("нарушитель скрылся")
 				return
+			var c: Vehicle = c_v
 			task["markers"] = [_marker(c.global_position, "!", "Нарушитель", Color(1, 0.3, 0.3))]
 			_set_beacons([[c.global_position + Vector3(0, 2.5, 0), 1.0, 2.0, Color(1, 0.2, 0.2)]])
 			var d := c.global_position.distance_to(_player_pos())

@@ -103,6 +103,11 @@ func _process(delta: float) -> void:
 			var ped := world().peds.nearest_ped(p, 2.0)
 			if ped and not ped.cop and ped.mission_tag == "" and ped.state in [Ped.S.WALK, Ped.S.IDLE, Ped.S.CHAT, Ped.S.WAIT_CROSS, Ped.S.TALK, Ped.S.BEACH]:
 				current = {"text": "Поговорить", "action": "talk", "ped": ped}
+		# trains: boarding / waiting on a platform, getting off at a station
+		if current.is_empty() and pl.vehicle == null and world().railway != null:
+			var rt := world().railway.prompt_text()
+			if rt != "":
+				current = {"text": rt, "action": "rail"}
 	world().hud.set_prompt(current.get("text", ""))
 
 func _nearest_pump(p: Vector3) -> float:
@@ -193,6 +198,9 @@ func _unhandled_input(event: InputEvent) -> void:
 # =============================================================== actions
 func _do(action: String, poi: Dictionary) -> void:
 	var hud := world().hud
+	if action == "rail":
+		world().railway.interact()
+		return
 	if action == "talk":
 		var ped: Ped = current.get("ped")
 		if is_instance_valid(ped):
@@ -445,7 +453,7 @@ func _guns_menu() -> void:
 					Game.notify.emit("Куплено: " + String(d["name"]), 2.0)
 					_guns_menu()})
 		elif d.has("ammo_price"):
-			items.append({"text": "Патроны: %s (+%d)" % [d["name"], int(d["ammo_pack"])], "price": int(d["ammo_price"]), "act": func() -> void:
+			items.append({"text": ("Ещё: %s (+%d)" if Weapons.is_item(id) else "Патроны: %s (+%d)") % [d["name"], int(d["ammo_pack"])], "price": int(d["ammo_price"]), "act": func() -> void:
 				if Game.spend(int(d["ammo_price"]), "Патроны"):
 					Game.ammo[wid] = int(Game.ammo.get(wid, 0)) + int(d["ammo_pack"])})
 	items.append({"text": "Бронежилет (100 брони)", "price": 500, "act": func() -> void:

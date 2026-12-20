@@ -61,10 +61,11 @@ func _physics_process(delta: float) -> void:
 	var i := cars.size() - 1
 	while i >= 0:
 		var c: Dictionary = cars[i]
-		var v: Vehicle = c["v"]
-		if not is_instance_valid(v) or v.mode != Vehicle.Mode.TRAFFIC:
+		var cv: Variant = c["v"]
+		if not is_instance_valid(cv) or (cv as Vehicle).mode != Vehicle.Mode.TRAFFIC:
 			_remove(i, false)
 		else:
+			var v: Vehicle = cv
 			var d2 := v.global_position.distance_squared_to(center)
 			if d2 > (R + 60.0) * (R + 60.0):
 				_remove(i, true)
@@ -187,7 +188,7 @@ func _remove(i: int, free_car: bool) -> void:
 	var c: Dictionary = cars[i]
 	_lane_remove(c)
 	cars.remove_at(i)
-	var v: Vehicle = c["v"]
+	var v: Variant = c["v"]
 	if free_car and is_instance_valid(v):
 		v.queue_free()
 

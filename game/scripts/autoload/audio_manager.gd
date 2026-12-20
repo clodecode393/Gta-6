@@ -72,7 +72,7 @@ func _load_sounds() -> void:
 			var s: AudioStream = load(AUDIO_DIR + f)
 			if s:
 				var nm := f.get_basename()
-				if nm.begins_with("engine_") or nm.begins_with("amb_") or nm in ["skid", "siren_wail", "siren_yelp", "horn_loop", "bicycle", "phone_ring"]:
+				if nm.begins_with("engine_") or nm.begins_with("amb_") or nm in ["skid", "siren_wail", "siren_yelp", "horn_loop", "bicycle", "phone_ring", "train_loop"]:
 					if s is AudioStreamOggVorbis:
 						(s as AudioStreamOggVorbis).loop = true
 				sounds[nm] = s

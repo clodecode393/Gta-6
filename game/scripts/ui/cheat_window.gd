@@ -391,6 +391,7 @@ func _tab_4(col: VBoxContainer) -> void:
 	_toggle(col, 4, "Невидимость", "invisible", func(on: bool) -> void: cheats.set_invisible(on))
 	_btn(col, 4, "Восстановить здоровье", func() -> void: cheats.heal())
 	_btn(col, 4, "Макс. здоровье (200) и броня", func() -> void: cheats.max_health(), "Максимальный запас здоровья")
+	_btn(col, 4, "Всё оружие и боеприпасы (РПГ, гранаты, C4…)", func() -> void: cheats.give_all_weapons(), "Выдать всё оружие")
 
 func _tab_5(col: VBoxContainer) -> void:
 	_btn(col, 5, "🗺 Выбрать точку на карте", func() -> void: cheats.teleport_pick_on_map(), "Телепорт в точку на карте")

@@ -42,6 +42,12 @@ var _last_hit := 0.0
 var _enter_t := 0.0
 var cutscene := false
 var indoor := false
+var train_car: Node3D = null    # riding a train (see Railway): the player sits in this car
+var rpg_lock: Node3D = null      # vehicle locked on by the RPG while aiming (rockets home onto it)
+var _lock_t := 0.0
+var _spin := 0.0                 # minigun barrels spinning up
+var _shake := 0.0
+var _ride_layers := Vector2i.ZERO
 var _land_v := 0.0
 
 func _ready() -> void:
@@ -111,11 +117,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var s := float(Settings.g("mouse_sens")) * 0.01 * (0.5 if aiming else 1.0)
+		if aiming and Weapons.DATA.get(Game.current_weapon, {}).get("scope", false):
+			s *= 0.35
 		var m := event as InputEventMouseMotion
 		yaw -= m.relative.x * s
 		pitch -= m.relative.y * s * (-1.0 if Settings.g("invert_y") else 1.0)
 		pitch = clampf(pitch, -1.25, 0.9)
 		_mouse_idle = 0.0
+	if train_car != null:
+		return   # on a train: only looking around; getting off is offered at the stations
+	if event.is_action_pressed("detonate"):
+		var nb := GameWorld.instance.projectiles.detonate_all(self) if GameWorld.instance and GameWorld.instance.projectiles else 0
+		if nb == 0:
+			Game.notify.emit("Нет заложенных мин C4", 1.5)
+		else:
+			Audio.play_at("detonator", global_position, -4.0)
 	if event.is_action_pressed("enter_vehicle"):
 		if vehicle:
 			exit_vehicle()
@@ -162,6 +178,14 @@ func _physics_process(delta: float) -> void:
 	_fire_cd = maxf(0.0, _fire_cd - delta)
 	_mouse_idle += delta
 	_regen(delta)
+	if train_car != null:
+		if is_instance_valid(train_car):
+			global_position = train_car.global_position + Vector3(0, 1.2, 0)
+			velocity = Vector3.ZERO
+			Game.player_pos = global_position
+			Game.player_yaw = yaw
+			return
+		leave_train(global_position + Vector3(0, 2.0, 0), yaw)
 	if vehicle:
 		_drive(delta)
 	else:
@@ -172,6 +196,53 @@ func _physics_process(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_update_camera(delta)
+	_update_lock(delta)
+	if camera:
+		if _shake > 0.001:
+			_shake = move_toward(_shake, 0.0, delta * 1.5)
+			camera.h_offset = randf_range(-1.0, 1.0) * _shake * 0.35
+			camera.v_offset = randf_range(-1.0, 1.0) * _shake * 0.35
+		elif camera.h_offset != 0.0 or camera.v_offset != 0.0:
+			camera.h_offset = 0.0
+			camera.v_offset = 0.0
+
+## a blast nearby shakes the camera
+func shake(amount: float) -> void:
+	_shake = maxf(_shake, clampf(amount, 0.0, 1.0))
+
+## RPG lock-on: aiming at a vehicle (helicopters and planes first) holds it for 0.6 s, then it is locked
+func _update_lock(delta: float) -> void:
+	var d: Dictionary = Weapons.DATA.get(Game.current_weapon, {})
+	if not (aiming and d.get("lock", false) and vehicle == null and train_car == null):
+		rpg_lock = null
+		_lock_t = 0.0
+		return
+	var fwd := -camera.global_basis.z
+	var from := camera.global_position
+	var best: Vehicle = null
+	var best_a := deg_to_rad(10.0)
+	for n in get_tree().get_nodes_in_group("vehicles"):
+		var v := n as Vehicle
+		if v.health <= 0.0:
+			continue
+		var to := v.global_position + Vector3(0, 1.0, 0) - from
+		var dist := to.length()
+		if dist < 8.0 or dist > 450.0:
+			continue
+		var a := fwd.angle_to(to)
+		if v.kind in ["heli", "plane"]:
+			a *= 0.5   # aircraft are the RPG's main prey
+		if a < best_a:
+			best_a = a
+			best = v
+	if best != rpg_lock:
+		rpg_lock = best
+		_lock_t = 0.0
+	elif best != null:
+		_lock_t += delta
+
+func rpg_locked() -> bool:
+	return rpg_lock != null and is_instance_valid(rpg_lock) and _lock_t >= 0.6
 
 func _regen(delta: float) -> void:
 	_regen_t += delta
@@ -319,6 +390,15 @@ func _animate(hspeed: float, delta: float) -> void:
 func _update_camera(delta: float) -> void:
 	if cam_pivot == null or cutscene:
 		return
+	if train_car != null:
+		# riding a train: an orbiting camera outside the car (the walls of the car must not pull it in)
+		cam_pivot.rotation = Vector3(0, yaw, 0)
+		cam_pitch.rotation.x = pitch
+		cam_pivot.global_position = cam_pivot.global_position.lerp(train_car.global_position + Vector3(0, 3.0, 0), clampf(delta * 10.0, 0.0, 1.0))
+		spring.collision_mask = Layers.WORLD
+		spring.spring_length = lerpf(spring.spring_length, 15.0, clampf(delta * 3.0, 0.0, 1.0))
+		spring.position = Vector3(0, 1.5, 0)
+		return
 	if vehicle:
 		var v := vehicle
 		var vy := v.global_rotation.y
@@ -380,7 +460,8 @@ func _update_camera(delta: float) -> void:
 			side = 0.0   # first person: the eye, not over the shoulder
 		spring.spring_length = lerpf(spring.spring_length, length, clampf(delta * 10.0, 0.0, 1.0))
 		spring.position = spring.position.lerp(Vector3(side, 0.15, 0), clampf(delta * 10.0, 0.0, 1.0))
-		camera.fov = lerpf(camera.fov, float(Settings.g("fov")) - (12.0 if aiming else 0.0), clampf(delta * 8.0, 0.0, 1.0))
+		var scoped: bool = aiming and bool(Weapons.DATA.get(Game.current_weapon, {}).get("scope", false))
+		camera.fov = lerpf(camera.fov, 18.0 if scoped else float(Settings.g("fov")) - (12.0 if aiming else 0.0), clampf(delta * 8.0, 0.0, 1.0))
 	# first person: no own body in the way (on foot, and in the driver's seat where the arms filled the screen)
 	body.visible = not (_cam_mode == 2 and ((vehicle == null and spring.spring_length < 0.3) or (vehicle != null and vehicle.kind in ["car", "bike"])))
 
@@ -412,6 +493,31 @@ func try_enter_vehicle() -> void:
 		Audio.play_at("glass_break", v.global_position, -6.0)
 		GameWorld.instance.report_crime("car_theft", v.global_position, 0.25)
 	enter_vehicle(v)
+
+## sit down in a train car (the body is hidden, physics off; the camera orbits the train)
+func board_train(car: Node3D) -> void:
+	train_car = car
+	_ride_layers = Vector2i(collision_layer, collision_mask)
+	collision_layer = 0
+	collision_mask = 0
+	velocity = Vector3.ZERO
+	aiming = false
+	crouching = false
+	body.visible = false
+
+## step off the train onto a platform
+func leave_train(pos: Vector3, face_yaw: float) -> void:
+	train_car = null
+	if _ride_layers != Vector2i.ZERO:
+		collision_layer = _ride_layers.x
+		collision_mask = _ride_layers.y
+	body.visible = true
+	spring.collision_mask = Layers.WORLD | Layers.PROP | Layers.VEHICLE
+	global_position = pos
+	velocity = Vector3.ZERO
+	yaw = face_yaw
+	rotation.y = face_yaw
+	cam_pivot.global_position = pos + Vector3(0, 1.55, 0)
 
 func enter_vehicle(v: Vehicle) -> void:
 	vehicle = v
@@ -541,7 +647,7 @@ func _step_up(motion: Vector3) -> void:
 ## a firearm in hand on foot: the character turns with the camera, the crosshair is always on and the
 ## camera sits over the right shoulder (not only while aiming with the right mouse button)
 func is_armed() -> bool:
-	if vehicle != null or swimming or dead:
+	if vehicle != null or swimming or dead or train_car != null:
 		return false
 	var w := Game.current_weapon
 	return w != "fists" and Weapons.DATA.has(w) and not Weapons.DATA[w].get("melee", false)
@@ -594,7 +700,7 @@ func _reload() -> void:
 		return
 	var total := int(Game.ammo.get(w, 0))
 	ammo_in_mag[w] = mini(int(d["mag"]), total)
-	_fire_cd = 1.2
+	_fire_cd = float(d.get("reload", 1.2))
 	Audio.play_at("reload", global_position, -4.0)
 
 func mag_ammo(w: String) -> int:
@@ -610,6 +716,11 @@ func _combat(delta: float) -> void:
 		return
 	var w := Game.current_weapon
 	var d: Dictionary = Weapons.DATA[w]
+	if d.has("spin"):
+		# the barrels have to spin up before the first round
+		_spin = minf(_spin + delta, 1.0) if Input.is_action_pressed("attack") else 0.0
+		if _spin < float(d["spin"]):
+			return
 	var fire := Input.is_action_pressed("attack") if d.get("auto", false) else Input.is_action_just_pressed("attack")
 	if not fire or _fire_cd > 0.0:
 		return
@@ -622,6 +733,9 @@ func _combat(delta: float) -> void:
 		var fwd := -global_basis.z
 		GameWorld.instance.melee_hit(self, global_position + Vector3(0, 1.0, 0) + fwd * 0.9, float(d["range"]), float(d["dmg"]))
 		return
+	if d.has("proj"):
+		_fire_projectile(w, d)
+		return
 	if mag_ammo(w) <= 0:
 		if int(Game.ammo.get(w, 0)) > 0:
 			_reload()
@@ -630,7 +744,7 @@ func _combat(delta: float) -> void:
 		return
 	ammo_in_mag[w] = mag_ammo(w) - 1
 	Game.ammo[w] = maxi(0, int(Game.ammo.get(w, 0)) - 1)
-	Audio.play_at(String(d["sound"]), global_position, 0.0, randf_range(0.95, 1.05), 300.0)
+	Audio.play_at(String(d["sound"]), global_position, 0.0, float(d.get("pitch", 1.0)) * randf_range(0.95, 1.05), 300.0)
 	Effects.muzzle(self, Vector3(0.3, 1.4, -0.8))
 	var pellets := int(d.get("pellets", 1))
 	for k in pellets:
@@ -640,6 +754,66 @@ func _combat(delta: float) -> void:
 		dir = (dir + Vector3(randf_range(-spread, spread), randf_range(-spread, spread), randf_range(-spread, spread))).normalized()
 		GameWorld.instance.shoot(self, from + dir * 1.5, dir, float(d["range"]), float(d["dmg"]))
 	GameWorld.instance.report_crime("gunshot", global_position, 0.6)
+
+## rockets, launcher grenades, thrown grenades, C4 and mines
+func _fire_projectile(w: String, d: Dictionary) -> void:
+	if d.has("mag"):
+		if mag_ammo(w) <= 0:
+			if int(Game.ammo.get(w, 0)) > 0:
+				_reload()
+			else:
+				Audio.play_at("empty_click", global_position, -4.0)
+			return
+		ammo_in_mag[w] = mag_ammo(w) - 1
+	elif int(Game.ammo.get(w, 0)) <= 0:
+		Audio.play_at("empty_click", global_position, -4.0)
+		return
+	Game.ammo[w] = maxi(0, int(Game.ammo.get(w, 0)) - 1)
+	var kind := String(d["proj"])
+	var fwd := -camera.global_basis.z
+	var hand := global_position + Vector3(0, 1.45, 0) - global_basis.z * 0.55 + global_basis.x * 0.25
+	var target := _crosshair_point(400.0)
+	var aim_dir := (target - hand).normalized()
+	var vel := Vector3.ZERO
+	match kind:
+		"rocket":
+			vel = aim_dir * 60.0
+			Effects.muzzle(self, Vector3(0.3, 1.45, -1.0))
+			Effects.dust(get_tree(), global_position + global_basis.z * 1.2 + Vector3(0, 1.3, 0))
+		"grenade_l":
+			vel = aim_dir * 34.0 + Vector3(0, 2.5, 0)
+			Effects.muzzle(self, Vector3(0.3, 1.4, -0.8))
+		"mine":
+			hand = global_position - global_basis.z * 0.9
+		_:
+			# throw: a lob that lands where the crosshair points (up to 40 m away)
+			var to := target - hand
+			var flat := Vector2(to.x, to.z)
+			if flat.length() > 40.0:
+				var k := 40.0 / flat.length()
+				to = Vector3(to.x * k, clampf(to.y, -10.0, 8.0), to.z * k)
+			var tt := clampf(flat.length() / 15.0, 0.35, 1.5)
+			vel = to / tt - Vector3(0, -9.8, 0) * 0.5 * tt
+			body.play("punch", 0.05)
+			body.anim.seek(0.0)
+			body.current = "punch"
+	if d.has("sound"):
+		Audio.play_at(String(d["sound"]), global_position, 0.0, randf_range(0.95, 1.05), 350.0)
+	else:
+		Audio.play_at("punch", global_position, -14.0, 1.4)
+	GameWorld.instance.projectiles.launch(kind, hand, vel, self, rpg_lock if kind == "rocket" and rpg_locked() else null)
+	if kind in ["rocket", "grenade_l"]:
+		GameWorld.instance.report_crime("gunshot", global_position, 0.8)
+		shake(0.25)
+
+## where the crosshair points: the first thing hit along the camera ray (or a point far ahead)
+func _crosshair_point(dist: float) -> Vector3:
+	var from := camera.global_position
+	var dir := -camera.global_basis.z
+	var q := PhysicsRayQueryParameters3D.create(from + dir * 1.5, from + dir * dist, Layers.WORLD | Layers.VEHICLE | Layers.PED | Layers.PROP)
+	q.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return (hit["position"] as Vector3) if not hit.is_empty() else from + dir * dist
 
 func take_damage(amount: float, _from: Variant) -> void:
 	if dead or amount <= 0.0:
@@ -664,6 +838,8 @@ func _die() -> void:
 	dead = true
 	if vehicle:
 		exit_vehicle(true)
+	if train_car != null:
+		leave_train(global_position, yaw)
 	body.play("dead", 0.2)
 	body.rotation.x = -PI * 0.5
 	body.position.y = 0.25

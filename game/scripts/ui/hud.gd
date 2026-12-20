@@ -319,7 +319,15 @@ func _process(delta: float) -> void:
 	weather_l.text = world.sky.weather_name()
 	var w := Game.current_weapon
 	var wd: Dictionary = Weapons.DATA[w]
-	weapon_l.text = String(wd["name"]) + ("" if not wd.has("mag") else "   %d / %d" % [pl.mag_ammo(w), int(Game.ammo.get(w, 0))])
+	if Weapons.is_item(w):
+		weapon_l.text = "%s  ×%d" % [wd["name"], int(Game.ammo.get(w, 0))]
+	else:
+		weapon_l.text = String(wd["name"]) + ("" if not wd.has("mag") else "   %d / %d" % [pl.mag_ammo(w), int(Game.ammo.get(w, 0))])
+	var c4n := world.projectiles.c4_count() if world.projectiles else 0
+	if c4n > 0:
+		weapon_l.text += "\nЗаложено C4: %d — [%s] взорвать" % [c4n, Settings.binding_text("detonate")]
+	if pl.rpg_lock != null:
+		weapon_l.text += "\n" + ("🎯 ЦЕЛЬ ЗАХВАЧЕНА" if pl.rpg_locked() else "Захват цели…")
 	weapon_l.visible = pl.vehicle == null
 	var flashing := world.police.flashing() and fmod(Time.get_ticks_msec() / 1000.0, 0.6) < 0.3
 	var st := "%d%s" % [Game.wanted, "f" if flashing else ""]
@@ -352,6 +360,8 @@ func _process(delta: float) -> void:
 	# always on with a firearm in hand; brighter while aiming
 	crosshair.visible = pl.is_armed() and not pl.cutscene and not menu_open()
 	crosshair.modulate.a = 1.0 if pl.aiming else 0.75
+	if pl.rpg_lock != null or _lock_drawn:
+		crosshair.queue_redraw()
 	var gap := 4.0 if pl.aiming else 7.0
 	if absf(gap - _xhair_gap) > 0.05:
 		_xhair_gap = lerpf(_xhair_gap, gap, 0.35)
@@ -505,7 +515,20 @@ func big_message(text: String, color := Color.WHITE, duration := 3.0) -> void:
 	_big_t = duration
 
 var _xhair_gap := 7.0
+var _lock_drawn := false
 func _draw_crosshair() -> void:
+	# RPG lock-on: a box around the target, red once it is locked
+	_lock_drawn = false
+	var pl := world.player if world else null
+	if pl and pl.rpg_lock != null and is_instance_valid(pl.rpg_lock) and pl.camera:
+		var wp: Vector3 = pl.rpg_lock.global_position + Vector3(0, 1.2, 0)
+		if not pl.camera.is_position_behind(wp):
+			var sp := pl.camera.unproject_position(wp) - crosshair.get_global_rect().position
+			var locked := pl.rpg_locked()
+			var r := 26.0 if locked else 34.0
+			var c := Color(1.0, 0.15, 0.1, 0.95) if locked else Color(1.0, 0.85, 0.2, 0.85)
+			crosshair.draw_rect(Rect2(sp - Vector2(r, r), Vector2(r, r) * 2.0), c, false, 2.5)
+			_lock_drawn = true
 	var g := _xhair_gap
 	var l := 9.0
 	for pass_i in 2:

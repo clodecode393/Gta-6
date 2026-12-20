@@ -48,10 +48,14 @@ func build(g: WorldGen) -> void:
 	gen = g
 	progress.emit(0.30, "Рельеф острова...")
 	await get_tree().process_frame
+	var t0 := Time.get_ticks_msec()
 	_build_height_texture()
 	_build_terrain_collision()
+	var t1 := Time.get_ticks_msec()
 	_build_world_shell()
+	var t2 := Time.get_ticks_msec()
 	await _build_terrain()
+	print("[world] terrain collision %d ms, ground shell %d ms (%d boxes), terrain meshes %d ms" % [t1 - t0, t2 - t1, shell_boxes, Time.get_ticks_msec() - t2])
 	progress.emit(0.50, "Улицы и кварталы...")
 	await get_tree().process_frame
 	await _build_city_chunks()
@@ -180,6 +184,11 @@ func _terrain_color(x: float, z: float, h: float) -> Color:
 		c = Color(0.7, 0, 0, 0.6) if f < 2.0 else Color(1, 0, 0, 0.1)
 	elif d == WorldGen.D.PORT or d == WorldGen.D.AIRPORT:
 		c = Color(0.6, 0, 0, 0.5)
+	elif d == WorldGen.D.DESERT or d == WorldGen.D.TOWN:
+		# sand with dusty patches, bare rock up the mesas
+		var dust := 0.25 + 0.2 * gen.noise_det.get_noise_2d(x * 0.05, z * 0.05)
+		var rk2 := smoothstep(14.0, 24.0, h)
+		c = Color(0.0, 1.0 - dust - rk2, rk2, dust)
 	if absf(x - WorldGen.RIVER_X) < 62.0:
 		c = Color(0.2, 0.3, 0.4, 0.4)
 	if h < -0.5:
@@ -199,55 +208,77 @@ func _build_terrain() -> void:
 	var root := Node3D.new()
 	root.name = "Terrain"
 	add_child(root)
+	var keys: Array[Vector2i] = []
 	for cz in n:
 		for cx in n:
-			var i0 := cx * per
-			var j0 := cz * per
 			var maxh := -100.0
-			for j in range(j0, j0 + per + 1, 5):
-				for i in range(i0, i0 + per + 1, 5):
+			for j in range(cz * per, cz * per + per + 1, 5):
+				for i in range(cx * per, cx * per + per + 1, 5):
 					maxh = maxf(maxh, gen.height[mini(j, WorldGen.HM_N - 1) * WorldGen.HM_N + mini(i, WorldGen.HM_N - 1)])
-			if maxh < -2.0:
-				continue
-			var origin := Vector3(-WorldGen.HALF + i0 * WorldGen.HM_STEP, 0, -WorldGen.HALF + j0 * WorldGen.HM_STEP)
-			for lod in [0, 1]:
-				var step := 1 if lod == 0 else 5
-				var cnt := per / step
-				var hs := PackedFloat32Array()
-				var ns := PackedVector3Array()
-				var cs := PackedColorArray()
-				hs.resize((cnt + 1) * (cnt + 1))
-				ns.resize(hs.size())
-				cs.resize(hs.size())
-				for j in cnt + 1:
-					for i in cnt + 1:
-						var gi := mini(i0 + i * step, WorldGen.HM_N - 1)
-						var gj := mini(j0 + j * step, WorldGen.HM_N - 1)
-						var x := -WorldGen.HALF + gi * WorldGen.HM_STEP
-						var z := -WorldGen.HALF + gj * WorldGen.HM_STEP
-						var h := gen.height[gj * WorldGen.HM_N + gi]
-						if _terrain_lowered(x, z):
-							h -= 0.35
-						var k := j * (cnt + 1) + i
-						hs[k] = h
-						ns[k] = gen.normal_at(x, z)
-						cs[k] = _terrain_color(x, z, h)
-				var mb := MeshBuilder.new()
-				mb.add_grid(0.0, 0.0, WorldGen.HM_STEP * step, cnt, cnt, hs, ns, cs)
-				var mi := MeshInstance3D.new()
-				mi.mesh = mb.commit(null, mat)
-				mi.position = origin
-				# UVs from add_grid are local; terrain shader uses world position so that's fine
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if lod == 1 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-				root.add_child(mi)
-				if lod == 0:
-					terrain_lod0.append(mi)
-				else:
-					mi.visibility_range_end = 9000.0
-					terrain_lod1.append(mi)
-		if cz % 4 == 3:
-			progress.emit(0.30 + 0.2 * float(cz) / n, "Рельеф острова...")
-			await get_tree().process_frame
+			if maxh >= -2.0:
+				keys.append(Vector2i(cx, cz))
+	# the vertex data of every chunk is computed on all CPU cores; meshes are made on this thread
+	var results: Array = []
+	for k in keys:
+		results.append([])
+	var task := WorkerThreadPool.add_group_task(_terrain_chunk_job.bind(keys, results, per), keys.size(), -1, true, "terrain")
+	while not WorkerThreadPool.is_group_task_completed(task):
+		progress.emit(0.30 + 0.2 * float(WorkerThreadPool.get_group_processed_element_count(task)) / maxf(keys.size(), 1.0), "Рельеф острова...")
+		await get_tree().process_frame
+	WorkerThreadPool.wait_for_group_task_completion(task)
+	for idx in keys.size():
+		var res: Array = results[idx]
+		for lod in [0, 1]:
+			var mb: MeshBuilder = res[lod]
+			var mi := MeshInstance3D.new()
+			mi.mesh = mb.commit(null, mat)
+			mi.position = res[2]
+			# UVs from add_grid are local; terrain shader uses world position so that's fine
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if lod == 1 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			root.add_child(mi)
+			if lod == 0:
+				terrain_lod0.append(mi)
+			else:
+				mi.visibility_range_end = 9000.0
+				terrain_lod1.append(mi)
+
+## one terrain chunk (both LODs) -> results[idx] = [MeshBuilder lod0, MeshBuilder lod1, origin]; runs on worker threads
+func _terrain_chunk_job(idx: int, keys: Array[Vector2i], results: Array, per: int) -> void:
+	var N := WorldGen.HM_N
+	var i0 := keys[idx].x * per
+	var j0 := keys[idx].y * per
+	var out: Array = results[idx]
+	for lod in [0, 1]:
+		var step := 1 if lod == 0 else 5
+		var cnt := per / step
+		var hs := PackedFloat32Array()
+		var ns := PackedVector3Array()
+		var cs := PackedColorArray()
+		hs.resize((cnt + 1) * (cnt + 1))
+		ns.resize(hs.size())
+		cs.resize(hs.size())
+		for j in cnt + 1:
+			for i in cnt + 1:
+				var gi := mini(i0 + i * step, N - 1)
+				var gj := mini(j0 + j * step, N - 1)
+				var x := -WorldGen.HALF + gi * WorldGen.HM_STEP
+				var z := -WorldGen.HALF + gj * WorldGen.HM_STEP
+				var h := gen.height[gj * N + gi]
+				# normal straight from the neighbouring samples (cheaper than four bilinear lookups)
+				var hl := gen.height[gj * N + maxi(gi - 1, 0)]
+				var hr := gen.height[gj * N + mini(gi + 1, N - 1)]
+				var hd := gen.height[maxi(gj - 1, 0) * N + gi]
+				var hu := gen.height[mini(gj + 1, N - 1) * N + gi]
+				if _terrain_lowered(x, z):
+					h -= 0.35
+				var k := j * (cnt + 1) + i
+				hs[k] = h
+				ns[k] = Vector3(hl - hr, 2.0 * WorldGen.HM_STEP, hd - hu).normalized()
+				cs[k] = _terrain_color(x, z, h)
+		var mb := MeshBuilder.new()
+		mb.add_grid(0.0, 0.0, WorldGen.HM_STEP * step, cnt, cnt, hs, ns, cs)
+		out.append(mb)
+	out.append(Vector3(-WorldGen.HALF + i0 * WorldGen.HM_STEP, 0, -WorldGen.HALF + j0 * WorldGen.HM_STEP))
 
 # ===================================================================== city chunks
 func _chunk_key(x: float, z: float) -> Vector2i:
@@ -600,6 +631,7 @@ func _ground_kind(cell: Dictionary) -> int:
 	match d:
 		WorldGen.D.SUBURBS, WorldGen.D.HILLS: return 2
 		WorldGen.D.PORT: return 4
+		WorldGen.D.TOWN: return 3
 		WorldGen.D.DOWNTOWN, WorldGen.D.BUSINESS: return 1
 	return 1 if String(cell["kind"]) == "special" else 2
 

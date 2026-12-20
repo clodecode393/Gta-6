@@ -15,9 +15,9 @@ const ICONS := {
 	"marina": ["boat", Color(0.45, 0.8, 1.0), "Яхт-клуб"], "hangar": ["heli", Color(0.7, 0.8, 1.0), "Ангар"],
 	"carwash": ["drop", Color(0.5, 0.8, 1.0), "Автомойка"], "taxi_co": ["taxi", Color(1.0, 0.85, 0.1), "Таксопарк"],
 	"tower": ["tower", Color(1.0, 0.8, 0.45), "Башня Кейна"], "jobcenter": ["briefcase", Color(0.6, 0.85, 1.0), "Биржа труда"],
-	"parking": ["P", Color(0.55, 0.7, 0.95), "Парковка"],
+	"parking": ["P", Color(0.55, 0.7, 0.95), "Парковка"], "station": ["train", Color(0.98, 0.82, 0.35), "Станция поезда"],
 }
-const LEGEND := ["hospital", "autoshop", "police", "gas", "store", "food", "jobcenter", "parking", "clothes", "guns", "dealer", "bank", "hotel", "property"]
+const LEGEND := ["hospital", "autoshop", "police", "gas", "store", "food", "jobcenter", "parking", "clothes", "guns", "dealer", "bank", "hotel", "property", "station"]
 var full_map := false
 var world: GameWorld
 var tex: Texture2D
@@ -172,8 +172,8 @@ func _draw() -> void:
 			_icon(_to_screen(police.heli.global_position, center, rot), "В", Color(0.4, 0.6, 1.0), 8.0)
 	# owned vehicles
 	for id in world.spawner.owned_spawned.keys():
-		var ov: Vehicle = world.spawner.owned_spawned[id]
-		if is_instance_valid(ov) and ov.driver == null:
+		var ov: Variant = world.spawner.owned_spawned[id]
+		if is_instance_valid(ov) and (ov as Vehicle).driver == null:
 			_icon(_to_screen(ov.global_position, center, rot), "М", Color(0.3, 0.8, 1.0), 7.0)
 	# waypoint
 	var wp: Vector3 = world.hud.waypoint
@@ -307,6 +307,11 @@ static func draw_symbol(ci: CanvasItem, kind: String, p: Vector2, s: float, c: C
 			ci.draw_rect(Rect2(p + Vector2(-0.9, -0.5) * s, Vector2(0.55, 0.5) * s), c)
 			ci.draw_line(p + Vector2(-0.9, 0.4) * s, p + Vector2(-0.9, 0.8) * s, c, maxf(0.14 * s, 1.0))
 			ci.draw_line(p + Vector2(0.9, 0.4) * s, p + Vector2(0.9, 0.8) * s, c, maxf(0.14 * s, 1.0))
+		"train":
+			ci.draw_colored_polygon(_pts(p, s, [Vector2(-0.6, -0.9), Vector2(0.6, -0.9), Vector2(0.7, 0.55), Vector2(-0.7, 0.55)]), c)
+			ci.draw_rect(Rect2(p + Vector2(-0.45, -0.7) * s, Vector2(0.9, 0.5) * s), bg)
+			ci.draw_line(p + Vector2(-0.55, 0.85) * s, p + Vector2(-0.85, 1.05) * s, c, maxf(0.18 * s, 1.0))
+			ci.draw_line(p + Vector2(0.55, 0.85) * s, p + Vector2(0.85, 1.05) * s, c, maxf(0.18 * s, 1.0))
 		"plane":
 			ci.draw_line(p + Vector2(0, -0.95) * s, p + Vector2(0, 0.95) * s, c, maxf(0.25 * s, 1.3))
 			ci.draw_colored_polygon(_pts(p, s, [Vector2(-0.95, 0.1), Vector2(0, -0.3), Vector2(0.95, 0.1), Vector2(0, 0.1)]), c)

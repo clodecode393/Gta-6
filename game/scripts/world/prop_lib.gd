@@ -11,6 +11,7 @@ const COLLIDE := {
 	"trash": ["cyl", 0.35, 1.0], "bus_stop": ["box", Vector3(4.0, 2.6, 1.6), 0.0], "mailbox": ["cyl", 0.2, 1.2],
 	"power_pole": ["cyl", 0.2, 9.0], "lifeguard": ["box", Vector3(3.0, 4.0, 3.0), 0.0], "rock": ["cyl", 1.2, 1.5],
 	"fountain": ["cyl", 4.0, 1.0], "cone": ["cyl", 0.2, 0.7], "barrel": ["cyl", 0.35, 1.0], "umbrella": ["cyl", 0.06, 2.4],
+	"cactus": ["cyl", 0.3, 3.5],
 }
 const BREAKABLE := ["lamp", "traffic_light", "hydrant", "bench", "trash", "mailbox", "cone", "barrel", "umbrella", "bus_stop", "power_pole"]
 
@@ -26,6 +27,12 @@ static func mesh(type: String) -> ArrayMesh:
 		"pine": _pine(mb, 1.0)
 		"palm": _palm(mb)
 		"bush": _bush(mb)
+		"cactus": _cactus(mb)
+		"dry_bush":
+			mb.col = Color(0.48, 0.40, 0.26)
+			mb.add_sphere(Vector3(0, 0.35, 0), Vector3(0.7, 0.4, 0.7), 6, 3)
+			mb.col = Color(0.40, 0.36, 0.22)
+			mb.add_sphere(Vector3(0.35, 0.3, 0.2), Vector3(0.45, 0.3, 0.45), 5, 3)
 		"hedge":
 			mb.col = Color(0.16, 0.32, 0.12, 0.0)
 			mb.add_box(Vector3(-2.0, 0, -0.5), Vector3(2.0, 1.2, 0.5))
@@ -93,6 +100,17 @@ static func mesh(type: String) -> ArrayMesh:
 	var m := mb.commit()
 	_meshes[type] = m
 	return m
+
+## saguaro: ribbed trunk with two arms
+static func _cactus(mb: MeshBuilder) -> void:
+	mb.col = Color(0.24, 0.42, 0.22)
+	mb.add_cylinder(Vector3.ZERO, Vector3(0, 3.6, 0), 0.32, 0.28, 8)
+	mb.add_sphere(Vector3(0, 3.6, 0), Vector3(0.28, 0.25, 0.28), 8, 4)
+	for side: float in [-1.0, 1.0]:
+		var y0 := 1.4 if side < 0.0 else 1.9
+		mb.add_cylinder(Vector3(0.2 * side, y0, 0), Vector3(0.75 * side, y0 + 0.1, 0), 0.17, 0.17, 6, false)
+		mb.add_cylinder(Vector3(0.75 * side, y0, 0), Vector3(0.75 * side, y0 + 1.3, 0), 0.18, 0.16, 6)
+		mb.add_sphere(Vector3(0.75 * side, y0 + 1.3, 0), Vector3(0.16, 0.14, 0.16), 6, 3)
 
 static func material(type: String) -> Material:
 	if type == "traffic_light":

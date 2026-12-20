@@ -311,10 +311,11 @@ func _events(pl: Player, delta: float) -> void:
 			elif thief.global_position.distance_to(pl.global_position) > 200.0:
 				_end_event("Вор скрылся")
 		"chase":
-			var crook: Vehicle = event["crook"]
-			if not is_instance_valid(crook):
+			var crook_v: Variant = event["crook"]
+			if not is_instance_valid(crook_v):
 				_end_event("")
 				return
+			var crook: Vehicle = crook_v
 			event["marker"] = [crook.global_position, Color(1, 0.3, 0.3), "!", "Преступник"]
 			if crook.health <= 0.0 or crook.ai == null or (crook.linear_velocity.length() < 1.0 and crook.health < crook.max_health * 0.5):
 				Game.add_money(500, "Помощь полиции")

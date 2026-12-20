@@ -68,6 +68,10 @@ func _ready() -> void:
 		"carwater": await _car_water()
 		"shell": await _shell_test()
 		"mapshot": await _map_shot()
+		"westshots": await _west_shots()
+		"train": await _train_test()
+		"weapons": await _weapons_test()
+		"trainshots": await _train_shots()
 	print("==== AUTOTEST RESULTS ====")
 	var fails := 0
 	for r in results:
@@ -2234,7 +2238,9 @@ func _hyper() -> void:
 					int(Performance.get_monitor(Performance.PHYSICS_3D_ACTIVE_OBJECTS)), v.health])
 		Input.action_release("move_forward")
 		print("HYPER %s done: max %.0f km/h, worst clearance %.1f m, %d frames under ground %s" % [name, vmax * 3.6, worst, under, bad])
-		_check("hyper_" + name, bad == "" and under == 0, "max %.0f km/h, worst clearance %.1f, under %d %s" % [vmax * 3.6, worst, under, bad])
+		# crashing into traffic at 1000 km/h is allowed (the car may blow up); going under the ground,
+		# leaving the world or a broken (NaN) position is not
+		_check("hyper_" + name, bad != "NaN" and under == 0, "max %.0f km/h, worst clearance %.1f, under %d %s" % [vmax * 3.6, worst, under, bad])
 		if is_instance_valid(v) and pl.vehicle == v:
 			pl.exit_vehicle(true)
 		await _secs(0.2)
@@ -2471,3 +2477,327 @@ func _map_shot() -> void:
 	if img:
 		img.save_png(shots + "worldmap.png")
 		print("MAPSHOT saved %dx%d" % [img.get_width(), img.get_height()])
+
+
+## views of the new west: the town, the desert and a mesa, the west beach, the sea floor at the edge
+func _west_shots() -> void:
+	Game.time_hours = 11.0
+	var views := [["town", Vector3(-3780, 0, 60), 1.2, -0.05], ["town_avenue", Vector3(-3500, 0, 8), 1.5708, -0.02],
+		["desert_road", Vector3(-3720, 0, -700), 0.0, -0.04], ["mesa", Vector3(-3500, 0, -2150), 0.9, 0.02],
+		["west_beach", Vector3(-4330, 0, 500), 1.5708, -0.1], ["dunes", Vector3(-3950, 0, -600), 2.4, -0.06],
+		["old_west_edge", Vector3(-2990, 0, 240), 1.5708, -0.03], ["port_sea", Vector3(600, 0, 2640), 3.1416, -0.12]]
+	for v in views:
+		var p: Vector3 = v[1]
+		p.y = w.gen.height_at(p.x, p.z) + 1.0
+		w.teleport(p, float(v[2]))
+		w.player.yaw = float(v[2])
+		w.player.pitch = float(v[3])
+		await _secs(3.0)
+		await _shot("west_" + String(v[0]))
+		print("SHOT %s at %s district %s" % [v[0], str(p.round()), WorldGen.DISTRICT_NAMES[WorldGen.district_at(p.x, p.z)]])
+
+
+## the railway: climb the stairs from the street, wait for a train on the platform, ride it to the next
+## station and get off there; screenshots of the viaduct, a station and a train
+func _train_test() -> void:
+	var rw := w.railway
+	var pl := w.player
+	print("TRAIN cycle %.0f s, stations %s" % [rw.cycle, str(rw._xs)])
+	# 1) the stairs: from the sidewalk at the foot of the south stairs of Даунтаун up to the platform
+	var cx: float = rw._xs[1]
+	var foot := cx + 27.0 + (Railway.PLAT_TOP - (w.gen.height_at(cx + 40.0, 10.0) + 0.15)) / tan(Railway.STAIR_SLOPE)
+	w.teleport(Vector3(foot + 2.0, w.gen.height_at(foot, 9.8) + 0.3, 9.8), PI * 0.5)
+	pl.yaw = PI * 0.5   # facing -x (west), up the stairs
+	await _secs(1.0)
+	Input.action_press("move_forward")
+	var t := 0.0
+	while t < 12.0 and pl.global_position.y < Railway.PLAT_TOP - 0.3:
+		await get_tree().physics_frame
+		t += 1.0 / 60.0
+	await _secs(0.4)
+	Input.action_release("move_forward")
+	print("TRAIN stairs: y %.2f (platform %.2f) after %.1f s at %s" % [pl.global_position.y, Railway.PLAT_TOP, t, str(pl.global_position.round())])
+	_check("train_stairs_climb", pl.global_position.y > Railway.PLAT_TOP - 0.5, "y %.1f" % pl.global_position.y)
+	# 2) on the south platform: the prompt offers to wait, waiting brings the train
+	w.teleport(Vector3(cx, Railway.PLAT_TOP + 0.3, 6.0), 0.0)
+	await _secs(1.0)
+	var pr := rw.prompt_text()
+	print("TRAIN prompt: " + pr)
+	if pr.begins_with("Поезд через"):
+		await rw.interact()
+		await _secs(1.0)
+		pr = rw.prompt_text()
+		print("TRAIN after waiting: " + pr)
+	_check("train_arrives", pr.begins_with("Сесть"), pr)
+	await _shot("train_station")
+	# 3) board, ride to the next station, get off
+	rw.interact()
+	await _secs(0.5)
+	_check("train_board", rw.riding() and pl.train_car != null, "")
+	var from_x := pl.global_position.x
+	var t2 := 0.0
+	var vmax := 0.0
+	var tr: Dictionary = rw._ride.get("train", {})
+	while t2 < 200.0 and rw.riding():
+		await _secs(0.5)
+		t2 += 0.5
+		vmax = maxf(vmax, absf(float(tr.get("v", 0.0))))
+		if int(tr.get("stop", -1)) >= 0 and int(tr["stop"]) != 1 and t2 > 5.0:
+			if t2 < 60.0 or int(t2 * 2) % 20 == 0:
+				pass
+			print("TRAIN at station %s after %.0f s, top speed %.0f km/h" % [rw._names[int(tr["stop"])], t2, vmax * 3.6])
+			await _shot("train_ride")
+			rw.interact()
+			break
+	await _secs(1.0)
+	var at := pl.global_position
+	print("TRAIN got off at %s (from x %.0f), riding %s" % [str(at.round()), from_x, str(rw.riding())])
+	_check("train_ride_next_station", not rw.riding() and absf(at.x - from_x) > 800.0 and at.y > Railway.PLAT_TOP - 0.5, "at %s" % str(at.round()))
+	# 4) walk down the stairs to the street
+	await _secs(1.0)
+	_check("train_player_on_platform", rw._platform_of(pl.global_position).size() == 2, str(pl.global_position.round()))
+	# views
+	Game.time_hours = 20.5
+	w.teleport(Vector3(-600.0, w.gen.height_at(-600.0, 30.0) + 0.3, 30.0), PI * 0.75)
+	pl.pitch = 0.25
+	await _secs(3.0)
+	await _shot("train_viaduct_night")
+	Game.time_hours = 12.0
+	w.teleport(Vector3(-860.0, 5.0, 40.0), PI * 0.8)
+	pl.pitch = 0.2
+	await _secs(3.0)
+	await _shot("train_bridge")
+
+
+## point the camera (and so the crosshair) at a world point
+func _aim_at(target: Vector3) -> void:
+	var pl := w.player
+	for i in 3:
+		var from := pl.camera.global_position
+		var d := target - from
+		pl.yaw = atan2(-d.x, -d.z)
+		pl.pitch = clampf(atan2(d.y, Vector2(d.x, d.z).length()), -1.2, 0.85)
+		await get_tree().process_frame
+		await get_tree().process_frame
+
+func _fire_once() -> void:
+	Input.action_press("attack")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("attack")
+
+## the new arsenal: RPG brings down a helicopter (lock-on), grenade launcher, thrown grenades, molotov,
+## C4 detonated with one button, a proximity mine under a car, sniper rifle, minigun spin-up, smoke cover
+func _weapons_test() -> void:
+	var pl := w.player
+	w.god_mode = true
+	var base := w.gen.nearest_road_point(Vector3(-150, 5, 410))
+	var p0: Vector3 = base[2]
+	var dir := w.gen.edge_dir(int(base[0]), w.gen.edges[int(base[0])]["a"])
+	w.teleport(p0 + Vector3(0, 0.3, 0), atan2(-dir.x, -dir.z))
+	await _secs(1.0)
+	w.cheats.give_all_weapons()
+	_check("weapons_all_given", Game.weapons.has("rpg") and Game.weapons.has("c4") and int(Game.ammo.get("grenade", 0)) > 0, "%d weapons" % Game.weapons.size())
+	# 1) RPG vs a helicopter hovering 45 m up, 120 m ahead
+	var hp := p0 + dir * 120.0 + Vector3(0, 45.0, 0)
+	var heli := w.spawner.spawn("police_heli", hp, 0.0, Vehicle.Mode.DRIVEN)
+	heli.freeze = true
+	await _secs(0.5)
+	Game.current_weapon = "rpg"
+	pl._update_weapon_mesh()
+	await _aim_at(heli.global_position + Vector3(0, 1.0, 0))
+	Input.action_press("aim")
+	await _secs(1.0)
+	var locked := pl.rpg_locked()
+	await _aim_at(heli.global_position + Vector3(6.0, 8.0, 0))   # aim off the target: the lock must steer the rocket in
+	await _fire_once()
+	await _secs(4.0)
+	Input.action_release("aim")
+	print("WEAPONS rpg: locked %s, heli health %.0f" % [str(locked), heli.health if is_instance_valid(heli) else -1.0])
+	_check("weapons_rpg_lock", locked, "")
+	_check("weapons_rpg_heli_down", not is_instance_valid(heli) or heli.health <= 0.0, "heli health %.0f" % (heli.health if is_instance_valid(heli) else -1.0))
+	if is_instance_valid(heli):
+		heli.queue_free()
+	# 2) grenade launcher at a parked car 25 m ahead
+	var cp := p0 + dir * 25.0
+	var car := w.spawner.spawn("mirado", cp + Vector3(0, 0.6, 0), 0.0, Vehicle.Mode.DRIVEN)
+	await _secs(1.0)
+	var h0 := car.health
+	Game.current_weapon = "glauncher"
+	pl._update_weapon_mesh()
+	Input.action_press("aim")
+	await _aim_at(car.global_position + Vector3(0, 0.5, 0))
+	for k in 3:
+		await _aim_at(car.global_position + Vector3(0, 0.5, 0))
+		await _fire_once()
+		await _secs(1.2)
+	Input.action_release("aim")
+	await _secs(1.5)
+	print("WEAPONS launcher: car health %.0f -> %.0f" % [h0, car.health if is_instance_valid(car) else -1.0])
+	_check("weapons_launcher_car", not is_instance_valid(car) or car.health < h0 - 300.0, "health %.0f" % (car.health if is_instance_valid(car) else -1.0))
+	if is_instance_valid(car):
+		car.queue_free()
+	# 3) frag grenade into a group of people 14 m ahead
+	var gp := p0 + dir * 14.0 + Vector3(-dir.z, 0, dir.x) * 4.0
+	var victims := []
+	for k in 4:
+		victims.append(w.peds.spawn_npc(gp + Vector3(randf_range(-1.5, 1.5), 0.2, randf_range(-1.5, 1.5)), Humanoid.random_look(RandomNumberGenerator.new(), 0.5), "test"))
+	await _secs(0.5)
+	Game.current_weapon = "grenade"
+	pl._update_weapon_mesh()
+	await _aim_at(gp)
+	await _fire_once()
+	await _secs(4.5)
+	var hurt := 0
+	for v in victims:
+		if not is_instance_valid(v) or not (v as Ped).is_alive() or (v as Ped).state == Ped.S.KNOCKED or (v as Ped).health < 100.0:
+			hurt += 1
+	print("WEAPONS grenade: %d/4 hurt" % hurt)
+	_check("weapons_grenade", hurt >= 3, "%d of 4 people hit" % hurt)
+	# 4) molotov: a fire burns for a while
+	Game.current_weapon = "molotov"
+	pl._update_weapon_mesh()
+	await _aim_at(p0 + dir * 12.0)
+	await _fire_once()
+	await _secs(2.0)
+	_check("weapons_molotov_fire", w.projectiles.fires.size() > 0, "%d fires" % w.projectiles.fires.size())
+	# 5) C4 thrown onto a car, then one button
+	var car2 := w.spawner.spawn("mirado", p0 + dir * 9.0 + Vector3(0, 0.6, 0), 0.0, Vehicle.Mode.DRIVEN)
+	await _secs(1.0)
+	Game.current_weapon = "c4"
+	pl._update_weapon_mesh()
+	await _aim_at(car2.global_position + Vector3(0, 1.4, 0))
+	await _fire_once()
+	await _secs(1.2)
+	var stuck := w.projectiles.c4_count()
+	var ev := InputEventAction.new()
+	ev.action = "detonate"
+	ev.pressed = true
+	Input.parse_input_event(ev)
+	await _secs(1.0)
+	print("WEAPONS c4: %d placed, car health %.0f, left %d" % [stuck, car2.health if is_instance_valid(car2) else -1.0, w.projectiles.c4_count()])
+	_check("weapons_c4_detonate", stuck == 1 and w.projectiles.c4_count() == 0 and (not is_instance_valid(car2) or car2.health <= 0.0), "placed %d" % stuck)
+	if is_instance_valid(car2):
+		car2.queue_free()
+	# 6) proximity mine: a car rolls over it
+	# in the empty desert: on a city street the first passer-by sets the mine off (as it should)
+	var dp := Vector3(-3520.0, 0, -760.0)
+	dp.y = w.gen.height_at(dp.x, dp.z) + 0.3
+	w.teleport(dp, atan2(-dir.x, -dir.z))
+	await _secs(1.0)
+	Game.current_weapon = "mine"
+	pl._update_weapon_mesh()
+	await _fire_once()
+	await _secs(0.3)
+	var mine_pos: Vector3 = w.projectiles.list[w.projectiles.list.size() - 1]["pos"]
+	w.teleport(mine_pos - dir * 30.0 + Vector3(-dir.z, 0, dir.x) * 8.0 + Vector3(0, 0.3, 0), pl.yaw)
+	await _secs(2.5)
+	# a car rolls over the mine from behind (not through the molotov fire ahead)
+	var car3 := w.spawner.spawn("mirado", mine_pos - dir * 14.0 + Vector3(0, 0.6, 0), atan2(-dir.x, -dir.z), Vehicle.Mode.DRIVEN)
+	await _secs(0.5)
+	for k in 200:
+		var still := false
+		for pj in w.projectiles.list:
+			if pj["kind"] == "mine":
+				still = true
+		if not still or not is_instance_valid(car3):
+			break
+		car3.linear_velocity = Vector3(dir.x * 8.0, car3.linear_velocity.y, dir.z * 8.0)
+		await get_tree().physics_frame
+	await _secs(1.0)
+	var mines_left := 0
+	for pj in w.projectiles.list:
+		if pj["kind"] == "mine":
+			mines_left += 1
+	print("WEAPONS mine: car health %.0f, mines left %d" % [car3.health if is_instance_valid(car3) else -1.0, mines_left])
+	_check("weapons_mine", mines_left == 0 and (not is_instance_valid(car3) or car3.health < 1000.0), "car health %.0f" % (car3.health if is_instance_valid(car3) else -1.0))
+	if is_instance_valid(car3):
+		car3.queue_free()
+	# 7) sniper rifle: one shot at 200 m
+	w.teleport(p0 + Vector3(0, 0.3, 0), atan2(-dir.x, -dir.z))
+	await _secs(0.8)
+	var far := w.peds.spawn_npc(p0 + dir * 200.0 + Vector3(0, 0.2, 0), Humanoid.random_look(RandomNumberGenerator.new(), 0.5), "test")
+	far.state = Ped.S.IDLE
+	await _secs(0.5)
+	Game.current_weapon = "sniper"
+	pl._update_weapon_mesh()
+	Input.action_press("aim")
+	await _secs(0.6)
+	await _aim_at(far.global_position + Vector3(0, 1.3, 0))
+	# nothing in the line of fire (traffic drives along this street)
+	for vn in get_tree().get_nodes_in_group("vehicles"):
+		var vp := (vn as Node3D).global_position
+		var on_line := Geometry3D.get_closest_point_to_segment(vp, pl.global_position, far.global_position)
+		if vp.distance_to(on_line) < 6.0:
+			(vn as Node3D).queue_free()
+	await get_tree().physics_frame
+	await _aim_at(far.global_position + Vector3(0, 1.3, 0))
+	var sq := PhysicsRayQueryParameters3D.create(pl.camera.global_position, pl.camera.global_position - pl.camera.global_basis.z * 260.0, Layers.WORLD | Layers.VEHICLE | Layers.PED | Layers.PROP)
+	sq.exclude = [pl.get_rid()]
+	var sh := w.get_world_3d().direct_space_state.intersect_ray(sq)
+	print("WEAPONS sniper ray hits %s at %s (ped at %s)" % [str(sh.get("collider")), str((sh.get("position", Vector3.ZERO) as Vector3).round()), str(far.global_position.round())])
+	await _fire_once()
+	await _secs(0.5)
+	Input.action_release("aim")
+	_check("weapons_sniper", not far.is_alive(), "ped at 200 m health %.0f" % far.health)
+	# 8) minigun: no shot before the barrels spin up, then a stream
+	Game.current_weapon = "minigun"
+	pl._update_weapon_mesh()
+	var a0 := int(Game.ammo.get("minigun", 0))
+	Input.action_press("attack")
+	await _secs(0.3)
+	var a1 := int(Game.ammo.get("minigun", 0))
+	await _secs(1.0)
+	Input.action_release("attack")
+	var a2 := int(Game.ammo.get("minigun", 0))
+	print("WEAPONS minigun: %d -> %d (0.3 s) -> %d (1.3 s)" % [a0, a1, a2])
+	_check("weapons_minigun_spin", a1 == a0 and a0 - a2 >= 8, "%d rounds after spin-up" % (a0 - a2))
+	# 9) smoke screen hides the player
+	Game.current_weapon = "smoke"
+	pl._update_weapon_mesh()
+	await _aim_at(pl.global_position + Vector3(0, 0.5, 0) - pl.global_basis.z * 3.0)
+	await _fire_once()
+	await _secs(3.0)
+	_check("weapons_smoke_cover", w.projectiles.in_smoke(pl.global_position), "")
+	Game.set_wanted(0)
+	w.god_mode = false
+	Game.current_weapon = "fists"
+	pl._update_weapon_mesh()
+
+
+## put train 0 at about x (searching its timetable) so a shot shows it passing
+func _train_to(x: float) -> void:
+	var rw := w.railway
+	var off: float = rw.trains[0]["offset"]
+	var best := 0.0
+	var bd := 1e9
+	var t := 0.0
+	while t < rw.cycle:
+		var st := rw.state_at(t + off)
+		if absf(float(st[0]) - x) < bd and absf(float(st[1])) > 10.0:
+			bd = absf(float(st[0]) - x)
+			best = t
+		t += 0.5
+	rw.clock = best
+	rw._physics_process(0.0)
+
+func _train_shots() -> void:
+	var pl := w.player
+	var views := [["street_under", Vector3(-300, 0, 13.5), PI * 0.5, 0.32, 12.0, -400.0],
+		["side_train", Vector3(-640, 0, 70), 0.0, 0.12, 12.0, -600.0],
+		["river_bridge", Vector3(-760, 0, 85), 0.55, 0.16, 12.0, -900.0],
+		["station_night", Vector3(260, 0, 16), PI * 0.5, 0.2, 21.0, 2000.0],
+		["desert_line", Vector3(-3250, 0, 60), 0.35, 0.1, 17.0, -3250.0]]
+	for v in views:
+		Game.time_hours = float(v[4])
+		var p: Vector3 = v[1]
+		p.y = w.gen.height_at(p.x, p.z) + 0.3
+		w.teleport(p, float(v[2]))
+		pl.yaw = float(v[2])
+		pl.pitch = float(v[3])
+		_train_to(float(v[5]))
+		await _secs(2.5)
+		pl.yaw = float(v[2])
+		pl.pitch = float(v[3])
+		await _secs(0.5)
+		await _shot("trainview_" + String(v[0]))

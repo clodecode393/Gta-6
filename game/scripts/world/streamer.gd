@@ -216,8 +216,8 @@ func _gen_props(key: Vector2i) -> Dictionary:
 
 func _edge_props(e: int, lists: Dictionary, lamps: Array, slots: Array, rng: RandomNumberGenerator) -> void:
 	var ed: Dictionary = gen.edges[e]
-	if ed["tunnel"]:
-		return
+	if ed["tunnel"] or gen.under_rail(e):
+		return   # under the railway the viaduct's columns, stairs and lights take the sidewalks
 	var a: Vector3 = gen.nodes[ed["a"]]
 	var b: Vector3 = gen.nodes[ed["b"]]
 	var dir := Vector3(b.x - a.x, 0, b.z - a.z).normalized()
@@ -343,7 +343,7 @@ func _forest(key: Vector2i) -> Array:
 			var x := x0 + (i + rng.randf()) * spacing
 			var z := z0 + (j + rng.randf()) * spacing
 			var dd := WorldGen.district_at(x, z)
-			if dd in [WorldGen.D.OCEAN, WorldGen.D.RIVER, WorldGen.D.BEACH, WorldGen.D.AIRPORT, WorldGen.D.PORT]:
+			if dd in [WorldGen.D.OCEAN, WorldGen.D.RIVER, WorldGen.D.BEACH, WorldGen.D.AIRPORT, WorldGen.D.PORT, WorldGen.D.TOWN]:
 				continue
 			var dens := 0.0
 			var type := "tree"
@@ -358,6 +358,11 @@ func _forest(key: Vector2i) -> Array:
 				WorldGen.D.HILLS, WorldGen.D.SUBURBS:
 					dens = 0.25
 					type = "tree"
+				WorldGen.D.DESERT:
+					# saguaro cacti, dry shrubs and boulders, sparse
+					dens = 0.09 + 0.06 * nz
+					var pick := rng.randf()
+					type = "cactus" if pick < 0.45 else ("dry_bush" if pick < 0.85 else "rock")
 				_:
 					dens = 0.0
 			if dens <= 0.0 or rng.randf() > dens:

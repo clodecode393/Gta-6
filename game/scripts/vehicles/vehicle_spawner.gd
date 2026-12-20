@@ -70,10 +70,11 @@ func _update_parked(c: Vector3) -> void:
 	var cam := get_viewport().get_camera_3d()
 	# despawn far ones
 	for k in parked.keys():
-		var v: Vehicle = parked[k]
-		if not is_instance_valid(v):
+		var v_v: Variant = parked[k]
+		if not is_instance_valid(v_v):
 			parked.erase(k)
 			continue
+		var v: Vehicle = v_v
 		if v.mode != Vehicle.Mode.PARKED:
 			parked.erase(k)
 			track_loose(v)
@@ -226,8 +227,9 @@ func spawn_owned(id: int, pos: Vector3, yaw: float) -> Vehicle:
 
 func save_owned_state() -> void:
 	for id in owned_spawned.keys():
-		var v: Vehicle = owned_spawned[id]
-		if is_instance_valid(v):
+		var ov2: Variant = owned_spawned[id]
+		if is_instance_valid(ov2):
+			var v: Vehicle = ov2
 			var d := Game.get_owned_vehicle(int(id))
 			if not d.is_empty():
 				d["health"] = maxf(v.health, 300.0)

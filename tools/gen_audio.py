@@ -176,6 +176,52 @@ def gen_combat():
     t = T(0.4); f = 3500 - 2500 * t / 0.4
     sfx("bullet_impact", norm(fade(hp(noise(len(t)), 2000) * np.exp(-t / 0.01) + 0.25 * np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / 0.12), 0.0005), 0.7))
 
+# ------------------------------------------------------------------ trains & heavy weapons
+def gen_rail_and_explosives():
+    rng = np.random.default_rng(77)
+    # train: low motor hum + rolling rumble + the clack of the rail joints (two axles per bogie), looped
+    d = 6.0; t = T(d); n = len(t)
+    hum = 0.35 * np.sin(2 * np.pi * 52 * t) + 0.18 * np.sin(2 * np.pi * 104 * t + 0.3) + 0.08 * np.sin(2 * np.pi * 156 * t)
+    roll = 0.9 * lp(brown(n, rng), 240) + 0.25 * bp(noise(n, rng), 300, 1400)
+    clack = np.zeros(n)
+    hit = bp(noise(int(0.05 * SR), rng), 500, 3500) * expdec(int(0.05 * SR), 0.009)
+    for k in range(12):
+        t0 = 0.5 * k
+        for dt in (0.0, 0.11, 0.33, 0.44):
+            i = int((t0 + dt) * SR)
+            if i + len(hit) < n: clack[i:i + len(hit)] += hit * (0.8 if dt in (0.0, 0.33) else 0.55)
+    x = hum + roll + 1.2 * clack
+    sfx("train_loop", norm(loopify(x, int(0.3 * SR)), 0.75))
+    # two-tone air horn
+    d = 1.6; t = T(d)
+    tone = sum(saw(f, t) * a for f, a in ((311, 0.5), (370, 0.45), (622, 0.12)))
+    env = np.minimum(1.0, t / 0.06) * np.minimum(1.0, (d - t) / 0.25)
+    sfx("train_horn", norm(fade(lp(tone, 2500) * env, 0.01, 0.2), 0.8))
+    # rocket launch: thump + long hissing roar
+    d = 1.4; t = T(d); n = len(t)
+    thump = np.sin(2 * np.pi * (70 + 60 * np.exp(-t / 0.05)) * t) * np.exp(-t / 0.08)
+    roar = bp(noise(n, rng), 400, 6000) * (np.minimum(1.0, t / 0.03) * np.exp(-t / 0.7))
+    sfx("rocket_launch", norm(np.tanh(fade(1.2 * thump + roar, 0.001, 0.2) * 1.5), 0.85))
+    # grenade launcher: hollow "thoonk"
+    d = 0.6; t = T(d); n = len(t)
+    x = np.sin(2 * np.pi * (140 * np.exp(-t / 0.08) + 60) * t) * np.exp(-t / 0.09) + 0.4 * lp(noise(n, rng), 1200) * np.exp(-t / 0.03)
+    sfx("grenade_launch", norm(fade(x, 0.0005, 0.08), 0.8))
+    # grenade / mine bounce and the remote detonator click-beep
+    d = 0.18; t = T(d)
+    sfx("grenade_bounce", norm(fade(damped(900, 0.01, d) + 0.6 * damped(1500, 0.006, d) + 0.3 * hp(noise(len(t), rng), 2000) * np.exp(-t / 0.004), 0.0005), 0.6))
+    d = 0.35; t = T(d)
+    beep = np.sin(2 * np.pi * 2200 * t) * (t < 0.08) + np.sin(2 * np.pi * 2900 * t) * ((t > 0.14) & (t < 0.22))
+    sfx("detonator", norm(fade(beep * 0.8 + 0.3 * damped(3000, 0.003, d), 0.002, 0.02), 0.6))
+    # minigun: buzzing rapid-fire loop
+    d = 2.0; t = T(d); n = len(t)
+    x = np.zeros(n)
+    shot = hp(noise(int(0.03 * SR), rng), 600) * expdec(int(0.03 * SR), 0.006)
+    for k in range(int(d / 0.025)):
+        i = int(k * 0.025 * SR)
+        if i + len(shot) < n: x[i:i + len(shot)] += shot * (0.8 + 0.2 * rng.random())
+    x += 0.3 * np.sin(2 * np.pi * 40 * t) + 0.2 * lp(noise(n, rng), 400)
+    sfx("gun_minigun", norm(np.tanh(loopify(x, int(0.05 * SR)) * 1.3), 0.8))
+
 # ------------------------------------------------------------------ foley
 def gen_foley():
     for i in range(4):
@@ -536,6 +582,6 @@ def gen_music():
         write(os.path.join(MUS, "menu_theme.ogg"), x, q=2)
 
 if __name__ == "__main__":
-    for fn in (gen_engines, gen_vehicle_misc, gen_combat, gen_foley, gen_ui, gen_ambience, gen_music):
+    for fn in (gen_engines, gen_vehicle_misc, gen_combat, gen_rail_and_explosives, gen_foley, gen_ui, gen_ambience, gen_music):
         print(fn.__name__, flush=True); fn()
     print("done")

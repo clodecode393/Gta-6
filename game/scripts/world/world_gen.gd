@@ -3,24 +3,32 @@ extends RefCounted
 ## Deterministic procedural layout of the San Mirado island: districts, terrain, road graph,
 ## city blocks, buildings, landmarks and points of interest. Pure data — no scene nodes.
 
-const VERSION := 7
+const VERSION := 9
 const GRID := 120.0
 const IMIN := -25
 const IMAX := 18
 const JMIN := -25
 const JMAX := 22
-const HALF := 3200.0
+const HALF := 5000.0
 const HM_STEP := 8.0
-const HM_N := 801
+const HM_N := 1251
 const CITY_Y := 4.0
 const SEA := 0.0
 const RIVER_X := -900.0
 const CHUNK := 256.0
 const LANE_W := 3.5
+## The west, added later: the desert «Аренас» with the town of Пуэбло-Секо. Everything there is generated
+## after the old city (roads, blocks, landmarks), so all that was already on the island keeps its place.
+const TOWN_I := Vector2i(-35, -29)
+const TOWN_J := Vector2i(-3, 4)
+const TOWN_RECT := Rect2(-4260.0, -420.0, 840.0, 960.0)
+## flat-topped rock mesas in the desert: [centre, radius, height]
+const MESAS := [[Vector2(-3700, -2300), 150.0, 40.0], [Vector2(-4120, -1300), 115.0, 30.0], [Vector2(-3420, -1050), 80.0, 24.0],
+	[Vector2(-3950, 2250), 150.0, 42.0], [Vector2(-3420, 2050), 95.0, 28.0], [Vector2(-4250, 900), 90.0, 26.0]]
 
-enum D {OCEAN, DOWNTOWN, BUSINESS, MIDTOWN, BEACH, HILLS, RUSTSIDE, SOUTHSIDE, PORT, AIRPORT, SUBURBS, MOUNTAINS, FARMLAND, RIVER}
+enum D {OCEAN, DOWNTOWN, BUSINESS, MIDTOWN, BEACH, HILLS, RUSTSIDE, SOUTHSIDE, PORT, AIRPORT, SUBURBS, MOUNTAINS, FARMLAND, RIVER, DESERT, TOWN}
 const DISTRICT_NAMES := ["Океан", "Даунтаун", "Деловой квартал", "Мидтаун", "Корал-Бич", "Эльдорадо-Хиллз", "Ржавый квартал",
-	"Саут-Сайд", "Порт Сан-Мирадо", "Аэропорт", "Палм-Вэлли", "Сьерра-Верде", "Северные фермы", "Река Мирадо"]
+	"Саут-Сайд", "Порт Сан-Мирадо", "Аэропорт", "Палм-Вэлли", "Сьерра-Верде", "Северные фермы", "Река Мирадо", "Пустыня Аренас", "Пуэбло-Секо"]
 
 enum RT {STREET, AVENUE, HIGHWAY, COUNTRY}
 const ROAD_WIDTH := [12.0, 17.0, 26.0, 9.0]
@@ -70,6 +78,9 @@ static func coast_x(z: float) -> float:
 static func south_coast_z(x: float) -> float:
 	return 2700.0 + 25.0 * sin(x / 210.0)
 static func west_coast_x(z: float) -> float:
+	return -4420.0 + 45.0 * sin(z / 340.0) + 20.0 * sin(z / 97.0)
+## where the island's west coast used to be: the old city layout still ends there, the desert begins
+static func old_west_x(z: float) -> float:
 	return -3080.0 + 30.0 * sin(z / 230.0)
 static func north_coast_z(x: float) -> float:
 	return -3060.0 + 30.0 * sin(x / 190.0)
@@ -82,6 +93,8 @@ static func district_at(x: float, z: float) -> int:
 	# borders lie between grid lines (multiples of 120 + 60) so streets never sit exactly on a border
 	if coast_dist(x, z) < 0.0:
 		return D.OCEAN
+	if x < old_west_x(z):
+		return D.TOWN if TOWN_RECT.has_point(Vector2(x, z)) else D.DESERT
 	if absf(x - RIVER_X) < 60.0 and z < south_coast_z(x):
 		return D.RIVER
 	if x > coast_x(z) - 140.0:
@@ -111,13 +124,14 @@ static func district_at(x: float, z: float) -> int:
 	return D.DOWNTOWN
 
 static func is_city(d: int) -> bool:
-	return d in [D.DOWNTOWN, D.BUSINESS, D.MIDTOWN, D.RUSTSIDE, D.SOUTHSIDE, D.SUBURBS, D.HILLS, D.PORT]
+	return d in [D.DOWNTOWN, D.BUSINESS, D.MIDTOWN, D.RUSTSIDE, D.SOUTHSIDE, D.SUBURBS, D.HILLS, D.PORT, D.TOWN]
 
 func mountain_mask(x: float, z: float) -> float:
 	var a := minf(-1080.0 - x, -720.0 - z)
 	var b := minf(-2560.0 - z, 480.0 - x)
 	var river := smoothstep(60.0, 260.0, absf(x - RIVER_X))
-	return maxf(smoothstep(0.0, 450.0, a), smoothstep(0.0, 350.0, b)) * river
+	# the mountains end where the old coast was: west of it they sink into the desert
+	return maxf(smoothstep(0.0, 450.0, a), smoothstep(0.0, 350.0, b)) * river * smoothstep(-3450.0, -3080.0, x)
 
 func hill_mask(x: float, z: float) -> float:
 	return smoothstep(620.0, 900.0, x) * smoothstep(-1400.0, -1700.0, z) * smoothstep(0.0, 200.0, coast_x(z) - 140.0 - x)
@@ -133,6 +147,11 @@ func raw_height(x: float, z: float) -> float:
 		land += hm * (18.0 + 26.0 * noise_hill.get_noise_2d(x, z))
 	if z < -1400.0 and x > -1080.0 and x < 600.0:
 		land += 2.5 * noise_det.get_noise_2d(x * 0.3, z * 0.3) * smoothstep(-1400.0, -1550.0, z)
+	# the west desert: long dunes and flat-topped mesas (the town and the roads stay flat)
+	var ow := old_west_x(z)
+	var dw := smoothstep(ow + 60.0, ow - 220.0, x)
+	if dw > 0.0:
+		land += dw * (_desert_open(x, z) * _dunes(x, z) + _mesas(x, z))
 	# river channel
 	var dr := absf(x - RIVER_X)
 	if dr < 62.0:
@@ -145,11 +164,12 @@ func raw_height(x: float, z: float) -> float:
 	if is_port:
 		dc = minf(coast_x(z) - x, 2690.0 - z)
 	if is_port:
-		shore = CITY_Y if dc > 0.0 else -14.0          # vertical quay wall
+		shore = CITY_Y if dc > 0.0 else _seabed(-dc, -14.0)   # vertical quay wall, then the open sea floor
 	elif x > 1800.0 and z < 2500.0:
 		shore = _beach_profile(dc)                      # sandy beach
 	else:
-		shore = _rocky_profile(dc)
+		# the old island's rocky shores; the desert's long sandy beaches further west
+		shore = lerpf(_rocky_profile(dc), _beach_profile(dc), smoothstep(old_west_x(z) - 40.0, old_west_x(z) - 220.0, x))
 	var w := smoothstep(0.0, 170.0, dc) if not is_port else (1.0 if dc > 2.0 else 0.0)
 	var h := lerpf(shore, land, w)
 	if d == D.OCEAN:
@@ -161,14 +181,45 @@ func _beach_profile(dc: float) -> float:
 		return CITY_Y
 	if dc > 0.0:
 		return lerpf(-0.6, CITY_Y, pow(dc / 140.0, 1.4))
-	return maxf(-0.6 + dc * 0.045, -16.0)
+	return _seabed(-dc, -0.6)
 
 func _rocky_profile(dc: float) -> float:
 	if dc > 60.0:
 		return CITY_Y
 	if dc > 0.0:
 		return lerpf(-1.0, CITY_Y, dc / 60.0)
-	return maxf(-1.0 + dc * 0.08, -18.0)
+	return _seabed(-dc, -1.0)
+
+## Sandy sea floor all around the island: it rises gently towards the shore like at a real beach and
+## keeps sinking slowly out to the edge of the world (about 35 m deep two kilometres out).
+static func _seabed(d: float, shore_y: float) -> float:
+	return shore_y - 14.0 * (1.0 - exp(-d / 260.0)) - 26.0 * (1.0 - exp(-d / 1400.0))
+
+## 1 in the open desert, 0 in and around the town (and the raceway), so those stay flat
+func _desert_open(x: float, z: float) -> float:
+	var r := TOWN_RECT.grow(20.0)
+	var dx := maxf(maxf(r.position.x - x, x - r.end.x), 0.0)
+	var dz := maxf(maxf(r.position.y - z, z - r.end.y), 0.0)
+	return smoothstep(0.0, 140.0, sqrt(dx * dx + dz * dz))
+
+## long parallel dunes, 2-8 m high, ~130 m apart, bent by low-frequency noise
+func _dunes(x: float, z: float) -> float:
+	var n := noise_hill.get_noise_2d(x * 0.7 + 1000.0, z * 0.7)
+	var ridge := 1.0 - absf(sin((x * 0.6 + z * 0.8) / 42.0 + n * 3.0))
+	return ridge * ridge * (3.0 + 5.0 * (n * 0.5 + 0.5)) + 1.2 * noise_det.get_noise_2d(x * 0.5, z * 0.5)
+
+## flat-topped mesas with steep, ragged sides
+func _mesas(x: float, z: float) -> float:
+	var h := 0.0
+	for m in MESAS:
+		var c: Vector2 = m[0]
+		var rad: float = m[1]
+		var d := Vector2(x, z).distance_to(c)
+		if d > rad + 60.0:
+			continue
+		var rag := 14.0 * noise_det.get_noise_2d(x * 0.6, z * 0.6)
+		h = maxf(h, float(m[2]) * smoothstep(rad + 30.0, rad - 5.0, d + rag) + 1.5 * noise_det.get_noise_2d(x * 2.0, z * 2.0) * smoothstep(rad + 30.0, rad, d))
+	return h
 
 # ================================================================= heightmap
 func height_at(x: float, z: float) -> float:
@@ -279,6 +330,13 @@ func _define_highways() -> void:
 		"pts": _fillet([Vector2(-1440, 1440), Vector2(-1440, 1720), Vector2(-2040, 1720)], 60.0)})
 	highways.append({"name": "Фермерская дорога", "type": RT.COUNTRY,
 		"pts": _fillet([Vector2(-600, -1320), Vector2(-600, -1900), Vector2(-240, -2100), Vector2(0, -2100)], 90.0)})
+	# the west (built after the old network)
+	highways.append({"name": "Шоссе Пуэбло", "type": RT.AVENUE, "west": true,
+		"pts": PackedVector2Array([Vector2(-3000, 0), Vector2(-3480, 0)])})
+	highways.append({"name": "Пустынная дорога", "type": RT.COUNTRY, "west": true,
+		"pts": _fillet([Vector2(-3720, -360), Vector2(-3720, -1500), Vector2(-2880, -1500)], 120.0)})
+	highways.append({"name": "Дорога на автодром", "type": RT.COUNTRY, "west": true,
+		"pts": PackedVector2Array([Vector2(-3720, 480), Vector2(-3720, 1336)])})
 
 # ================================================================= road graph
 func _add_node(p: Vector3) -> int:
@@ -330,12 +388,12 @@ func _grid_edge_ok(i0: int, j0: int, i1: int, j1: int) -> bool:
 	var mz := (z0 + z1) * 0.5
 	var dm := district_at(mx, mz)
 	for d in [d0, d1]:
-		if d in [D.OCEAN, D.AIRPORT, D.MOUNTAINS, D.FARMLAND, D.BEACH]:
+		if d in [D.OCEAN, D.AIRPORT, D.MOUNTAINS, D.FARMLAND, D.BEACH, D.DESERT]:
 			return false
 	if maxf(x0, x1) > coast_x(mz) - 130.0:
 		return false
 	match dm:
-		D.OCEAN, D.AIRPORT, D.MOUNTAINS, D.FARMLAND, D.BEACH:
+		D.OCEAN, D.AIRPORT, D.MOUNTAINS, D.FARMLAND, D.BEACH, D.DESERT:
 			return false
 		D.RIVER:
 			return horiz and posmod(j0, 3) == 0 and d0 != D.RIVER and d1 != D.RIVER
@@ -367,39 +425,53 @@ func build_roads() -> void:
 				_add_edge(_grid_node(i, j), _grid_node(i, j + 1), _grid_road_type(i, j, i, j + 1))
 	# highways & country roads as chains of short edges
 	for hw in highways:
-		var pts: PackedVector2Array = hw["pts"]
-		var dense := PackedVector2Array()
-		for s in pts.size() - 1:
-			var a := pts[s]
-			var b := pts[s + 1]
-			var n := maxi(1, int(ceil(a.distance_to(b) / 60.0)))
-			for k in n:
-				dense.append(a.lerp(b, float(k) / n))
-		dense.append(pts[pts.size() - 1])
-		var prev := -1
-		for k in dense.size():
-			var p := dense[k]
-			var id := -1
-			var gi := Vector2i(roundi(p.x / GRID), roundi(p.y / GRID))
-			if node_grid.has(gi) and Vector2(gi.x * GRID, gi.y * GRID).distance_to(p) < 1.0:
-				id = node_grid[gi]
-			if id == -1 and (k == 0 or k == dense.size() - 1):
-				var best_d := 70.0
-				for n2 in nodes.size():
-					var dd := Vector2(nodes[n2].x, nodes[n2].z).distance_to(p)
-					if dd < best_d and not (node_edges[n2] as Array).is_empty():
-						best_d = dd
-						id = n2
-			if id == -1:
-				id = _add_node(Vector3(p.x, height_at(p.x, p.y), p.y))
-				if k == 0 or k == dense.size() - 1:
-					node_grid[gi] = id
-			if prev >= 0 and prev != id:
-				_add_edge(prev, id, int(hw["type"]), {"name": hw["name"]})
-			prev = id
+		if not hw.get("west", false):
+			_build_highway(hw)
+	# the west: the town's grid and its roads come after the old network (old node/edge ids stay)
+	for j in range(TOWN_J.x, TOWN_J.y + 1):
+		for i in range(TOWN_I.x, TOWN_I.y + 1):
+			if i < TOWN_I.y and _grid_edge_ok(i, j, i + 1, j):
+				_add_edge(_grid_node(i, j), _grid_node(i + 1, j), _grid_road_type(i, j, i + 1, j), {"west": true})
+			if j < TOWN_J.y and _grid_edge_ok(i, j, i, j + 1):
+				_add_edge(_grid_node(i, j), _grid_node(i, j + 1), _grid_road_type(i, j, i, j + 1), {"west": true})
+	for hw in highways:
+		if hw.get("west", false):
+			_build_highway(hw)
 	_prune_components()
 	_setup_signals()
 	_build_astar()
+
+func _build_highway(hw: Dictionary) -> void:
+	var pts: PackedVector2Array = hw["pts"]
+	var dense := PackedVector2Array()
+	for s in pts.size() - 1:
+		var a := pts[s]
+		var b := pts[s + 1]
+		var n := maxi(1, int(ceil(a.distance_to(b) / 60.0)))
+		for k in n:
+			dense.append(a.lerp(b, float(k) / n))
+	dense.append(pts[pts.size() - 1])
+	var prev := -1
+	for k in dense.size():
+		var p := dense[k]
+		var id := -1
+		var gi := Vector2i(roundi(p.x / GRID), roundi(p.y / GRID))
+		if node_grid.has(gi) and Vector2(gi.x * GRID, gi.y * GRID).distance_to(p) < 1.0:
+			id = node_grid[gi]
+		if id == -1 and (k == 0 or k == dense.size() - 1):
+			var best_d := 70.0
+			for n2 in nodes.size():
+				var dd := Vector2(nodes[n2].x, nodes[n2].z).distance_to(p)
+				if dd < best_d and not (node_edges[n2] as Array).is_empty():
+					best_d = dd
+					id = n2
+		if id == -1:
+			id = _add_node(Vector3(p.x, height_at(p.x, p.y), p.y))
+			if k == 0 or k == dense.size() - 1:
+				node_grid[gi] = id
+		if prev >= 0 and prev != id:
+			_add_edge(prev, id, int(hw["type"]), {"name": hw["name"], "west": hw.get("west", false)})
+		prev = id
 
 func _prune_components() -> void:
 	var comp := PackedInt32Array()
@@ -576,37 +648,52 @@ func build_blocks() -> void:
 	cells.clear(); buildings.clear(); parks.clear()
 	for j in range(JMIN, JMAX):
 		for i in range(IMIN, IMAX):
-			var c := Vector2i(i, j)
-			var x0 := i * GRID
-			var z0 := j * GRID
-			var cx := x0 + GRID * 0.5
-			var cz := z0 + GRID * 0.5
-			var d := district_at(cx, cz)
-			if not is_city(d):
-				continue
-			# road on each side: N (z0), S (z0+G), W (x0), E (x0+G)
-			var eN := _edge_between(i, j, i + 1, j)
-			var eS := _edge_between(i, j + 1, i + 1, j + 1)
-			var eW := _edge_between(i, j, i, j + 1)
-			var eE := _edge_between(i + 1, j, i + 1, j + 1)
-			var road_count := int(eN >= 0) + int(eS >= 0) + int(eW >= 0) + int(eE >= 0)
-			if road_count == 0:
-				continue
-			var hw := func(e: int) -> float: return float(edges[e]["width"]) * 0.5 if e >= 0 else 0.0
-			var slab := Rect2(x0 + hw.call(eW), z0 + hw.call(eN), GRID - hw.call(eW) - hw.call(eE), GRID - hw.call(eN) - hw.call(eS))
-			var sw := 2.5 if d in [D.SUBURBS, D.HILLS, D.PORT] else 4.0
-			var build := Rect2(slab.position.x + (sw if eW >= 0 else 0.0), slab.position.y + (sw if eN >= 0 else 0.0), 0, 0)
-			build.size.x = slab.end.x - (sw if eE >= 0 else 0.0) - build.position.x
-			build.size.y = slab.end.y - (sw if eS >= 0 else 0.0) - build.position.y
-			var hills := d == D.HILLS
-			var cell := {"key": c, "district": d, "slab": slab, "build": build, "roads": [eN, eS, eW, eE], "kind": "block",
-				"y": height_at(cx, cz), "sloped": hills, "sidewalk": sw}
-			cells[c] = cell
+			_make_cell(i, j)
 	_place_landmarks()
 	for c in cells.keys():
 		var cell: Dictionary = cells[c]
 		if cell["kind"] == "block":
 			_fill_block(cell)
+	# the west: the town's blocks, its shops and landmarks come last (the old city keeps its random draws)
+	var town := []
+	for j in range(TOWN_J.x, TOWN_J.y):
+		for i in range(TOWN_I.x, TOWN_I.y):
+			var tc := _make_cell(i, j)
+			if not tc.is_empty():
+				town.append(tc)
+	_place_town()
+	for tc in town:
+		if tc["kind"] == "block":
+			_fill_block(tc)
+
+func _make_cell(i: int, j: int) -> Dictionary:
+	var c := Vector2i(i, j)
+	var x0 := i * GRID
+	var z0 := j * GRID
+	var cx := x0 + GRID * 0.5
+	var cz := z0 + GRID * 0.5
+	var d := district_at(cx, cz)
+	if not is_city(d):
+		return {}
+	# road on each side: N (z0), S (z0+G), W (x0), E (x0+G)
+	var eN := _edge_between(i, j, i + 1, j)
+	var eS := _edge_between(i, j + 1, i + 1, j + 1)
+	var eW := _edge_between(i, j, i, j + 1)
+	var eE := _edge_between(i + 1, j, i + 1, j + 1)
+	var road_count := int(eN >= 0) + int(eS >= 0) + int(eW >= 0) + int(eE >= 0)
+	if road_count == 0:
+		return {}
+	var hw := func(e: int) -> float: return float(edges[e]["width"]) * 0.5 if e >= 0 else 0.0
+	var slab := Rect2(x0 + hw.call(eW), z0 + hw.call(eN), GRID - hw.call(eW) - hw.call(eE), GRID - hw.call(eN) - hw.call(eS))
+	var sw := 2.5 if d in [D.SUBURBS, D.HILLS, D.PORT] else 4.0
+	var build := Rect2(slab.position.x + (sw if eW >= 0 else 0.0), slab.position.y + (sw if eN >= 0 else 0.0), 0, 0)
+	build.size.x = slab.end.x - (sw if eE >= 0 else 0.0) - build.position.x
+	build.size.y = slab.end.y - (sw if eS >= 0 else 0.0) - build.position.y
+	var hills := d == D.HILLS
+	var cell := {"key": c, "district": d, "slab": slab, "build": build, "roads": [eN, eS, eW, eE], "kind": "block",
+		"y": height_at(cx, cz), "sloped": hills, "sidewalk": sw}
+	cells[c] = cell
+	return cell
 
 func _add_building(cell: Dictionary, rect: Rect2, h: float, style: int, extra := {}) -> Dictionary:
 	var cx := rect.get_center().x
@@ -633,6 +720,9 @@ func _palette(d: int, r: RandomNumberGenerator) -> Color:
 			return [Color(0.95, 0.93, 0.86), Color(0.92, 0.85, 0.72), Color(0.82, 0.88, 0.90), Color(0.96, 0.80, 0.70), Color(0.88, 0.92, 0.82), Color(0.98, 0.97, 0.95)][r.randi() % 6]
 		D.PORT:
 			return [Color(0.55, 0.57, 0.6), Color(0.45, 0.5, 0.48), Color(0.6, 0.5, 0.42)][r.randi() % 3]
+		D.TOWN:
+			return [Color(0.86, 0.72, 0.55), Color(0.80, 0.62, 0.45), Color(0.92, 0.84, 0.70), Color(0.75, 0.55, 0.42),
+				Color(0.95, 0.90, 0.80), Color(0.70, 0.78, 0.74)][r.randi() % 6]
 	return [Color(0.86, 0.80, 0.70), Color(0.95, 0.78, 0.62), Color(0.80, 0.86, 0.88), Color(0.98, 0.92, 0.80), Color(0.90, 0.70, 0.62), Color(0.75, 0.80, 0.70)][r.randi() % 6]
 
 func _split_rect(rect: Rect2, n: int, along_x: bool) -> Array:
@@ -689,6 +779,8 @@ func _fill_block(cell: Dictionary) -> void:
 			_fill_houses(cell, r, 18.0, Vector2(10, 13), false)
 		D.HILLS:
 			_fill_houses(cell, r, 38.0, Vector2(20, 26), true)
+		D.TOWN:
+			_fill_perimeter(cell, r, d)
 		D.PORT:
 			if r.randf() < 0.45:
 				_add_building(cell, b.grow(-6.0), r.randf_range(10.0, 16.0), BS.WAREHOUSE, {"color": _palette(D.PORT, r)})
@@ -738,6 +830,10 @@ func _fill_perimeter(cell: Dictionary, r: RandomNumberGenerator, d: int) -> void
 			var style := BS.SHOP if r.randf() < 0.6 else BS.APARTMENT
 			if d == D.RUSTSIDE and r.randf() < 0.6:
 				style = BS.BRICK
+			if d == D.TOWN:
+				# a low adobe-coloured desert town
+				floors = r.randi_range(1, 3)
+				style = BS.SHOP if r.randf() < 0.55 else BS.PLAIN
 			var bd := _add_building(cell, sub.grow(-0.4), floors * 3.3 + 1.0, style, {"color": _palette(d, r), "face": face})
 			if r.randf() < 0.3:
 				bd["roof_items"] = true
@@ -944,6 +1040,41 @@ func _place_landmarks() -> void:
 	_build_service_hub()
 	# houses for sale in suburbs & hills (picked among house buildings later)
 	_define_outdoor_landmarks()
+
+# ================================================================= the west: town of Пуэбло-Секо
+func _place_town() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 9191
+	var in_town := func(cell: Dictionary) -> bool: return int(cell["district"]) == D.TOWN
+	# gas station on the main avenue
+	var gc := _find_cell(func(cell: Dictionary) -> bool:
+		var big := false
+		for e in cell["roads"]:
+			if e >= 0 and int(edges[e]["type"]) >= RT.AVENUE:
+				big = true
+		return big and int(cell["district"]) == D.TOWN, r)
+	if not gc.is_empty():
+		gc["kind"] = "gas"
+		var face := _street_side(gc)
+		var gb: Rect2 = gc["build"]
+		specials.append({"type": "gas", "rect": gb, "y": gc["y"], "face": face})
+		var c3 := gb.get_center()
+		add_poi("gas_west", "gas", "Заправка «Петро» (Пуэбло-Секо)", Vector3(c3.x, float(gc["y"]) + 0.15, c3.y), atan2(face.x, face.y),
+			{"rect": gb, "face": face, "shop": gas_shop_door(gb, face, float(gc["y"]) + 0.15)})
+	var defs := [
+		["guns_west", "guns", "Оружейная «Дикий Запад»", 8.0, BS.PLAIN, Color(0.62, 0.45, 0.32), {"width": 26.0, "depth": 18.0}],
+		["food_west", "food", "Закусочная «Кактус»", 6.0, BS.SHOP, Color(0.9, 0.78, 0.55), {"width": 24.0, "depth": 16.0}],
+		["store_west", "store", "Маркет «Оазис»", 6.0, BS.SHOP, Color(0.85, 0.88, 0.8), {"width": 24.0, "depth": 16.0}],
+		["bar_west", "bar", "Салун «Мираж»", 8.0, BS.PLAIN, Color(0.55, 0.38, 0.26), {"width": 26.0, "depth": 20.0}],
+		["motel_west", "property", "Мотель «Пыльная звезда»", 7.0, BS.PLAIN, Color(0.92, 0.72, 0.5), {"width": 40.0, "depth": 18.0, "price": 85000, "garage": 2}],
+		["clothes_west", "clothes", "Ковбойская лавка «Шпора»", 7.0, BS.SHOP, Color(0.75, 0.55, 0.4), {"width": 24.0, "depth": 16.0}],
+	]
+	for dd in defs:
+		var cell := _find_cell(in_town, r)
+		if cell.is_empty():
+			continue
+		_poi_building(cell, dd[0], dd[1], dd[2], dd[3], dd[4], dd[5], dd[6])
+	add_poi("desert_town", "landmark", "Пуэбло-Секо", Vector3(TOWN_RECT.get_center().x, CITY_Y, TOWN_RECT.get_center().y), 0.0)
 
 # ================================================================= service district ("Кастильо")
 ## Blocks around Castillo Customs (where Ray gives the story missions) become a compact service
@@ -1272,7 +1403,7 @@ func build_gameplay_points() -> void:
 	var cand := []
 	for e in edges.size():
 		var ed: Dictionary = edges[e]
-		if ed.get("dead", false) or ed["bridge"] or ed["tunnel"]:
+		if ed.get("dead", false) or ed["bridge"] or ed["tunnel"] or ed.get("west", false):
 			continue
 		if int(ed["type"]) == RT.AVENUE and float(ed["len"]) > 100.0:
 			cand.append(e)
@@ -1287,6 +1418,29 @@ func build_gameplay_points() -> void:
 		var dir := (b3 - a).normalized()
 		var p := a.lerp(b3, 0.5) + Vector3(-dir.z, 0, dir.x) * 2.0
 		stunt_jumps.append({"pos": p, "yaw": atan2(dir.x, dir.z)})
+	# desert jumps on the dunes beside the west roads (after the old ones: their indices stay)
+	for dj in [[Vector2(-3330.0, 30.0), Vector2(-1, 0)], [Vector2(-3740.0, -900.0), Vector2(0, -1)], [Vector2(-3300.0, -1520.0), Vector2(1, 0)],
+			[Vector2(-3700.0, 900.0), Vector2(0, 1)]]:
+		var q: Vector2 = dj[0]
+		var dd2: Vector2 = dj[1]
+		stunt_jumps.append({"pos": Vector3(q.x, height_at(q.x, q.y), q.y), "yaw": atan2(dd2.x, dd2.y)})
+
+## elevated railway along the main avenue (z = 0, see Railway): [x of the station centre, name]
+const RAIL_STATIONS := [[1860.0, "Корал-Бич"], [180.0, "Даунтаун"], [-1380.0, "Ржавый квартал"], [-2580.0, "Палм-Вэлли"], [-3900.0, "Пуэбло-Секо"]]
+const RAIL_X := Vector2(-4000.0, 1960.0)
+
+## station POIs at the foot of the south stairs (added last: nothing else moves)
+func _define_railway() -> void:
+	for k in RAIL_STATIONS.size():
+		var x: float = RAIL_STATIONS[k][0]
+		add_poi("station_%d" % k, "station", "Станция «%s»" % RAIL_STATIONS[k][1], Vector3(x + 44.0, CITY_Y + 0.15, 10.6), -PI * 0.5, {"x": x})
+
+## is this street edge under the railway viaduct (its sidewalks carry the columns and the stairs)
+func under_rail(e: int) -> bool:
+	var ed: Dictionary = edges[e]
+	var a := nodes[ed["a"]]
+	var b := nodes[ed["b"]]
+	return absf(a.z) < 1.0 and absf(b.z) < 1.0 and maxf(a.x, b.x) > RAIL_X.x and minf(a.x, b.x) < RAIL_X.y
 
 func chunk_of(x: float, z: float) -> Vector2i:
 	return Vector2i(floori(x / CHUNK), floori(z / CHUNK))
@@ -1296,3 +1450,4 @@ func generate(cache_path: String) -> void:
 	build_roads()
 	build_blocks()
 	build_gameplay_points()
+	_define_railway()

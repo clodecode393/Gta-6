@@ -145,6 +145,8 @@ func _los(delta: float) -> void:
 	seen = false
 	if GameWorld.instance and GameWorld.instance.cheats and GameWorld.instance.cheats.invisible:
 		return   # cheat: nobody can see the player
+	if GameWorld.instance and GameWorld.instance.projectiles and GameWorld.instance.projectiles.in_smoke(player.global_position):
+		return   # hidden in a smoke screen
 	var target := player.global_position + Vector3(0, 1.2, 0)
 	var space := get_world_3d().direct_space_state
 	var observers := []

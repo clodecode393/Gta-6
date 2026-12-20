@@ -283,7 +283,7 @@ func _event_test() -> void:
 		w.teleport(victim.global_position + Vector3(1, 0.3, 0), 0.0)
 		await _secs(1.0)
 		ok_ev = acts.event.is_empty()
-	_check("random_event", ok_ev, "")
+	_check("random_event", ok_ev, "type %s, caught %s, event left %s" % [acts.event.get("type", "-"), str(acts.event.get("caught", false)), str(not acts.event.is_empty())])
 
 # =============================================================== economy
 func _poi(type: String) -> Dictionary:
@@ -707,7 +707,7 @@ func _hub() -> void:
 	var unknown := []
 	for t in Minimap.ICONS.keys():
 		var sym := String(Minimap.ICONS[t][0])
-		if sym.length() > 2 and not sym in ["medical", "wrench", "police", "fuel", "shop", "food", "glass", "shirt", "gun", "car", "taxi", "truck", "bus", "box", "hardhat", "hook", "trash", "heli", "briefcase", "house", "bed", "plane", "boat", "drop", "tower"]:
+		if sym.length() > 2 and not sym in ["medical", "wrench", "police", "fuel", "shop", "food", "glass", "shirt", "gun", "car", "taxi", "truck", "bus", "box", "hardhat", "hook", "trash", "heli", "briefcase", "house", "bed", "plane", "boat", "drop", "tower", "train"]:
 			unknown.append(sym)
 	for id in Jobs.ORDER:
 		if String(Jobs.DEFS[id]["icon"]) == "":
@@ -1341,12 +1341,17 @@ func _cheats() -> void:
 	_press("Удалить созданных")
 	await _secs(0.3)
 	_check("cheat_npc_delete", C.peds.is_empty() and no_marker, "deleted; «at GPS marker» without a marker reports an error")
+	# on an open street: the jump ahead must not land the player on a roof or inside a building
+	var rpf := w.gen.nearest_road_point(Vector3(-150, 5, 410))
+	var fdir := w.gen.edge_dir(int(rpf[0]), w.gen.edges[int(rpf[0])]["a"])
+	w.teleport((rpf[2] as Vector3) + Vector3(0, 0.3, 0), 0.0)
+	await _secs(0.5)
 	cw._npc_behavior.select(0)
 	cw._npc_where.select(0)
 	_press("Создать NPC")
 	await _secs(0.3)
 	var fr: Ped = C.peds[0][0] if not C.peds.is_empty() else null
-	w.teleport(pl.global_position + Vector3(14, 0.3, 0), 0.0)
+	w.teleport((rpf[2] as Vector3) + fdir * 14.0 + Vector3(0, 0.3, 0), 0.0)
 	await _secs(5.0)
 	_check("cheat_npc_friendly_follows", fr != null and fr.global_position.distance_to(pl.global_position) < 7.0, "%.1f m behind you" % (fr.global_position.distance_to(pl.global_position) if fr else -1.0))
 	_press("Удалить созданных")
