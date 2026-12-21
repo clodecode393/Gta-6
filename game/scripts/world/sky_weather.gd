@@ -212,13 +212,13 @@ func _update_sun() -> void:
 		var moon_t := fposmod(h + 4.0, 24.0) / 10.0
 		sun.rotation_degrees = Vector3(-30.0 - 20.0 * sin(moon_t * PI), 30.0, 0.0)
 		sun.light_color = Color(0.55, 0.65, 0.95)
-		sun.light_energy = 0.18 * (1.0 - cloud * 0.6) + flash * 3.0
+		sun.light_energy = 0.18 * _night_k() * (1.0 - cloud * 0.6) + flash * 3.0
 	var day_zenith := Color(0.16, 0.36, 0.72)
 	var day_horizon := Color(0.62, 0.75, 0.9)
 	var dusk_zenith := Color(0.22, 0.25, 0.48)
 	var dusk_horizon := Color(1.0, 0.55, 0.32)
 	var night_zenith := Color(0.015, 0.025, 0.06)
-	var night_horizon := Color(0.08, 0.1, 0.17)
+	var night_horizon := Color(0.08, 0.1, 0.17) * (1.0 + 0.45 * (_night_k() - 1.0))
 	var z := day_zenith.lerp(dusk_zenith, dusk).lerp(night_zenith, night)
 	var hz := day_horizon.lerp(dusk_horizon, dusk).lerp(night_horizon, night)
 	var grey := Color(0.5, 0.53, 0.56).lerp(Color(0.06, 0.065, 0.08), night)
@@ -239,8 +239,9 @@ func _update_sun() -> void:
 	env.fog_density = float(cur["fog"]) * (1.0 + night * 0.5)
 	env.ambient_light_energy = lerpf(1.0, 0.9, night) * (1.0 - dark * 0.2) + flash
 	env.ambient_light_sky_contribution = lerpf(0.75, 0.25, night)
-	env.ambient_light_color = Color(0.11, 0.13, 0.21)
-	env.tonemap_exposure = lerpf(0.95, 1.15, night)
+	var nk := _night_k()
+	env.ambient_light_color = Color(0.11, 0.13, 0.21) * lerpf(1.0, 1.0 + 0.9 * (nk - 1.0), night)
+	env.tonemap_exposure = lerpf(0.95, 1.15 + 0.18 * (nk - 1.0), night)
 	var lights := clampf(smoothstep(0.25, -0.02, elev) + dark * 0.6, 0.0, 1.0)
 	lights_on = lights
 	night_factor = night
@@ -306,3 +307,8 @@ func _update_street_lights(delta: float) -> void:
 			l.light_energy = 2.4 * on
 		else:
 			l.visible = false
+
+
+## how bright nights are (Настройки → Графика → «Яркость ночи»): 0 dark as before, 1 brighter, 2 very bright
+func _night_k() -> float:
+	return [1.0, 2.2, 3.4][clampi(int(Settings.g("night_brightness")), 0, 2)]

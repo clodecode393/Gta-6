@@ -60,6 +60,7 @@ func _defaults() -> Dictionary:
 		"invert_y": false,
 		"show_fps": false,
 		"violence": 2,
+		"night_brightness": 1,
 		"vol_master": 0.9,
 		"vol_music": 0.6,
 		"vol_sfx": 0.9,

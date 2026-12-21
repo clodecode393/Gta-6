@@ -79,6 +79,7 @@ func _ready() -> void:
 		"blood": await _blood_test()
 		"ch2": await _ch2_test()
 		"probeshot": await _probe_shot()
+		"nightshots": await _night_shots()
 	print("==== AUTOTEST RESULTS ====")
 	var fails := 0
 	for r in results:
@@ -3335,3 +3336,15 @@ func _probe_shot() -> void:
 	await _secs(1.5)
 	await _shot("probe_" + OS.get_environment("PROBE_NAME"))
 	cam.queue_free()
+
+
+## the same night street at each "night brightness" level
+func _night_shots() -> void:
+	Game.time_hours = 23.0
+	for lv in 3:
+		Settings.set_value("night_brightness", lv, false)
+		await _view(Vector3(-150, 5, 120), 0.0, -0.1)
+		await _secs(1.5)
+		await _shot("night_%d" % lv)
+	Settings.set_value("night_brightness", 1, false)
+	_check("night_shots_done", true)
