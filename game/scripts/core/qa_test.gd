@@ -97,7 +97,7 @@ func _missions() -> void:
 func _play_mission(idx: int) -> void:
 	Game.story_index = idx
 	var name := String(MissionManager.STORY[idx]["title"])
-	print("--- mission %d: %s" % [idx + 1, name])
+	print("--- mission %d: %s (inside: %s)" % [idx + 1, name, "-" if w.interactions.inside == null else String(w.interactions.inside.get("type", "?"))])
 	w.missions.start(idx)
 	await _secs(0.5)
 	var t := 0.0
@@ -123,7 +123,7 @@ func _play_mission(idx: int) -> void:
 		var obj: String = w.hud.objective_l.text
 		var tgt: Vector3 = w.hud.objective_target
 		if obj != last_obj:
-			print("    objective: ", obj)
+			print("    objective: ", obj, "   [inside: %s]" % ("-" if w.interactions.inside == null else String(w.interactions.inside.get("type", "?"))))
 			last_obj = obj
 			stuck = 0.0
 		stuck += 0.4

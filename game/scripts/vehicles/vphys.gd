@@ -64,8 +64,8 @@ static func heli(v: Vehicle, delta: float) -> void:
 	var on := v.health > 0.0 and (v.driver != null or v.ai != null)
 	var spool := clampf(v.rotor_speed / 28.0, 0.0, 1.0)
 	v.speed = v.linear_velocity.dot(fwd)
-	if not on and spool < 0.1:
-		return
+	if v.health <= 0.0 or (not on and spool < 0.1):
+		return   # a wreck drops like a stone: no lift and no attitude control from a burnt-out rotor
 	var collective := 1.0 + v.lift_input * 0.65
 	var lift := v.mass * 9.81 * collective * spool
 	# lift fades at very high altitude

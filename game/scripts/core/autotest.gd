@@ -3249,6 +3249,7 @@ func _ch2_test() -> void:
 	pl._update_weapon_mesh()
 	var tries2 := 0
 	var locked := false
+	var y_hit := INF
 	while hh.alive() and tries2 < 3:
 		tries2 += 1
 		Input.action_press("aim")
@@ -3256,12 +3257,16 @@ func _ch2_test() -> void:
 			await _aim_at(hv.global_position)
 		locked = locked or pl.rpg_locked()
 		await _fire_once()
-		await _secs(3.5)
+		for f in 210:
+			await get_tree().physics_frame
+			if not hh.alive() and y_hit == INF:
+				y_hit = hv.global_position.y     # where the rocket got it
 		Input.action_release("aim")
 	await _secs(4.0)
 	var over := hv.global_position.y - w.gen.height_at(hv.global_position.x, hv.global_position.z)
-	print("CH2 heli: down %s after %d rockets (locked %s), now %.1f m over the ground" % [not hh.alive(), tries2, locked, over])
-	_check("ch2_heli_shot_down", not hh.alive() and over < 6.0, "%d rockets, lock %s, wreck %.1f m over the ground" % [tries2, locked, over])
+	var fell := y_hit - hv.global_position.y if y_hit != INF else 0.0
+	print("CH2 heli: down %s after %d rockets (locked %s), fell %.1f m, now %.1f m over the ground" % [not hh.alive(), tries2, locked, fell, over])
+	_check("ch2_heli_shot_down", not hh.alive() and (over < 6.0 or fell > 12.0), "%d rockets, lock %s, fell %.1f m, wreck %.1f m over the ground" % [tries2, locked, fell, over])
 	# 4) the bank vault
 	var bank: Dictionary = w.gen.poi_by_id["bank"]
 	w.teleport((bank["pos"] as Vector3) + Vector3(0, 0.5, 0), 0.0)

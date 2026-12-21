@@ -471,7 +471,8 @@ func _m6(m: Mission) -> bool:
 		heli = m.spawn_vehicle("kolibri", roof + Vector3(0, 0.6, 0), 0.0, Color(0.1, 0.1, 0.12))
 	heli.set_meta("free", true)
 	if not await m.goto(m.poi_pos("kane_tower"), 3.0, "Войдите в башню Кейна и поднимитесь на крышу (E)", false, "К"): return false
-	if not await m.wait_until(func() -> bool: return pl.global_position.y > roof.y - 20.0, "Лифт на крышу внутри (E)"): return false
+	# interiors are built high above the map: being up there inside the lobby is not being on the roof
+	if not await m.wait_until(func() -> bool: return world.interactions.inside == null and pl.global_position.y > roof.y - 20.0, "Лифт на крышу внутри (E)"): return false
 	if not is_instance_valid(heli):
 		heli = m.spawn_vehicle("kolibri", roof + Vector3(0, 0.6, 0), 0.0, Color(0.1, 0.1, 0.12))
 	m.markers = [[heli.global_position, Color(0.3, 0.8, 1.0), "В", "Вертолёт"]]

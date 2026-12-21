@@ -529,9 +529,11 @@ func respawn(kind: String) -> void:
 		fuel.clear_debt()
 	var best: Dictionary = {}
 	var bd := 1e12
+	# inside an interior the player stands far away from the city: count from the door instead
+	var from: Vector3 = interactions._return_pos if interactions.inside != null else player.global_position
 	for p in gen.pois:
 		if String(p["type"]) == kind:
-			var d := (p["pos"] as Vector3).distance_squared_to(player.global_position)
+			var d := (p["pos"] as Vector3).distance_squared_to(from)
 			if d < bd:
 				bd = d
 				best = p
@@ -547,6 +549,10 @@ func respawn(kind: String) -> void:
 func teleport(pos: Vector3, yaw: float) -> void:
 	if player.train_car != null:
 		player.leave_train(pos, yaw)   # teleporting off a train ends the ride
+	if interactions and interactions.inside != null and pos.x < Interiors.ORIGIN.x - 500.0:
+		# out of an interior straight into the city (taxi, map, scripts): close the interior first, or
+		# the street (traffic, people, the sun) would stay switched off as if the player were still inside
+		interactions.leave_interior(true)
 	builder.force_load(pos)
 	streamer.force_load(pos)
 	# look for the floor just above the target point (a point by a building used to put the player
