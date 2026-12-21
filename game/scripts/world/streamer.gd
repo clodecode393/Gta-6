@@ -494,6 +494,7 @@ func _load(key: Vector2i) -> void:
 		l.outline_modulate = Color(0.1, 0.05, 0.1)
 		l.position = (s[0] as Vector3) + Vector3(0, 4.6, 0) + Vector3(sin(float(s[1])), 0, cos(float(s[1]))) * 0.3
 		l.rotation.y = float(s[1])
+		l.double_sided = false
 		l.visibility_range_end = 160.0
 		l.double_sided = false
 		node.add_child(l)

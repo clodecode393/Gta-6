@@ -1581,6 +1581,8 @@ func _define_metro() -> void:
 			if String(st[0]) == "Кастильо" and not cc.is_empty():
 				var cp: Vector3 = cc["pos"]
 				want = Vector2(cp.x + 60.0, cp.z + 40.0)
+			# by a park when there is one close by: the entrance goes on the street beside it
+			want = _park_near(want, 450.0)
 			var e := _metro_spot(want)
 			if e.is_empty():
 				continue
@@ -1591,6 +1593,20 @@ func _define_metro() -> void:
 			var k := metro.size() - 1
 			var face: Vector2 = e["dir"]
 			add_poi("metro_%d" % k, "metro", "Метро «%s» (%s)" % [st[0], line[0]], e["pos"], atan2(face.x, face.y), {"metro": k, "face": face})
+
+## the middle of the park block nearest to p within r (p itself when there is none)
+func _park_near(p: Vector2, r: float) -> Vector2:
+	var best := p
+	var bd := r
+	for c in cells.values():
+		if String(c.get("kind", "")) != "park":
+			continue
+		var m: Vector2 = (c["slab"] as Rect2).get_center()
+		var dd := m.distance_to(p)
+		if dd < bd:
+			bd = dd
+			best = m
+	return best
 
 ## a free spot for a 2.6 x 6 m pavilion on the sidewalk (or just behind it) of the street nearest to p
 func _metro_spot(p: Vector2) -> Dictionary:

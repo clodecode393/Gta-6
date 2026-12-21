@@ -404,7 +404,7 @@ func _grab(t: Array) -> void:
 	var lp: Vector3 = t[2]
 	var on_roof := lp.y > 3.6
 	var local := Vector3(0.0, 4.3, lp.z) if on_roof else Vector3(signf(lp.x if lp.x != 0.0 else 1.0) * 1.95, 1.2, lp.z)
-	_hang = {"train": t[0], "car": t[1], "local": local, "grip": 1.0, "jolt_in": randf_range(1.5, 3.0), "jolt_left": -1.0, "roof": on_roof}
+	_hang = {"train": t[0], "car": t[1], "local": local, "grip": 1.0, "jolt_in": randf_range(1.5, 3.0), "jolt_left": -1.0, "roof": on_roof, "t": 0.0}
 	pl.board_train(t[1], local)
 	pl.body.visible = true
 	pl.body.play("cower", 0.15)
@@ -446,8 +446,12 @@ func _hang_update(delta: float) -> void:
 				_hang["grip"] = float(_hang["grip"]) - 0.45
 				Audio.play_at("hit_body", pl.global_position, -4.0)
 	world.hud.trick_live("Хватка: %d%%   %d км/ч" % [maxi(int(float(_hang["grip"]) * 100.0), 0), int(sp * 3.6)])
-	if float(_hang["grip"]) <= 0.0 or Input.is_action_just_pressed("enter_vehicle"):
+	_hang["t"] = float(_hang["t"]) + delta
+	if float(_hang["grip"]) <= 0.0:
 		_let_go(true)
+	elif Input.is_action_just_pressed("enter_vehicle") and float(_hang["t"]) > 0.3:
+		# the press that grabbed the car is the same key: it must not let go again in that frame
+		_let_go(false)
 
 ## the player comes off the train: flies on with its speed, falls, gets hurt the faster it was going
 func _let_go(slipped: bool) -> void:
@@ -468,11 +472,18 @@ func _let_go(slipped: bool) -> void:
 		out = car.global_basis.x * (signf(local.x) if local.x != 0.0 else 1.0)
 	var pos := pl.global_position + out * 1.2 + Vector3(0, 0.3, 0)
 	pl.leave_train(pos, pl.yaw)
+	if sp < 2.0:
+		# the train stands (or barely moves): the player just steps down, nothing happens
+		pl.velocity = out * 1.5
+		Game.notify.emit("Вы слезли с поезда", 2.0)
+		return
 	pl.velocity = fwd * sp * 0.85 + out * (3.0 + sp * 0.06) + Vector3(0, 3.0 + sp * 0.04, 0)
 	pl.fling(sp)
 	if slipped:
-		world.hud.big_message("СОРВАЛСЯ!" if sp > 5.0 else "Отпустил поезд", Color(1.0, 0.3, 0.2), 2.0)
-	Game.notify.emit("Сорвался с поезда на %d км/ч" % int(sp * 3.6), 2.5)
+		world.hud.big_message("СОРВАЛСЯ!", Color(1.0, 0.3, 0.2), 2.0)
+		Game.notify.emit("Сорвался с поезда на %d км/ч" % int(sp * 3.6), 2.5)
+	else:
+		Game.notify.emit("Спрыгнули с поезда на %d км/ч" % int(sp * 3.6), 2.5)
 
 # ------------------------------------------------------------------ trains
 func _make_train(track: int, offset: float) -> Dictionary:
@@ -491,6 +502,20 @@ func _make_train(track: int, offset: float) -> Dictionary:
 		cs.shape = box
 		cs.position = Vector3(0, 2.6, (NOSE * 0.25 if i == 0 else (-NOSE * 0.25 if i == CARS - 1 else 0.0)))
 		b.add_child(cs)
+		if i < CARS - 1:
+			# the gangway to the next car (a rubber bellows): closes the gap between the cars, so nobody
+			# walks through between them on a platform
+			var gs := CollisionShape3D.new()
+			var gb := BoxShape3D.new()
+			gb.size = Vector3(2.9, 3.3, CAR_GAP + 0.6)
+			gs.shape = gb
+			gs.position = Vector3(0, 2.45, CAR_LEN * 0.5 + CAR_GAP * 0.5)
+			b.add_child(gs)
+			var gm := MeshInstance3D.new()
+			gm.mesh = _gangway_mesh()
+			gm.position = Vector3(0, 0, CAR_LEN * 0.5 + CAR_GAP * 0.5)
+			gm.visibility_range_end = 400.0
+			b.add_child(gm)
 		var mi := MeshInstance3D.new()
 		var end := i == 0 or i == CARS - 1
 		mi.mesh = cab if end else mid
@@ -504,6 +529,22 @@ func _make_train(track: int, offset: float) -> Dictionary:
 	var snd := Audio.make_emitter(cars[CARS / 2], "train_loop" if ResourceLoader.exists("res://assets/audio/train_loop.ogg") else "engine_truck", -30.0, 450.0)
 	snd.play()
 	return {"cars": cars, "track": track, "offset": offset, "s": 0.0, "v": 0.0, "stop": -1, "snd": snd}
+
+static var _gangway: ArrayMesh
+## the dark folded bellows between two cars
+func _gangway_mesh() -> ArrayMesh:
+	if _gangway:
+		return _gangway
+	var mb := MeshBuilder.new()
+	var n := 5
+	for k in n:
+		var z0 := -CAR_GAP * 0.5 - 0.15 + (CAR_GAP + 0.3) * k / n
+		var z1 := -CAR_GAP * 0.5 - 0.15 + (CAR_GAP + 0.3) * (k + 1) / n
+		var w := 1.35 if k % 2 == 0 else 1.28
+		mb.col = Color(0.08, 0.08, 0.09) if k % 2 == 0 else Color(0.14, 0.14, 0.15)
+		mb.add_box(Vector3(-w, 0.95, z0), Vector3(w, 3.95, z1), true)
+	_gangway = mb.commit(null, Mats.get_mat("vcolor"))
+	return _gangway
 
 ## cross-section of the car body (right half, from the roof down), mirrored for the left
 const PROFILE := [Vector2(0.0, 4.15), Vector2(0.85, 4.1), Vector2(1.4, 3.85), Vector2(1.68, 3.3), Vector2(1.72, 2.3), Vector2(1.7, 1.5),
@@ -698,10 +739,12 @@ func _flush(mb: MeshBuilder, mat: Material, vis: float, shadow: bool) -> void:
 
 # ------------------------------------------------------------------ stations (on straight stretches along x)
 func _build_stations() -> void:
-	var conc := MeshBuilder.new()
-	var deco := MeshBuilder.new()
-	conc.col = Color(1, 1, 1)
 	for k in _st_c.size():
+		# one model per station: a single model for all three had its draw distance measured from its
+		# middle, in the middle of the map, so the platforms far from it were never drawn
+		var conc := MeshBuilder.new()
+		var deco := MeshBuilder.new()
+		conc.col = Color(1, 1, 1)
 		var cx := _st_c[k].x
 		var cz := _st_c[k].y
 		for sd: float in [-1.0, 1.0]:
@@ -726,11 +769,11 @@ func _build_stations() -> void:
 			while qx < cx + PLAT_HALF:
 				deco.add_box(Vector3(qx - 0.1, PLAT_TOP, cz + sd * (PLAT_OUT - 0.5) - 0.1), Vector3(qx + 0.1, PLAT_TOP + 3.6, cz + sd * (PLAT_OUT - 0.5) + 0.1))
 				qx += 10.0
-			deco.add_box(Vector3(cx - PLAT_HALF + 2.0, PLAT_TOP + 3.6, minf(cz + sd * 3.6, zo)), Vector3(cx + PLAT_HALF - 2.0, PLAT_TOP + 3.8, maxf(cz + sd * 3.6, zo)))
+			deco.add_box(Vector3(cx - PLAT_HALF + 2.0, PLAT_TOP + 3.6, minf(cz + sd * 3.6, zo)), Vector3(cx + PLAT_HALF - 2.0, PLAT_TOP + 3.8, maxf(cz + sd * 3.6, zo)), true)
 			deco.col = Color(1.0, 0.92, 0.75, 0.5)
 			var lx := cx - PLAT_HALF + 6.0
 			while lx < cx + PLAT_HALF - 4.0:
-				deco.add_box(Vector3(lx - 1.0, PLAT_TOP + 3.54, cz + sd * 5.9 - 0.12), Vector3(lx + 1.0, PLAT_TOP + 3.6, cz + sd * 5.9 + 0.12))
+				deco.add_box(Vector3(lx - 1.0, PLAT_TOP + 3.54, cz + sd * 5.9 - 0.12), Vector3(lx + 1.0, PLAT_TOP + 3.6, cz + sd * 5.9 + 0.12), true)
 				lx += 8.0
 			deco.col = Color(0.45, 0.3, 0.2)
 			for bx: float in [-50.0, -30.0, -10.0, 10.0, 30.0, 50.0]:
@@ -741,17 +784,17 @@ func _build_stations() -> void:
 			var zl1 := cz + sd * (PLAT_OUT + STAIR_W + 1.0)
 			_solid(conc, Vector3(cx + PLAT_HALF - 9.0, DECK_Y - 1.2, minf(zl0, zl1)), Vector3(cx + PLAT_HALF - 3.0, PLAT_TOP, maxf(zl0, zl1)))
 			_stairs(conc, cx + PLAT_HALF - 3.0, cz + sd * (PLAT_OUT + STAIR_W * 0.5 + 0.5))
-			_sign(Vector3(cx - 20.0, PLAT_TOP + 2.8, cz + sd * (PLAT_OUT - 0.1)), "🚄 " + _names[k], 130)
+			_sign(Vector3(cx - 20.0, PLAT_TOP + 2.8, cz + sd * (PLAT_OUT - 0.1)), _names[k], 130, false)
 			var foot := cx + PLAT_HALF - 3.0 + (PLAT_TOP - (gen.height_at(cx + PLAT_HALF + 10.0, cz + sd * 10.0) + 0.15)) / tan(STAIR_SLOPE)
-			_sign(Vector3(foot + 2.5, gen.height_at(foot, cz + sd * 10.6) + 4.0, cz + sd * 10.6), "🚄 Вокзал «%s»" % _names[k], 90)
-	var mi := MeshInstance3D.new()
-	mi.mesh = conc.commit(null, Mats.get_mat("concrete"))
-	mi.visibility_range_end = 2400.0
-	add_child(mi)
-	var mi2 := MeshInstance3D.new()
-	mi2.mesh = deco.commit(null, _mat)
-	mi2.visibility_range_end = 900.0
-	add_child(mi2)
+			_sign(Vector3(foot + 2.5, gen.height_at(foot, cz + sd * 10.6) + 4.0, cz + sd * 10.6), "Вокзал «%s»\nскоростной поезд" % _names[k], 90, true)
+		var mi := MeshInstance3D.new()
+		mi.mesh = conc.commit(null, Mats.get_mat("concrete"))
+		mi.visibility_range_end = 2400.0
+		add_child(mi)
+		var mi2 := MeshInstance3D.new()
+		mi2.mesh = deco.commit(null, _mat)
+		mi2.visibility_range_end = 900.0
+		add_child(mi2)
 
 func _solid(mb: MeshBuilder, mn: Vector3, mx: Vector3) -> void:
 	mb.add_box(mn, mx)
@@ -783,14 +826,17 @@ func _stairs(mb: MeshBuilder, x_top: float, zc: float) -> void:
 		var z := zc + e * (STAIR_W * 0.5 + 0.05)
 		mb.add_box_t(Transform3D(basis, Vector3((tp.x + bp.x) * 0.5, (tp.y + bp.y) * 0.5 + 0.9, z)), Vector3(length2, 0.06, 0.06))
 
-func _sign(pos: Vector3, text: String, size: int) -> void:
+## `facing`: turns fully to the camera (a sign seen from the platform high above stays readable
+## instead of a squashed strip); otherwise it only turns round the vertical axis
+func _sign(pos: Vector3, text: String, size: int, facing: bool) -> void:
 	var l := Label3D.new()
 	l.text = text
 	l.font_size = size
 	l.pixel_size = 0.012
 	l.outline_size = 12
 	l.modulate = Color(1.0, 0.95, 0.75)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.position = pos
-	l.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED if facing else BaseMaterial3D.BILLBOARD_FIXED_Y
 	l.visibility_range_end = 220.0
 	add_child(l)

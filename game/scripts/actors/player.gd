@@ -45,6 +45,7 @@ var indoor := false
 var train_car: Node3D = null    # riding a train (see Railway): the player sits in this car
 var train_local := Vector3(0, 1.2, 0)   # where in the car (outside it when hanging on like a train surfer)
 var _fling_t := 0.0             # tumbling through the air after coming off a train
+var _shoot_face_t := 0.0        # keeps facing where the camera looks for a moment after a shot
 var rpg_lock: Node3D = null      # vehicle locked on by the RPG while aiming (rockets home onto it)
 var _lock_t := 0.0
 var _spin := 0.0                 # minigun barrels spinning up
@@ -328,9 +329,15 @@ func _on_foot(delta: float) -> void:
 		Audio.play_at("jump_land", global_position)
 	if is_on_floor():
 		_land_v = 0.0
-	# face movement or aim direction
+	# face the aim direction while aiming or shooting (strafing, stepping back), or standing with a gun
+	# in hand; otherwise face where the character goes: running towards the camera with a gun is not
+	# walking backwards
 	var hspeed := Vector2(velocity.x, velocity.z).length()
-	if aiming or is_armed():
+	var armed := is_armed()
+	if armed and input_enabled and Input.is_action_pressed("attack"):
+		_shoot_face_t = 0.8
+	_shoot_face_t = maxf(0.0, _shoot_face_t - delta)
+	if aiming or (armed and (_shoot_face_t > 0.0 or hspeed < 0.6)):
 		rotation.y = lerp_angle(rotation.y, yaw, clampf(delta * 18.0, 0.0, 1.0))
 	elif hspeed > 0.3:
 		rotation.y = lerp_angle(rotation.y, atan2(-velocity.x, -velocity.z), clampf(delta * 10.0, 0.0, 1.0))

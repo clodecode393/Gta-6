@@ -80,6 +80,13 @@ func _ready() -> void:
 		"ch2": await _ch2_test()
 		"probeshot": await _probe_shot()
 		"nightshots": await _night_shots()
+		"stationwalk": await _station_walk()
+		"surfstop": await _surf_stop()
+		"metroshots": await _metro_shots()
+		"tour": await _tour()
+		"wrecks": await _wrecks_test()
+		"ammoshot": await _ammo_shot()
+		"ch3": await _ch3_test()
 	print("==== AUTOTEST RESULTS ====")
 	var fails := 0
 	for r in results:
@@ -1367,8 +1374,9 @@ func _armed() -> void:
 		await _shot("armed_standing")
 	_check("armed_crosshair_on", w.hud.crosshair.visible, "")
 	_check("armed_shoulder_camera", pl.spring.position.x > 0.35 and pl.spring.spring_length < 3.0, "side %.2f length %.2f" % [pl.spring.position.x, pl.spring.spring_length])
-	# strafe right: the body keeps facing the camera
+	# strafe right while aiming: the body keeps facing the camera
 	pl.yaw = 0.3
+	Input.action_press("aim")
 	Input.action_press("move_right")
 	await _secs(1.2)
 	if AUTOTEST_SHOTS_ON():
@@ -1377,12 +1385,24 @@ func _armed() -> void:
 	Input.action_release("move_right")
 	if ds > 0.1:
 		errs.append("strafing body %.2f vs camera 0.30" % pl.rotation.y)
-	Input.action_press("aim")
 	await _secs(0.8)
 	if AUTOTEST_SHOTS_ON():
 		await _shot("armed_aiming")
 	Input.action_release("aim")
 	_check("armed_faces_camera", errs.is_empty(), str(errs))
+	# a gun in hand but not aiming: running towards the camera (or sideways) faces the way it runs
+	for dn in ["move_back", "move_left"]:
+		pl.yaw = 0.3
+		await _secs(0.5)
+		var p0 := pl.global_position
+		Input.action_press(dn)
+		await _secs(1.2)
+		var mv := pl.global_position - p0
+		Input.action_release(dn)
+		mv.y = 0.0
+		var dot := _face_dir(pl.body).dot(mv.normalized()) if mv.length() > 0.3 else -9.0
+		_check("armed_runs_facing_%s" % dn, dot > 0.8, "dot %.2f (1 = facing the way it runs, -1 = backwards)" % dot)
+		await _secs(0.5)
 	# fists: no crosshair, free facing
 	Game.current_weapon = "fists"
 	pl._update_weapon_mesh()
@@ -3073,9 +3093,33 @@ func _metro_test() -> void:
 	pl.pitch = -0.12
 	await _secs(1.5)
 	await _shot("metro_entrance")
-	# down into the hall
-	await w.interactions.enter_interior(poi)
-	await _secs(1.0)
+	var gmat := Mats.get_mat("ground") as ShaderMaterial
+	var holes := int(gmat.get_shader_parameter("hole_count"))
+	_check("metro_stairwell_open", holes > 0, "%d openings cut near the camera" % holes)
+	var parks := 0
+	for e2 in g.metro:
+		var c2: Vector3 = e2["center"]
+		for dx in range(-1, 2):
+			for dz in range(-1, 2):
+				var cell: Dictionary = g.cells.get(Vector2i(floori(c2.x / WorldGen.GRID) + dx, floori(c2.z / WorldGen.GRID) + dz), {})
+				if String(cell.get("kind", "")) == "park" and (cell["slab"] as Rect2).grow(14.0).has_point(Vector2(c2.x, c2.z)):
+					parks += 1
+	print("METRO entrances by a park: %d of %d" % [parks, g.metro.size()])
+	# walk down the stairs: that is the way in
+	w.teleport((poi["pos"] as Vector3) + Vector3(fc.x, 0.3, fc.y) * 3.0, atan2(fc.x, fc.y))
+	pl.yaw = atan2(fc.x, fc.y)
+	await _secs(0.8)
+	Input.action_press("move_forward")
+	for i in 40:
+		await _secs(0.1)
+		if w.interactions.inside != null:
+			break
+	Input.action_release("move_forward")
+	await _secs(1.2)
+	_check("metro_walk_down_stairs", w.interactions.inside != null and String(w.interactions.inside.get("type", "")) == "metro", "")
+	if w.interactions.inside == null:
+		await w.interactions.enter_interior(poi)
+		await _secs(1.0)
 	var it: Dictionary = w.interactions.inside
 	_check("metro_hall", it != null and String(it.get("type", "")) == "metro" and w.interactions._interior_npcs.size() >= 8, "%d people inside" % w.interactions._interior_npcs.size())
 	var ho: Vector3 = (it["spawn"] as Vector3) - Vector3(-26.5, 0.1, -6.0)
@@ -3348,3 +3392,365 @@ func _night_shots() -> void:
 		await _shot("night_%d" % lv)
 	Settings.set_value("night_brightness", 1, false)
 	_check("night_shots_done", true)
+
+
+## walking on the high-speed rail platforms: the player must face where they go (unarmed), on both
+## platforms of every station, after a ride and after being thrown off a train; screenshots of the
+## platforms with AUTOTEST_SHOTS
+func _station_walk() -> void:
+	var pl := w.player
+	var rw := w.railway
+	Game.current_weapon = "fists"
+	pl._update_weapon_mesh()
+	for k in rw._st_c.size():
+		var c: Vector2 = rw._st_c[k]
+		for sd: float in [-1.0, 1.0]:
+			var z := c.y + sd * (Railway.PLAT_IN + Railway.PLAT_OUT) * 0.5
+			for d: float in [1.0, -1.0]:
+				w.teleport(Vector3(c.x - d * 30.0, Railway.PLAT_TOP + 0.4, z), -d * PI * 0.5)
+				pl.yaw = -d * PI * 0.5
+				await _secs(0.8)
+				var p0 := pl.global_position
+				Input.action_press("move_forward")
+				await _secs(1.0)
+				var mv := pl.global_position - p0
+				Input.action_release("move_forward")
+				mv.y = 0.0
+				var dot := _face_dir(pl.body).dot(mv.normalized()) if mv.length() > 0.3 else -9.0
+				_check("platform_%d_%s_%s_faces_move" % [k, "N" if sd < 0 else "S", "E" if d > 0 else "W"], dot > 0.8 and absf(pl.global_position.y - Railway.PLAT_TOP) < 0.6,
+					"dot %.2f, moved %.1f m, y %.1f (platform %.1f)" % [dot, mv.length(), pl.global_position.y, Railway.PLAT_TOP])
+				await _secs(0.3)
+			if AUTOTEST_SHOTS_ON():
+				w.teleport(Vector3(c.x + 40.0, Railway.PLAT_TOP + 0.4, z), PI * 0.5)
+				pl.yaw = PI * 0.5
+				pl.pitch = -0.15
+				await _secs(1.5)
+				await _shot("station_%d_%s" % [k, "N" if sd < 0 else "S"])
+	_check("station_walk_done", true)
+
+
+## a train standing at a station: F grabs it with the real key (and does not let go in the same frame),
+## the grip lasts, F again steps down without being thrown or hurt; nobody walks through between cars
+func _surf_stop() -> void:
+	var pl := w.player
+	var rw := w.railway
+	w.god_mode = false
+	Game.set_health(Game.max_health, 0.0)
+	var k := 0
+	var c: Vector2 = rw._st_c[k]
+	# the first train standing at station k
+	var off: float = rw.trains[0]["offset"]
+	var t := 0.0
+	var found := -1.0
+	while t < rw.cycle:
+		var st := rw.state_at(t + off)
+		if int(st[2]) == k:
+			found = t
+			break
+		t += 0.25
+	rw.clock = found + 2.0
+	rw._physics_process(0.0)
+	var tr0: Dictionary = rw.trains[0]
+	var cars: Array = tr0["cars"]
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	# stand on the platform beside the third car and press F
+	var car: Node3D = cars[2]
+	var side := 1.0 if car.to_local(Vector3(c.x, Railway.PLAT_TOP, c.y + Railway.PLAT_IN + 1.0)).x > 0.0 else -1.0
+	var stand := car.global_transform * Vector3(side * 2.6, 0.0, 0.0)
+	w.teleport(Vector3(stand.x, Railway.PLAT_TOP + 0.3, stand.z), 0.0)
+	await _secs(0.6)
+	await _push_key(KEY_F)
+	await _secs(3.0)
+	var still := rw.hanging()
+	var sp := rw.train_speed(tr0)
+	_check("surf_standing_train_holds", still, "hanging %s after 3 s at %.0f km/h" % [still, sp * 3.6])
+	var hp0 := Game.health
+	Input.action_press("enter_vehicle")     # (a pushed key event reaches nodes, not the Input state the hold loop reads)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("enter_vehicle")
+	await _secs(1.5)
+	_check("surf_step_down_unhurt", not rw.hanging() and pl.train_car == null and Game.health >= hp0 and pl._fling_t <= 0.0,
+		"hanging %s, health %.0f -> %.0f" % [rw.hanging(), hp0, Game.health])
+	# walk into the gap between cars 2 and 3 from the platform: the gangway must stop the player
+	var gap_l := Vector3(0, 0, Railway.CAR_LEN * 0.5 + Railway.CAR_GAP * 0.5)
+	var gp := car.global_transform * gap_l
+	var out := car.global_basis.x * side
+	w.teleport(Vector3(gp.x, Railway.PLAT_TOP + 0.3, gp.z) + out * 2.6, 0.0)
+	var to := -out
+	pl.yaw = atan2(-to.x, -to.z)
+	await _secs(0.5)
+	Input.action_press("move_forward")
+	await _secs(2.0)
+	Input.action_release("move_forward")
+	var lp := car.to_local(pl.global_position)
+	_check("no_walking_between_cars", absf(lp.x) > 1.6, "got to %.2f m from the track centre (cars are 1.7 m half-wide)" % absf(lp.x))
+	w.god_mode = true
+
+
+## the stairwell entrances seen from the street (and looking down the steps)
+func _metro_shots() -> void:
+	var g := w.gen
+	for name in ["Даунтаун", "Пуэбло-Секо", "Лагуна-Бэй"]:
+		var k := -1
+		for i in g.metro.size():
+			if String(g.metro[i]["name"]) == name:
+				k = i
+		if k < 0:
+			continue
+		var e: Dictionary = g.metro[k]
+		var c: Vector3 = e["center"]
+		var d: Vector2 = e["dir"]
+		var side := Vector2(-d.y, d.x) * float(e["side"])
+		# from the street, a little to the side of the open end
+		var from := c + Vector3(d.x, 0, d.y) * 9.0 - Vector3(side.x, 0, side.y) * 3.0 + Vector3(0, 1.7, 0)
+		await _free_cam_shot("metro_stairs_%d" % k, from, c + Vector3(0, -0.5, 0))
+		# looking down the steps from the top
+		var top := c + Vector3(d.x, 0, d.y) * 4.2 + Vector3(0, 2.2, 0)
+		await _free_cam_shot("metro_down_%d" % k, top, c - Vector3(d.x, 0, d.y) * 2.0 + Vector3(0, -3.0, 0))
+	_check("metro_shots_done", true)
+
+func _free_cam_shot(name: String, from: Vector3, at: Vector3) -> void:
+	w.teleport(from - Vector3(0, 1.4, 0) + (from - at).normalized() * 2.0, 0.0)
+	await _secs(2.0)
+	var cam := Camera3D.new()
+	w.add_child(cam)
+	cam.global_position = from
+	cam.look_at(at, Vector3.UP)
+	cam.make_current()
+	await _secs(1.0)
+	await _shot(name)
+	cam.queue_free()
+	w.player.camera.make_current()
+
+
+## a walk round the whole map: a screenshot at every kind of place, inside every kind of building, in
+## every district, by day and by night, in vehicles; looks for people and cars hanging in the air
+var _tour_float := {}
+func _tour() -> void:
+	var pl := w.player
+	var g := w.gen
+	w.god_mode = true
+	Game.time_hours = 12.0
+	var seen := {}
+	var spots := []
+	for p in g.pois:
+		var t := String(p["type"])
+		if seen.has(t) and int(seen[t]) >= 1:
+			continue
+		seen[t] = int(seen.get(t, 0)) + 1
+		spots.append(p)
+	print("TOUR %d kinds of places" % spots.size())
+	var n := 0
+	for p in spots:
+		var pos: Vector3 = p["pos"]
+		var f: Vector2 = p.get("face", Vector2(0, 1))
+		var eye := pos + Vector3(f.x, 0, f.y) * 9.0 + Vector3(f.y, 0, -f.x) * 2.5
+		w.teleport(eye + Vector3(0, 0.3, 0), atan2(f.x, f.y))
+		pl.yaw = atan2(f.x, f.y)
+		pl.pitch = -0.12
+		await _secs(2.2)
+		_tour_check_floating(String(p["type"]))
+		await _shot("tour_%02d_%s" % [n, String(p["type"])])
+		n += 1
+	# inside every kind of building that has an interior
+	var done_in := {}
+	for p in g.pois:
+		var t2 := String(p["type"])
+		if not t2 in w.interactions.DOOR_TYPES or done_in.has(t2) or t2 in ["metro"]:
+			continue
+		done_in[t2] = true
+		w.teleport((p["pos"] as Vector3) + Vector3(0, 0.3, 0), 0.0)
+		await _secs(0.6)
+		await w.interactions.enter_interior(p)
+		await _secs(1.2)
+		await _shot("tour_in_%s" % t2)
+		await w.interactions.leave_interior()
+		await _secs(0.5)
+	# every district from a road in its middle, day and night
+	for tod in [12.0, 22.5]:
+		Game.time_hours = tod
+		for di in WorldGen.DISTRICT_NAMES.size():
+			if di == WorldGen.D.OCEAN:
+				continue
+			var best := Vector3.INF
+			for e in g.edges.size():
+				var ed: Dictionary = g.edges[e]
+				var a: Vector3 = g.nodes[ed["a"]]
+				if WorldGen.district_at(a.x, a.z) == di:
+					best = a
+					break
+			if best == Vector3.INF:
+				continue
+			var rp: Vector3 = g.nearest_road_point(best + Vector3(30, 0, 30))[2]
+			w.teleport(rp + Vector3(0, 0.3, 0), float(di) * 0.7)
+			pl.yaw = float(di) * 0.7
+			pl.pitch = -0.1
+			await _secs(2.2)
+			_tour_check_floating("district_" + str(di))
+			if tod < 20.0 or di % 3 == 0:
+				await _shot("tour_d%02d_%s" % [di, "day" if tod < 20.0 else "night"])
+	Game.time_hours = 12.0
+	print("TOUR floating: %s" % str(_tour_float))
+	var total := 0
+	for k in _tour_float.keys():
+		total += int(_tour_float[k])
+	_check("tour_nobody_floats", total == 0, str(_tour_float))
+
+## people and cars standing in the air: nothing solid under their feet / wheels
+func _tour_check_floating(where: String) -> void:
+	var space := w.get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.new()
+	q.collision_mask = Layers.WORLD | Layers.PROP | Layers.VEHICLE
+	for p in w.peds.peds:
+		if not p.visible or p.global_position.distance_to(w.player.global_position) > 70.0:
+			continue
+		if not p.state in [Ped.S.WALK, Ped.S.IDLE, Ped.S.CHAT, Ped.S.GOTO, Ped.S.WAIT_CROSS, Ped.S.CROSS]:
+			continue
+		q.from = p.global_position + Vector3(0, 0.6, 0)
+		q.to = p.global_position - Vector3(0, 1.5, 0)
+		q.exclude = []
+		var h := space.intersect_ray(q)
+		if h.is_empty() or (h["position"] as Vector3).y < p.global_position.y - 0.45:
+			var key := "%s ped %s" % [where, str(p.global_position.snapped(Vector3.ONE))]
+			_tour_float[key] = 1
+	for n2 in get_tree().get_nodes_in_group("vehicles"):
+		var v := n2 as Vehicle
+		if v == null or v.global_position.distance_to(w.player.global_position) > 70.0 or v.kind in ["heli", "plane", "boat"]:
+			continue
+		if v.mode != Vehicle.Mode.PARKED:
+			continue
+		q.from = v.global_position + Vector3(0, 0.5, 0)
+		q.to = v.global_position - Vector3(0, 2.5, 0)
+		q.exclude = [v.get_rid()]
+		var h2 := space.intersect_ray(q)
+		if h2.is_empty() or (h2["position"] as Vector3).y < v.global_position.y - 1.6:
+			_tour_float["%s car %s" % [where, str(v.global_position.snapped(Vector3.ONE))]] = 1
+
+
+## a burnt-out car disappears (out of sight) after a while; the player's own wrecked car is not touched
+func _wrecks_test() -> void:
+	var pl := w.player
+	var base := w.gen.nearest_road_point(Vector3(-150, 5, 410))
+	var p0: Vector3 = base[2]
+	w.teleport(p0 + Vector3(0, 0.5, 0), 0.0)
+	await _secs(1.0)
+	var a := w.spawner.spawn("mirado", p0 + Vector3(12, 1.0, 0), 0.0, Vehicle.Mode.DRIVEN)
+	var b := w.spawner.spawn("mirado", p0 + Vector3(-12, 1.0, 0), 0.0, Vehicle.Mode.DRIVEN)
+	b.owned_id = 9999
+	await _secs(1.0)
+	a.damage(99999.0)
+	b.damage(99999.0)
+	# look away from the wrecks
+	pl.yaw = 0.0
+	pl.pitch = 0.6
+	await _secs(VehicleSpawner.WRECK_GONE_S + 3.0)
+	_check("wreck_disappears", not is_instance_valid(a) or a.is_queued_for_deletion(), "")
+	_check("own_wreck_kept", is_instance_valid(b), "")
+	if is_instance_valid(b):
+		b.queue_free()
+
+
+func _ammo_shot() -> void:
+	Settings.set_value("cheat_window", true, false)
+	Settings.changed.emit()
+	Game.give_weapon("pistol", 24)
+	Game.give_weapon("rifle", 60)
+	Game.give_weapon("rpg", 3)
+	var cw := w.hud.cheat_window
+	cw.open_window()
+	cw.tabs.current_tab = 8
+	cw._ammo_refresh()
+	await _secs(1.0)
+	await _shot("cheat_ammo_tab")
+	_check("ammo_shot_done", true)
+
+
+## chapter 3 for real: guards on the pier and on the yacht keep their footing while they fight; AI riders
+## on motocross bikes race along the desert road; the flight rings and the yacht in screenshots
+func _ch3_test() -> void:
+	var pl := w.player
+	var mm := w.missions
+	var m := Mission.new()
+	m.id = "test_ch3"
+	m.world = w
+	m.mm = mm
+	mm.suppress_police = true
+	w.god_mode = true
+	# 1) the yacht at the marina
+	var x0 := WorldGen.coast_x(1300.0) - 20.0 + 120.0
+	var z := 1300.0
+	w.teleport(Vector3(x0 - 40.0, 1.8, z), -PI * 0.5)
+	await _secs(1.5)
+	w.builder.force_load(Vector3(x0, 0, z), 160.0)
+	var y := mm._build_yacht(m, x0, z)
+	await _secs(0.3)
+	var g := mm._gunmen(m)
+	var deck: float = y["deck"]
+	var xa: float = y["xa"]
+	for p in [Vector3(x0 - 14.0, 1.45, z + 1.0), Vector3(x0 - 30.0, 1.45, z - 1.0), Vector3(xa + 2.5, deck + 0.05, z + 2.0), Vector3(xa + 19.0, deck + 0.05, z - 1.0)]:
+		var gm := g.add(p, "smg", {}, false)
+		gm.set_meta("ray_floor", true)
+	w.teleport(Vector3(x0 - 60.0, 1.8, z), -PI * 0.5)
+	pl.yaw = -PI * 0.5
+	await _secs(0.5)
+	g.alert()
+	await _secs(6.0)
+	var low := 99.0
+	for p2 in g.list:
+		if is_instance_valid(p2):
+			low = minf(low, p2.global_position.y)
+	print("CH3 yacht guards: lowest at y %.2f (pier 1.4, deck %.1f)" % [low, deck])
+	_check("ch3_guards_keep_footing", low > 1.0, "lowest y %.2f" % low)
+	pl.pitch = -0.05
+	await _shot("ch3_yacht")
+	g.kill_all()
+	m.cleanup()
+	# 2) motocross: AI riders on the desert road
+	var m2 := Mission.new()
+	m2.id = "test_ch3b"
+	m2.world = w
+	m2.mm = mm
+	var start := m2.road_near(Vector3(-3720, 0, 560))
+	w.teleport((start[0] as Vector3) + Vector3(6, 0.5, 0), 0.0)
+	await _secs(1.5)
+	var cps := mm._race_route([start[0], Vector3(-3720, 0, 1300)], false)
+	var bikes: Array = []
+	var p0s: Array = []
+	for i in 3:
+		var fwd := Vector3(-sin(float(start[1])), 0, -cos(float(start[1])))
+		var b := m2.spawn_vehicle(["yamaha_yz450f", "honda_crf450r", "ktm_450sxf"][i], (start[0] as Vector3) - fwd * (i * 6.0) + Vector3(0, 0.3, 0), start[1])
+		b.npc_driver = true
+		var ai := VehicleAI.new()
+		ai.set_race(cps, 60.0)
+		b.ai = ai
+		bikes.append(b)
+		p0s.append(b.global_position)
+	await _secs(14.0)
+	var ok := 0
+	var info := []
+	for i in bikes.size():
+		var b2: Vehicle = bikes[i]
+		var moved := b2.global_position.distance_to(p0s[i])
+		var upright := b2.global_basis.y.y > 0.6
+		if moved > 80.0 and upright:
+			ok += 1
+		info.append("%.0f m %s" % [moved, "up" if upright else "fallen"])
+	print("CH3 AI bikes: %s" % str(info))
+	_check("ch3_ai_bikes_race", ok >= 2, str(info))
+	m2.cleanup()
+	# 3) the flight rings over the airport
+	var m3 := Mission.new()
+	m3.id = "test_ch3c"
+	m3.world = w
+	m3.mm = mm
+	mm._ring(m3, Vector3(-1500, 110, 2160), Vector3(1, 0.1, -0.6))
+	mm._ring(m3, Vector3(-700, 120, 1500), Vector3(-0.3, 0, -1))
+	w.teleport(Vector3(-1700, 5, 2160), -PI * 0.5)
+	pl.yaw = -PI * 0.5
+	pl.pitch = 0.3
+	await _secs(2.0)
+	await _shot("ch3_rings")
+	m3.cleanup()
+	mm.suppress_police = false

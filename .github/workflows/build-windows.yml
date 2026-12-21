@@ -76,7 +76,7 @@ jobs:
         timeout-minutes: 120
         run: |
           cd Game
-          foreach ($m in @("orient", "curb", "allcars", "stunts", "m4van", "pedwalls", "sanity", "soak", "stream", "leak", "tunnel", "carwater", "shell", "train", "weapons", "slopes", "metro", "blood", "ch2")) {
+          foreach ($m in @("orient", "curb", "allcars", "stunts", "m4van", "pedwalls", "sanity", "soak", "stream", "leak", "tunnel", "carwater", "shell", "train", "weapons", "slopes", "metro", "blood", "ch2", "stationwalk", "surfstop", "wrecks", "ch3", "armed")) {
             ./SanMirado.console.exe --headless -- --autotest=$m 2>&1 | Tee-Object -FilePath "$m.log"
             if (-not (Select-String -Path "$m.log" -Pattern "==== \d+ passed, 0 failed ====")) {
               Write-Error "Test $m failed"
@@ -84,7 +84,7 @@ jobs:
             }
           }
 
-      - name: Extended QA (15 story missions, 12 jobs, district & hospital, GPS, fuel stations, cheat window, shops, flows, stress)
+      - name: Extended QA (20 story missions, 12 jobs, district & hospital, GPS, fuel stations, cheat window, shops, flows, stress)
         shell: pwsh
         timeout-minutes: 65
         run: |
@@ -119,5 +119,10 @@ jobs:
             Game/metro.log
             Game/blood.log
             Game/ch2.log
+            Game/stationwalk.log
+            Game/surfstop.log
+            Game/wrecks.log
+            Game/ch3.log
+            Game/armed.log
             Game/stream.log
             Game/leak.log

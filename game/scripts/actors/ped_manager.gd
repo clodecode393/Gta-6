@@ -171,7 +171,8 @@ func _spawn_one() -> void:
 			p0.t = 0.0
 			p0.dir = 1.0 if _rng.randf() < 0.5 else -1.0
 			p0.speed = _rng.randf_range(0.9, 1.4)
-			p0.global_position = Vector3(WorldGen.coast_x(pos.z) - 60.0, gen.height_at(pos.x, pos.z), pos.z)
+			var bx := WorldGen.coast_x(pos.z) - 60.0
+			p0.global_position = Vector3(bx, gen.height_at(bx, pos.z), pos.z)   # (the height used to be taken at the spawn point, not here)
 			p0.play("walk", p0.speed / 1.3)
 			if _rng.randf() < 0.35:
 				p0.state = Ped.S.IDLE

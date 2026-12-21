@@ -11,8 +11,23 @@ uniform sampler2D asphalt_tex : source_color, filter_linear_mipmap, repeat_enabl
 uniform sampler2D noise_tex : hint_default_white, filter_linear_mipmap, repeat_enable;
 varying vec3 wpos;
 varying vec3 wn;
+// openings in the ground over the metro stairwells near the camera: centre xz, direction xz (along the stairs)
+uniform vec4 holes[4];
+uniform int hole_count = 0;
+bool in_hole(vec2 p) {
+	for (int i = 0; i < hole_count; i++) {
+		vec2 r = p - holes[i].xy;
+		if (abs(dot(r, holes[i].zw)) < 3.0 && abs(r.y * holes[i].z - r.x * holes[i].w) < 1.2) {
+			return true;
+		}
+	}
+	return false;
+}
 void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz; }
 void fragment() {
+	if (hole_count > 0 && in_hole(wpos.xz)) {
+		discard;
+	}
 	int kind = int(UV2.x + 0.5);
 	vec2 p = wpos.xz;
 	vec3 col;

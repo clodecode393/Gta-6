@@ -29,35 +29,80 @@ func near_pavilion(p: Vector3, r: float) -> bool:
 			return true
 	return false
 
-# ------------------------------------------------------------------ pavilions on the street
+# ------------------------------------------------------------------ entrances on the street
+## Every entrance is a stairwell going down under the sidewalk: an opening with steps into the dark,
+## tiled walls with the line's colour, railings on three sides, a light canopy and the big «М» on a post.
+## The sidewalk and the ground are cut open above it in their shaders (see _update_holes); walking down
+## the steps takes the player into the station. One model per entrance, so each is drawn when near.
+const HOLE_ALONG := 3.0      # half length of the opening (along the street)
+const HOLE_ACROSS := 1.2     # half width
+const DEPTH := 4.1
+
 func _build_pavilions() -> void:
-	var frame := MeshBuilder.new()
-	var deco := MeshBuilder.new()
 	for e in gen.metro:
 		var c: Vector3 = e["center"]
 		var d: Vector2 = e["dir"]
 		var basis := Basis(Vector3.UP, atan2(d.x, d.y))   # local +z along the street, towards the open end
 		var xf := Transform3D(basis, c)
 		var lc: Color = e["color"]
-		frame.col = Color(0.75, 0.77, 0.8)
-		# side walls (glass in steel frames), the closed back, the roof
-		for sx: float in [-1.3, 1.3]:
-			_part(frame, xf, Vector3(sx, 1.25, 0.0), Vector3(0.12, 2.5, 6.0), true)
-			deco.col = Color(0.35, 0.5, 0.6, 0.0)
-			deco.add_box_t(xf * Transform3D(Basis(), Vector3(sx * 0.96, 1.45, 0.2)), Vector3(0.04, 1.6, 5.2))
-		_part(frame, xf, Vector3(0, 1.25, -3.0), Vector3(2.72, 2.5, 0.15), true)
-		frame.col = lc
-		_part(frame, xf, Vector3(0, 2.62, 0.2), Vector3(3.3, 0.25, 6.8), true)
-		# the stairs going down (dark steps) and a lit strip under the roof
-		for k in 8:
-			deco.col = Color(0.12, 0.12, 0.13) if k % 2 == 0 else Color(0.2, 0.2, 0.21)
-			deco.add_box_t(xf * Transform3D(Basis(), Vector3(0, 0.03, -2.4 + k * 0.62)), Vector3(2.4, 0.04, 0.6))
-		deco.col = Color(1.0, 0.95, 0.85, 0.5)
-		deco.add_box_t(xf * Transform3D(Basis(), Vector3(0, 2.46, 0.2)), Vector3(1.6, 0.04, 5.0))
+		var mb := MeshBuilder.new()
+		var steps := 24
+		var run := HOLE_ALONG * 2.0 / steps
+		var rise := DEPTH / steps
+		for i in steps:
+			var z1 := HOLE_ALONG - i * run
+			var top := -(i + 1) * rise
+			var shade := lerpf(1.0, 0.35, float(i) / steps)
+			mb.col = (Color(0.36, 0.36, 0.38) if i % 2 == 0 else Color(0.42, 0.42, 0.44)) * shade
+			mb.col.a = 1.0
+			mb.add_box_t(xf * Transform3D(Basis(), Vector3(0, (top - DEPTH - 0.3) * 0.5, z1 - run * 0.5)), Vector3(HOLE_ACROSS * 2.0, top + DEPTH + 0.3, run))
+		# the walls, darker further down, a stripe in the line's colour, the dark way on at the bottom
+		var bands := [[-1.3, -0.02, 0.85], [-2.7, -1.3, 0.6], [-DEPTH - 0.4, -2.7, 0.36]]   # tops just under the sidewalk
+		for bnd in bands:
+			var y0: float = bnd[0]
+			var y1: float = bnd[1]
+			mb.col = Color(0.86, 0.86, 0.82) * float(bnd[2])
+			mb.col.a = 1.0
+			for sx: float in [-1.0, 1.0]:
+				mb.add_box_t(xf * Transform3D(Basis(), Vector3(sx * (HOLE_ACROSS + 0.12), (y0 + y1) * 0.5, -0.1)), Vector3(0.24, y1 - y0, HOLE_ALONG * 2.0 + 0.2))
+			mb.add_box_t(xf * Transform3D(Basis(), Vector3(0, (y0 + y1) * 0.5, -HOLE_ALONG - 0.12)), Vector3(HOLE_ACROSS * 2.0 + 0.48, y1 - y0, 0.24))
+		mb.col = lc
+		for sx2: float in [-1.0, 1.0]:
+			mb.add_box_t(xf * Transform3D(Basis(), Vector3(sx2 * (HOLE_ACROSS - 0.005), -0.8, 0.0)), Vector3(0.02, 0.25, HOLE_ALONG * 2.0))
+		mb.add_box_t(xf * Transform3D(Basis(), Vector3(0, -0.8, -HOLE_ALONG + 0.005)), Vector3(HOLE_ACROSS * 2.0, 0.25, 0.02))
+		mb.col = Color(0.02, 0.02, 0.025)
+		mb.add_box_t(xf * Transform3D(Basis(), Vector3(0, -DEPTH + 1.1, -HOLE_ALONG + 0.01)), Vector3(1.6, 2.2, 0.02))
+		# railings on both sides and at the back (the open end is where people go down)
+		mb.col = Color(0.55, 0.57, 0.6)
+		for sx3: float in [-1.0, 1.0]:
+			var x := sx3 * (HOLE_ACROSS + 0.15)
+			mb.add_box_t(xf * Transform3D(Basis(), Vector3(x, 1.0, -0.1)), Vector3(0.07, 0.07, HOLE_ALONG * 2.0 + 0.2))
+			mb.add_box_t(xf * Transform3D(Basis(), Vector3(x, 0.5, -0.1)), Vector3(0.04, 0.04, HOLE_ALONG * 2.0 + 0.2))
+			var pz := -HOLE_ALONG - 0.15
+			while pz <= HOLE_ALONG + 0.01:
+				mb.add_box_t(xf * Transform3D(Basis(), Vector3(x, 0.5, pz)), Vector3(0.06, 1.0, 0.06))
+				pz += 1.5
+			col.add_box(xf * Transform3D(Basis(), Vector3(x, 0.6, -0.1)), Vector3(0.2, 1.2, HOLE_ALONG * 2.0 + 0.3))
+		mb.add_box_t(xf * Transform3D(Basis(), Vector3(0, 1.0, -HOLE_ALONG - 0.15)), Vector3(HOLE_ACROSS * 2.0 + 0.3, 0.07, 0.07))
+		mb.add_box_t(xf * Transform3D(Basis(), Vector3(0, 0.5, -HOLE_ALONG - 0.15)), Vector3(HOLE_ACROSS * 2.0 + 0.3, 0.04, 0.04))
+		col.add_box(xf * Transform3D(Basis(), Vector3(0, 0.6, -HOLE_ALONG - 0.15)), Vector3(HOLE_ACROSS * 2.0 + 0.5, 1.2, 0.2))
+		# the canopy: four posts and a roof in the line's colour
+		mb.col = Color(0.3, 0.3, 0.32)
+		for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+			var pp := Vector3(corner.x * (HOLE_ACROSS + 0.15), 1.5, corner.y * (HOLE_ALONG - 0.1) - 0.1)
+			mb.add_box_t(xf * Transform3D(Basis(), pp), Vector3(0.1, 3.0, 0.1))
+		mb.col = lc
+		mb.add_box_t(xf * Transform3D(Basis(), Vector3(0, 3.05, -0.1)), Vector3(HOLE_ACROSS * 2.0 + 0.8, 0.14, HOLE_ALONG * 2.0 + 0.9))
+		mb.col = Color(0.95, 0.95, 0.9)
+		mb.add_box_t(xf * Transform3D(Basis(), Vector3(0, 2.97, -0.1)), Vector3(0.5, 0.03, HOLE_ALONG * 2.0 - 0.5))
 		# the big M on a post at the open end, in the line colour, and the station's name
 		var post: Vector3 = xf * Vector3(1.7, 0, 3.2)
-		frame.col = Color(0.3, 0.3, 0.32)
-		frame.add_box(post + Vector3(-0.07, 0, -0.07), post + Vector3(0.07, 3.6, 0.07))
+		mb.col = Color(0.3, 0.3, 0.32)
+		mb.add_box(post + Vector3(-0.07, 0, -0.07), post + Vector3(0.07, 3.6, 0.07))
+		var mi := MeshInstance3D.new()
+		mi.mesh = mb.commit(null, Mats.get_mat("vcolor"))
+		mi.visibility_range_end = 600.0
+		add_child(mi)
 		var m := Label3D.new()
 		m.text = "М"
 		m.font_size = 220
@@ -78,14 +123,59 @@ func _build_pavilions() -> void:
 		nl.position = post + Vector3(0, 3.35, 0)
 		nl.visibility_range_end = 120.0
 		add_child(nl)
-	var mi := MeshInstance3D.new()
-	mi.mesh = frame.commit(null, Mats.get_mat("vcolor"))
-	mi.visibility_range_end = 600.0
-	add_child(mi)
-	var mi2 := MeshInstance3D.new()
-	mi2.mesh = deco.commit(null, _mat)
-	mi2.visibility_range_end = 300.0
-	add_child(mi2)
+
+## the stairwells near the camera: their openings are cut in the sidewalk and ground shaders
+var _holes_t := 0.0
+var _near_k := -1
+var _entering := false
+func _update_holes(delta: float) -> void:
+	_holes_t -= delta
+	if _holes_t > 0.0:
+		return
+	_holes_t = 0.3
+	var cam := get_viewport().get_camera_3d()
+	var cp := cam.global_position if cam else world.player.global_position
+	var near := []
+	for k in gen.metro.size():
+		var dd := (gen.metro[k]["center"] as Vector3).distance_to(cp)
+		if dd < 350.0:
+			near.append([dd, k])
+	near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var arr := PackedVector4Array()
+	arr.resize(4)
+	var n := mini(near.size(), 4)
+	for i in n:
+		var e: Dictionary = gen.metro[int(near[i][1])]
+		var c: Vector3 = e["center"]
+		var d: Vector2 = e["dir"]
+		arr[i] = Vector4(c.x, c.z, d.x, d.y)
+	for mname in ["ground", "terrain"]:
+		var mat := Mats.get_mat(mname) as ShaderMaterial
+		if mat:
+			mat.set_shader_parameter("holes", arr)
+			mat.set_shader_parameter("hole_count", n)
+	_near_k = int(near[0][1]) if not near.is_empty() and float(near[0][0]) < 12.0 else -1
+
+## walking down the steps of an entrance takes the player into the station
+func _check_walk_in() -> void:
+	if _entering or _near_k < 0:
+		return
+	var pl := world.player
+	if pl == null or pl.vehicle != null or pl.dead or not pl.input_enabled or pl.cutscene or world.interactions.inside != null:
+		return
+	var e: Dictionary = gen.metro[_near_k]
+	var c: Vector3 = e["center"]
+	var d: Vector2 = e["dir"]
+	var rel := Vector2(pl.global_position.x - c.x, pl.global_position.z - c.z)
+	var along := rel.dot(d)
+	var across := rel.dot(Vector2(-d.y, d.x))
+	if absf(across) < HOLE_ACROSS - 0.1 and along < HOLE_ALONG - 0.4 and along > -HOLE_ALONG and absf(pl.global_position.y - c.y) < 1.5:
+		var poi: Dictionary = gen.poi_by_id.get("metro_%d" % _near_k, {})
+		if poi.is_empty():
+			return
+		_entering = true
+		await world.interactions.enter_interior(poi)
+		_entering = false
 
 func _part(mb: MeshBuilder, xf: Transform3D, p: Vector3, size: Vector3, solid: bool) -> void:
 	var t := xf * Transform3D(Basis(), p)
@@ -98,6 +188,9 @@ func _process(delta: float) -> void:
 	if not ride.is_empty():
 		_ride_update(delta)
 		return
+	if world.player:
+		_update_holes(delta)
+		_check_walk_in()
 	_flow_t -= delta
 	if _flow_t > 0.0 or world.player == null or world.interactions.inside != null:
 		return
@@ -246,6 +339,7 @@ static func _label(root: Node3D, p: Vector3, text: String, size: int, c: Color, 
 	l.modulate = c
 	l.position = p
 	l.rotation.y = yaw
+	l.double_sided = false
 	root.add_child(l)
 
 ## a metro car seen from inside: seats along both sides, poles, light strips, dark windows with the tunnel

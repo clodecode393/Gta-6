@@ -94,6 +94,7 @@ func _label(text: String, pos: Vector3, yaw: float, size: int) -> void:
 	l.outline_modulate = Color(0.08, 0.06, 0.1)
 	l.position = pos
 	l.rotation.y = yaw
+	l.double_sided = false   # a sign on a wall: from behind it would read back to front
 	l.visibility_range_end = 170.0 if size < 120 else 400.0
 	add_child(l)
 

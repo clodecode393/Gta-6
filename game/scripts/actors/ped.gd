@@ -163,10 +163,29 @@ func move_to(p: Vector3, spd: float, dt: float) -> bool:
 		_face(d, clampf(dt * 10.0, 0.1, 1.0))
 		return false   # boxed in: wait rather than walk into the wall
 	var np := global_position + dirn * step
-	np.y = gen.height_at(np.x, np.z) + y_off if cell.is_empty() or bool(cell.get("sloped", true)) else ground_y(np.x, np.z)
+	if has_meta("ray_floor"):
+		# on a pier, a deck or a platform: the floor under the feet, not the ground far below; where there
+		# is none (the edge) the ped stays put
+		var fy := _floor_under(np)
+		if is_nan(fy):
+			_face(d, clampf(dt * 10.0, 0.1, 1.0))
+			return false
+		np.y = fy
+	else:
+		np.y = gen.height_at(np.x, np.z) + y_off if cell.is_empty() or bool(cell.get("sloped", true)) else ground_y(np.x, np.z)
 	_face(d, clampf(dt * 10.0, 0.1, 1.0))
 	global_position = np
 	return false
+
+static var _floor_q: PhysicsRayQueryParameters3D
+func _floor_under(p: Vector3) -> float:
+	if _floor_q == null:
+		_floor_q = PhysicsRayQueryParameters3D.new()
+		_floor_q.collision_mask = Layers.WORLD | Layers.PROP
+	_floor_q.from = p + Vector3(0, 1.0, 0)
+	_floor_q.to = p - Vector3(0, 1.6, 0)
+	var h := get_world_3d().direct_space_state.intersect_ray(_floor_q)
+	return NAN if h.is_empty() else (h["position"] as Vector3).y
 
 static var _wall_q: PhysicsRayQueryParameters3D
 

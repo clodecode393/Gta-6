@@ -166,7 +166,7 @@ func _play_mission(idx: int) -> void:
 			hv.angular_velocity = Vector3.ZERO
 			continue
 		# chapter 2: gunfights, the helicopter, the bank job, the metro chase
-		if obj.contains("Устраните"):
+		if obj.to_lower().contains("устраните"):
 			for s in m.spawned:
 				if s is Gunmen and is_instance_valid(s):
 					(s as Gunmen).kill_all()
@@ -1290,6 +1290,27 @@ func _cheats() -> void:
 	_check("cheat_setting_toggle", tg != null and last_row and bool(cf.get_value("settings", "cheat_window", false)) and cw.visible, "at the very bottom, saved to settings.cfg")
 	sp.queue_free()
 	# --- window: close / reopen / collapse / cursor / move / resize
+	# --- ammunition: +N to everything the player has, or to one weapon, from the window's own controls
+	Game.weapons = {"fists": 1}
+	Game.ammo = {}
+	var none_ok := not C.add_ammo("", 1000)
+	Game.give_weapon("pistol", 10)
+	Game.give_weapon("rifle", 20)
+	Game.give_weapon("knife", 0)
+	C.add_ammo("", 1000)
+	var all_ok := int(Game.ammo["pistol"]) == 1010 and int(Game.ammo["rifle"]) == 1020 and int(Game.ammo.get("knife", 0)) == 0
+	cw._ammo_refresh()
+	var pi := cw._ammo_ids.find("pistol")
+	cw._ammo_target.select(pi)
+	cw._ammo_amount.select(0)    # +1
+	cw._ammo_give()
+	var one_ok := int(Game.ammo["pistol"]) == 1011 and int(Game.ammo["rifle"]) == 1020
+	cw._ammo_target.select(0)
+	cw._ammo_amount.select(2)    # +100
+	cw._ammo_give()
+	var ui_all_ok := int(Game.ammo["pistol"]) == 1111 and int(Game.ammo["rifle"]) == 1120
+	_check("cheat_ammo", none_ok and all_ok and one_ok and ui_all_ok and cw._ammo_ids.size() == 3 and cw.TABS.has("Боеприпасы"),
+		"pistol %d, rifle %d, list %s" % [int(Game.ammo["pistol"]), int(Game.ammo["rifle"]), str(cw._ammo_ids)])
 	cw.close_window()
 	await _secs(0.1)
 	var closed_ok := not cw.visible and w.hud.cheat_btn.visible

@@ -19,6 +19,11 @@ const STORY := [
 	{"id": "story_13", "title": "Под землёй", "giver": "nina", "reward": 4000},
 	{"id": "story_14", "title": "Мираж", "giver": "ray", "reward": 8000},
 	{"id": "story_15", "title": "Пятница", "giver": "nina", "reward": 50000},
+	{"id": "story_16", "title": "Конвой", "giver": "nina", "reward": 8000, "chapter": "ГЛАВА 3: «ВОЗВРАЩЕНИЕ ХОЛТА»"},
+	{"id": "story_17", "title": "Небесный курьер", "giver": "ray", "reward": 7000},
+	{"id": "story_18", "title": "Оборона", "giver": "ray", "reward": 6000},
+	{"id": "story_19", "title": "Мотокросс", "giver": "nina", "reward": 5000},
+	{"id": "story_20", "title": "Сирена", "giver": "nina", "reward": 30000},
 ]
 
 var world: GameWorld
@@ -348,9 +353,9 @@ func _m4(m: Mission) -> bool:
 	if not await _cut_at(m, ["m4_02", "m4_03", "m4_04", "m4_05"], holt): return false
 	return true
 
-func _race_route(points: Array) -> Array:
+func _race_route(points: Array, loop := true) -> Array:
 	var cps := []
-	for i in points.size():
+	for i in (points.size() if loop else points.size() - 1):
 		var a: Vector3 = points[i]
 		var b: Vector3 = points[(i + 1) % points.size()]
 		var path := world.gen.route(a, b)
@@ -366,12 +371,14 @@ func _race_route(points: Array) -> Array:
 	return cps
 
 ## shared race runner (story & street races). Returns finishing place (1 = win) or 0 if failed.
-func run_race(m: Mission, start: Vector3, yaw: float, cps: Array, rivals: Array, player_model: String) -> int:
+func run_race(m: Mission, start: Vector3, yaw: float, cps: Array, rivals: Array, player_model: String, force := false) -> int:
 	var pl := m.player()
 	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
 	var right := Vector3(-fwd.z, 0, fwd.x)
 	var car: Vehicle = pl.vehicle
-	if car == null or car.kind != "car":
+	if force or car == null or car.kind != "car":
+		if force and pl.vehicle != null:
+			pl.exit_vehicle(true)   # this race is on the given machine (a motocross bike), not on the player's car
 		car = m.spawn_vehicle(player_model, start + right * 2.5, yaw)
 	else:
 		car.global_transform = Transform3D(Basis(Vector3.UP, yaw), start + right * 2.5 + Vector3(0, 0.6, 0))
@@ -385,7 +392,8 @@ func run_race(m: Mission, start: Vector3, yaw: float, cps: Array, rivals: Array,
 		racers.append(v)
 	if pl.vehicle != car:
 		m.markers = [[car.global_position, Color(0.3, 0.8, 1.0), "М", "Ваша машина"]]
-		if not await m.wait_until(func() -> bool: return pl.vehicle != null and pl.vehicle.kind in ["car", "bike"], "Сядьте в машину (F)", car.global_position): return 0
+		if not await m.wait_until(func() -> bool: return (pl.vehicle == car) if force else (pl.vehicle != null and pl.vehicle.kind in ["car", "bike"]),
+				"Сядьте на мотоцикл (F)" if car.kind == "bike" else "Сядьте в машину (F)", car.global_position): return 0
 		m.markers = []
 		if pl.vehicle != car:
 			# the player took another car (maybe a rival's): race with it, the spare car takes the rival slot
@@ -1152,6 +1160,366 @@ func _m15(m: Mission) -> bool:
 	suppress_police = false
 	var nina2 := _nina_npc(m, _open_spot(pl.global_position + Vector3(2.5, 0, 2.5)))
 	if not await _cut_at(m, ["m15_10", "m15_11", "m15_12"], nina2): return false
+	world.hud.big_message("ГЛАВА 2 ПРОЙДЕНА", Color(1.0, 0.85, 0.4), 5.0)
+	world.hud.notify("Вторая глава пройдена! Продолжение — глава 3 «Возвращение Холта»: Нина ждёт на пляже.", 8.0, Color(1, 0.9, 0.5))
+	return true
+
+# ====================================================================== chapter 3: «Возвращение Холта»
+func _holt_look() -> Dictionary:
+	return {"body": "m", "skin": Humanoid.SKIN_TONES[0], "hair": "short", "hair_color": Color(0.5, 0.35, 0.2), "shirt": Color(0.6, 0.6, 0.55),
+		"pants": Color(0.15, 0.15, 0.17), "shoes": Color(0.1, 0.06, 0.04), "sleeves": 2, "legs": 1, "hat": false, "height": 1.05}
+
+func _mika_look() -> Dictionary:
+	return {"body": "f", "skin": Humanoid.SKIN_TONES[2], "hair": "long", "hair_color": Color(0.55, 0.15, 0.1), "shirt": Color(0.95, 0.45, 0.1),
+		"pants": Color(0.1, 0.1, 0.12), "shoes": Color(0.15, 0.15, 0.15), "sleeves": 2, "legs": 1, "hat": false, "height": 0.98}
+
+## escort cars firing at the player from their windows (each has its own rhythm, needs a clear line)
+func _driveby(cars: Array, cd: Dictionary, dt: float) -> void:
+	var pl := world.player
+	var space := world.get_world_3d().direct_space_state
+	for v in cars:
+		if not is_instance_valid(v) or (v as Vehicle).health <= 0.0:
+			continue
+		var car := v as Vehicle
+		var d := car.global_position.distance_to(pl.global_position)
+		var key := car.get_instance_id()
+		cd[key] = float(cd.get(key, randf_range(0.5, 1.5))) - dt
+		if d > 42.0 or float(cd[key]) > 0.0 or pl.dead:
+			continue
+		cd[key] = randf_range(1.1, 1.9)
+		var from := car.global_position + Vector3(0, 1.3, 0)
+		Audio.play_at("gun_smg", from, -1.0)
+		Effects.muzzle(car, Vector3(0.9, 1.2, -0.3))
+		var q := PhysicsRayQueryParameters3D.create(from, pl.global_position + Vector3(0, 1.0, 0), Layers.WORLD | Layers.PROP)
+		if not space.intersect_ray(q).is_empty():
+			continue
+		if randf() < clampf(0.42 - d * 0.008, 0.08, 0.42):
+			if pl.vehicle:
+				pl.vehicle.damage(10.0, "bullet")
+			else:
+				pl.take_damage(4.0, null)
+		else:
+			Audio.play_at("bullet_impact", pl.global_position + Vector3(randf_range(-2, 2), 0.5, randf_range(-2, 2)), -6.0)
+
+## a big glowing ring in the sky for the flight, turned to face the way to the next one
+func _ring(m: Mission, p: Vector3, dir: Vector3) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 10.0
+	tm.outer_radius = 13.5
+	tm.rings = 40
+	tm.ring_segments = 8
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1.0, 0.82, 0.15)
+	mat.disable_fog = true      # seen from far away, through the haze
+	tm.material = mat
+	mi.mesh = tm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(mi)
+	mi.global_position = p
+	if dir.length() > 0.1:
+		mi.global_basis = Basis(Quaternion(Vector3.UP, dir.normalized()))
+	m.spawned.append(mi)
+	return mi
+
+## Holt's motor yacht «Сирена» moored at the far end of the marina's main pier (x0: the pier's end),
+## with a gangway from the pier to the deck
+func _build_yacht(m: Mission, x0: float, z: float) -> Dictionary:
+	var node := Node3D.new()
+	node.name = "Yacht"
+	world.add_child(node)
+	m.spawned.append(node)
+	var body := StaticBody3D.new()
+	body.collision_layer = Layers.WORLD
+	body.collision_mask = 0
+	node.add_child(body)
+	var deck := 2.1
+	var xa := x0 + 1.6
+	var xb := xa + 22.0
+	var mb := MeshBuilder.new()
+	mb.col = Color(0.95, 0.95, 0.97)
+	mb.add_box(Vector3(xa, -1.2, z - 3.5), Vector3(xb, deck - 0.12, z + 3.5), true)
+	_col_box(body, Vector3(xa, -1.2, z - 3.5), Vector3(xb, deck, z + 3.5))
+	for k in 3:
+		var w := 3.5 - (k + 1) * 0.95
+		var bx := xb + k * 2.2
+		mb.add_box(Vector3(bx, -0.9 + k * 0.35, z - w), Vector3(bx + 2.2, deck - 0.12, z + w), true)
+		_col_box(body, Vector3(bx, -0.9, z - w), Vector3(bx + 2.2, deck, z + w))
+	mb.col = Color(0.1, 0.25, 0.55)
+	mb.add_box(Vector3(xa - 0.02, 0.5, z - 3.53), Vector3(xb, 0.85, z + 3.53), true)
+	mb.col = Color(0.55, 0.38, 0.22)
+	mb.add_box(Vector3(xa, deck - 0.12, z - 3.4), Vector3(xb, deck, z + 3.4), true)
+	# the cabin with dark windows, the flybridge on top
+	mb.col = Color(0.92, 0.92, 0.94)
+	mb.add_box(Vector3(xa + 7.0, deck, z - 2.4), Vector3(xa + 17.0, deck + 2.2, z + 2.4), true)
+	_col_box(body, Vector3(xa + 7.0, deck, z - 2.4), Vector3(xa + 17.0, deck + 2.2, z + 2.4))
+	mb.col = Color(0.06, 0.1, 0.16)
+	mb.add_box(Vector3(xa + 7.1, deck + 1.0, z - 2.43), Vector3(xa + 16.9, deck + 1.7, z + 2.43), true)
+	mb.col = Color(0.85, 0.85, 0.88)
+	mb.add_box(Vector3(xa + 9.0, deck + 2.2, z - 2.0), Vector3(xa + 15.0, deck + 2.45, z + 2.0), true)
+	# railings along the sides (the stern stays open for the gangway)
+	mb.col = Color(0.75, 0.77, 0.8)
+	for sz: float in [-1.0, 1.0]:
+		mb.add_box(Vector3(xa + 1.5, deck + 0.95, z + sz * 3.35 - 0.03), Vector3(xb + 4.0, deck + 1.0, z + sz * 3.35 + 0.03), true)
+		var px := xa + 1.5
+		while px < xb + 4.0:
+			mb.add_box(Vector3(px - 0.03, deck, z + sz * 3.35 - 0.03), Vector3(px + 0.03, deck + 1.0, z + sz * 3.35 + 0.03), true)
+			px += 1.6
+		_col_box(body, Vector3(xa + 1.5, deck, z + sz * 3.35 - 0.1), Vector3(xb + 4.0, deck + 1.1, z + sz * 3.35 + 0.1))
+	# the gangway from the pier (1.4 m) up to the deck
+	var g0 := Vector3(x0 - 1.0, 1.4, z)
+	var g1 := Vector3(xa + 1.2, deck, z)
+	var gl := g0.distance_to(g1)
+	var gb := Basis(Vector3.FORWARD, atan2(g1.y - g0.y, g1.x - g0.x))
+	var gxf := Transform3D(gb, (g0 + g1) * 0.5 - Vector3(0, 0.05, 0))
+	mb.col = Color(0.6, 0.6, 0.62)
+	mb.add_box_t(gxf, Vector3(gl, 0.1, 1.2))
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(gl, 0.1, 1.2)
+	cs.shape = bs
+	cs.transform = gxf
+	body.add_child(cs)
+	var mi := MeshInstance3D.new()
+	mi.mesh = mb.commit(null, Mats.get_mat("vcolor"))
+	node.add_child(mi)
+	var name_l := Label3D.new()
+	name_l.text = "СИРЕНА"
+	name_l.font_size = 96
+	name_l.pixel_size = 0.012
+	name_l.modulate = Color(0.1, 0.25, 0.55)
+	name_l.outline_size = 0
+	name_l.double_sided = false
+	name_l.position = Vector3(xb - 3.0, 1.3, z + 3.56)
+	node.add_child(name_l)
+	var lamp := OmniLight3D.new()
+	lamp.position = Vector3(xa + 4.0, deck + 3.0, z)
+	lamp.light_energy = 1.6
+	lamp.omni_range = 16.0
+	lamp.light_color = Color(1.0, 0.9, 0.7)
+	node.add_child(lamp)
+	return {"deck": deck, "xa": xa, "xb": xb, "z": z}
+
+## mission 16: Holt has escaped; stop his armoured car on the way to the port, its escort shoots back
+func _m16(m: Mission) -> bool:
+	var pl := m.player()
+	var nina := _nina_npc(m, giver_pos("nina") + Vector3(0, 0.1, 1.5))
+	if not await _cut_at(m, ["m16_01", "m16_02", "m16_03"], nina): return false
+	nina.visible = false
+	var port: Dictionary = world.gen.poi_by_id.get("port_warehouse", {})
+	var dest: Vector3 = m.road_near(m.poi_front("port_warehouse", 10.0) if not port.is_empty() else Vector3(540, 0, 2340), 0.0)[0]
+	var away := dest - pl.global_position
+	away.y = 0.0
+	var start := m.road_toward(pl.global_position + away.normalized() * minf(420.0, away.length() * 0.4), dest)
+	var suv := m.spawn_vehicle("armored", start[0], start[1], Color(0.05, 0.05, 0.06))
+	suv.npc_driver = true
+	var ai := VehicleAI.new()
+	ai.set_goto(dest, 21.0)
+	suv.ai = ai
+	var escorts: Array = []
+	for k in 2:
+		var e := m.spawn_vehicle("kronos", (start[0] as Vector3) - Vector3(-sin(start[1]), 0, -cos(start[1])) * (10.0 + k * 9.0), start[1], Color(0.06, 0.06, 0.07))
+		e.npc_driver = true
+		var eai := VehicleAI.new()
+		eai.goal = VehicleAI.Goal.FOLLOW
+		eai.target = suv
+		eai.desired = 24.0
+		e.ai = eai
+		escorts.append(e)
+	if pl.vehicle == null:
+		_getaway(m, pl.global_position + Vector3(6, 0, 6), "vesper", Color(0.95, 0.95, 0.95))
+	suppress_police = true
+	m.checks.append(func() -> String:
+		if is_instance_valid(suv) and suv.health > 0.0 and suv.global_position.distance_to(dest) < 60.0:
+			Audio.play_voice("m16_fail")
+			return "Броневик добрался до порта"
+		return "")
+	var cd := {}
+	var warned := [false]
+	if not await m.wait_until(func() -> bool:
+		m.markers = [[suv.global_position, Color(1, 0.25, 0.25), "!", "Броневик Холта"]] if is_instance_valid(suv) else []
+		if is_instance_valid(suv):
+			world.hud.set_objective("Уничтожьте броневик Холта, пока он не добрался до порта (%d%%)" % int(suv.health / suv.max_health * 100.0), suv.global_position)
+		for e in escorts:
+			if is_instance_valid(e) and e.ai and e.global_position.distance_to(pl.global_position) < 70.0 and e.ai.goal == VehicleAI.Goal.FOLLOW:
+				e.ai.set_pursue(pl.vehicle if pl.vehicle else pl, 38.0)
+				if not warned[0]:
+					warned[0] = true
+					Audio.play_voice("m16_04")
+					world.hud.subtitle("Нина", "Осторожно, охрана стреляет из окон!", Color(1.0, 0.48, 0.85), 3.0)
+		_driveby(escorts, cd, world.get_process_delta_time())
+		return not is_instance_valid(suv) or suv.health <= 0.0, ""): return false
+	m.checks.clear()
+	m.markers = []
+	for e in escorts:
+		if is_instance_valid(e) and e.ai:
+			e.ai.goal = VehicleAI.Goal.STOP
+	suppress_police = false
+	world.police.reset_all()
+	if not await m.say_all(["m16_05", "m16_06"]): return false
+	return true
+
+## mission 17: fly the plane through the signal rings and land on the straight desert road
+func _m17(m: Mission) -> bool:
+	var pl := m.player()
+	var ray := _ray_npc(m)
+	if not await _cut_at(m, ["m17_01", "m17_02", "m17_03"], ray): return false
+	var gen2 := world.gen
+	var rp := Vector3(-2850.0, 0.0, 2160.0)
+	rp.y = gen2.height_at(rp.x, rp.z) + 1.2
+	var plane := m.spawn_vehicle("albatros", rp, -PI * 0.5, Color(0.92, 0.92, 0.95))
+	plane.set_meta("free", true)
+	m.checks.append(func() -> String: return "Самолёт разбит" if not is_instance_valid(plane) or plane.health <= 0.0 else "")
+	if not await m.wait_until(func() -> bool: return pl.vehicle == plane,
+		"Сядьте в самолёт «Альбатрос» в начале взлётной полосы (F). Shift — газ, Ctrl — сбросить, W/S — нос, A/D — крен", plane.global_position): return false
+	# the course: over the airport, the river and the farms to the west, down to the desert road
+	var base := [Vector2(-1500, 2160), Vector2(-700, 1500), Vector2(-1000, 500), Vector2(-2000, -200), Vector2(-3100, -150), Vector2(-3720, 200)]
+	var rings_p: Array[Vector3] = []
+	for b: Vector2 in base:
+		var top := 0.0
+		for o: Vector2 in [Vector2.ZERO, Vector2(60, 0), Vector2(-60, 0), Vector2(0, 60), Vector2(0, -60)]:
+			top = maxf(top, gen2.height_at(b.x + o.x, b.y + o.y))
+		rings_p.append(Vector3(b.x, maxf(110.0, top + 70.0), b.y))
+	rings_p[rings_p.size() - 1].y = maxf(55.0, gen2.height_at(-3720.0, 200.0) + 45.0)
+	var land := Vector3(-3720.0, 0.0, -800.0)
+	land.y = gen2.height_at(land.x, land.z)
+	for i in rings_p.size():
+		var nxt: Vector3 = rings_p[i + 1] if i + 1 < rings_p.size() else land
+		var ring := _ring(m, rings_p[i], nxt - rings_p[i])
+		m.markers = [[rings_p[i], Color(1.0, 0.85, 0.2), str(i + 1), "Кольцо"]]
+		if not await m.wait_until(func() -> bool:
+			return is_instance_valid(plane) and plane.global_position.distance_to(rings_p[i]) < 16.0,
+			"Пролетите через кольцо %d / %d" % [i + 1, rings_p.size()], rings_p[i]): return false
+		Audio.play("checkpoint", -3.0)
+		ring.visible = false
+	m.markers = [[land, Color(1.0, 0.85, 0.2), "П", "Посадка"]]
+	if not await m.wait_until(func() -> bool:
+		if not is_instance_valid(plane):
+			return false
+		var h := plane.global_position.y - gen2.height_at(plane.global_position.x, plane.global_position.z)
+		return plane.global_position.distance_to(land) < 320.0 and h < 3.5 and plane.linear_velocity.length() < 6.0,
+		"Посадите самолёт на Пустынной дороге и остановитесь", land): return false
+	m.markers = []
+	if not await m.say("m17_04"): return false
+	return true
+
+## mission 18: Holt's men attack Ray's garage in three waves
+func _m18(m: Mission) -> bool:
+	var pl := m.player()
+	var ray := _ray_npc(m)
+	if not await _cut_at(m, ["m18_01", "m18_02"], ray): return false
+	Game.give_weapon("rifle", 240)
+	Game.set_health(Game.health, maxf(Game.armor, 100.0))
+	world.hud.notify("Рэй дал вам штурмовую винтовку и бронежилет (%s / %s — смена оружия)" % [Settings.binding_text("weapon_next"), Settings.binding_text("weapon_prev")], 5.0)
+	suppress_police = true
+	var gpos := giver_pos("ray")
+	var g := _gunmen(m)
+	g.dmg_mult = 0.85
+	g.alert()
+	var guns := ["smg", "rifle", "pistol", "shotgun", "smg", "rifle"]
+	for wave in 3:
+		if wave == 1:
+			if not await m.say("m18_03"): return false
+		elif wave == 2:
+			if not await m.say("m18_04"): return false
+		var a := 0.6 + wave * 2.1
+		var rp: Array = m.road_near(gpos + Vector3(cos(a), 0, sin(a)) * 85.0)
+		var base: Vector3 = rp[0]
+		var car := m.spawn_vehicle("kronos", base, rp[1], Color(0.06, 0.06, 0.07))
+		car.set_mode(Vehicle.Mode.PARKED)
+		for i in [4, 5, 6][wave]:
+			g.add(_open_spot(base + Vector3(randf_range(-7.0, 7.0), 0, randf_range(-7.0, 7.0))), guns[(i + wave) % guns.size()])
+		if not await _fight(m, g, "Волна %d/3: устраните людей Холта" % (wave + 1)): return false
+	suppress_police = false
+	if not is_instance_valid(ray):
+		ray = _ray_npc(m)
+	if not await m.goto(giver_pos("ray"), 6.0, "Вернитесь к Рэю"): return false
+	if not await _cut_at(m, ["m18_05"], ray): return false
+	return true
+
+## mission 19: the motocross race in the desert: win it and Mika tells where Holt's yacht is
+func _m19(m: Mission) -> bool:
+	var pl := m.player()
+	if not await m.say_all(["m19_01", "m19_02"]): return false
+	var start := m.road_near(Vector3(-3720, 0, 560))
+	if not await m.goto(start[0], 30.0, "Езжайте на старт мотокросса в Пуэбло-Секо", false, "Т"): return false
+	if pl.vehicle:
+		if not await m.wait_until(func() -> bool: return pl.vehicle == null or absf(pl.vehicle.speed) < 1.5, "Остановитесь"): return false
+	var mika := m.spawn_npc(_open_spot((start[0] as Vector3) + Vector3(4, 0, 3)), _mika_look())
+	if not await _cut_at(m, ["m19_03"], mika): return false
+	var cps := _race_route([start[0], Vector3(-3720, 0, 1300), Vector3(-3720, 0, -1350)], false)
+	var place := await run_race(m, start[0], start[1], cps, ["yamaha_yz450f", "honda_crf450r", "yamaha_yz450f"], "ktm_450sxf", true)
+	if place == 0:
+		return false
+	if place > 1:
+		Audio.play_voice("m19_fail")
+		m.fail("Вы пришли %d-м" % place)
+		return false
+	mika.global_position = _open_spot(pl.global_position + Vector3(3, 0, 3))
+	if not await _cut_at(m, ["m19_04"], mika): return false
+	return true
+
+## mission 20: the showdown on Holt's yacht at the marina, by night
+func _m20(m: Mission) -> bool:
+	var pl := m.player()
+	var nina := _nina_npc(m, giver_pos("nina") + Vector3(0, 0.1, 1.5))
+	if not await _cut_at(m, ["m20_01", "m20_02"], nina): return false
+	nina.visible = false
+	if Game.time_hours > 6.0 and Game.time_hours < 21.0:
+		Game.time_hours = 22.5
+	if pl.vehicle == null:
+		_getaway(m, pl.global_position + Vector3(-10, 0, 8), "kronos", Color(0.05, 0.05, 0.06))
+	if not Game.weapons.has("rifle"):
+		Game.give_weapon("rifle", 180)
+	var x0 := WorldGen.coast_x(1300.0) - 20.0 + 120.0    # the far end of the marina's main pier
+	var z := 1300.0
+	if not await m.goto(m.poi_pos("marina"), 60.0, "Езжайте в яхт-клуб «Марина»", false, "Я"): return false
+	world.builder.force_load(Vector3(x0, 0, z), 160.0)
+	var y := _build_yacht(m, x0, z)
+	var deck: float = y["deck"]
+	var xa: float = y["xa"]
+	var g := _gunmen(m)
+	suppress_police = true
+	var spots := [Vector3(x0 - 14.0, 1.45, z + 1.0), Vector3(x0 - 34.0, 1.45, z - 1.2), Vector3(x0 - 56.0, 1.45, z + 0.8),
+		Vector3(xa + 2.5, deck + 0.05, z + 2.0), Vector3(xa + 19.0, deck + 0.05, z - 1.0), Vector3(xa + 4.5, deck + 0.05, z - 2.2)]
+	var guns := ["smg", "pistol", "rifle", "shotgun", "rifle", "smg"]
+	for i in spots.size():
+		var gm := g.add(spots[i], guns[i], {}, false)
+		gm.set_meta("ray_floor", true)
+	var holt := m.spawn_npc(Vector3(xa + 5.0, deck + 0.05, z + 0.8), _holt_look())
+	holt.set_meta("ray_floor", true)
+	holt.play("phone")
+	if not await m.wait_until(func() -> bool: return g.alerted or pl.global_position.distance_to(Vector3(x0, 1.4, z)) < 70.0,
+		"Подойдите к яхте «Сирена» в конце причала", Vector3(x0 - 4.0, 1.4, z)): return false
+	if not await m.say_all(["m20_03", "m20_04"]): return false
+	g.alert()
+	if not await _fight(m, g, "Устраните охрану Холта на причале и на яхте"): return false
+	holt.state = Ped.S.FLEE
+	holt.threat = pl.global_position
+	holt.timer = 9999.0
+	holt.speed = 3.5
+	m.checks.append(func() -> String: return "Холт погиб — он нужен живым, для суда" if holt.state == Ped.S.DEAD else "")
+	if not await m.wait_until(func() -> bool:
+		m.markers = [[holt.global_position, Color(1, 0.3, 0.3), "!", "Холт"]]
+		holt.threat = pl.global_position
+		return holt.health < 100.0, "Догоните Холта и обезвредьте его (ЛКМ)"): return false
+	m.checks.clear()
+	m.markers = []
+	holt.state = Ped.S.HANDS_UP
+	holt.timer = 9999.0
+	suppress_police = false
+	# the police come for him
+	var shore := Vector3(WorldGen.coast_x(1300.0) - 110.0, 0, 1290.0)
+	for k in 2:
+		var rp: Array = m.road_near(shore + Vector3(0, 0, k * 14.0))
+		var pc := m.spawn_vehicle("police", rp[0], rp[1])
+		pc.siren_on = true
+		pc.set_mode(Vehicle.Mode.PARKED)
+	var nina2 := _nina_npc(m, _open_spot(pl.global_position + Vector3(2.0, 0, 2.0)))
+	nina2.set_meta("ray_floor", true)
+	nina2.global_position = Vector3(nina2.global_position.x, pl.global_position.y, nina2.global_position.z)
+	if not await _cut_at(m, ["m20_05", "m20_06", "m20_07", "m20_08"], holt): return false
 	world.hud.big_message("КОНЕЦ", Color(1.0, 0.85, 0.4), 5.0)
-	world.hud.notify("Сюжет пройден! Сан-Мирадо ваш: гонки, работы, трюки, метро, скоростной поезд, недвижимость.", 8.0, Color(1, 0.9, 0.5))
+	world.hud.notify("Сюжет пройден! Все три главы позади. Сан-Мирадо ваш: гонки, работы, трюки, метро, скоростной поезд, недвижимость.", 8.0, Color(1, 0.9, 0.5))
 	return true

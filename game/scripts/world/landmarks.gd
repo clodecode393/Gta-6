@@ -56,10 +56,10 @@ func _flush() -> void:
 		var mb: MeshBuilder = l[0]
 		if mb.is_empty():
 			continue
-		# split big builders into spatial groups so culling still works
+		# one model per material for all landmarks over the whole map: a draw distance would be measured
+		# from its middle (the lighthouse at the island's tip is over 5 km from it), so it has none
 		var mi := MeshInstance3D.new()
 		mi.mesh = mb.commit(null, l[1])
-		mi.visibility_range_end = 6000.0
 		add_child(mi)
 	if not containers_xf.is_empty():
 		var mm := MultiMesh.new()
@@ -301,7 +301,9 @@ func _airport(s: Dictionary) -> void:
 		vcol.add_box(Vector3(r.position.x, y, r.position.y), Vector3(r.position.x + 1.0, hy, r.end.y))
 		vcol.add_box(Vector3(r.end.x - 1.0, y, r.position.y), Vector3(r.end.x, hy, r.end.y))
 		vcol.col = Color(0.5, 0.52, 0.55)
-		vcol.add_box(Vector3(r.position.x - 1, hy, r.position.y - 1), Vector3(r.end.x + 1, hy + 1.5, r.end.y + 1))
+		vcol.add_box(Vector3(r.position.x - 1, hy, r.position.y - 1), Vector3(r.end.x + 1, hy + 1.5, r.end.y + 1), true)   # the roof, seen from inside too
+		vcol.col = Color(0.55, 0.56, 0.57)
+		vcol.add_box(Vector3(r.position.x + 1.0, y - 0.3, r.position.y + 1.0), Vector3(r.end.x - 1.0, y + 0.06, r.end.y + 4.0))   # concrete floor, not grass
 		col.add_aabb(Vector3(r.position.x, y, r.position.y), Vector3(r.end.x, hy, r.position.y + 1.0))
 		col.add_aabb(Vector3(r.position.x, y, r.position.y), Vector3(r.position.x + 1.0, hy, r.end.y))
 		col.add_aabb(Vector3(r.end.x - 1.0, y, r.position.y), Vector3(r.end.x, hy, r.end.y))

@@ -60,6 +60,7 @@ func _physics_process(delta: float) -> void:
 	_update_parked(c)
 	_update_specials(c, pl)
 	_cleanup_loose(c, pl)
+	_sweep_wrecks(pl)
 	_orphan_t -= 0.6
 	if _orphan_t <= 0.0:
 		_orphan_t = 5.0
@@ -182,6 +183,57 @@ func _adopt_orphans(c: Vector3) -> void:
 			continue   # police (roadblocks too) and AI cars are cleaned up by their own managers
 		if v.global_position.distance_to(c) > 320.0:
 			track_loose(v)
+
+## Broken cars do not stay in the streets: a burnt-out wreck goes 15 s after it blew up, a badly smashed
+## car nobody drives after a minute, once the camera is not looking at it (if it still is 20 s later,
+## the wreck sinks into the ground). The player's own cars are not touched; mission cars only once the
+## mission no longer needs them (it frees its own).
+const WRECK_GONE_S := 15.0
+const SMASHED_GONE_S := 60.0
+func _sweep_wrecks(pl: Player) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	var cam := get_viewport().get_camera_3d()
+	for n in get_tree().get_nodes_in_group("vehicles"):
+		var v := n as Vehicle
+		if v == null or not is_instance_valid(v) or v.is_queued_for_deletion() or v.driver != null or v.owned_id >= 0:
+			continue
+		if v.has_meta("mission") or v == pl.vehicle:
+			continue
+		var broken := v.health <= 0.0
+		var smashed := not broken and v.mode == Vehicle.Mode.WRECK and v.health < v.max_health * 0.45 and v.ai == null and not v.npc_driver
+		if not broken and not smashed:
+			if v.has_meta("smashed_at"):
+				v.remove_meta("smashed_at")
+			continue
+		var key := "wreck_at" if broken else "smashed_at"
+		if not v.has_meta(key):
+			v.set_meta(key, now)
+		var age := now - float(v.get_meta(key))
+		if age < (WRECK_GONE_S if broken else SMASHED_GONE_S):
+			continue
+		var seen := cam != null and cam.is_position_in_frustum(v.global_position) and cam.global_position.distance_to(v.global_position) < 90.0
+		if not seen:
+			_remove_wreck(v)
+		elif age > (WRECK_GONE_S if broken else SMASHED_GONE_S) + 20.0 and not v.has_meta("sinking"):
+			v.set_meta("sinking", true)
+			v.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+			v.freeze = true
+			v.collision_layer = 0
+			var tw := v.create_tween()
+			tw.tween_property(v, "global_position", v.global_position - Vector3(0, 2.6, 0), 2.5)
+			tw.tween_callback(_remove_wreck.bind(v))
+
+func _remove_wreck(v: Vehicle) -> void:
+	if not is_instance_valid(v) or v.is_queued_for_deletion():
+		return
+	loose.erase(v)
+	if GameWorld.instance and GameWorld.instance.traffic:
+		GameWorld.instance.traffic.release(v)   # a traffic car shot to pieces is still on the traffic list
+	for k in parked.keys():
+		if parked[k] == v:
+			parked[k] = null     # the slot is free again (a fresh car may park there later)
+			break
+	v.queue_free()
 
 func track_loose(v: Vehicle) -> void:
 	if not loose.has(v) and v.owned_id < 0:

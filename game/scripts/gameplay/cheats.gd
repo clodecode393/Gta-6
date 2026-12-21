@@ -450,6 +450,43 @@ func set_car_speed(mult: float) -> bool:
 	return msg("Мощность и скорость транспорта: ×%s" % str(snappedf(Vehicle.cheat_speed, 0.1)))
 
 # ================================================================ player
+## weapons that fire or throw something (not fists, knife or bat)
+static func uses_ammo(w: String) -> bool:
+	return w != "fists" and Weapons.DATA.has(w) and not Weapons.DATA[w].get("melee", false)
+
+## the player's weapons that take ammunition, in the weapon wheel's order
+func ammo_weapons() -> Array:
+	var out := []
+	for w in Weapons.ORDER:
+		if Game.weapons.has(w) and uses_ammo(w):
+			out.append(w)
+	return out
+
+## `amount` more rounds (grenades, charges…) for one weapon the player has, or for all of them (id "")
+func add_ammo(id: String, amount: int) -> bool:
+	if amount <= 0:
+		return msg("Укажите количество больше нуля", false)
+	var ids := ammo_weapons()
+	if ids.is_empty():
+		return msg("У вас нет оружия с боеприпасами: сначала купите или выдайте оружие", false)
+	if id != "":
+		if not ids.has(id):
+			return msg("Этого оружия у вас нет", false)
+		ids = [id]
+	for w in ids:
+		Game.ammo[w] = int(Game.ammo.get(w, 0)) + amount
+	if ids.size() == 1:
+		return msg("+%s: %s (теперь %s)" % [_fmt_n(amount), String(Weapons.DATA[ids[0]]["name"]), _fmt_n(int(Game.ammo[ids[0]]))])
+	return msg("+%s боеприпасов ко всему оружию (%d видов)" % [_fmt_n(amount), ids.size()])
+
+static func _fmt_n(n: int) -> String:
+	var s := str(n)
+	var out := ""
+	while s.length() > 3:
+		out = " " + s.right(3) + out
+		s = s.left(s.length() - 3)
+	return s + out
+
 func give_all_weapons() -> bool:
 	for id in Weapons.ORDER:
 		if id == "fists":

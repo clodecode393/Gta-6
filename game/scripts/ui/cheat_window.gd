@@ -5,7 +5,7 @@ extends Control
 ## Ctrl+F — function search. Every button calls Cheats and shows the result in the status line.
 
 const MIN_SIZE := Vector2(330, 230)
-const TABS := ["Главная", "Деньги", "NPC", "Транспорт", "Персонаж", "Телепортация", "Мир", "Полиция"]
+const TABS := ["Главная", "Деньги", "NPC", "Транспорт", "Персонаж", "Телепортация", "Мир", "Полиция", "Боеприпасы"]
 
 var world: GameWorld
 var cheats: Cheats
@@ -440,6 +440,72 @@ func _tab_7(col: VBoxContainer) -> void:
 	_toggle(col, 7, "Отключить полицию (нет преследования)", "police_off", func(on: bool) -> void: cheats.set_police_off(on))
 
 # ================================================================ search
+# ---------------------------------------------------------------- ammunition
+const AMMO_AMOUNTS := [1, 10, 100, 1000]
+var _ammo_amount: OptionButton
+var _ammo_target: OptionButton
+var _ammo_info: Label
+var _ammo_ids: Array = []          # "" = all weapons, then weapon ids, as listed in _ammo_target
+
+func _tab_8(col: VBoxContainer) -> void:
+	_section(col, "Сколько добавить")
+	_ammo_amount = _option([[0, "+1"], [1, "+10"], [2, "+100"], [3, "+1000"]], 3)
+	col.add_child(_ammo_amount)
+	entries.append(["Количество боеприпасов", 8, _ammo_amount])
+	_section(col, "К чему")
+	_ammo_target = _option([[0, "Ко всему оружию"]], 0)
+	_ammo_target.item_selected.connect(func(_i: int) -> void: _ammo_show())
+	_ammo_target.pressed.connect(_ammo_refresh)
+	col.add_child(_ammo_target)
+	entries.append(["Боеприпасы: ко всему или к одному оружию", 8, _ammo_target])
+	_ammo_info = UIStyle.label("", 14, Color(0.75, 0.78, 0.85), false)
+	_ammo_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(_ammo_info)
+	var b := _btn(col, 8, "Добавить боеприпасы", _ammo_give, "Добавить боеприпасы")
+	_accent(b)
+	_section(col, "Быстро")
+	var r := _row(col)
+	_btn(r, 8, "+1000 ко всему", func() -> void:
+		cheats.add_ammo("", 1000)
+		_ammo_refresh(), "+1000 боеприпасов ко всему оружию")
+	_btn(r, 8, "+100 к текущему", func() -> void:
+		cheats.add_ammo(Game.current_weapon if Cheats.uses_ammo(Game.current_weapon) else "", 100)
+		_ammo_refresh(), "+100 боеприпасов к оружию в руках")
+	_ammo_refresh()
+
+## the list of the player's weapons (it changes as they buy or get them)
+func _ammo_refresh() -> void:
+	if _ammo_target == null:
+		return
+	var keep := String(_ammo_ids[_ammo_target.selected]) if _ammo_target.selected >= 0 and _ammo_target.selected < _ammo_ids.size() else ""
+	_ammo_target.clear()
+	_ammo_ids = [""]
+	_ammo_target.add_item("Ко всему оружию")
+	for w in cheats.ammo_weapons():
+		_ammo_ids.append(w)
+		_ammo_target.add_item("%s  (%d)" % [String(Weapons.DATA[w]["name"]), int(Game.ammo.get(w, 0))])
+	var sel := maxi(0, _ammo_ids.find(keep))
+	_ammo_target.select(sel)
+	_ammo_show()
+
+func _ammo_show() -> void:
+	if _ammo_info == null:
+		return
+	var n := _ammo_ids.size() - 1
+	if n <= 0:
+		_ammo_info.text = "Оружия с боеприпасами пока нет: купите его в оружейном магазине или выдайте на вкладке «Персонаж»."
+	elif _ammo_target.selected <= 0:
+		_ammo_info.text = "Будет добавлено к каждому из %d видов оружия." % n
+	else:
+		var w := String(_ammo_ids[_ammo_target.selected])
+		_ammo_info.text = "%s: сейчас %d." % [String(Weapons.DATA[w]["name"]), int(Game.ammo.get(w, 0))]
+
+func _ammo_give() -> void:
+	var amount: int = AMMO_AMOUNTS[clampi(_ammo_amount.selected, 0, AMMO_AMOUNTS.size() - 1)]
+	var id := String(_ammo_ids[_ammo_target.selected]) if _ammo_target.selected > 0 and _ammo_target.selected < _ammo_ids.size() else ""
+	cheats.add_ammo(id, amount)
+	_ammo_refresh()
+
 func _on_search(q: String) -> void:
 	for c in results.get_children():
 		c.queue_free()
@@ -496,6 +562,7 @@ func open_window() -> void:
 	remove_meta("closed")
 	visible = true
 	reopen_btn.visible = false
+	_ammo_refresh()
 
 func close_window() -> void:
 	set_meta("closed", true)
