@@ -153,6 +153,20 @@ def gen_vehicle_misc():
     t = T(3.0); x = lp(noise(len(t)), 250) * np.exp(-t / 0.7) * 3 + np.sin(2 * np.pi * (55 - 25 * t / 3) * t) * np.exp(-t / 0.5)
     x[:int(0.05 * SR)] += hp(noise(int(0.05 * SR)), 1000) * np.linspace(1, 0, int(0.05 * SR))
     sfx("explosion", norm(np.tanh(fade(x, 0.001, 0.3) * 2), 0.95))
+    # turbo: blow-off valve hiss with a flutter, exhaust pops, and the spool whistle (loop)
+    n = int(0.55 * SR); t = np.arange(n) / SR
+    env = np.minimum(t / 0.015, 1) * np.exp(-t / 0.16)
+    flutter = 0.65 + 0.35 * np.sign(np.sin(2 * np.pi * (38 - 20 * t) * t))
+    x = bp(noise(n), 1800, 9000) * env * flutter + 0.3 * bp(noise(n), 500, 1500) * env
+    sfx("turbo_bov", norm(fade(x, 0.002, 0.05), 0.75))
+    rng = np.random.default_rng(9); n = int(0.6 * SR); x = np.zeros(n)
+    for k in range(4):
+        o = int((0.02 + k * 0.11 + rng.random() * 0.04) * SR); l = int(0.09 * SR)
+        x[o:o + l] += (lp(noise(l, rng), 1400) * expdec(l, 0.012) * 2 + damped(85 + 30 * rng.random(), 0.025, l / SR)) * (1 - 0.18 * k)
+    sfx("turbo_pop", norm(np.tanh(fade(x, 0.001, 0.05) * 2.5), 0.9))
+    n = int(2.0 * SR); t = np.arange(n + 3200) / SR
+    x = 0.5 * np.sin(2 * np.pi * 3400 * t) + 0.25 * np.sin(2 * np.pi * 5100 * t) + 0.35 * bp(noise(len(t)), 2500, 7000)
+    sfx("turbo_whine", norm(loopify(x, 3200), 0.5))
     sfx("car_door", norm(fade(lp(noise(int(0.25 * SR)), 600) * expdec(int(0.25 * SR), 0.03) + damped(120, 0.04, 0.25)
                               + 0.3 * np.concatenate([np.zeros(int(0.12 * SR)), damped(2400, 0.004, 0.13)])), 0.8))
 

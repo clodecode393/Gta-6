@@ -48,6 +48,8 @@ var body_mi: MeshInstance3D
 var lod_mi: MeshInstance3D
 var rest_len := 0.22
 var spring_k := 0.0
+var spring_pre := 0.0    # preload of sport springs: they hold the car at the same sag however stiff
+var ride_drop := 0.0     # how much lower sport suspension carries the car (m)
 var damper := 0.0
 var top_ms := 50.0
 var power := 8000.0
@@ -148,12 +150,212 @@ func setup(id: String, c1: Color, c2 := Color.WHITE) -> void:
 	_query.exclude = [get_rid()]
 	apply_upgrades(upgrades)
 
+const TURBO_POWER := [0.0, 0.25, 0.45, 0.7]       # extra engine power per turbo level
+const TURBO_TOP := [0.0, 0.08, 0.14, 0.22]
+const BRAKE_MULT := [1.0, 1.6, 2.3, 3.2]           # brake force per brake level
+const BRAKE_GRIP := [1.0, 1.25, 1.5, 1.8]          # how hard the tyres can bite while braking
+const LOWER := [0.0, 0.03, 0.06, 0.09]             # body lowered by sport suspension (m)
+
 func apply_upgrades(u: Dictionary) -> void:
 	upgrades = u.duplicate()
-	power = float(spec["power"]) * (1.0 + 0.12 * int(u.get("engine", 0)) + 0.15 * int(u.get("turbo", 0)))
-	top_ms = float(spec["top"]) / 3.6 * (1.0 + 0.04 * int(u.get("engine", 0)) + 0.05 * int(u.get("turbo", 0)))
-	grip = float(spec.get("grip", 1.4)) * (1.0 + 0.05 * int(u.get("suspension", 0)))
+	_preview_hex = "-"
+	var tl := clampi(int(u.get("turbo", 0)), 0, 3)
+	power = float(spec["power"]) * (1.0 + 0.12 * int(u.get("engine", 0)) + float(TURBO_POWER[tl]))
+	top_ms = float(spec["top"]) / 3.6 * (1.0 + 0.04 * int(u.get("engine", 0)) + float(TURBO_TOP[tl]))
+	var sl := clampi(int(u.get("suspension", 0)), 0, 3)
+	grip = float(spec.get("grip", 1.4)) * (1.0 + 0.07 * sl)
 	armor = float(spec.get("armor", 1.0)) * (1.0 + 0.3 * int(u.get("armor", 0)))
+	# sport suspension: stiffer springs and dampers, and the whole car sits lower (the wheels tuck up
+	# into the arches). The springs are preloaded so a stiffer spring doesn't lift the car back up.
+	var n := maxi(wheels.size(), 1)
+	if rest_len > 0.0 and kind == "car":   # (a bike's tuned suspension only grips better: its lean and tricks need its geometry)
+		var base_k := mass * 9.81 / n / (rest_len * 0.5)
+		spring_k = base_k * (1.0 + 0.35 * sl)
+		spring_pre = mass * 9.81 / n if sl > 0 else 0.0
+		damper = 0.35 * 2.0 * sqrt(spring_k * mass / n) * (1.0 + 0.15 * sl)
+		ride_drop = float(LOWER[sl])
+		for w in wheels:
+			if w.has("mount0"):
+				w["mount"] = (w["mount0"] as Vector3) + Vector3(0, ride_drop, 0)
+	_update_tuning_parts()
+
+# ------------------------------------------------------------------ tuning parts that show
+var _neon: MeshInstance3D = null         # the underglow strip
+var _neon_light: OmniLight3D = null
+var _flame_t := 0.0
+const NEON_COLORS := [["Голубая", "29b6ff"], ["Розовая", "ff3fb4"], ["Зелёная", "39ff6a"], ["Красная", "ff2a2a"],
+	["Фиолетовая", "9a4dff"], ["Белая", "ffffff"], ["Жёлтая", "ffd31a"], ["Оранжевая", "ff7a1a"]]
+
+## show an underglow colour without buying it (the tuning menu's preview); "" previews no neon
+func preview_neon(hex: String) -> void:
+	_preview_hex = hex if hex != String(upgrades.get("neon", "")) else "-"
+	_update_tuning_parts()
+
+var _preview_hex := "-"   # "-": no preview, show what was bought
+
+func neon_color() -> Color:
+	var h := String(upgrades.get("neon", "")) if _preview_hex == "-" else _preview_hex
+	return Color(h) if h != "" else Color(0, 0, 0, 0)
+
+## the parts the tuning shop fits are seen on the car: coil-overs at the wheels, the underglow strip
+func _update_tuning_parts() -> void:
+	if body_mi == null or kind not in ["car", "bike"]:
+		return
+	var tl := clampi(int(upgrades.get("turbo", 0)), 0, 3)
+	if tl > 0 and kind == "car" and _pipes == null:
+		var sz0: Vector3 = data["size"]
+		var clear := float(data["center_y"]) - sz0.y * 0.5
+		var pm := MeshBuilder.new()
+		for sx: float in [-1.0, 1.0]:
+			for k in 2:
+				var x := sx * sz0.x * 0.28 + sx * (0.11 * k - 0.055)
+				var y := clear + 0.07
+				pm.col = Color(0.8, 0.82, 0.86)
+				pm.add_cylinder(Vector3(x, y, sz0.z * 0.5 - 0.15), Vector3(x, y, sz0.z * 0.5 + 0.08), 0.05, 0.05, 10)
+				pm.col = Color(0.05, 0.05, 0.05)
+				pm.add_cylinder(Vector3(x, y, sz0.z * 0.5 - 0.1), Vector3(x, y, sz0.z * 0.5 + 0.085), 0.036, 0.036, 8)
+		_pipes = MeshInstance3D.new()
+		_pipes.mesh = pm.commit(null, Mats.get_mat("vcolor"))
+		_pipes.visibility_range_end = 60.0
+		_pipes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		body_mi.add_child(_pipes)
+	elif tl == 0 and _pipes != null:
+		_pipes.queue_free()
+		_pipes = null
+	var nc := neon_color()
+	if nc.a > 0.0:
+		if _neon == null:
+			var sz: Vector3 = data["size"]
+			var mb2 := MeshBuilder.new()
+			mb2.col = Color(1, 1, 1)
+			var hx := sz.x * 0.42
+			var hz := sz.z * 0.4
+			for sx: float in [-1.0, 1.0]:
+				mb2.add_box(Vector3(sx * hx - 0.03, 0.14, -hz), Vector3(sx * hx + 0.03, 0.18, hz), true)
+			for sz2: float in [-1.0, 1.0]:
+				mb2.add_box(Vector3(-hx, 0.14, sz2 * hz - 0.03), Vector3(hx, 0.18, sz2 * hz + 0.03), true)
+			_neon = MeshInstance3D.new()
+			_neon.mesh = mb2.commit(null, null)
+			_neon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			body_mi.add_child(_neon)   # it rides with the body
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = nc
+		_neon.material_override = m
+		_neon.visible = true
+	elif _neon != null:
+		_neon.visible = false
+
+# ------------------------------------------------------------------ the body moving on its springs
+## The body visibly rides on the suspension: the nose dives under braking, the tail squats under power,
+## the body leans out of a turn and bounces back. Sport suspension sits lower and leans less.
+var _sway := Vector2.ZERO        # x: pitch (+ nose up), y: roll (+ top leans left), radians
+var _sway_v := Vector2.ZERO
+var _heave := 0.0                # body bob (m)
+var _heave_v := 0.0
+var _sway_prev := Vector3.ZERO
+const SWAY_AMP := [1.0, 0.8, 0.65, 0.5]
+const SWAY_HZ := [1.5, 1.9, 2.3, 2.8]
+
+func _update_sway(delta: float, grounded: int) -> void:
+	if body_mi == null or delta <= 0.0:
+		return
+	var b := global_transform.basis
+	var acc := (linear_velocity - _sway_prev) / delta
+	_sway_prev = linear_velocity
+	var sl := clampi(int(upgrades.get("suspension", 0)), 0, 3)
+	var amp := float(SWAY_AMP[sl])
+	var tgt := Vector2.ZERO
+	if grounded >= 3:
+		tgt = Vector2(clampf(acc.dot(-b.z) * 0.004, -0.045, 0.03), clampf(acc.dot(b.x) * 0.005, -0.055, 0.055)) * amp
+	var w := TAU * float(SWAY_HZ[sl])
+	_sway_v += ((tgt - _sway) * w * w - _sway_v * 2.0 * 0.38 * w) * delta
+	_sway = (_sway + _sway_v * delta).clamp(Vector2(-0.07, -0.08), Vector2(0.07, 0.08))
+	_heave_v += (-_heave * w * w - _heave_v * 2.0 * 0.22 * w) * delta
+	_heave = clampf(_heave + _heave_v * delta, -0.08, 0.06)
+	var pivot := Vector3(0, float(data["center_y"]) * 0.5, 0)
+	var bs := Basis.from_euler(Vector3(_sway.x, 0.0, _sway.y))
+	var xf := Transform3D(bs, pivot - bs * pivot + Vector3(0, _heave, 0))
+	body_mi.transform = xf
+	lod_mi.transform = xf
+
+## height of the road under the car in its own frame, from the suspension state
+func ground_y() -> float:
+	var comp := 0.0
+	var nw := 0
+	for wh in wheels:
+		if wh["ground"]:
+			comp += float(wh["comp"])
+			nw += 1
+	return rest_len * ((comp / nw if nw > 0 else 0.5) - 0.5) + ride_drop
+
+## a push down on the body: it sinks on the springs and bounces back (the tuning shop shows the suspension)
+func bounce(depth := 0.05) -> void:
+	_heave_v -= depth * TAU * float(SWAY_HZ[clampi(int(upgrades.get("suspension", 0)), 0, 3)])
+
+func _rest_body() -> void:
+	_sway = Vector2.ZERO
+	_sway_v = Vector2.ZERO
+	_heave = 0.0
+	_heave_v = 0.0
+	if body_mi:
+		body_mi.transform = Transform3D.IDENTITY
+		lod_mi.transform = Transform3D.IDENTITY
+
+var _prev_thr := 0.0
+var boost := 0.0                              # turbo boost 0..1: spools up with throttle and revs (HUD gauge)
+var _turbo_snd: AudioStreamPlayer3D = null
+var _pipes: MeshInstance3D = null             # big chrome exhaust tips of a turbo car
+
+func exhaust_pos() -> Vector3:
+	var sz: Vector3 = data["size"]
+	if kind == "bike":
+		return global_transform * Vector3(0.18, 0.42, sz.z * 0.42)
+	var clear := float(data["center_y"]) - sz.y * 0.5
+	return global_transform * Vector3(sz.x * 0.28, clear + 0.07, sz.z * 0.5 + 0.12)
+
+## turbo: the spool whistle under throttle; lifting off at high boost the blow-off valve hisses and the
+## exhaust spits flames; the underglow lights the road at night
+func _tuning_fx(delta: float, thr_now: float) -> void:
+	var tl := clampi(int(upgrades.get("turbo", 0)), 0, 3)
+	_flame_t -= delta
+	if tl > 0 and driver != null and health > 0.0:
+		if _flame_t <= 0.0 and thr_now < 0.1 and _prev_thr > 0.5 and boost > 0.4:
+			_flame_t = 0.45
+			var ex := exhaust_pos()
+			var back := global_transform.basis.z
+			for k in 2 + tl:
+				Effects._burst(get_tree(), ex + back * (0.15 * k), Color(1.0, 0.45 + 0.1 * k, 0.12), 6 + 3 * tl, 0.16, 3.0, 0.1 + 0.03 * tl, true)
+			if kind == "car":
+				var ex2 := ex - global_transform.basis.x * (float((data["size"] as Vector3).x) * 0.56)
+				Effects._burst(get_tree(), ex2, Color(1.0, 0.5, 0.15), 6 + 3 * tl, 0.16, 3.0, 0.1 + 0.03 * tl, true)
+			Audio.play_at("turbo_bov", global_position, -3.0 + tl, randf_range(0.95, 1.08), 90.0)
+			Audio.play_at("turbo_pop", ex, -4.0 + 2.0 * tl, randf_range(0.9, 1.1), 120.0)
+		var want := clampf(thr_now, 0.0, 1.0) * clampf((rpm - 0.2) / 0.5, 0.0, 1.0)
+		boost = move_toward(boost, want, delta * (0.9 + 0.2 * tl if want > boost else 2.5))
+		if _turbo_snd == null:
+			_turbo_snd = Audio.make_emitter(self, "turbo_whine", -40.0, 50.0)
+			_turbo_snd.play()
+		_turbo_snd.pitch_scale = 0.5 + boost * 0.8
+		_turbo_snd.volume_db = lerpf(-40.0, -12.0 + 2.0 * tl, boost)
+	else:
+		boost = 0.0
+		if _turbo_snd != null:
+			_turbo_snd.queue_free()
+			_turbo_snd = null
+	_prev_thr = thr_now
+	var nc := neon_color()
+	var want_light := nc.a > 0.0 and driver != null and Settings.street_light_count() > 0
+	if want_light and _neon_light == null:
+		_neon_light = OmniLight3D.new()
+		_neon_light.position = Vector3(0, 0.2, 0)
+		_neon_light.omni_range = 4.5
+		_neon_light.light_energy = 2.2
+		_neon_light.shadow_enabled = false
+		add_child(_neon_light)
+	if _neon_light:
+		_neon_light.visible = want_light
+		_neon_light.light_color = nc
 
 func _build_nodes() -> void:
 	var sz: Vector3 = data["size"]
@@ -215,6 +417,7 @@ func _build_nodes() -> void:
 		var wr: float = wd["r"]
 		var p: Vector3 = wd["pos"]
 		wd["mount"] = Vector3(p.x, wr + rest_len * 0.5 + (0.0 if kind != "plane" else 0.45), p.z)
+		wd["mount0"] = wd["mount"]
 		wd["comp"] = 0.5
 		wd["prev_comp"] = 0.5
 		wd["spin"] = 0.0
@@ -264,6 +467,8 @@ func set_mode(m: int) -> void:
 	if m != Mode.DRIVEN:
 		reverse_request = false
 	_apply_lod_range(m == Mode.PARKED)
+	if m != Mode.DRIVEN:
+		_rest_body()
 	match m:
 		Mode.PARKED:
 			freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
@@ -342,6 +547,8 @@ func _physics_process(delta: float) -> void:
 	match kind:
 		"car", "bike":
 			_drive_car(delta)
+			if not upgrades.is_empty() or _preview_hex != "-":
+				_tuning_fx(delta, throttle)
 		"boat":
 			VPhys.boat(self, delta)
 		"heli":
@@ -401,7 +608,8 @@ func _drive_car(delta: float) -> void:
 	elif thr > 0.0:
 		var ratio := clampf(aspeed / (top_ms * pm), 0.0, 1.2)
 		drive_force = power * pm * thr * clampf(1.0 - pow(ratio, 3.0), 0.0, 1.0) * (1.0 + 0.6 * clampf(1.0 - aspeed / 8.0, 0.0, 1.0))
-	var brake_force := (0.0 if reverse else brk) * mass * 9.0 * brake_mult * (1.0 + 0.12 * int(upgrades.get("brakes", 0))) / n
+	var bl := clampi(int(upgrades.get("brakes", 0)), 0, 3)
+	var brake_force := (0.0 if reverse else brk) * mass * 9.0 * brake_mult * float(BRAKE_MULT[bl]) / n
 	var grounded := 0
 	var m_wheel := mass / n
 	for i in n:
@@ -426,7 +634,7 @@ func _drive_car(delta: float) -> void:
 		var comp_v := (comp - float(w["prev_comp"])) * rest_len / delta
 		w["prev_comp"] = comp
 		w["comp"] = comp
-		var fz := maxf(0.0, spring_k * comp * rest_len + damper * comp_v)
+		var fz := maxf(0.0, (spring_pre + spring_k * (comp - 0.5) * rest_len if spring_pre > 0.0 else spring_k * comp * rest_len) + damper * comp_v)
 		fz = minf(fz, mass * 9.81 * 3.0)
 		w["load"] = fz
 		var contact: Vector3 = hit["position"]
@@ -460,6 +668,8 @@ func _drive_car(delta: float) -> void:
 			f_long -= signf(v_long) * minf(bf, stop_f)
 		f_long -= v_long * m_wheel * 0.02   # rolling resistance
 		var lim := mu * fz * 1.05
+		if brake_force > 0.0 and bl > 0:
+			lim *= float(BRAKE_GRIP[bl])   # sports brakes and tyres: the car stops in a much shorter distance
 		var tot := Vector2(f_long, f_lat)
 		var slip := 0.0
 		if tot.length() > lim and lim > 0.0:
@@ -471,9 +681,25 @@ func _drive_car(delta: float) -> void:
 		wn.position = Vector3((w["mount"] as Vector3).x, (w["mount"] as Vector3).y - (1.0 - comp) * rest_len, (w["mount"] as Vector3).z)
 		w["spin"] = float(w["spin"]) + v_long / r * delta
 		wn.basis = Basis(Vector3.UP, -steer_a) * Basis(Vector3.RIGHT, -float(w["spin"]))
+	# stability assist (cars on the ground, not with the handbrake): turn as the wheels steer, no tighter
+	# than the tyres can hold, instead of the tail swinging out as if drifting in a hard low-speed turn
+	if kind == "car" and grounded >= 3 and can_drive and not hb and aspeed > 0.8:
+		var sz: Vector3 = data.get("size", Vector3(1.8, 1.4, 4.5))
+		var wb := maxf(sz.z * 0.6, 0.9)
+		var ideal := -speed * tan(steer_smooth) / wb
+		var cap := grip * 9.81 * 0.85 / maxf(aspeed, 1.0)
+		ideal = clampf(ideal, -cap, cap)
+		var actual := angular_velocity.dot(up)
+		var fade := 1.0 - clampf((aspeed - 22.0) / 30.0, 0.0, 0.65)
+		var yaw_i := mass * (sz.z * sz.z + sz.x * sz.x) / 12.0
+		apply_torque(up * (ideal - actual) * yaw_i * 5.0 * fade)
+		var v_side := linear_velocity.dot(right)
+		apply_central_force(-right * v_side * mass * 2.2 * fade)
 	# aerodynamics
 	var drag := power * pm * 0.3 / (top_ms * top_ms * pm * pm)
 	apply_central_force(-linear_velocity * linear_velocity.length() * drag * 0.5)
+	if kind == "car":
+		_update_sway(delta, grounded)
 	if downforce > 0.0 and grounded > 0:
 		apply_central_force(-up * aspeed * aspeed * downforce * 0.8)
 	# anti-roll / bike balance
@@ -594,8 +820,12 @@ func _bike_tricks(delta: float, grounded: int, fwd: Vector3, right: Vector3, up:
 		var target := lean * (0.32 + 0.32 * thr)
 		angular_velocity += right * (clampf((target - pitch) * 4.5, -2.5, 3.0) - pitch_rate) * kk
 		if not front_g:
-			# no front grip on one wheel: steer by leaning
-			angular_velocity += up * (-steer * 0.7 - angular_velocity.dot(up)) * clampf(delta * 4.0, 0.0, 1.0)
+			# no front grip on one wheel: steer by leaning, as tightly as the speed allows (it used to spin at
+			# the same rate at walking pace, and the rear wheel slid out sideways)
+			var yr := -steer * clampf(absf(speed) / 6.0, 0.12, 0.7)
+			angular_velocity += Vector3.UP * (yr - angular_velocity.dot(Vector3.UP)) * clampf(delta * 4.0, 0.0, 1.0)
+			var flat_r := Vector3(right.x, 0.0, right.z).normalized()
+			linear_velocity -= flat_r * linear_velocity.dot(flat_r) * clampf(delta * 5.0, 0.0, 1.0)
 	elif lean < -0.05 and front_g and brk > 0.25 and speed > 3.0:
 		# stoppie: lean forward while braking hard lifts the rear wheel
 		var target2 := lean * (0.22 + 0.18 * brk)
@@ -872,6 +1102,11 @@ func _update_lights() -> void:
 	if siren_on:
 		body_mi.set_instance_shader_parameter("siren_phase", _siren_phase)
 	_headlight_beams(head > 0.5)
+	if kind == "bike" and not _beams.is_empty():
+		# on the back wheel (or the front) the lamp keeps lighting the road, not the sky
+		var p := bike_pitch()
+		for b in _beams:
+			b.rotation.x = -0.06 - p
 
 var _beams: Array[SpotLight3D] = []
 var _light_key := Vector4i(-1, -1, -1, -1)
@@ -902,9 +1137,10 @@ func _headlight_beams(on: bool) -> void:
 		var sz: Vector3 = data["size"]
 		for sd: float in ([-1.0, 1.0] if kind == "car" else [0.0]):
 			var s := SpotLight3D.new()
-			s.spot_range = 45.0
-			s.spot_angle = 32.0
-			s.light_energy = 3.0
+			s.spot_range = 55.0
+			s.spot_angle = 40.0
+			s.spot_angle_attenuation = 0.55   # fill the cone, not just a narrow bright core
+			s.light_energy = 3.4
 			s.light_color = Color(1.0, 0.95, 0.85)
 			s.shadow_enabled = false
 			s.position = Vector3(sd * sz.x * 0.33, float(data.get("head_y", 0.7)), -sz.z * 0.5 - 0.1)

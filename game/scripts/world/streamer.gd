@@ -134,7 +134,7 @@ func _refresh() -> void:
 
 # ------------------------------------------------------------------ prop placement
 func _add(lists: Dictionary, type: String, xf: Transform3D) -> void:
-	if gen.near_metro(xf.origin, 4.5):
+	if gen.near_metro(xf.origin, 6.5):   # the stairwell and the way people walk round it
 		return   # metro pavilion here
 	if not lists.has(type):
 		lists[type] = []

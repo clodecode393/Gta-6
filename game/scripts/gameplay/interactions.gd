@@ -88,7 +88,7 @@ func _process(delta: float) -> void:
 			if d > 40.0:
 				continue
 			if pl.vehicle:
-				if t in ["autoshop", "property", "carwash"] and pl.vehicle.kind in ["car", "bike"]:
+				if t in ["autoshop", "dealer", "property", "carwash"] and pl.vehicle.kind in ["car", "bike"]:
 					var dd := d
 					if t == "gas":
 						dd = _nearest_pump(p)
@@ -146,6 +146,7 @@ func _door_text(t: String, poi: Dictionary) -> String:
 func _vehicle_text(t: String, poi: Dictionary) -> String:
 	match t:
 		"autoshop": return "Тюнинг и ремонт: " + String(poi["name"])
+		"dealer": return "Тюнинг: %s — турбина, тормоза, подвеска, неон" % String(poi["name"])
 		"property":
 			if Game.has_property(String(poi["id"])) and int(poi.get("garage", 0)) > 0:
 				return "Поставить машину в гараж"
@@ -171,7 +172,7 @@ func _place_markers(p: Vector3, pl: Player) -> void:
 			if String(poi["type"]) == "gas":
 				pp = poi.get("shop", pp)
 			m.global_position = pp + Vector3(0, 0.08, 0)
-			var big := String(poi["type"]) in ["autoshop"] and pl.vehicle != null
+			var big := String(poi["type"]) in ["autoshop", "dealer"] and pl.vehicle != null
 			m.scale = Vector3.ONE * (3.0 if big else 1.0)
 		else:
 			m.visible = false
@@ -307,7 +308,7 @@ func _do(action: String, poi: Dictionary) -> void:
 			if kt.has("roof"):
 				leave_interior(true)
 				world().teleport((kt["roof"] as Vector3) + Vector3(6, 0.5, 6), 0.0)
-		"veh_autoshop": _tuning_menu(poi)
+		"veh_autoshop", "veh_dealer": _tuning_menu(poi)
 		"veh_gas": _refuel()
 		"veh_property": _store_in_garage(poi)
 		"veh_carwash":
@@ -643,6 +644,15 @@ func _buy_vehicle(poi: Dictionary, model: String) -> void:
 	Game.notify.emit("Поздравляем с покупкой! %s ждёт вас снаружи." % s["name"], 5.0)
 	Game.save_game(0)
 
+## what each tuning level does, shown in the menu
+const TUNE_INFO := {
+	"engine": ["Двигатель", [2500, 6000, 11000], ["+12% мощности", "+24% мощности", "+36% мощности"]],
+	"turbo": ["Турбина", [6000, 12000, 20000], ["+25% мощности, огонь из выхлопа", "+45% мощности, свист турбины", "+70% мощности, макс. скорость +22%"]],
+	"brakes": ["Тормоза", [1200, 3000, 6000], ["тормозят в 1,6 раза сильнее", "в 2,3 раза сильнее", "в 3,2 раза сильнее, спорт-шины"]],
+	"suspension": ["Подвеска", [1500, 3500, 7000], ["ниже на 3 см, пружины на колёсах", "ниже на 6 см, жёстче", "ниже на 9 см, гоночная"]],
+	"armor": ["Броня", [3000, 7000, 12000], ["+30% прочности", "+60% прочности", "+90% прочности"]],
+}
+
 func _tuning_menu(poi: Dictionary) -> void:
 	var v := world().player.vehicle
 	if v == null:
@@ -653,6 +663,32 @@ func _tuning_menu(poi: Dictionary) -> void:
 		if Game.spend(int(dmg * 1.5) + 50, "Ремонт"):
 			v.repair()
 			Game.notify.emit("Машина как новая!", 2.0)})
+	for key: String in ["engine", "turbo", "brakes", "suspension", "armor"]:
+		var info: Array = TUNE_INFO[key]
+		var prices: Array = info[1]
+		var lvl := clampi(int(v.upgrades.get(key, 0)), 0, prices.size())
+		if lvl < prices.size():
+			var pr: int = prices[lvl]
+			var k2 := key
+			items.append({"text": "%s: уровень %d — %s" % [info[0], lvl + 1, (info[2] as Array)[lvl]], "price": pr,
+				"hover": (func() -> void: v.bounce()) if key == "suspension" else (func() -> void: pass),
+				"act": func() -> void:
+				if Game.spend(pr, String(info[0])):
+					var up := v.upgrades.duplicate()
+					up[k2] = int(up.get(k2, 0)) + 1
+					v.apply_upgrades(up)
+					_persist(v)
+					Audio.play("cash", -4.0)
+					Game.notify.emit("Установлено: %s, уровень %d" % [info[0], int(up[k2])], 2.5)
+					if k2 == "suspension":
+						v.bounce(0.07)
+					_tuning_menu(poi)})
+		else:
+			items.append({"text": "%s: максимум (уровень %d)" % [info[0], prices.size()], "disabled": true, "act": func() -> void: pass,
+				"hover": (func() -> void: v.bounce()) if key == "suspension" else (func() -> void: pass)})
+	var nc := String(v.upgrades.get("neon", ""))
+	items.append({"text": "Неоновая подсветка: " + (_neon_name(nc) if nc != "" else "нет") + "  ▸", "act": func() -> void: _neon_menu(poi)})
+	items.append({"text": "Покраска  ▸", "act": func() -> void: _paint_menu(poi)})
 	items.append({"text": "Перекраска (сбросит розыск, если вас не видят)", "price": 250, "act": func() -> void:
 		if Game.spend(250, "Перекраска"):
 			v.set_colors(Color(COLORS[randi() % COLORS.size()][1]), v.color2)
@@ -661,6 +697,54 @@ func _tuning_menu(poi: Dictionary) -> void:
 				Game.notify.emit("Перекрашено. Полиция вас потеряла!", 3.0)
 			else:
 				Game.notify.emit("Перекрашено.", 2.0)})
+	world().hud.open_menu(String(poi["name"]), items)
+
+func _neon_name(hex: String) -> String:
+	for c in Vehicle.NEON_COLORS:
+		if String(c[1]) == hex:
+			return String(c[0])
+	return "своя"
+
+## underglow colours: hovering a colour lights it up on the car, closing the menu without buying puts it back
+func _neon_menu(poi: Dictionary) -> void:
+	var v := world().player.vehicle
+	if v == null:
+		return
+	var had := String(v.upgrades.get("neon", ""))
+	var items := []
+	for c in Vehicle.NEON_COLORS:
+		var hex := String(c[1])
+		var price := 1500 if had == "" else 400
+		var cur := hex == had
+		items.append({"text": "%s подсветка%s" % [c[0], "  (сейчас)" if cur else ""], "price": 0 if cur else price, "color": Color(hex),
+			"disabled": cur,
+			"hover": func() -> void: v.preview_neon(hex),
+			"act": func() -> void:
+				if Game.spend(price, "Неоновая подсветка"):
+					var up := v.upgrades.duplicate()
+					up["neon"] = hex
+					v.apply_upgrades(up)
+					_persist(v)
+					Audio.play("cash", -4.0)
+					Game.notify.emit("Подсветка: " + String(c[0]).to_lower(), 2.5)
+					_tuning_menu(poi)})
+	if had != "":
+		items.append({"text": "Снять подсветку", "hover": func() -> void: v.preview_neon(""), "act": func() -> void:
+			var up := v.upgrades.duplicate()
+			up.erase("neon")
+			v.apply_upgrades(up)
+			_persist(v)
+			_tuning_menu(poi)})
+	items.append({"text": "◂ Назад", "hover": func() -> void: v.preview_neon(had), "act": func() -> void: _tuning_menu(poi)})
+	world().hud.open_menu("Неоновая подсветка", items, func() -> void:
+		if is_instance_valid(v):
+			v.preview_neon(String(v.upgrades.get("neon", ""))))
+
+func _paint_menu(poi: Dictionary) -> void:
+	var v := world().player.vehicle
+	if v == null:
+		return
+	var items := []
 	for c in COLORS:
 		var hex: String = c[1]
 		items.append({"text": "Основной цвет: " + String(c[0]), "price": 150, "color": Color(hex), "act": func() -> void:
@@ -673,25 +757,8 @@ func _tuning_menu(poi: Dictionary) -> void:
 			if Game.spend(100, "Покраска"):
 				v.set_colors(v.color1, Color(hex2))
 				_persist(v)})
-	var ups := [["engine", "Двигатель", [2500, 6000, 11000]], ["brakes", "Тормоза", [1200, 3000, 6000]], ["suspension", "Подвеска", [1500, 3500, 7000]],
-		["armor", "Броня", [3000, 7000, 12000]], ["turbo", "Турбонаддув", [15000]]]
-	for u in ups:
-		var key: String = u[0]
-		var prices: Array = u[2]
-		var lvl := int(v.upgrades.get(key, 0))
-		if lvl < prices.size():
-			var pr: int = prices[lvl]
-			items.append({"text": "%s: уровень %d" % [u[1], lvl + 1], "price": pr, "act": func() -> void:
-				if Game.spend(pr, String(u[1])):
-					var up := v.upgrades.duplicate()
-					up[key] = int(up.get(key, 0)) + 1
-					v.apply_upgrades(up)
-					_persist(v)
-					world().hud.close_menu()
-					_tuning_menu(poi)})
-		else:
-			items.append({"text": "%s: максимум" % u[1], "disabled": true, "act": func() -> void: pass})
-	world().hud.open_menu(String(poi["name"]), items)
+	items.append({"text": "◂ Назад", "act": func() -> void: _tuning_menu(poi)})
+	world().hud.open_menu("Покраска", items)
 
 func _persist(v: Vehicle) -> void:
 	if v.owned_id >= 0:

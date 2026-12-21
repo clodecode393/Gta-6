@@ -87,6 +87,9 @@ func _ready() -> void:
 		"wrecks": await _wrecks_test()
 		"ammoshot": await _ammo_shot()
 		"ch3": await _ch3_test()
+		"drift": await _drift_test()
+		"headlights": await _headlight_shots()
+		"tuning": await _tuning_test()
 	print("==== AUTOTEST RESULTS ====")
 	var fails := 0
 	for r in results:
@@ -3754,3 +3757,368 @@ func _ch3_test() -> void:
 	await _shot("ch3_rings")
 	m3.cleanup()
 	mm.suppress_police = false
+
+
+## sharp turns at low speed must not slide: the angle between where a bike / car points and where it
+## goes stays small (no drift unless the handbrake asks for one)
+func _drift_test() -> void:
+	var pl := w.player
+	w.god_mode = true
+	var base := Vector3(-2600, 0, 2160)          # the empty runway
+	base.y = w.gen.height_at(base.x, base.z) + 1.0
+	for model: String in ["ktm_450sxf", "kawasaki_ninja_zx10r" if VehicleCatalog.all().has("kawasaki_ninja_zx10r") else "skat", "trek_marlin7", "mirado", "vesper"]:
+		if not VehicleCatalog.all().has(model):
+			continue
+		if pl.vehicle:
+			pl.exit_vehicle(true)
+			await _secs(0.3)
+		var v := w.spawner.spawn(model, base, -PI * 0.5, Vehicle.Mode.DRIVEN)
+		await _secs(0.4)
+		pl.enter_vehicle(v)
+		await _secs(0.5)
+		var worst := 0.0
+		var worst_w := 0.0
+		for steer_dir: String in ["move_left", "move_right"]:
+			v.global_transform = Transform3D(Basis(Vector3.UP, -PI * 0.5), base)
+			v.linear_velocity = Vector3.ZERO
+			v.angular_velocity = Vector3.ZERO
+			await get_tree().physics_frame
+			_press_all(["move_forward"], true)
+			var want_v := 7.0 if steer_dir == "move_left" else 3.5     # a normal and a walking-pace turn
+			for i in 200:
+				await get_tree().physics_frame
+				if absf(v.speed) > want_v:
+					break
+			_press_all([steer_dir], true)
+			# the rear axle must not slide sideways (the middle of a car always points off its path a little
+			# in a tight turn: that is how steering works, not a drift)
+			var rear_z := 0.0
+			for wd in v.wheels:
+				rear_z = maxf(rear_z, (wd["mount"] as Vector3).z)
+			for i in 120:
+				await get_tree().physics_frame
+				var rp := v.global_transform * Vector3(0, 0, rear_z)
+				var rv := v.linear_velocity + v.angular_velocity.cross(rp - v.global_position)
+				var hv := Vector3(rv.x, 0, rv.z)
+				if hv.length() > 2.0:
+					var f := -v.global_basis.z
+					f.y = 0.0
+					worst = maxf(worst, rad_to_deg(f.normalized().angle_to(hv.normalized())))
+			_press_all([steer_dir, "move_forward"], false)
+			await _secs(0.6)
+			if v.kind == "bike":
+				# a slow wheelie with the bars turned
+				v.global_transform = Transform3D(Basis(Vector3.UP, -PI * 0.5), base)
+				v.linear_velocity = Vector3.ZERO
+				v.angular_velocity = Vector3.ZERO
+				await get_tree().physics_frame
+				_press_all(["move_forward"], true)
+				for i in 200:
+					await get_tree().physics_frame
+					if absf(v.speed) > 5.0:
+						break
+				_press_all(["bike_lean_back", steer_dir], true)
+				for i in 120:
+					await get_tree().physics_frame
+					var hv2 := Vector3(v.linear_velocity.x, 0, v.linear_velocity.z)
+					if hv2.length() > 2.0:
+						var f2 := -v.global_basis.z
+						f2.y = 0.0
+						worst_w = maxf(worst_w, rad_to_deg(f2.normalized().angle_to(hv2.normalized())))
+				_press_all(["bike_lean_back", steer_dir, "move_forward"], false)
+				await _secs(0.8)
+		print("DRIFT %s: worst slide angle %.1f° in turns, %.1f° turning on one wheel" % [model, worst, worst_w])
+		_check("no_drift_%s" % model, worst < 14.0 and worst_w < 14.0, "turns %.1f°, wheelie turns %.1f°" % [worst, worst_w])
+		pl.exit_vehicle(true)
+		await _secs(0.3)
+		v.queue_free()
+
+
+## ride height of a car: its origin over the surface right under it
+func _ride_height(v: Vehicle) -> float:
+	var q := PhysicsRayQueryParameters3D.create(v.global_position + Vector3.UP * 2.0, v.global_position + Vector3.DOWN * 3.0, Layers.WORLD, [v.get_rid()])
+	var hit := w.get_world_3d().direct_space_state.intersect_ray(q)
+	return v.global_position.y - (hit["position"] as Vector3).y if not hit.is_empty() else -1.0
+
+## tuning: a turbo pulls harder (and spits flames), sport brakes stop far shorter, sport suspension sits
+## lower and shows its coil-overs, the underglow lights the road; the car dealer tunes from the car too
+func _tuning_test() -> void:
+	var pl := w.player
+	w.god_mode = true
+	var base := Vector3(-2600, 0, 2160)          # the empty runway
+	base.y = w.gen.height_at(base.x, base.z) + 1.0
+	var res := {}
+	for tag: String in ["stock", "tuned"]:
+		var setup := {} if tag == "stock" else {"turbo": 3, "brakes": 3, "suspension": 3, "neon": "29b6ff"}
+		if pl.vehicle:
+			pl.exit_vehicle(true)
+			await _secs(0.3)
+		var v := w.spawner.spawn("mirado", base, -PI * 0.5, Vehicle.Mode.DRIVEN)
+		v.apply_upgrades(setup)
+		await _secs(0.4)
+		pl.enter_vehicle(v)
+		await _secs(1.5)
+		var ride := _ride_height(v)
+		# 0 -> 100 km/h
+		v.global_transform = Transform3D(Basis(Vector3.UP, -PI * 0.5), base)
+		v.linear_velocity = Vector3.ZERO
+		v.angular_velocity = Vector3.ZERO
+		await _secs(0.8)
+		_press_all(["move_forward"], true)
+		var t := 0.0
+		var max_boost := 0.0
+		var squat := 0.0
+		while v.kmh() < 100.0 and t < 25.0:
+			await get_tree().physics_frame
+			t += get_physics_process_delta_time()
+			max_boost = maxf(max_boost, v.boost)
+			if t < 1.5:
+				squat = maxf(squat, v._sway.x)
+			if tag == "tuned" and absf(t - 3.0) < 0.01 and AUTOTEST_SHOTS_ON():
+				await _shot("tuning_hud_boost")
+		# lift off at full boost: the blow-off valve and flames
+		_press_all(["move_forward"], false)
+		var flames := false
+		for i in 20:
+			await get_tree().physics_frame
+			flames = flames or v._flame_t > 0.0
+		# 100 -> 0 with full brakes
+		_press_all(["move_forward"], true)
+		while v.kmh() < 100.0:
+			await get_tree().physics_frame
+		_press_all(["move_forward"], false)
+		_press_all(["move_back"], true)
+		var p0 := v.global_position
+		var bt := 0.0
+		var dive := 0.0
+		var shot_done := false
+		while v.speed > 0.5 and bt < 15.0:
+			await get_tree().physics_frame
+			bt += get_physics_process_delta_time()
+			dive = minf(dive, v._sway.x)
+			if not shot_done and bt > 0.3 and AUTOTEST_SHOTS_ON():
+				shot_done = true
+				await _cam_at("tuning_brake_dive_%s" % tag, v.global_position - v.global_basis.z * 4.0 + v.global_basis.x * 7.5 + Vector3.UP * 0.9,
+					v.global_position - v.global_basis.z * 4.0 + Vector3.UP * 0.6, 0.0)
+		_press_all(["move_back"], false)
+		var dist := Vector2(v.global_position.x - p0.x, v.global_position.z - p0.z).length()
+		# a hard turn: the body leans out of it
+		v.global_transform = Transform3D(Basis(Vector3.UP, -PI * 0.5), base)
+		v.linear_velocity = Vector3.ZERO
+		v.angular_velocity = Vector3.ZERO
+		await _secs(0.6)
+		_press_all(["move_forward"], true)
+		while v.kmh() < 45.0:
+			await get_tree().physics_frame
+		var lean := 0.0
+		_press_all(["move_right"], true)
+		for i in 90:
+			await get_tree().physics_frame
+			lean = maxf(lean, absf(v._sway.y))
+		_press_all(["move_right", "move_forward"], false)
+		_press_all(["move_back"], true)
+		await _secs(2.5)
+		_press_all(["move_back"], false)
+		res[tag] = {"ride": ride, "t100": t, "brake": dist, "boost": max_boost, "flames": flames, "v": v, "dive": dive, "squat": squat, "lean": lean}
+		print("TUNING %s: ride height %.3f m, 0-100 %.2f s, 100-0 %.1f m, boost %.2f, flames %s, neon %s, body: dive %.1f° squat %.1f° lean %.1f°" % [tag, ride, t, dist,
+			max_boost, flames, str(v._neon != null and v._neon.visible), rad_to_deg(dive), rad_to_deg(squat), rad_to_deg(lean)])
+		await _secs(0.5)
+		if tag == "stock":
+			pl.exit_vehicle(true)
+			await _secs(0.3)
+			v.global_transform = Transform3D(Basis(Vector3.UP, -PI * 0.5), base + Vector3(0, 0, 6))
+			v.linear_velocity = Vector3.ZERO
+	var st: Dictionary = res["stock"]
+	var tu: Dictionary = res["tuned"]
+	var tv: Vehicle = tu["v"]
+	_check("tuning_lower", float(st["ride"]) - float(tu["ride"]) > 0.06, "ride height %.3f -> %.3f m" % [st["ride"], tu["ride"]])
+	_check("tuning_turbo_faster", float(tu["t100"]) < float(st["t100"]) * 0.85, "0-100 %.2f -> %.2f s" % [st["t100"], tu["t100"]])
+	_check("tuning_turbo_fx", float(tu["boost"]) > 0.5 and bool(tu["flames"]) and not bool(st["flames"]), "boost %.2f, flames on lift-off %s" % [tu["boost"], tu["flames"]])
+	_check("tuning_brakes", float(tu["brake"]) < float(st["brake"]) * 0.65, "100-0 km/h %.1f -> %.1f m" % [st["brake"], tu["brake"]])
+	_check("tuning_parts_visible", tv._pipes != null and tv._neon != null and tv._neon.visible,
+		"exhaust tips %s, neon %s" % [str(tv._pipes != null), str(tv._neon != null)])
+	# the suspension shows: the nose dives under braking, the tail squats, the body leans in a turn; the
+	# sport suspension the same but flatter
+	_check("suspension_visible", float(st["dive"]) < -0.025 and float(st["squat"]) > 0.005 and float(st["lean"]) > 0.02 and float(tu["dive"]) < -0.015
+		and absf(float(tu["lean"])) < absf(float(st["lean"])),
+		"stock: dive %.1f° squat %.1f° lean %.1f°; sport: dive %.1f° lean %.1f°" % [rad_to_deg(st["dive"]), rad_to_deg(st["squat"]), rad_to_deg(st["lean"]),
+			rad_to_deg(tu["dive"]), rad_to_deg(tu["lean"])])
+	# side by side for the pictures: the stock car behind the tuned one
+	var sv: Vehicle = st["v"]
+	tv.global_transform = Transform3D(Basis(Vector3.UP, -PI * 0.5), base)
+	tv.linear_velocity = Vector3.ZERO
+	tv.angular_velocity = Vector3.ZERO
+	if is_instance_valid(sv):
+		sv.set_mode(Vehicle.Mode.DRIVEN)
+		sv.global_transform = Transform3D(Basis(Vector3.UP, -PI * 0.5), base + Vector3(-6.5, 0, 0))
+		sv.linear_velocity = Vector3.ZERO
+	# a bike with sport brakes stops shorter and stays on its wheels
+	if pl.vehicle:
+		pl.exit_vehicle(true)
+		await _secs(0.3)
+	var bres := {}
+	for btag: String in ["stock", "tuned"]:
+		var bk := w.spawner.spawn("ktm_450sxf", base + Vector3(0, 0, -12), -PI * 0.5, Vehicle.Mode.DRIVEN)
+		bk.apply_upgrades({} if btag == "stock" else {"brakes": 3, "turbo": 3, "suspension": 3})
+		await _secs(0.4)
+		pl.enter_vehicle(bk)
+		await _secs(1.0)
+		_press_all(["move_forward"], true)
+		var bt0 := 0.0
+		while bk.kmh() < 70.0 and bt0 < 20.0:
+			await get_tree().physics_frame
+			bt0 += get_physics_process_delta_time()
+		_press_all(["move_forward"], false)
+		_press_all(["move_back"], true)
+		var bp0 := bk.global_position
+		var up_min := 1.0
+		var bt1 := 0.0
+		while bk.speed > 0.5 and bt1 < 12.0:
+			await get_tree().physics_frame
+			bt1 += get_physics_process_delta_time()
+			up_min = minf(up_min, bk.global_basis.y.y)
+		_press_all(["move_back"], false)
+		await _secs(0.5)
+		bres[btag] = [Vector2(bk.global_position.x - bp0.x, bk.global_position.z - bp0.z).length(), up_min, bt0]
+		print("TUNING bike %s: 0-70 %.2f s, 70-0 %.1f m, lowest up %.2f" % [btag, bt0, bres[btag][0], up_min])
+		pl.exit_vehicle(true)
+		await _secs(0.3)
+		bk.queue_free()
+	_check("tuning_bike_brakes", float(bres["tuned"][0]) < float(bres["stock"][0]) * 0.8 and float(bres["tuned"][1]) > 0.6,
+		"70-0 km/h %.1f -> %.1f m, stays upright (%.2f)" % [bres["stock"][0], bres["tuned"][0], bres["tuned"][1]])
+	pl.enter_vehicle(tv)
+	await _secs(0.5)
+	# the underglow lights the road at night
+	Game.time_hours = 23.0
+	await _secs(2.5)
+	var mm := w.fx.pools.multimesh
+	var neon_pool := w.fx.neon_drawn > 0 and w.fx.pools.visible
+	if DisplayServer.get_name() != "headless":   # (the headless renderer keeps no instance data)
+		neon_pool = false
+		for i in mm.visible_instance_count:
+			if mm.get_instance_transform(i).origin.distance_to(tv.global_position) < 0.6:
+				var cd := mm.get_instance_custom_data(i)
+				neon_pool = neon_pool or (cd.b > cd.r * 1.5 and cd.a < 0.5)
+	print("TUNING night: lights_on %.2f pools visible %s count %d neon pools %d" % [w.sky.lights_on, w.fx.pools.visible, mm.visible_instance_count, w.fx.neon_drawn])
+	_check("tuning_neon_glow", neon_pool, "a pool of the neon's colour under the car at night")
+	if AUTOTEST_SHOTS_ON():
+		var c := tv.global_position
+		var side := tv.global_basis.x
+		var fwd := -tv.global_basis.z
+		await _cam_at("tuning_night_neon", c + side * 5.5 + fwd * 3.5 + Vector3.UP * 1.6, c)
+		Game.time_hours = 12.5
+		await _secs(1.5)
+		await _cam_at("tuning_side_compare", c - fwd * 3.2 + side * 8.0 + Vector3.UP * 0.8, c - fwd * 3.2 + Vector3.UP * 0.6)
+		await _cam_at("tuning_wheel_closeup", c + side * 2.6 - fwd * 1.0 + Vector3.UP * 0.5, c - fwd * 1.3 + side * 0.8 + Vector3.UP * 0.3)
+		await _cam_at("tuning_rear_pipes", c - fwd * 4.5 + side * 1.0 + Vector3.UP * 0.9, c - fwd * 1.5 + Vector3.UP * 0.4)
+	Game.time_hours = 12.0
+	# the neon menu previews a colour on hover and puts the old one back when closed without buying
+	var dealer := {}
+	for poi in w.gen.pois:
+		if String(poi["type"]) == "dealer":
+			dealer = poi
+			break
+	w.interactions._neon_menu(dealer if not dealer.is_empty() else {"name": "Тюнинг"})
+	await _secs(0.2)
+	var mp: MenuPanel = w.hud.menu
+	mp._select(3)
+	await _secs(0.1)
+	var preview := tv.neon_color()
+	w.hud.close_menu()
+	await _secs(0.2)
+	_check("tuning_neon_preview", preview.is_equal_approx(Color(String(Vehicle.NEON_COLORS[3][1]))) and tv.neon_color().is_equal_approx(Color("29b6ff")),
+		"preview %s, after closing %s" % [preview.to_html(false), tv.neon_color().to_html(false)])
+	# a car dealer tunes your car when you drive up to it
+	if not dealer.is_empty():
+		var face: Vector2 = dealer.get("face", Vector2(0, 1))
+		var dp: Vector3 = dealer["pos"]
+		var spot := dp + Vector3(face.x, 0, face.y) * 6.0
+		spot.y = w.gen.height_at(spot.x, spot.z) + 0.8
+		tv.global_transform = Transform3D(Basis.IDENTITY, spot)
+		tv.linear_velocity = Vector3.ZERO
+		pl.global_position = spot
+		await _secs(1.5)
+		print("TUNING dealer prompt: %s" % str(w.interactions.current.get("text", "")))
+		_check("tuning_at_dealer", String(w.interactions.current.get("action", "")) == "veh_dealer", str(w.interactions.current.get("text", "")))
+		w.interactions._tuning_menu(dealer)
+		await _secs(0.2)
+		var names := []
+		for it in (w.hud.menu as MenuPanel).items:
+			names.append(String(it["text"]).get_slice(":", 0))
+		_check("tuning_menu_items", "Турбина" in names and "Тормоза" in names and "Подвеска" in names and names.any(func(x: String) -> bool: return x.begins_with("Неоновая")),
+			", ".join(names))
+		var mp2: MenuPanel = w.hud.menu
+		var low := 0.0
+		mp2._select(names.find("Подвеска"))
+		for i in 40:
+			await get_tree().physics_frame
+			low = minf(low, tv._heave)
+		_check("suspension_bounce_in_menu", low < -0.02, "the body sinks %.0f mm on its springs when the suspension is picked" % (low * -1000.0))
+		w.hud.close_menu()
+		await _secs(0.2)
+	pl.exit_vehicle(true)
+
+func _cam_at(name: String, from: Vector3, at: Vector3, settle := 0.3) -> void:
+	var cam := Camera3D.new()
+	w.add_child(cam)
+	cam.global_position = from
+	cam.look_at(at, Vector3.UP)
+	cam.make_current()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if settle > 0.0:
+		await _secs(settle)
+	await _shot(name)
+	cam.queue_free()
+	w.player.camera.make_current()
+
+## headlights at night: a car, a bike riding and a bike on its back wheel (the beam stays on the road)
+func _headlight_shots() -> void:
+	var pl := w.player
+	w.god_mode = true
+	Game.time_hours = 23.0
+	var base := Vector3(-2600, 0, 2160)
+	base.y = w.gen.height_at(base.x, base.z) + 1.0
+	for model: String in ["mirado", "ktm_450sxf"]:
+		if pl.vehicle:
+			pl.exit_vehicle(true)
+			await _secs(0.3)
+		var v := w.spawner.spawn(model, base, -PI * 0.5, Vehicle.Mode.DRIVEN)
+		await _secs(0.4)
+		pl.enter_vehicle(v)
+		v.headlights_manual = 1
+		await _secs(1.0)
+		_press_all(["move_forward"], true)
+		await _secs(1.6)
+		var mmx := w.fx.pools.multimesh
+		print("LIGHTS %s head_on %s real %s lights_on %.2f pools visible %s count %d, car y %.2f ground %.2f, pool at %s" % [model, v.head_on, v.has_real_beams(), w.sky.lights_on, w.fx.pools.visible, mmx.visible_instance_count,
+			v.global_position.y, w.gen.height_at(v.global_position.x, v.global_position.z), str(mmx.get_instance_transform(mmx.visible_instance_count - 1).origin) if mmx.visible_instance_count > 0 else "-"])
+		await _shot("lights_%s" % model)
+		if AUTOTEST_SHOTS_ON():
+			var cam := Camera3D.new()
+			w.add_child(cam)
+			cam.global_position = v.global_position + Vector3(0, 30, 0)
+			cam.look_at(v.global_position + Vector3(-12, 0, 0), Vector3.FORWARD)
+			cam.make_current()
+			await get_tree().process_frame
+			await get_tree().process_frame
+			await _shot("lights_%s_top" % model)
+			cam.queue_free()
+			pl.camera.make_current()
+		if v.kind == "bike":
+			_press_all(["bike_lean_back"], true)
+			var best := 0.0
+			for i in 90:
+				await get_tree().physics_frame
+				best = maxf(best, v.bike_pitch())
+				if v.bike_pitch() > 0.45:
+					break
+			await _shot("lights_%s_wheelie" % model)
+			var beam_dir := -v._beams[0].global_basis.z if not v._beams.is_empty() else Vector3.ZERO
+			print("LIGHTS wheelie pitch %.2f, real beam dir %s" % [best, str(beam_dir)])
+			_check("beam_stays_on_road", v._beams.is_empty() or beam_dir.y < 0.05, "beam %s at pitch %.2f" % [str(beam_dir), best])
+			_press_all(["bike_lean_back"], false)
+		_press_all(["move_forward"], false)
+		await _secs(1.0)
+		base.z -= 25.0
+	Game.time_hours = 12.0

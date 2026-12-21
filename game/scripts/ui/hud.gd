@@ -19,6 +19,7 @@ var veh_panel: PanelContainer
 var speed_l: Label
 var gear_l: Label
 var fuel_bar: ProgressBar
+var boost_bar: ProgressBar
 var vhp_bar: ProgressBar
 var veh_name_l: Label
 var objective_l: Label
@@ -170,6 +171,7 @@ func _build() -> void:
 	veh_panel.offset_right = -24
 	veh_panel.offset_top = -170
 	veh_panel.offset_bottom = -24
+	veh_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN   # the turbo row makes it taller: grow up, not off the screen
 	root.add_child(veh_panel)
 	var vv := VBoxContainer.new()
 	veh_panel.add_child(vv)
@@ -193,6 +195,13 @@ func _build() -> void:
 	fr.add_child(UIStyle.label("  🔧", 16))
 	vhp_bar = UIStyle.bar(Color(0.9, 0.3, 0.3), 90, 8)
 	fr.add_child(vhp_bar)
+	# turbo boost gauge (only for a car with a turbo)
+	var tbr := HBoxContainer.new()
+	vv.add_child(tbr)
+	tbr.add_child(UIStyle.label("ТУРБО ", 14, Color(0.55, 0.85, 1.0), true))
+	boost_bar = UIStyle.bar(Color(0.35, 0.8, 1.0), 176, 7)
+	tbr.add_child(boost_bar)
+	tbr.visible = false
 	# objective (top-center)
 	objective_l = UIStyle.label("", 24, Color(1, 0.95, 0.75), false, 7)
 	objective_l.anchor_left = 0.5
@@ -382,6 +391,10 @@ func _process(delta: float) -> void:
 		fuel_bar.get_parent().visible = true
 		fuel_bar.modulate = Color(1, 0.35, 0.3) if v.tank_l > 0.0 and v.fuel_frac() < 0.12 else Color.WHITE
 		vhp_bar.value = v.health / v.max_health * 100.0
+		var has_turbo := int(v.upgrades.get("turbo", 0)) > 0 and v.kind in ["car", "bike"]
+		boost_bar.get_parent().visible = has_turbo
+		if has_turbo:
+			boost_bar.value = v.boost * 100.0
 	# always on with a firearm in hand; brighter while aiming
 	crosshair.visible = pl.is_armed() and not pl.cutscene and not menu_open()
 	crosshair.modulate.a = 1.0 if pl.aiming else 0.75

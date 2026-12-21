@@ -90,7 +90,7 @@ func _update_blobs(cp: Vector3, cars: Array) -> void:
 				nw += 1
 		if v.mode == Vehicle.Mode.DRIVEN and nw == 0:
 			continue   # airborne
-		var gy := v.rest_len * ((comp / nw if nw > 0 else 0.5) - 0.5) + 0.035
+		var gy := v.rest_len * ((comp / nw if nw > 0 else 0.5) - 0.5) + 0.035 + v.ride_drop
 		var sz: Vector3 = v.data.get("size", Vector3(1.9, 1.4, 4.5))
 		var b := v.global_basis.orthonormalized()
 		var bike := v.kind == "bike"
@@ -177,8 +177,11 @@ func _refresh_lamp_pools(cp: Vector3) -> void:
 					_ground_cache[lp] = (hit["position"] as Vector3).y if not hit.is_empty() else lp.y - 8.0
 				_lamp_pools.append(Vector3(lp.x, float(_ground_cache[lp]) + 0.06, lp.z))
 
+var neon_drawn := 0   # underglow pools laid this frame
+
 func _update_pools(cp: Vector3, inside: bool, cars: Array) -> void:
 	var on := world.sky.lights_on
+	neon_drawn = 0
 	if on < 0.05 or inside:
 		pools.visible = false
 		return
@@ -191,22 +194,37 @@ func _update_pools(cp: Vector3, inside: bool, cars: Array) -> void:
 		mm.set_instance_transform(n, Transform3D(pool_basis, gp))
 		mm.set_instance_custom_data(n, lc)
 		n += 1
-	var bc := Color(BEAM_COL.r, BEAM_COL.g, BEAM_COL.b, 0.0) * 0.14 * on
+	var bc := Color(BEAM_COL.r, BEAM_COL.g, BEAM_COL.b, 0.0) * 0.4 * on   # bright enough to drive by
 	bc.a = 1.0
 	var br2 := BEAM_R * BEAM_R
 	for node in cars:
 		if n >= MAX_POOLS:
 			break
 		var v := node as Vehicle
-		if v == null or not v.head_on or not v.visible or v.kind in ["boat", "plane", "heli"] or v.has_real_beams():
+		if v == null or not v.visible or v.kind in ["boat", "plane", "heli"]:
 			continue
 		if v.global_position.distance_squared_to(cp) > br2:
 			continue
+		if v.neon_color().a > 0.0 and n < MAX_POOLS - 1:
+			# underglow: a pool of the neon's colour on the road under the car
+			var nsz: Vector3 = v.data.get("size", Vector3(1.9, 1.4, 4.5))
+			var nb := v.global_transform.basis.orthonormalized().scaled_local(Vector3(nsz.x * 2.8, 1.0, nsz.z * 1.6))
+			var ncol := v.neon_color() * 2.2 * maxf(on, 0.35)
+			ncol.a = 0.0
+			mm.set_instance_transform(n, Transform3D(nb, v.global_position + v.global_transform.basis.y * (v.ground_y() + 0.07)))
+			mm.set_instance_custom_data(n, ncol)
+			n += 1
+			neon_drawn += 1
+		if not v.head_on or v.has_real_beams():
+			continue
 		var sz: Vector3 = v.data.get("size", Vector3(1.9, 1.4, 4.5))
-		var b := v.global_basis.orthonormalized()
-		var length := 13.0
-		var c := v.global_position + b.y * 0.06 - b.z * (sz.z * 0.5 + length * 0.5)
-		mm.set_instance_transform(n, Transform3D(b.scaled_local(Vector3(sz.x * 2.2, 1.0, length)), c))
+		# the beam lies on the road ahead whatever the body does (a bike on its back wheel lit the sky);
+		# wide enough to see by, a bike's too
+		var flat := Basis(Vector3.UP, v.global_rotation.y)
+		var length := 19.0
+		# a little over the road (it was laid 6 cm over the car's origin: under the asphalt, never seen)
+		var c := v.global_position + Vector3.UP * 0.3 - flat.z * (sz.z * 0.5 + length * 0.5)
+		mm.set_instance_transform(n, Transform3D(flat.scaled_local(Vector3(maxf(sz.x * 3.4, 4.2), 1.0, length)), c))
 		mm.set_instance_custom_data(n, bc)
 		n += 1
 	mm.visible_instance_count = n
