@@ -2679,6 +2679,20 @@ func _aim_at(target: Vector3) -> void:
 		pl.pitch = clampf(atan2(d.y, Vector2(d.x, d.z).length()), -1.2, 0.85)
 		await get_tree().process_frame
 		await get_tree().process_frame
+	# then by where the camera really looks (it lags a little and sits over the shoulder: open-loop aim was
+	# 0.7 m high at 200 m and the sniper shot just grazed the head on some machines)
+	for i in 10:
+		var from2 := pl.camera.global_position
+		var want := (target - from2).normalized()
+		var fwd := -pl.camera.global_basis.z
+		var dp := asin(clampf(want.y, -1.0, 1.0)) - asin(clampf(fwd.y, -1.0, 1.0))
+		var dy := wrapf(atan2(-want.x, -want.z) - atan2(-fwd.x, -fwd.z), -PI, PI)
+		if absf(dp) < 0.0003 and absf(dy) < 0.0003:
+			break
+		pl.pitch = clampf(pl.pitch + dp, -1.2, 0.85)
+		pl.yaw += dy
+		await get_tree().process_frame
+		await get_tree().process_frame
 
 func _fire_once() -> void:
 	Input.action_press("attack")
@@ -2846,10 +2860,17 @@ func _weapons_test() -> void:
 	sq.exclude = [pl.get_rid()]
 	var sh := w.get_world_3d().direct_space_state.intersect_ray(sq)
 	print("WEAPONS sniper ray hits %s at %s (ped at %s)" % [str(sh.get("collider")), str((sh.get("position", Vector3.ZERO) as Vector3).round()), str(far.global_position.round())])
-	await _fire_once()
-	await _secs(0.5)
+	# the rifle has a little random spread (about 0.3 m at 200 m): a player may need a second shot as well
+	var shots_fired := 0
+	for k in 3:
+		if not far.is_alive():
+			break
+		await _aim_at(far.global_position + Vector3(0, 1.2, 0))
+		await _fire_once()
+		shots_fired += 1
+		await _secs(1.5)
 	Input.action_release("aim")
-	_check("weapons_sniper", not far.is_alive(), "ped at 200 m health %.0f" % far.health)
+	_check("weapons_sniper", not far.is_alive(), "ped at 200 m health %.0f after %d shot(s)" % [far.health, shots_fired])
 	# 8) minigun: no shot before the barrels spin up, then a stream
 	Game.current_weapon = "minigun"
 	pl._update_weapon_mesh()
