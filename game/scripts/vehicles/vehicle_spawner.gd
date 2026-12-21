@@ -127,6 +127,8 @@ func _update_specials(c: Vector3, pl: Player) -> void:
 		if key.begins_with("hub_") and _hub_skip(key):
 			continue
 		if d < 220.0 and not specials.has(key):
+			if not spot_clear(pos, 5.0):
+				continue   # a bought boat / plane, a mission's boat or a test helicopter stands there: not on top of it
 			var model: String = sp[3]
 			var c1 := Color(-1, 0, 0)
 			match model:
@@ -142,6 +144,47 @@ func _update_specials(c: Vector3, pl: Player) -> void:
 			if is_instance_valid(v2) and (v2 as Vehicle).driver == null and (v2 as Vehicle).global_position.distance_to(c) > 300.0:
 				(v2 as Vehicle).queue_free()
 			specials.erase(key)
+
+## no vehicle within r of p
+func spot_clear(p: Vector3, r: float) -> bool:
+	for n in get_tree().get_nodes_in_group("vehicles"):
+		var v := n as Vehicle
+		if v != null and not v.is_queued_for_deletion() and v.global_position.distance_to(p) < r:
+			return false
+	return true
+
+## take away the parked, ownerless vehicles within r of p (a boat moored at the marina's first berth, a plane
+## at the hangar) so a vehicle can be put there; owned, driven and mission vehicles stay
+func clear_spot(p: Vector3, r: float) -> void:
+	for n in get_tree().get_nodes_in_group("vehicles"):
+		var v := n as Vehicle
+		if v == null or v.is_queued_for_deletion() or v.driver != null or v.owned_id >= 0 or v.has_meta("mission") or v.npc_driver:
+			continue
+		if v.global_position.distance_to(p) < r:
+			for k in specials.keys():
+				if specials[k] == v:
+					specials.erase(k)
+			for k2 in parked.keys():
+				if parked[k2] == v:
+					parked[k2] = null
+			loose.erase(v)
+			v.queue_free()
+
+## the free spot nearest to `near` of a list of [pos, yaw] (berths, hangar stands, helipads); with none free
+## within 800 m the nearest one, cleared. A bought boat used to appear on the first berth of the list (inside
+## the boat moored there, or on the island kilometres away)
+func free_spot(spots: Array, near: Vector3, r := 6.0) -> Array:
+	if spots.is_empty():
+		return []
+	var order := spots.duplicate()
+	order.sort_custom(func(a: Array, b: Array) -> bool: return (a[0] as Vector3).distance_to(near) < (b[0] as Vector3).distance_to(near))
+	for sp in order:
+		if (sp[0] as Vector3).distance_to(near) > 800.0:
+			break
+		if spot_clear(sp[0], r):
+			return sp
+	clear_spot(order[0][0], r)
+	return order[0]
 
 ## low presets keep one service vehicle of each kind in the Castillo district (fewer draw calls)
 func _hub_skip(key: String) -> bool:

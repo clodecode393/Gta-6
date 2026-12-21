@@ -97,6 +97,7 @@ func _ready() -> void:
 		"oddsaves": await _odd_saves()
 		"weathershots": await _weather_shots()
 		"bignumbers": await _big_numbers()
+		"boatprobe": await _boat_probe()
 	print("==== AUTOTEST RESULTS ====")
 	var fails := 0
 	for r in results:
@@ -132,6 +133,22 @@ func _shot(name: String) -> void:
 func _hold(action: String, s: float) -> void:
 	Input.action_press(action)
 	await _secs(s)
+	Input.action_release(action)
+
+## wait s seconds of simulated (physics) time
+func _secs_sim(s: float) -> void:
+	var t := 0.0
+	while t < s:
+		await get_tree().physics_frame
+		t += get_physics_process_delta_time()
+
+## hold an action for s seconds of simulated (physics) time
+func _hold_sim(action: String, s: float) -> void:
+	Input.action_press(action)
+	var t := 0.0
+	while t < s:
+		await get_tree().physics_frame
+		t += get_physics_process_delta_time()
 	Input.action_release(action)
 
 func _full() -> void:
@@ -215,14 +232,23 @@ func _full() -> void:
 	# --- helicopter
 	var hp := Vector3(-1700.0, WorldGen.CITY_Y + 0.6, 1930.0)
 	w.teleport(hp + Vector3(5, 1, 0), 0.0)
+	w.spawner.clear_spot(hp, 8.0)   # the helipad's own parked helicopter (the test's landed inside it)
 	var heli := w.spawner.spawn("kolibri", hp, 0.0, Vehicle.Mode.PARKED)
 	pl.enter_vehicle(heli)
-	await _secs(3.0)
+	# in simulated time, not wall time: a slow CI machine ran fewer physics steps than the seconds waited and
+	# the rotor had not even spun up when the climb was checked
+	var ht := 0.0
+	while heli.rotor_speed < 26.0 and ht < 12.0:
+		await get_tree().physics_frame
+		ht += get_physics_process_delta_time()
 	Input.action_press("sprint")
-	await _secs(4.0)
+	ht = 0.0
+	while heli.global_position.y < hp.y + 4.0 and ht < 10.0:
+		await get_tree().physics_frame
+		ht += get_physics_process_delta_time()
 	Input.action_release("sprint")
-	_check("heli_flies", heli.global_position.y > hp.y + 3.0 and heli.global_basis.y.y > 0.7, "dy %.1f up %.2f" % [heli.global_position.y - hp.y, heli.global_basis.y.y])
-	await _hold("move_forward", 2.0)
+	_check("heli_flies", heli.global_position.y > hp.y + 3.0 and heli.global_basis.y.y > 0.7, "dy %.1f up %.2f after %.1f s of climb" % [heli.global_position.y - hp.y, heli.global_basis.y.y, ht])
+	await _hold_sim("move_forward", 2.0)
 	_check("heli_moves_forward", heli.linear_velocity.length() > 3.0, "%.1f m/s" % heli.linear_velocity.length())
 	Input.action_press("roll_right")
 	Input.action_press("move_right")
@@ -238,13 +264,14 @@ func _full() -> void:
 	var bs: Array = w.builder.landmarks.boat_spawns
 	if not bs.is_empty():
 		var bpos: Vector3 = bs[0][0]
+		w.spawner.clear_spot(bpos, 8.0)   # the boat moored at that berth (the test's boat sat on top of it)
 		var boat := w.spawner.spawn("mako", bpos + Vector3(0, 0.5, 0), PI * 0.5, Vehicle.Mode.WRECK)
 		w.teleport(bpos + Vector3(0, 2, 0), 0.0)
 		pl.enter_vehicle(boat)
-		await _secs(1.5)
+		await _secs_sim(1.5)
 		_check("boat_floats", absf(boat.global_position.y) < 2.5, "y %.2f" % boat.global_position.y)
 		p0 = boat.global_position
-		await _hold("move_forward", 4.0)
+		await _hold_sim("move_forward", 4.0)   # simulated seconds (a slow machine ran fewer physics steps)
 		_check("boat_moves", boat.global_position.distance_to(p0) > 10.0, "moved %.1f m" % boat.global_position.distance_to(p0))
 		await _shot("04_boat")
 		pl.exit_vehicle(true)
@@ -4025,6 +4052,29 @@ func _settings_all() -> void:
 	Settings.save_config()   # the next run starts with the player's own settings again
 	await _secs(0.5)
 
+## what lies under the marina's boat spawn
+func _boat_probe() -> void:
+	var bs: Array = w.builder.landmarks.boat_spawns
+	var bpos: Vector3 = bs[0][0]
+	print("BOATPROBE spawn %s terrain %.2f water? coast_x %.1f" % [str(bpos), w.gen.height_at(bpos.x, bpos.z), WorldGen.coast_x(bpos.z)])
+	w.teleport(bpos + Vector3(0, 2, 0), 0.0)
+	for k in 3:
+		await _secs(1.0)
+		var q := PhysicsRayQueryParameters3D.create(bpos + Vector3(0, 20, 0), bpos + Vector3(0, -20, 0), 0xFFFFFFFF)
+		var excl := []
+		for j in 5:
+			q.exclude = excl
+			var hit := w.get_world_3d().direct_space_state.intersect_ray(q)
+			if hit.is_empty():
+				break
+			var col: Object = hit["collider"]
+			print("BOATPROBE t=%d hit %s layer %d at y %.2f" % [k, str(col), (col as CollisionObject3D).collision_layer if col is CollisionObject3D else -1, (hit["position"] as Vector3).y])
+			excl.append(hit["rid"])
+	var boat := w.spawner.spawn("mako", bpos + Vector3(0, 0.5, 0), PI * 0.5, Vehicle.Mode.WRECK)
+	for k in 6:
+		await _secs_sim(0.5)
+		print("BOATPROBE boat y %.2f vel %s sleeping %s freeze %s contacts %s" % [boat.global_position.y, str(boat.linear_velocity.snapped(Vector3.ONE * 0.01)), str(boat.sleeping), str(boat.freeze), str(boat._contacts.map(func(c: Array) -> String: return str(c[0])))])
+
 ## a fortune and a sea of ammo from the cheat window: the HUD must still fit on the screen
 func _big_numbers() -> void:
 	w.teleport(Vector3(-150, 5, 410), 0.0)
@@ -4119,6 +4169,32 @@ func _odd_saves() -> void:
 	pp = pl.global_position
 	_check("odd_die_inside_respawn_outside", w.interactions.inside == null and not pl.dead and absf(pp.x) < WorldGen.HALF and absf(pp.y - g.height_at(pp.x, pp.z)) < 3.0,
 		"at %s dead %s inside %s" % [str(pp.round()), str(pl.dead), str(w.interactions.inside != null)])
+	# buying a boat and a helicopter: on a free berth / helipad, not inside the one parked there
+	w.god_mode = true
+	Game.money = 1000000
+	for pair: Array in [["marina", "mako"], ["hangar", "kolibri"]]:
+		var shop3 := {}
+		for poi in g.pois:
+			if String(poi["type"]) == String(pair[0]):
+				shop3 = poi
+				break
+		if shop3.is_empty():
+			continue
+		var f3: Vector2 = shop3.get("face", Vector2(0, 1))
+		w.teleport((shop3["pos"] as Vector3) + Vector3(f3.x, 0.5, f3.y) * 3.0, 0.0)
+		await _secs(3.0)   # the berths / pads around stream in with their parked boats and helicopters
+		w.interactions._buy_vehicle(shop3, String(pair[1]))
+		await _secs(3.5)
+		var rec: Dictionary = Game.owned_vehicles.back()
+		var nv: Vehicle = w.spawner.owned_spawned.get(int(rec["id"]))
+		var nearest := 999.0
+		if nv:
+			for n2 in get_tree().get_nodes_in_group("vehicles"):
+				if n2 != nv and not (n2 as Node).is_queued_for_deletion():
+					nearest = minf(nearest, (n2 as Node3D).global_position.distance_to(nv.global_position))
+		var from_shop := nv.global_position.distance_to(shop3["pos"]) if nv else -1.0
+		_check("odd_bought_%s_free_spot" % pair[1], nv != null and nearest > 4.0 and from_shop < 800.0,
+			"nearest other vehicle %.1f m, %.0f m from the shop" % [nearest, from_shop])
 
 ## no road runs across a city block (its lawn, lots and trees were laid over the asphalt of a highway that
 ## entered the town between the grid's junctions)

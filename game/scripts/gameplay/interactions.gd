@@ -632,13 +632,16 @@ func _buy_vehicle(poi: Dictionary, model: String) -> void:
 	leave_interior()
 	await get_tree().create_timer(1.0).timeout
 	var pos: Vector3 = (poi["pos"] as Vector3) + Vector3((poi.get("face", Vector2(0, 1)) as Vector2).x, 0.6, (poi.get("face", Vector2(0, 1)) as Vector2).y) * 9.0
-	if s["kind"] == "boat":
-		var bs: Array = world().builder.landmarks.boat_spawns
-		pos = bs[0][0] if not bs.is_empty() else pos
-	elif s["kind"] in ["heli", "plane"]:
-		var ps: Array = world().builder.landmarks.plane_spawns if s["kind"] == "plane" else world().builder.landmarks.heli_spawns
-		pos = ps[0][0] if not ps.is_empty() else pos
-	var v := world().spawner.spawn_owned(int(rec["id"]), pos, 0.0)
+	var yaw := 0.0
+	if s["kind"] in ["boat", "heli", "plane"]:
+		# a free berth / stand / helipad (it was always the first one, with a moored boat already on it)
+		var lm: Landmarks = world().builder.landmarks
+		var spots: Array = lm.boat_spawns if s["kind"] == "boat" else (lm.plane_spawns if s["kind"] == "plane" else lm.heli_spawns)
+		var spot := world().spawner.free_spot(spots, poi["pos"])
+		if not spot.is_empty():
+			pos = spot[0]
+			yaw = float(spot[1])
+	var v := world().spawner.spawn_owned(int(rec["id"]), pos, yaw)
 	if v:
 		v.refuel_full()
 	Game.notify.emit("Поздравляем с покупкой! %s ждёт вас снаружи." % s["name"], 5.0)

@@ -507,6 +507,7 @@ func _m7(m: Mission) -> bool:
 			bd = d
 			boat_pos = b[0]
 	boat_pos.y = 0.6
+	world.spawner.clear_spot(boat_pos, 6.0)   # the boat moored at that berth (the mission's boat landed on top of it)
 	var boat := m.spawn_vehicle("mako", boat_pos, PI * 0.5, Color(0.9, 0.9, 0.95))
 	boat.set_mode(Vehicle.Mode.WRECK)
 	m.markers = [[boat.global_position, Color(0.3, 0.8, 1.0), "К", "Катер"]]
