@@ -90,6 +90,13 @@ func _ready() -> void:
 		"drift": await _drift_test()
 		"headlights": await _headlight_shots()
 		"tuning": await _tuning_test()
+		"settingsall": await _settings_all()
+		"propsonroad": await _props_on_road()
+		"roadprobe": await _road_probe()
+		"roadsoverblocks": await _roads_over_blocks()
+		"oddsaves": await _odd_saves()
+		"weathershots": await _weather_shots()
+		"bignumbers": await _big_numbers()
 	print("==== AUTOTEST RESULTS ====")
 	var fails := 0
 	for r in results:
@@ -1907,6 +1914,26 @@ func _ui() -> void:
 				_check("menu_panel_on_screen%s" % nm, get_viewport().get_visible_rect().encloses(pr), str(pr))
 				c.queue_free()
 		await _secs(0.2)
+	# settings from the main menu: only the background behind the window, the menu back when it closes
+	main._open_settings()
+	await _secs(0.5)
+	await _shot("u1_settings")
+	var spm: SettingsPanel = null
+	var others_hidden := true
+	for c in main.menu.get_children():
+		if c is SettingsPanel:
+			spm = c
+		elif c is Button or c is VBoxContainer or c is Label:
+			others_hidden = others_hidden and not (c as CanvasItem).visible
+	_check("menu_settings_alone", spm != null and others_hidden, "")
+	if spm:
+		spm.close()
+	await _secs(0.3)
+	var shown_again := true
+	for c in main.menu.get_children():
+		if c is VBoxContainer:
+			shown_again = shown_again and (c as CanvasItem).visible
+	_check("menu_back_after_settings", shown_again, "")
 	main._new_game()
 	await _secs(1.5)
 	for c in main.get_children():
@@ -3854,6 +3881,319 @@ func _drift_test() -> void:
 		await _secs(0.3)
 		v.queue_free()
 
+
+## every option of every row of the settings window, picked the way a player does (pause menu -> Настройки,
+## in the running game), sliders to both ends, the window at several sizes; the game must keep running
+func _settings_panel_now(o: Node) -> SettingsPanel:
+	for c in o.find_children("*", "SettingsPanel", true, false):
+		if is_instance_valid(c) and not (c as Node).is_queued_for_deletion():
+			return c as SettingsPanel
+	return null
+
+func _tab_controls(sp: SettingsPanel, ti: int, cls: String) -> Array:
+	var tb := sp.find_children("*", "TabContainer", true, false)[0] as TabContainer
+	tb.current_tab = ti
+	return tb.get_tab_control(ti).find_children("*", cls, true, false)
+
+func _settings_all() -> void:
+	var pl := w.player
+	w.teleport(Vector3(-150, 5, 410), 0.0)
+	await _secs(3.0)
+	var saved: Dictionary = Settings.data.duplicate(true)
+	# the window at several sizes (the screen is 1920x1080): HUD, pause menu and every settings tab must fit
+	var shots_on := AUTOTEST_SHOTS_ON()
+	for res: String in (["1280x720", "1366x768", "1920x1080"] if shots_on else []):
+		Settings.set_value("fullscreen", 0, false)
+		Settings.set_value("resolution", res, false)
+		Settings.apply()
+		await _secs(1.5)
+		await _shot("set_%s_hud" % res)
+		w.hud.open_pause()
+		await _secs(0.4)
+		await _shot("set_%s_pause" % res)
+		var b := _find_text_button(w.hud.overlay, "Настройки")
+		b.pressed.emit()
+		await _frames(4)
+		var sp0 := _settings_panel_now(w.hud.overlay)
+		for ti in 4:
+			_tab_controls(sp0, ti, "Control")
+			await _frames(3)
+			await _shot("set_%s_tab%d" % [res, ti])
+			var vis := get_viewport().get_visible_rect()
+			_check("settings_fit_%s_tab%d" % [res, ti], vis.grow(1.0).encloses(sp0.get_global_rect()), "panel %s in window %s" % [str(sp0.get_global_rect()), str(vis.size)])
+		sp0.close()
+		await _frames(2)
+		w.hud._close_overlay()
+		await _secs(0.3)
+	# every option, through the real window
+	w.hud.open_pause()
+	await _secs(0.3)
+	_find_text_button(w.hud.overlay, "Настройки").pressed.emit()
+	await _frames(4)
+	var o: Control = w.hud.overlay
+	_check("settings_open_in_game", _settings_panel_now(o) != null, "")
+	var n_opts := 0
+	var t0 := Time.get_ticks_msec()
+	for ti in 4:
+		var k := 0
+		while true:
+			var sp := _settings_panel_now(o)
+			var obs := _tab_controls(sp, ti, "OptionButton")
+			if k >= obs.size():
+				break
+			var orig := (obs[k] as OptionButton).selected
+			var cnt := (obs[k] as OptionButton).item_count
+			for i in cnt:
+				var ob := _tab_controls(_settings_panel_now(o), ti, "OptionButton")[k] as OptionButton
+				ob.select(i)
+				ob.item_selected.emit(i)
+				await _frames(3)
+				n_opts += 1
+			var ob2 := _tab_controls(_settings_panel_now(o), ti, "OptionButton")[k] as OptionButton
+			if orig >= 0:
+				ob2.select(orig)
+				ob2.item_selected.emit(orig)
+			await _frames(2)
+			k += 1
+		var sl_i := 0
+		while true:
+			var sls := _tab_controls(_settings_panel_now(o), ti, "HSlider")
+			if sl_i >= sls.size():
+				break
+			var sl := sls[sl_i] as HSlider
+			var v0 := sl.value
+			for x: float in [sl.min_value, sl.max_value, v0]:
+				sl.value = x
+				await _frames(2)
+				n_opts += 1
+			sl_i += 1
+	print("SETTINGS %d choices in %.1f s" % [n_opts, (Time.get_ticks_msec() - t0) / 1000.0])
+	# the cheat window switch and resetting the controls
+	var cw := _settings_panel_now(o).find_child("CheatWindowToggle", true, false) as CheckButton
+	cw.button_pressed = true
+	await _frames(5)
+	var cheat_shown := w.hud.cheat_window != null and w.hud.cheat_window.visible
+	cw = _settings_panel_now(o).find_child("CheatWindowToggle", true, false) as CheckButton
+	cw.button_pressed = false
+	await _frames(5)
+	_check("settings_cheat_toggle", cheat_shown and not w.hud.cheat_window.visible, "")
+	var rb := _find_text_button(_settings_panel_now(o), "Сбросить управление")
+	if rb:
+		rb.pressed.emit()
+		await _frames(4)
+	_check("settings_survive_every_choice", n_opts > 60 and _settings_panel_now(o) != null, "%d choices" % n_opts)
+	_settings_panel_now(o).close()
+	await _frames(3)
+	w.hud._close_overlay()
+	await _secs(0.5)
+	# back in the game: it runs, the player walks
+	var p0 := pl.global_position
+	Input.action_press("move_forward")
+	await _secs(1.0)
+	Input.action_release("move_forward")
+	_check("settings_game_runs_after", not get_tree().paused and pl.global_position.distance_to(p0) > 1.0 and pl.input_enabled,
+		"moved %.1f m, paused %s" % [pl.global_position.distance_to(p0), str(get_tree().paused)])
+	# every preset, the low-end one last (what the player uses)
+	for pr: String in ["very_low", "low", "medium", "high", "ultra", "lowend"]:
+		Settings.apply_preset(pr)
+		await _secs(1.0)
+	_check("settings_presets", true, "")
+	Settings.data = saved
+	Settings.apply()
+	Settings.changed.emit()
+	Settings.save_config()   # the next run starts with the player's own settings again
+	await _secs(0.5)
+
+## a fortune and a sea of ammo from the cheat window: the HUD must still fit on the screen
+func _big_numbers() -> void:
+	w.teleport(Vector3(-150, 5, 410), 0.0)
+	await _secs(2.0)
+	Game.money = 9876543210
+	Game.ammo["minigun"] = 99999999
+	Game.weapons["minigun"] = 1
+	Game.current_weapon = "minigun"
+	w.player._update_weapon_mesh()
+	await _secs(3.0)
+	await _shot("big_numbers")
+	var vis := get_viewport().get_visible_rect()
+	var ok := vis.grow(1.0).encloses(w.hud.money_l.get_global_rect()) and vis.grow(1.0).encloses(w.hud.weapon_l.get_global_rect())
+	_check("hud_fits_big_numbers", ok, "money %s weapon %s" % [str(w.hud.money_l.get_global_rect()), str(w.hud.weapon_l.get_global_rect())])
+
+## every weather by day and by night, on foot in the city and driving
+func _weather_shots() -> void:
+	var pl := w.player
+	w.teleport(Vector3(-150, 5, 410), 0.0)
+	await _secs(3.0)
+	for hour: float in [13.0, 22.5]:
+		Game.time_hours = hour
+		for wn: String in SkyWeather.WEATHERS:
+			w.sky.set_weather(wn, true)
+			Game.weather = wn
+			await _secs(2.5)
+			await _shot("wx_%s_%s" % [wn, "day" if hour < 20.0 else "night"])
+	w.sky.set_weather("storm", true)
+	Game.time_hours = 22.5
+	var car := w.spawner.spawn("mirado", (w.gen.nearest_road_point(pl.global_position)[2] as Vector3) + Vector3(0, 0.6, 0), 0.0, Vehicle.Mode.DRIVEN)
+	await _secs(0.4)
+	pl.enter_vehicle(car)
+	_press_all(["move_forward"], true)
+	await _secs(3.0)
+	await _shot("wx_storm_night_driving")
+	_press_all(["move_forward"], false)
+	w.sky.set_weather("clear", true)
+	Game.time_hours = 12.0
+	_check("weather_all", true, "")
+
+## saving inside a building (your flat is a save point) and loading it again; an old save made inside one;
+## dying inside one. The rooms lie beyond the edge of the map: the player must come back to the street.
+func _odd_saves() -> void:
+	var pl := w.player
+	var g := w.gen
+	var shop := {}
+	for poi in g.pois:
+		if String(poi["type"]) == "store":
+			shop = poi
+			break
+	w.teleport((shop["pos"] as Vector3) + Vector3((shop["face"] as Vector2).x, 0.5, (shop["face"] as Vector2).y) * 3.0, 0.0)
+	await _secs(1.5)
+	w.interactions.enter_interior(shop)
+	await _secs(2.0)
+	_check("odd_inside_shop", w.interactions.inside != null, "")
+	var saved := w.try_save(3)
+	var sp := Game.player_pos
+	_check("odd_save_inside_goes_to_door", saved and absf(sp.x) < WorldGen.HALF and sp.distance_to(shop["pos"]) < 6.0, "saved at %s, door %s" % [str(sp.round()), str((shop["pos"] as Vector3).round())])
+	main.return_to_menu()
+	await _secs(2.0)
+	main._continue(3)
+	var t := 0.0
+	while (main.world == null or not main.world.ready_done) and t < 60.0:
+		await _secs(0.5)
+		t += 0.5
+	w = main.world
+	pl = w.player
+	await _secs(3.0)
+	var pp := pl.global_position
+	var gy := g.height_at(pp.x, pp.z)
+	_check("odd_load_by_the_door", w.interactions.inside == null and pp.distance_to(shop["pos"]) < 8.0 and absf(pp.y - gy) < 2.5,
+		"at %s (ground %.1f), door %s" % [str(pp.round()), gy, str((shop["pos"] as Vector3).round())])
+	# an old save from inside a room (beyond the map): the home spawn instead of the void
+	Game.player_pos = Vector3(9120.0, 300.0, 9000.0)
+	w._place_player()
+	await _secs(2.0)
+	pp = pl.global_position
+	_check("odd_old_inside_save_safe", absf(pp.x) < WorldGen.HALF and absf(pp.y - g.height_at(pp.x, pp.z)) < 3.0, "at %s" % str(pp.round()))
+	# dying inside a building: back on the street at the hospital
+	var shop2 := shop
+	w.teleport((shop2["pos"] as Vector3) + Vector3((shop2["face"] as Vector2).x, 0.5, (shop2["face"] as Vector2).y) * 3.0, 0.0)
+	await _secs(1.5)
+	w.interactions.enter_interior(shop2)
+	await _secs(2.0)
+	w.god_mode = false
+	pl.take_damage(9999.0, pl.global_position)
+	t = 0.0
+	while t < 20.0 and (pl.dead or w.interactions.inside != null or pl.global_position.x > WorldGen.HALF):
+		await _secs(0.5)
+		t += 0.5
+	await _secs(2.0)
+	pp = pl.global_position
+	_check("odd_die_inside_respawn_outside", w.interactions.inside == null and not pl.dead and absf(pp.x) < WorldGen.HALF and absf(pp.y - g.height_at(pp.x, pp.z)) < 3.0,
+		"at %s dead %s inside %s" % [str(pp.round()), str(pl.dead), str(w.interactions.inside != null)])
+
+## no road runs across a city block (its lawn, lots and trees were laid over the asphalt of a highway that
+## entered the town between the grid's junctions)
+func _roads_over_blocks() -> void:
+	var g := w.gen
+	var bad := {}
+	for e in g.edges.size():
+		if not g.live_edge(e):
+			continue
+		var ed: Dictionary = g.edges[e]
+		if ed["bridge"] or ed["tunnel"]:
+			continue
+		var a: Vector3 = g.nodes[ed["a"]]
+		var b: Vector3 = g.nodes[ed["b"]]
+		var l := Vector2(a.x, a.z).distance_to(Vector2(b.x, b.z))
+		var hw := float(ed["width"]) * 0.5
+		var steps := maxi(2, int(l / 4.0))
+		var dir := Vector3(b.x - a.x, 0, b.z - a.z).normalized()
+		var right := Vector3(-dir.z, 0, dir.x)
+		var ra := g.node_radius(ed["a"]) + 2.0
+		var rb := g.node_radius(ed["b"]) + 2.0
+		for i in range(1, steps):
+			var t := float(i) / steps
+			if t * l < ra or (1.0 - t) * l < rb:
+				continue   # the junctions themselves
+			for off: float in [0.0, hw - 0.6, -(hw - 0.6)]:
+				var p := a.lerp(b, t) + right * off
+				var c: Dictionary = g.cells.get(Vector2i(floori(p.x / WorldGen.GRID), floori(p.z / WorldGen.GRID)), {})
+				if c.is_empty() or not c.has("slab"):
+					continue
+				if not (c["slab"] as Rect2).grow(-0.3).has_point(Vector2(p.x, p.z)):
+					continue
+				var k := "edge %d type %d w %.0f %s-%s cell %s" % [e, int(ed["type"]), float(ed["width"]), str(Vector2(a.x, a.z).round()), str(Vector2(b.x, b.z).round()), str(c["key"])]
+				bad[k] = int(bad.get(k, 0)) + 1
+	for k in bad.keys():
+		print("ROADBLOCK ", k, " samples ", bad[k])
+	_check("no_road_across_blocks", bad.is_empty(), "%d edges" % bad.size())
+
+## the ground and the road surface along one edge (env ROAD_EDGE), and what a ray straight down hits
+func _road_probe() -> void:
+	var g := w.gen
+	var e := int(OS.get_environment("ROAD_EDGE"))
+	var ed: Dictionary = g.edges[e]
+	var a: Vector3 = g.nodes[ed["a"]]
+	var b: Vector3 = g.nodes[ed["b"]]
+	print("ROADPROBE edge %d %s -> %s width %.1f type %d keys %s" % [e, str(a), str(b), float(ed["width"]), int(ed["type"]), str(ed.keys())])
+	w.teleport(a.lerp(b, 0.5) + Vector3(0, 3, 0), 0.0)
+	await _secs(3.0)
+	for i in 11:
+		var p := a.lerp(b, i / 10.0)
+		var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 60.0, p + Vector3.DOWN * 60.0, Layers.WORLD)
+		var hit := w.get_world_3d().direct_space_state.intersect_ray(q)
+		print("ROADPROBE t=%.1f %s terrain %.2f road_y %.2f hit %s %s" % [i / 10.0, str(Vector2(p.x, p.z).round()), g.height_at(p.x, p.z), p.y,
+			str((hit["position"] as Vector3).y) if not hit.is_empty() else "-", str(hit.get("collider", ""))])
+
+## no prop of any chunk of the map stands in a carriageway (a lifeguard tower stood in the lane of a beach road)
+func _props_on_road() -> void:
+	var st := w.streamer
+	var g := w.gen
+	var bad := {}
+	var examples := []
+	var n := 0
+	var skip := ["traffic_light", "lamp", "lamp_tall", "power_pole", "cone", "barrel"]   # kerbside by design / road works
+	for key: Vector2i in w.builder.chunk_data.keys():
+		var lists: Dictionary = st._gen_props(key)["lists"]
+		for typ: String in lists.keys():
+			if typ in skip:
+				continue
+			for xf: Transform3D in lists[typ]:
+				n += 1
+				var p := Vector2(xf.origin.x, xf.origin.z)
+				var hit := false
+				var why := ""
+				for dx in [-1, 0, 1]:
+					for dz in [-1, 0, 1]:
+						var cd: Dictionary = w.builder.chunk_data.get(key + Vector2i(dx, dz), {})
+						for e in cd.get("edges", []):
+							var ed: Dictionary = g.edges[e]
+							if ed.get("bridge", false) or ed.get("tunnel", false):
+								continue
+							var a: Vector3 = g.nodes[ed["a"]]
+							var b: Vector3 = g.nodes[ed["b"]]
+							var q := Geometry2D.get_closest_point_to_segment(p, Vector2(a.x, a.z), Vector2(b.x, b.z))
+							if q.distance_to(p) < float(ed["width"]) * 0.5 - 0.3:
+								hit = true
+								why = "edge %d %s-%s w %.1f type %d d %.1f" % [e, str(a.round()), str(b.round()), float(ed["width"]), int(ed["type"]), q.distance_to(p)]
+				if hit:
+					bad[typ] = int(bad.get(typ, 0)) + 1
+					if examples.size() < 12:
+						examples.append("%s %s  %s" % [typ, str(xf.origin.round()), why])
+		if n % 5000 < 50:
+			await get_tree().process_frame
+	print("PROPSONROAD checked %d props: %s" % [n, str(bad)])
+	for ex in examples:
+		print("PROPSONROAD   ", ex)
+	_check("no_props_in_carriageway", bad.is_empty(), str(bad))
 
 ## the van stands in a queue: a traffic car stopped (at a light, in a jam) right ahead of it in its lane
 func _queued_behind_traffic(v: Vehicle) -> bool:

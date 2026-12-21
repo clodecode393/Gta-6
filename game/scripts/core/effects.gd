@@ -159,6 +159,8 @@ static func muzzle(parent: Node3D, local: Vector3) -> void:
 	l.position = local
 	l.visible = true
 	l.set_meta("until", Time.get_ticks_msec() + 50)
+	var wl := weakref(l)
 	parent.get_tree().create_timer(0.06).timeout.connect(func() -> void:
-		if is_instance_valid(l) and Time.get_ticks_msec() >= int(l.get_meta("until", 0)):
-			l.visible = false)
+		var o := wl.get_ref() as OmniLight3D
+		if o != null and Time.get_ticks_msec() >= int(o.get_meta("until", 0)):
+			o.visible = false)

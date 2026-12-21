@@ -133,6 +133,21 @@ func _refresh() -> void:
 			_unload(k)
 
 # ------------------------------------------------------------------ prop placement
+## nothing of the beach furniture on a road (a lifeguard tower stood in the lane of the road down to the sea)
+func _clear_of_roads(key: Vector2i, x: float, z: float, margin: float) -> bool:
+	var p := Vector2(x, z)
+	for dx in [-1, 0, 1]:
+		for dz in [-1, 0, 1]:
+			var cd: Dictionary = wb.chunk_data.get(key + Vector2i(dx, dz), {})
+			for e in cd.get("edges", []):
+				var ed: Dictionary = gen.edges[e]
+				var a: Vector3 = gen.nodes[ed["a"]]
+				var b: Vector3 = gen.nodes[ed["b"]]
+				var q := Geometry2D.get_closest_point_to_segment(p, Vector2(a.x, a.z), Vector2(b.x, b.z))
+				if q.distance_to(p) < float(ed["width"]) * 0.5 + margin:
+					return false
+	return true
+
 ## how far a point is from the line the block's pedestrians walk along (its pavement slab inset 1.8 m)
 func _walker_gap(p: Vector2) -> float:
 	var c: Dictionary = gen.cells.get(Vector2i(floori(p.x / WorldGen.GRID), floori(p.y / WorldGen.GRID)), {})
@@ -206,19 +221,19 @@ func _gen_props(key: Vector2i) -> Dictionary:
 		var z := z0 + 4.0
 		while z < z0 + WorldGen.CHUNK:
 			var bx := WorldGen.coast_x(z) - 128.0
-			if gen.chunk_of(bx, z) == key:
+			if gen.chunk_of(bx, z) == key and _clear_of_roads(key, bx, z, 1.5):
 				_add(lists, "palm", _xf_rand(Vector3(bx, gen.height_at(bx, z), z), rng, 0.9, 1.3))
 			for k in 2:
 				var sx := WorldGen.coast_x(z) - rng.randf_range(30.0, 100.0)
 				if gen.chunk_of(sx, z) == key and rng.randf() < 0.5:
 					var sy := gen.height_at(sx, z)
-					if sy > 0.6:
+					if sy > 0.6 and _clear_of_roads(key, sx, z, 3.0):
 						_add(lists, "umbrella", _xf_rand(Vector3(sx, sy, z), rng, 1.0, 1.0))
 						_add(lists, "sunbed", _xf_face(Vector3(sx + 1.2, sy, z + 0.5), Vector3(1, 0, 0)))
 						_add(lists, "sunbed", _xf_face(Vector3(sx + 1.2, sy, z - 1.0), Vector3(1, 0, 0)))
 			if posmod(int(z), 300) < 20:
 				var lx := WorldGen.coast_x(z) - 55.0
-				if gen.chunk_of(lx, z) == key:
+				if gen.chunk_of(lx, z) == key and _clear_of_roads(key, lx, z, 3.5):
 					_add(lists, "lifeguard", _xf_face(Vector3(lx, gen.height_at(lx, z), z), Vector3(1, 0, 0)))
 			z += 20.0
 	# POI signs
@@ -632,10 +647,12 @@ func _spawn_debris(type: String, xf: Transform3D, impulse: Vector3) -> void:
 	rb.global_transform = Transform3D(xf.basis.orthonormalized(), xf.origin + Vector3(0, 0.05, 0))
 	rb.apply_impulse(impulse * rb.mass * 0.6 + Vector3(0, 2.0, 0) * rb.mass, Vector3(0, 1.5, 0))
 	debris.append(rb)
+	var wr := weakref(rb)   # (a lambda holding the node itself errors if the world is gone by then: loading a save)
 	get_tree().create_timer(25.0).timeout.connect(func() -> void:
-		if is_instance_valid(rb):
-			debris.erase(rb)
-			rb.queue_free())
+		var o := wr.get_ref() as RigidBody3D
+		if o != null:
+			debris.erase(o)
+			o.queue_free())
 	Audio.play_at("crash_light", xf.origin, -4.0, randf_range(1.1, 1.4))
 
 func _water_jet(p: Vector3) -> void:

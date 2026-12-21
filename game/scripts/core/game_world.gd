@@ -178,7 +178,8 @@ func build_world() -> void:
 func _place_player() -> void:
 	var pos := Game.player_pos
 	var yaw := Game.player_yaw
-	if pos == Vector3.INF or not is_finite(pos.x):
+	# no place in the world (an old save made inside a building, whose rooms lie beyond the map): the home spawn
+	if pos == Vector3.INF or not is_finite(pos.x) or absf(pos.x) > WorldGen.HALF - 20.0 or absf(pos.z) > WorldGen.HALF - 20.0:
 		var sp: Array = gen.spawn_points.get(Game.spawn_point, gen.spawn_points.get("castillo", [Vector3(-1500, 5, 300), 0.0]))
 		pos = sp[0]
 		yaw = float(sp[1])
@@ -383,9 +384,11 @@ func _tracer(a: Vector3, b: Vector3) -> void:
 	mi.global_transform = Transform3D(Basis.looking_at(dir, up).scaled_local(Vector3(1, 1, len)), (a + b) * 0.5)
 	mi.visible = true
 	mi.set_meta("until", Time.get_ticks_msec() + 50)
+	var wm := weakref(mi)
 	get_tree().create_timer(0.06).timeout.connect(func() -> void:
-		if is_instance_valid(mi) and Time.get_ticks_msec() >= int(mi.get_meta("until", 0)):
-			mi.visible = false)
+		var o := wm.get_ref() as MeshInstance3D
+		if o != null and Time.get_ticks_msec() >= int(o.get_meta("until", 0)):
+			o.visible = false)
 
 func melee_hit(attacker: Node, pos: Vector3, range: float, dmg: float) -> void:
 	var p := peds.nearest_ped(pos, range)
@@ -579,9 +582,17 @@ func try_save(slot: int) -> bool:
 	if fuel and not fuel.debt.is_empty():
 		Game.notify.emit("Сначала оплатите топливо на заправке!", 3.0)
 		return false
-	if player.vehicle:
+	store_player_pos()
+	spawner.save_owned_state()
+	return Game.save_game(slot)
+
+## where a save puts the player back: inside a building (a shop, your flat, the metro) that is the street at
+## its door (the rooms exist only while you are in them: a save made there loaded the player into the void)
+func store_player_pos() -> void:
+	if interactions != null and interactions.inside != null:
+		Game.player_pos = interactions._return_pos
+		Game.player_yaw = interactions._return_yaw
+	elif player.vehicle:
 		Game.player_pos = player.vehicle.exit_position()
 	else:
 		Game.player_pos = player.global_position
-	spawner.save_owned_state()
-	return Game.save_game(slot)

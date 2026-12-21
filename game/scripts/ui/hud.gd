@@ -138,6 +138,7 @@ func _build() -> void:
 	tr.offset_right = -24
 	tr.offset_top = 18
 	tr.alignment = BoxContainer.ALIGNMENT_BEGIN
+	tr.grow_horizontal = Control.GROW_DIRECTION_BEGIN   # billions of dollars (cheats) widen it to the left, not off the screen
 	root.add_child(tr)
 	var star_row := HBoxContainer.new()
 	star_row.alignment = BoxContainer.ALIGNMENT_END
@@ -766,8 +767,9 @@ func open_map() -> void:
 	var t := UIStyle.label("КАРТА САН-МИРАДО", 34, UIStyle.ACCENT, true, 6)
 	t.position = Vector2(40, 18)
 	o.add_child(t)
-	var h := UIStyle.label("Колесо — масштаб • Перетаскивание — сдвиг • Клик по значку или двойной клик — маршрут • ПКМ / K — отменить маршрут • M/Esc — закрыть", 17, Color(0.8, 0.8, 0.85))
-	h.position = Vector2(420, 30)
+	# two lines: in one it ran off the right edge of a 1280-wide screen
+	var h := UIStyle.label("Колесо — масштаб • Перетаскивание — сдвиг • Клик по значку или двойной клик — маршрут\nПКМ / K — отменить маршрут • M/Esc — закрыть", 16, Color(0.8, 0.8, 0.85))
+	h.position = Vector2(420, 14)
 	o.add_child(h)
 	_map_legend(o, m)
 
@@ -865,6 +867,9 @@ func open_phone() -> void:
 	ph.offset_right = -30
 	ph.offset_top = -560
 	ph.offset_bottom = -30
+	var psb := (UIStyle.theme().get_stylebox("panel", "PanelContainer") as StyleBoxFlat).duplicate() as StyleBoxFlat
+	psb.bg_color = Color(0.06, 0.06, 0.09, 0.97)   # opaque: the HUD clock showed through the phone
+	ph.add_theme_stylebox_override("panel", psb)
 	o.add_child(ph)
 	var v := VBoxContainer.new()
 	ph.add_child(v)
@@ -998,6 +1003,11 @@ func open_pause() -> void:
 				var sp := SettingsPanel.new()
 				sp.position = Vector2(420, 60)
 				sp.process_mode = Node.PROCESS_MODE_ALWAYS
+				# the pause list hides behind the settings window (its title and buttons stuck out from under it)
+				v.visible = false
+				sp.closed.connect(func() -> void:
+					if is_instance_valid(v):
+						v.visible = true)
 				o.add_child(sp)],
 			["Выйти в главное меню", func() -> void:
 				_close_overlay()
@@ -1013,8 +1023,9 @@ func open_pause() -> void:
 	help.anchor_top = 1.0
 	help.anchor_bottom = 1.0
 	help.offset_left = 80
-	help.offset_top = -70
-	help.offset_bottom = -16
+	help.offset_top = -92
+	help.offset_bottom = -12
+	help.grow_vertical = Control.GROW_DIRECTION_BEGIN   # three lines: the last one ran off the bottom of the screen
 	o.add_child(help)
 
 func _controls_help() -> String:

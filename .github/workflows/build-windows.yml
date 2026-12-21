@@ -76,7 +76,7 @@ jobs:
         timeout-minutes: 120
         run: |
           cd Game
-          foreach ($m in @("orient", "curb", "allcars", "stunts", "m4van", "pedwalls", "sanity", "soak", "stream", "leak", "tunnel", "carwater", "shell", "train", "weapons", "slopes", "metro", "blood", "ch2", "stationwalk", "surfstop", "wrecks", "ch3", "armed", "drift", "tuning")) {
+          foreach ($m in @("orient", "curb", "allcars", "stunts", "m4van", "pedwalls", "sanity", "soak", "stream", "leak", "tunnel", "carwater", "shell", "train", "weapons", "slopes", "metro", "blood", "ch2", "stationwalk", "surfstop", "wrecks", "ch3", "armed", "drift", "tuning", "propsonroad", "roadsoverblocks", "oddsaves", "settingsall")) {
             ./SanMirado.console.exe --headless -- --autotest=$m 2>&1 | Tee-Object -FilePath "$m.log"
             if (-not (Select-String -Path "$m.log" -Pattern "==== \d+ passed, 0 failed ====")) {
               Write-Error "Test $m failed"
@@ -126,5 +126,9 @@ jobs:
             Game/armed.log
             Game/drift.log
             Game/tuning.log
+            Game/propsonroad.log
+            Game/roadsoverblocks.log
+            Game/oddsaves.log
+            Game/settingsall.log
             Game/stream.log
             Game/leak.log

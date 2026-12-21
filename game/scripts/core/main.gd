@@ -143,6 +143,16 @@ func _clear_menu() -> void:
 func _open_settings() -> void:
 	var sp := SettingsPanel.new()
 	sp.position = Vector2(440, 60)
+	# only the background stays behind the settings window (the title and the buttons showed through it)
+	var hidden: Array[CanvasItem] = []
+	for c in menu.get_children():
+		if c is CanvasItem and (c as CanvasItem).visible and not c is ColorRect and not c is SettingsPanel:
+			(c as CanvasItem).visible = false
+			hidden.append(c)
+	sp.closed.connect(func() -> void:
+		for c in hidden:
+			if is_instance_valid(c):
+				c.visible = true)
 	menu.add_child(sp)
 
 ## text panel centred on the screen, lines wrapped to the window width (fixed x = 460 ran off a 1280 px screen)

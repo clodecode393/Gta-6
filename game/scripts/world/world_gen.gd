@@ -706,8 +706,38 @@ func cell_rng(c: Vector2i, salt := 0) -> RandomNumberGenerator:
 	r.seed = hash(Vector3i(c.x, c.y, salt + 99))
 	return r
 
+## roads that run along a grid line without joining its junctions (a highway or a country road coming into
+## town through junctions of its own in between): Vector3i(0, line i, row j) for x = i*GRID, Vector3i(1, line j,
+## column i) for z = j*GRID -> edge. The blocks beside them keep clear of them (their lawns, lots and trees lay
+## over the asphalt).
+var _side_roads := {}
+
+func _index_side_roads() -> void:
+	_side_roads.clear()
+	for e in edges.size():
+		var ed: Dictionary = edges[e]
+		if not live_edge(e) or ed["bridge"] or ed["tunnel"]:
+			continue
+		var a: Vector3 = nodes[ed["a"]]
+		var b: Vector3 = nodes[ed["b"]]
+		for ax in 2:
+			var c0 := a.x if ax == 0 else a.z     # the coordinate that must sit on a grid line
+			var c1 := b.x if ax == 0 else b.z
+			if absf(c0 - c1) > 0.5 or absf(c0 - roundf(c0 / GRID) * GRID) > 0.5:
+				continue
+			var li := roundi(c0 / GRID)
+			var lo := minf(a.z, b.z) if ax == 0 else minf(a.x, b.x)
+			var hi := maxf(a.z, b.z) if ax == 0 else maxf(a.x, b.x)
+			for k in range(floori(lo / GRID), floori(hi / GRID) + 1):
+				if minf(hi, (k + 1) * GRID) - maxf(lo, k * GRID) < 4.0:
+					continue
+				var key := Vector3i(ax, li, k)
+				if not _side_roads.has(key) or float(ed["width"]) > float(edges[int(_side_roads[key])]["width"]):
+					_side_roads[key] = e
+
 func build_blocks() -> void:
 	cells.clear(); buildings.clear(); parks.clear()
+	_index_side_roads()
 	for j in range(JMIN, JMAX):
 		for i in range(IMIN, IMAX):
 			_make_cell(i, j)
@@ -757,11 +787,16 @@ func _make_cell(i: int, j: int) -> Dictionary:
 	if road_count == 0:
 		return {}
 	var hw := func(e: int) -> float: return float(edges[e]["width"]) * 0.5 if e >= 0 else 0.0
-	var slab := Rect2(x0 + hw.call(eW), z0 + hw.call(eN), GRID - hw.call(eW) - hw.call(eE), GRID - hw.call(eN) - hw.call(eS))
+	# a road along a side that does not join the block's corners counts as well (see _side_roads)
+	var sN := eN if eN >= 0 else int(_side_roads.get(Vector3i(1, j, i), -1))
+	var sS := eS if eS >= 0 else int(_side_roads.get(Vector3i(1, j + 1, i), -1))
+	var sW := eW if eW >= 0 else int(_side_roads.get(Vector3i(0, i, j), -1))
+	var sE := eE if eE >= 0 else int(_side_roads.get(Vector3i(0, i + 1, j), -1))
+	var slab := Rect2(x0 + hw.call(sW), z0 + hw.call(sN), GRID - hw.call(sW) - hw.call(sE), GRID - hw.call(sN) - hw.call(sS))
 	var sw := 2.5 if d in [D.SUBURBS, D.HILLS, D.PORT] else 4.0
-	var build := Rect2(slab.position.x + (sw if eW >= 0 else 0.0), slab.position.y + (sw if eN >= 0 else 0.0), 0, 0)
-	build.size.x = slab.end.x - (sw if eE >= 0 else 0.0) - build.position.x
-	build.size.y = slab.end.y - (sw if eS >= 0 else 0.0) - build.position.y
+	var build := Rect2(slab.position.x + (sw if sW >= 0 else 0.0), slab.position.y + (sw if sN >= 0 else 0.0), 0, 0)
+	build.size.x = slab.end.x - (sw if sE >= 0 else 0.0) - build.position.x
+	build.size.y = slab.end.y - (sw if sS >= 0 else 0.0) - build.position.y
 	var hills := d == D.HILLS
 	var cell := {"key": c, "district": d, "slab": slab, "build": build, "roads": [eN, eS, eW, eE], "kind": "block",
 		"y": height_at(cx, cz), "sloped": hills, "sidewalk": sw}

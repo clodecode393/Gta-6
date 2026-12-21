@@ -642,6 +642,7 @@ func _buy_vehicle(poi: Dictionary, model: String) -> void:
 	if v:
 		v.refuel_full()
 	Game.notify.emit("Поздравляем с покупкой! %s ждёт вас снаружи." % s["name"], 5.0)
+	world().store_player_pos()   # (the autosave kept the place of the last save, wherever that was)
 	Game.save_game(0)
 
 ## what each tuning level does, shown in the menu
