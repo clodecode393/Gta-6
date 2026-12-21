@@ -999,6 +999,8 @@ func _m4_van() -> void:
 	var wall_hits := 0
 	var last_hit_pos := Vector3.INF
 	var max_stuck := 0.0
+	var max_queue := 0.0       # waiting behind a car that stands at a red light (a red lasts 20 s) is not being stuck
+	var in_queue := false
 	var log_t := 0.0
 	var start_d := 0.0
 	var passed := false
@@ -1060,7 +1062,11 @@ func _m4_van() -> void:
 					print("M4 WALL HIT t=%.1f at %s speed %.1f path_i %d/%d target %s" % [t, str(hp.round()), van.speed, van.ai.path_i, van.ai.path.size(), str(van.ai._target_point(van).round())])
 		if absf(van.speed) < 1.0:
 			stuck += dt
-			max_stuck = maxf(max_stuck, stuck)
+			in_queue = in_queue or _queued_behind_traffic(van)
+			if in_queue:
+				max_queue = maxf(max_queue, stuck)
+			else:
+				max_stuck = maxf(max_stuck, stuck)
 			if stuck > 3.0 and fmod(stuck, 3.0) < dt:
 				stuck_events += 1
 				if stuck_events == 1:
@@ -1090,13 +1096,14 @@ func _m4_van() -> void:
 						van.global_rotation.y, str(van.global_basis.y.snapped(Vector3.ONE * 0.01)), van.throttle, van.brake, van.steer, van.ai._reverse, van.ai.path_i, str(pts), str(van.ai._target_point(van).round()), str(hits)])
 		else:
 			stuck = 0.0
+			in_queue = false
 	Engine.time_scale = 1.0
 	var left := van.global_position.distance_to(van.ai.target_pos) if is_instance_valid(van) else -1.0
 	print("M4 speed time: ", _m4_speed)
-	print("M4 result passed=%s t=%.0f wall_hits=%d stuck_events=%d max_stuck=%.1f left=%d fail=%s" % [str(passed), t, wall_hits, stuck_events, max_stuck, roundi(left), fail_reason])
+	print("M4 result passed=%s t=%.0f wall_hits=%d stuck_events=%d max_stuck=%.1f max_queue=%.1f left=%d fail=%s" % [str(passed), t, wall_hits, stuck_events, max_stuck, max_queue, roundi(left), fail_reason])
 	_check("m4_van_reaches_port", passed, "t=%.0f s, %d m left" % [t, roundi(left)])
 	_check("m4_van_no_wall_hits", wall_hits == 0, "%d wall hits" % wall_hits)
-	_check("m4_van_never_stuck", max_stuck < 12.0, "longest stop %.1f s, %d stops over 3 s" % [max_stuck, stuck_events])
+	_check("m4_van_never_stuck", max_stuck < 12.0 and max_queue < 25.0, "longest stop %.1f s, longest wait in a queue at a red light %.1f s, %d stops over 3 s" % [max_stuck, max_queue, stuck_events])
 
 ## lineup screenshots of all real two-wheelers (8 per picture) on the airport runway
 func _bike_shots() -> void:
@@ -1429,10 +1436,14 @@ func _ped_props() -> void:
 				var xf: Transform3D = e[3]
 				var base_t := typ.trim_suffix("_tall")
 				var rad := 0.3
+				var box := Vector3.ZERO
 				if PropLib.COLLIDE.has(base_t):
 					var c: Array = PropLib.COLLIDE[base_t]
-					rad = float(c[1]) * xf.basis.get_scale().x if c[0] == "cyl" else maxf((c[1] as Vector3).x, (c[1] as Vector3).z) * 0.5
-				props.append([typ, xf.origin, rad])
+					if c[0] == "cyl":
+						rad = float(c[1]) * xf.basis.get_scale().x
+					else:
+						box = c[1]   # a box (a bus shelter is 4 m long and 1.6 m deep: test the box, not a 2 m circle)
+				props.append([typ, Transform3D(xf.basis.orthonormalized(), xf.origin), rad, box])
 		for f in 40:
 			await _secs(0.25)
 			for pd in w.peds.peds:
@@ -1441,9 +1452,19 @@ func _ped_props() -> void:
 					continue
 				samples += 1
 				for pr in props:
-					var pp: Vector3 = pr[1]
-					if Vector2(pp.x - ped.global_position.x, pp.z - ped.global_position.z).length() < float(pr[2]) + 0.2:
+					var pxf: Transform3D = pr[1]
+					var pp := pxf.origin
+					var bx: Vector3 = pr[3]
+					var inside := false
+					if bx != Vector3.ZERO:
+						var lp := pxf.affine_inverse() * ped.global_position
+						inside = absf(lp.x) < bx.x * 0.5 + 0.2 and absf(lp.z) < bx.z * 0.5 + 0.2
+					else:
+						inside = Vector2(pp.x - ped.global_position.x, pp.z - ped.global_position.z).length() < float(pr[2]) + 0.2
+					if inside:
 						hits[pr[0]] = int(hits.get(pr[0], 0)) + 1
+						if int(hits[pr[0]]) <= 3:
+							print("PEDPROPS hit %s at %s: ped %s state %d rect %s t %.1f" % [pr[0], str(pp), str(ped.global_position), ped.state, str(ped.rect), ped.t])
 	var total := 0
 	for k in hits.keys():
 		total += int(hits[k])
@@ -3833,6 +3854,19 @@ func _drift_test() -> void:
 		await _secs(0.3)
 		v.queue_free()
 
+
+## the van stands in a queue: a traffic car stopped (at a light, in a jam) right ahead of it in its lane
+func _queued_behind_traffic(v: Vehicle) -> bool:
+	var f := -v.global_basis.z
+	for n in get_tree().get_nodes_in_group("vehicles"):
+		var o := n as Vehicle
+		if o == null or o == v or o.mode != Vehicle.Mode.TRAFFIC:
+			continue
+		var d := o.global_position - v.global_position
+		var ahead := d.dot(f)
+		if ahead > 0.0 and ahead < 11.0 and absf(d.dot(v.global_basis.x)) < 2.8 and absf(o.traffic_speed) < 0.5:
+			return true
+	return false
 
 ## ride height of a car: its origin over the surface right under it
 func _ride_height(v: Vehicle) -> float:

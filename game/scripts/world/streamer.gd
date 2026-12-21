@@ -133,6 +133,18 @@ func _refresh() -> void:
 			_unload(k)
 
 # ------------------------------------------------------------------ prop placement
+## how far a point is from the line the block's pedestrians walk along (its pavement slab inset 1.8 m)
+func _walker_gap(p: Vector2) -> float:
+	var c: Dictionary = gen.cells.get(Vector2i(floori(p.x / WorldGen.GRID), floori(p.y / WorldGen.GRID)), {})
+	if c.is_empty() or not c.has("slab"):
+		return INF
+	var r := (c["slab"] as Rect2).grow(-1.8)
+	var cx := clampf(p.x, r.position.x, r.end.x)
+	var cz := clampf(p.y, r.position.y, r.end.y)
+	if cx != p.x or cz != p.y:
+		return Vector2(p.x - cx, p.y - cz).length()   # outside the walked rectangle
+	return minf(minf(p.x - r.position.x, r.end.x - p.x), minf(p.y - r.position.y, r.end.y - p.y))
+
 func _add(lists: Dictionary, type: String, xf: Transform3D) -> void:
 	if gen.near_metro(xf.origin, 6.5):   # the stairwell and the way people walk round it
 		return   # metro pavilion here
@@ -182,7 +194,10 @@ func _gen_props(key: Vector2i) -> Dictionary:
 			var y := gen.height_at(tp.x, tp.y) + 0.15
 			_add(lists, "palm" if int(b2["district"]) == WorldGen.D.HILLS and rng.randf() < 0.5 else "tree", _xf_rand(Vector3(tp.x, y, tp.y), rng))
 			var mp := Vector2(lot.position.x + 1.5, (lot.position.y + 0.8) if f.y < 0 else (lot.end.y - 0.8))
-			_add(lists, "mailbox", _xf_face(Vector3(mp.x, gen.height_at(mp.x, mp.y) + 0.15, mp.y), Vector3(f.x, 0, f.y)))
+			if _walker_gap(mp) < 0.9:
+				mp.x = lot.position.x + 3.2   # a corner lot: people walk past its side, keep the mailbox off their line
+			if _walker_gap(mp) >= 0.9:
+				_add(lists, "mailbox", _xf_face(Vector3(mp.x, gen.height_at(mp.x, mp.y) + 0.15, mp.y), Vector3(f.x, 0, f.y)))
 			_add(lists, "hedge", _xf_face(Vector3(lot.get_center().x + rng.randf_range(-3, 3), gen.height_at(mp.x, mp.y) + 0.15, mp.y), Vector3(0, 0, 1)))
 	# beach furniture
 	var cc := _chunk_center(key)
@@ -282,8 +297,14 @@ func _edge_props(e: int, lists: Dictionary, lamps: Array, slots: Array, rng: Ran
 				_add(lists, "bench", _xf_face(Vector3(bp.x, y_of.call(bp), bp.z), -right * sd3))
 	if type == WorldGen.RT.AVENUE and rng.randf() < 0.35:
 		var sd4 := 1.0 if rng.randf() < 0.5 else -1.0
-		var bs := a + dir * len * 0.5 + right * (w * 0.5 + 1.8) * sd4
-		_add(lists, "bus_stop", _xf_face(Vector3(bs.x, y_of.call(bs), bs.z), right * sd4))
+		# the shelter stands behind the line people stroll along (1.8 m from the kerb, where it used to stand,
+		# so they walked through it), its open side to the road; a narrow suburban pavement has no room for one
+		if not d in [WorldGen.D.SUBURBS, WorldGen.D.HILLS, WorldGen.D.PORT]:
+			var bs := a + dir * len * 0.5 + right * (w * 0.5 + 3.15) * sd4
+			if lists.has("bench"):
+				lists["bench"] = (lists["bench"] as Array).filter(func(x: Transform3D) -> bool:
+					return Vector2(x.origin.x - bs.x, x.origin.z - bs.z).length() > 3.3)
+			_add(lists, "bus_stop", _xf_face(Vector3(bs.x, y_of.call(bs), bs.z), -right * sd4))
 	# street-side parking slots for parked cars (streets only)
 	if type == WorldGen.RT.STREET and len > 50.0:
 		var ps := ra + 4.0
