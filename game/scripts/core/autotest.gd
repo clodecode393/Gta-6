@@ -21,6 +21,9 @@ func _ready() -> void:
 		await _ui()
 		get_tree().quit()
 		return
+	if mode == "news":
+		await _news()
+		return
 	Game.reset_new_game({"body": "m", "skin": "d9a37a", "hair": "short", "hair_color": "1a120c"}, {"shirt_color": "2a4fa0", "pants_color": "262a40", "shoes_color": "eeeeee", "sleeves": 1, "legs": 1})
 	Game.is_new_game = mode == "mission"
 	var t0 := Time.get_ticks_msec()
@@ -5245,3 +5248,58 @@ func _headlight_shots() -> void:
 		await _secs(1.0)
 		base.z -= 25.0
 	Game.time_hours = 12.0
+
+## the main menu: the news window by itself after an update, once; later with the button
+func _news() -> void:
+	Settings.data["seen_version"] = "1.0"
+	_check("news_unseen", UpdatesPanel.unseen(), "")
+	main.show_menu()
+	main._updates(true)
+	await _frames(20)
+	await _shot("news_fresh")
+	var up := main._window as UpdatesPanel
+	var vr := get_viewport().get_visible_rect()
+	var bt: Button = up.find_children("*", "Button", true, false)[0]
+	_check("news_button_on_screen", vr.encloses(bt.get_global_rect()), "%s in %s" % [str(bt.get_global_rect()), str(vr)])
+	_check("news_scrolls", up._scroll.get_child(0).size.y > up._scroll.size.y, "")
+	up._scroll.scroll_vertical = 100000
+	await _frames(5)
+	await _shot("news_end")
+	bt.pressed.emit()
+	await _frames(5)
+	_check("news_closed", not is_instance_valid(up), "")
+	Settings.data["seen_version"] = ""
+	Settings.load_config()
+	_check("news_only_once", not UpdatesPanel.unseen(), "saved as seen: '%s'" % Settings.g("seen_version"))
+	Settings.apply_preset(String(Settings.g("preset")))
+	_check("news_preset_keeps_it", not UpdatesPanel.unseen(), "")
+	await _shot("news_menu")
+	var low := 0.0
+	var found: Button = null
+	for b in main.menu.find_children("*", "Button", true, false):
+		low = maxf(low, (b as Button).get_global_rect().end.y)
+		if (b as Button).text == "Обновления":
+			found = b
+	if Game.latest_slot() < 0:
+		low += 2.0 * (found.size.y + 7.0) if found else 0.0      # with a save there are two more
+	_check("news_menu_fits", low < vr.end.y - 36.0, "last of 8 buttons ends at %.0f of %.0f" % [low, vr.end.y])
+	_check("news_menu_button", found != null, "")
+	if found:
+		found.pressed.emit()
+		await _frames(5)
+		_check("news_opens_again", main._window is UpdatesPanel and is_instance_valid(main._window), "")
+		var e := InputEventAction.new()
+		e.action = "ui_cancel"
+		e.pressed = true
+		Input.parse_input_event(e)
+		await _frames(5)
+		_check("news_esc_closes", not is_instance_valid(main._window), "")
+	main._clear_menu()
+	main._show_loading()
+	main._on_loading(0.6, "Рельеф острова...")
+	await _frames(5)
+	await _shot("news_loading")
+	_check("loading_bar_thin", main.load_bar.size.y < 20.0, "%.0f px" % main.load_bar.size.y)
+	var fails := results.filter(func(r: Array) -> bool: return not r[1]).size()
+	print("==== %d passed, %d failed ====" % [results.size() - fails, fails])
+	get_tree().quit()

@@ -36,6 +36,7 @@ var _dyn_hold := 0.0
 
 func _defaults() -> Dictionary:
 	return {
+		"seen_version": "",            # the update whose news the player has seen
 		"preset": "medium",
 		"fullscreen": 1,
 		"resolution": "1280x720",

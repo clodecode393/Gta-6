@@ -60,6 +60,8 @@ func _ready() -> void:
 	show_menu()
 	if CrashWatch.crashed_last_time:
 		_crash_notice.call_deferred()
+	elif UpdatesPanel.unseen():
+		_updates(true)      # the first start after an update
 
 ## shown once after a session that ended abruptly
 func _crash_notice() -> void:
@@ -122,23 +124,24 @@ void fragment() {
 	menu.add_child(sub)
 	var v := VBoxContainer.new()
 	v.position = Vector2(80, 235)
-	v.add_theme_constant_override("separation", 8)
+	v.add_theme_constant_override("separation", 7)
 	menu.add_child(v)
 	var has_save := Game.latest_slot() >= 0
 	var btns := [["Новая игра", _new_game]]
 	if has_save:
 		btns.insert(0, ["Продолжить", func() -> void: _continue(Game.latest_slot())])
 		btns.append(["Загрузить", _load_menu])
+	btns.append(["Обновления", _updates])
 	btns.append(["Настройки", _open_settings])
 	btns.append(["Управление", _controls])
 	btns.append(["Об игре", _about])
 	btns.append(["Выход", func() -> void: get_tree().quit()])
 	for b in btns:
 		var cb: Callable = b[1]
-		var btn := UIStyle.button(String(b[0]), cb, 28)
-		btn.custom_minimum_size = Vector2(360, 50)
+		var btn := UIStyle.button(String(b[0]), cb, 23)      # (eight of them fit on a 720 px screen)
+		btn.custom_minimum_size = Vector2(360, 46)
 		v.add_child(btn)
-	var info := UIStyle.label("Версия 1.0  •  Графика: %s  •  %s" % [Settings.PRESET_NAMES.get(Settings.g("preset"), "?"), RenderingServer.get_video_adapter_name()], 16, Color(1, 1, 1, 0.7))
+	var info := UIStyle.label("Версия %s  •  Графика: %s  •  %s" % [UpdatesPanel.version(), Settings.PRESET_NAMES.get(Settings.g("preset"), "?"), RenderingServer.get_video_adapter_name()], 16, Color(1, 1, 1, 0.7))
 	info.anchor_top = 1.0
 	info.offset_top = -36
 	info.offset_left = 20
@@ -216,6 +219,12 @@ func _controls() -> void:
 		"M — карта, Tab — телефон, Esc — пауза, F5 — быстрое сохранение, F3 — FPS, J — подработка",
 		"Геймпад поддерживается (левый стик, A — прыжок, Y — транспорт, X — действие, LB/RB — наклон на байке)",
 		"Переназначить клавиши: Настройки → Управление"])
+
+func _updates(fresh := false) -> void:
+	var p := UpdatesPanel.new()
+	p.setup(fresh)
+	_show_window(p)
+	UpdatesPanel.mark_seen()
 
 func _about() -> void:
 	_text_panel("ОБ ИГРЕ", ["«Сан-Мирадо» — открытый мир на движке Godot 4 (бесплатно, MIT).",
@@ -295,6 +304,7 @@ func _show_loading() -> void:
 	load_bar.anchor_top = 1.0
 	load_bar.anchor_right = 1.0
 	load_bar.offset_top = -90
+	load_bar.offset_bottom = -80      # (it reached down to the edge of the screen, across the tip)
 	load_bar.offset_left = 70
 	load_bar.offset_right = -70
 	load_bar.max_value = 1.0

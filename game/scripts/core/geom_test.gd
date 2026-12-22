@@ -37,6 +37,9 @@ func _ready() -> void:
 	if OS.get_environment("PROBE") != "":
 		await _probe()
 		return
+	if OS.get_environment("FLOW") != "":
+		await _flow(float(OS.get_environment("FLOW")))
+		return
 	var only := OS.get_environment("GEOM")
 	for part in ["roads", "doors", "walks", "spots"]:
 		if only == "" or part in only.split(","):
@@ -74,6 +77,19 @@ func _shots() -> void:
 	w.add_child(cam)
 	var n := 0
 	var list := OS.get_environment("SHOTS_AT")
+	if list == "pois":
+		var v := []
+		var seen := {}
+		for q in g.pois:
+			var kind := String(q["type"]) + String(q.get("biz", "")) + String(q.get("kind", ""))
+			if seen.has(kind) or not q.has("face"):
+				continue
+			seen[kind] = true
+			var at: Vector3 = q["pos"]
+			var f: Vector2 = q["face"]
+			v.append("%.0f,%.1f,%.0f,%.0f,%.0f" % [at.x + f.x * 20.0 + f.y * 9.0, at.y - g.height_at(at.x + f.x * 20.0 + f.y * 9.0, at.z + f.y * 20.0 - f.x * 9.0) + 4.0, at.z + f.y * 20.0 - f.x * 9.0, at.x, at.z])
+			print("POI %d %s %s" % [v.size(), kind, q.get("name", q["id"])])
+		list = ";".join(v)
 	if list.begins_with("auto"):
 		list = _street_views(int(list.trim_prefix("auto")))
 		print("VIEWS " + list)
@@ -116,6 +132,53 @@ func _street_views(per: int) -> String:
 			var to := (q[0] as Vector3).lerp(q[1], 0.6)
 			out.append("%.0f,%.1f,%.0f,%.0f,%.0f" % [at.x, at.y - g.height_at(at.x, at.z) + 5.0, at.z, to.x, to.z])
 	return ";".join(out)
+
+## does the traffic flow and do people get on everywhere? FLOW=60: so many seconds in each of about 30 places
+func _flow(secs: float) -> void:
+	w.peds.process_mode = Node.PROCESS_MODE_INHERIT
+	w.traffic.process_mode = Node.PROCESS_MODE_INHERIT
+	w.god_mode = true
+	var spots := []
+	for n in g.nodes.size():
+		var q: Vector3 = g.nodes[n]
+		if spots.all(func(o: Vector3) -> bool: return Vector2(o.x - q.x, o.z - q.z).length() > 850.0):
+			spots.append(q)
+	var stuck := 0
+	var seen := 0
+	for q: Vector3 in spots:
+		Game.time_hours = 8.5 if spots.find(q) % 2 == 0 else 17.5
+		Game.wanted = 0
+		w.teleport(q + Vector3(9, 1, 9), 0.0)
+		w.player.velocity = Vector3.ZERO
+		var still := {}
+		var t := 0.0
+		while t < secs:
+			for i in 30:
+				await get_tree().physics_frame
+			t += 0.5
+			for c in w.traffic.cars:
+				var v: Vehicle = c["v"]
+				if is_instance_valid(v):
+					still[v] = float(still.get(v, 0.0)) + 0.5 if float(c["spd"]) < 0.3 else 0.0
+					if float(still[v]) == 40.0:
+						stuck += 1
+						print("FLOW car %s stands 40 s at %s, red %s, turn %s, bus %s" % [v.model_id, _s(v.global_position), c.get("red", false), c["turn"], c.has("bus")])
+			for p in w.peds.peds:
+				if not p.state in [Ped.S.CROSS, Ped.S.GOTO, Ped.S.WALK, Ped.S.VANISH, Ped.S.WAIT_CROSS, Ped.S.FLEE]:
+					still.erase(p)
+					continue
+				var was: Array = still.get(p, [p.global_position, 0.0])
+				if p.global_position.distance_to(was[0]) > 0.5:
+					was = [p.global_position, 0.0]
+				was[1] = float(was[1]) + 0.5
+				still[p] = was
+				if float(was[1]) == 45.0:
+					stuck += 1
+					print("FLOW person state %d '%s' stands 45 s at %s, target %s" % [p.state, p.mission_tag, _s(p.global_position), _s(p.target)])
+		seen += w.traffic.cars.size() + w.peds.peds.size()
+	print("FLOW %d places, %d cars and people at the end, %d stuck" % [spots.size(), seen, stuck])
+	print("==== %d passed, %d failed ====" % [1 if stuck == 0 else 0, 0 if stuck == 0 else 1])
+	get_tree().quit()
 
 ## what is there: PROBE="x,z;x,z"
 func _probe() -> void:
