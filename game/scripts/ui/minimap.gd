@@ -92,10 +92,25 @@ func _draw() -> void:
 		if pl.vehicle and pl.vehicle.kind in ["heli", "plane"]:
 			target_zoom = 0.5
 		zoom = lerpf(zoom, target_zoom, 0.05)
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.08, 0.2, 0.35))
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.06, 0.16, 0.34))
 	draw_set_transform(size * 0.5, rot, Vector2.ONE)
-	draw_texture_rect(tex, Rect2(-center * zoom, Vector2(MapRenderer.SIZE, MapRenderer.SIZE) * zoom), false)
+	var reach := size.length() * 0.5
+	if _near_box(Rect2(-center * zoom, Vector2(MapRenderer.SIZE, MapRenderer.SIZE) * zoom), reach):
+		draw_texture_rect(tex, Rect2(-center * zoom, Vector2(MapRenderer.SIZE, MapRenderer.SIZE) * zoom), false)
+	for q: Dictionary in world.hud.map_renderer.isles:
+		var qr: Rect2 = q["rect"]
+		var box := Rect2((MapRenderer.world_to_map(Vector3(qr.position.x, 0, qr.position.y)) - center) * zoom, qr.size / MapRenderer.M_PER_PX * zoom)
+		if _near_box(box, reach):
+			draw_texture_rect(q["tex"], box, false)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if full_map and zoom < 0.55:
+		for q2: Dictionary in world.hud.map_renderer.isles:
+			var qr2: Rect2 = q2["rect"]
+			var at := _to_screen(Vector3(qr2.get_center().x, 0, qr2.end.y), center, 0.0)
+			var nm := tr(String(q2["name"]))
+			var nw := font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+			draw_string_outline(font, at + Vector2(-nw * 0.5, 4.0), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 4, Color(0.03, 0.08, 0.16, 0.8))
+			draw_string(font, at + Vector2(-nw * 0.5, 4.0), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.92, 0.95, 1.0))
 	# police search area
 	var police := world.police
 	if Game.wanted > 0:
@@ -139,6 +154,8 @@ func _draw() -> void:
 			continue
 		if t in ["parking", "atm"] and dpp > parking_r:
 			continue
+		if full_map and zoom < 0.24 and not t in ["airport", "marina", "station"]:
+			continue        # the whole archipelago at once: only where one can leave from
 		var s := _to_screen(pp, center, rot)
 		if not Rect2(Vector2.ZERO, size).grow(10).has_point(s):
 			continue
@@ -206,6 +223,10 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.8), false, 3.0)
 	elif hover_text != "":
 		draw_string(font, mouse + Vector2(14, -6), hover_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
+
+## is any of this box within r of the middle of the picture
+static func _near_box(b: Rect2, r: float) -> bool:
+	return b.grow(r).has_point(Vector2.ZERO)
 
 func _icon(p: Vector2, txt: String, col: Color, r: float) -> void:
 	draw_circle(p, r, Color(0.05, 0.05, 0.08, 0.9))
@@ -352,9 +373,9 @@ func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_UP:
-			zoom = clampf(zoom * 1.15, 0.3, 6.0)
+			zoom = clampf(zoom * 1.15, 0.1, 6.0)
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			zoom = clampf(zoom / 1.15, 0.3, 6.0)
+			zoom = clampf(zoom / 1.15, 0.1, 6.0)
 		elif mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed and not _dragged and world.hud.map_pick.is_valid():
 			var mp := (mb.position - size * 0.5) / zoom + pan
 			var wp := MapRenderer.map_to_world(mp)

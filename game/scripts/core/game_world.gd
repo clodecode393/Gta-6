@@ -28,6 +28,8 @@ var tricks: BikeTricks
 var life: Life
 var empire: EmpireWorld
 var race: RaceWorld
+var isle: IsleWorld
+var overview: Overview
 var railway: Railway
 var projectiles: Projectiles
 var metro: Metro
@@ -173,6 +175,14 @@ func build_world() -> void:
 	empire.name = "Empire"
 	add_child(empire)
 	empire.setup(self)
+	isle = IsleWorld.new()
+	isle.name = "Isles"
+	add_child(isle)
+	isle.setup(self)
+	overview = Overview.new()
+	overview.name = "Overview"
+	add_child(overview)
+	overview.setup(self)
 	race = RaceWorld.new()
 	race.name = "Race"
 	add_child(race)
@@ -181,6 +191,7 @@ func build_world() -> void:
 	loading.emit(0.98, "Загрузка района...")
 	await get_tree().process_frame
 	var tl := Time.get_ticks_msec()
+	isle.ensure(player.global_position)
 	builder.force_load(player.global_position)
 	print("[world] district around the player loaded in %d ms (%d chunks)" % [Time.get_ticks_msec() - tl, builder.built.size()])
 	_unstick_player()
@@ -200,7 +211,7 @@ func _place_player() -> void:
 	var pos := Game.player_pos
 	var yaw := Game.player_yaw
 	# no place in the world (an old save made inside a building, whose rooms lie beyond the map): the home spawn
-	if pos == Vector3.INF or not is_finite(pos.x) or absf(pos.x) > WorldGen.HALF - 20.0 or absf(pos.z) > WorldGen.HALF - 20.0:
+	if not Isles.in_world(pos):
 		var sp: Array = gen.spawn_points.get(Game.spawn_point, gen.spawn_points.get("castillo", [Vector3(-1500, 5, 300), 0.0]))
 		pos = sp[0]
 		yaw = float(sp[1])
@@ -252,10 +263,15 @@ func _rescue_body(b: Node3D) -> bool:
 		var lg: Vector3 = _last_good.get(id, gen.spawn_points.get("castillo", [Vector3(-1500, 5, 300), 0.0])[0])
 		_put_on_ground(b, lg, "NaN position")
 		return true
-	var lim := WorldGen.HALF - WorldBuilder.WALL_INSET - 2.0
+	var lim := Isles.LIMIT - WorldBuilder.WALL_INSET - 2.0
 	if absf(p.x) > lim or absf(p.z) > lim:
 		_put_on_ground(b, Vector3(clampf(p.x, -lim + 30.0, lim - 30.0), p.y, clampf(p.z, -lim + 30.0, lim - 30.0)), "outside the world")
 		return true
+	if absf(p.x) > WorldGen.HALF or absf(p.z) > WorldGen.HALF:
+		if b == player or b == player.vehicle:
+			var sh := Isles.at(p.x, p.z)
+			if not sh.is_empty() and p.y < 260.0 and not isle.ready(String(sh["id"])):
+				isle.ensure(p)      # (faster than the island could be put up: it is there now)
 	var g := gen.height_at(p.x, p.z)
 	var deep := g - p.y
 	if deep < 1.5:
@@ -315,6 +331,8 @@ func _process(delta: float) -> void:
 	var focus := player.global_position
 	if cam:
 		builder.update_water(cam.global_position)
+		if cam == player.camera or cam.has_meta("world"):
+			sky.fit(cam)
 	streamer.center = focus
 	sky.player_pos = focus
 	sky.indoor = interactions.inside != null
@@ -597,13 +615,29 @@ func respawn(kind: String) -> void:
 func map_pos() -> Vector3:
 	return interactions._return_pos if interactions and interactions.inside != null else player.global_position
 
+## is the player on this island (also in a building of it)
+func is_there(id: String) -> bool:
+	return Isles.land(map_pos()) == id
+
+## a short way that is not shown: a lift, a door, a boat to the next pier
+func fade_teleport(pos: Vector3, yaw: float) -> void:
+	if interactions.busy():
+		return
+	interactions.set_busy(true)
+	await hud.fade(1.0, 0.35)
+	if not respawning and not player.dead:
+		teleport(pos, yaw)
+	await hud.fade(0.0, 0.45)
+	interactions.set_busy(false)
+
 func teleport(pos: Vector3, yaw: float) -> void:
 	if player.train_car != null:
 		player.leave_train(pos, yaw)   # teleporting off a train ends the ride
-	if interactions and interactions.inside != null and pos.x < Interiors.ORIGIN.x - 500.0:
+	if interactions and interactions.inside != null and not Isles.is_room(pos):
 		# out of an interior straight into the city (taxi, map, scripts): close the interior first, or
 		# the street (traffic, people, the sun) would stay switched off as if the player were still inside
 		interactions.leave_interior(true)
+	isle.ensure(pos)
 	builder.force_load(pos)
 	streamer.force_load(pos)
 	# look for the floor just above the target point (a point by a building used to put the player

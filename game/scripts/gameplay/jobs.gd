@@ -299,7 +299,7 @@ func _sidewalk(near: Vector3, min_d: float, max_d: float) -> Vector3:
 func _house_door(near: Vector3, min_d: float, max_d: float) -> Vector3:
 	var gen := world.gen
 	for k in 60:
-		var b: Dictionary = gen.buildings[_rng.randi() % gen.buildings.size()]
+		var b: Dictionary = gen.buildings[_rng.randi() % gen.home_buildings]
 		if b.has("gone") or not int(b["style"]) in [WorldGen.BS.HOUSE, WorldGen.BS.APARTMENT, WorldGen.BS.BRICK]:
 			continue
 		var r: Rect2 = b["rect"]

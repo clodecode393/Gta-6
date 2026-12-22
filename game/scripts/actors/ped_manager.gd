@@ -170,8 +170,11 @@ func _spawn_one() -> void:
 			if _rng.randf() < 0.35:
 				p0.state = Ped.S.IDLE
 				p0.timer = 9999.0
-				p0.play("sit" if _rng.randf() < 0.5 else "idle")
+				p0.play("sit_ground" if _rng.randf() < 0.35 else ("sunbathe" if _rng.randf() < 0.5 else "idle"))
 			return
+		if d >= WorldGen.D.ISLE_AURORA and d != WorldGen.D.ISLE_WILD and d != WorldGen.D.ISLE_PRIVATE:
+			if _isle_walker(pos):
+				return
 		var key := Vector2i(floori(pos.x / WorldGen.GRID), floori(pos.z / WorldGen.GRID))
 		if not gen.cells.has(key):
 			continue
@@ -182,6 +185,9 @@ func _spawn_one() -> void:
 			WorldGen.D.MIDTOWN, WorldGen.D.BUSINESS: dens = 1.1
 			WorldGen.D.SUBURBS, WorldGen.D.HILLS: dens = 0.45
 			WorldGen.D.PORT: dens = 0.4
+			WorldGen.D.AURORA_CBD: dens = 1.3
+			WorldGen.D.PALMA_TOWN: dens = 0.8
+			WorldGen.D.FUEGO_TOWN: dens = 0.55
 		if _rng.randf() > dens * 0.8:
 			continue
 		var p := _get_ped()
@@ -223,6 +229,34 @@ func _spawn_one() -> void:
 				z.timer = _rng.randf_range(15.0, 45.0)
 				z.play("talk")
 		return
+
+## somebody strolling or sunbathing on the beach of an island
+func _isle_walker(pos: Vector3) -> bool:
+	if Game.time_hours < 7.0 or Game.time_hours > 20.0 or raining:
+		return false
+	var s := Isles.at(pos.x, pos.z)
+	var d := Isles.dist(s, pos.x, pos.z)
+	var y := gen.height_at(pos.x, pos.z)
+	if d < 6.0 or d > 70.0 or y < 0.5 or y > 4.6 or Isles.cleared(pos.x, pos.z) or gen.cells.has(Vector2i(floori(pos.x / WorldGen.GRID), floori(pos.z / WorldGen.GRID))):
+		return false
+	var p := _get_ped()
+	p.setup(_beach_look())
+	p.cell = {}
+	p.global_position = Vector3(pos.x, y, pos.z)
+	p.rotation.y = _rng.randf() * TAU
+	if _rng.randf() < 0.55:
+		p.state = Ped.S.IDLE
+		p.timer = 9999.0
+		p.play(["sunbathe", "sit_ground", "sunbathe", "idle"][_rng.randi() % 4])
+		return true
+	p.set_meta("isle", s)
+	p.set_meta("boff", d)
+	p.t = 0.0
+	p.dir = 1.0 if _rng.randf() < 0.5 else -1.0
+	p.speed = _rng.randf_range(0.9, 1.4)
+	p.state = Ped.S.BEACH
+	p.play("walk", p.speed / 1.3)
+	return true
 
 func _beach_look() -> Dictionary:
 	var l := Humanoid.random_look(_rng)

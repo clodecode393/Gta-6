@@ -15,6 +15,10 @@ uniform sampler2D sand_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D rock_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D dirt_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D noise_tex : hint_default_white, filter_linear_mipmap, repeat_enable;
+// every island has earth of its own colour
+uniform vec3 tint_grass = vec3(1.0);
+uniform vec3 tint_sand = vec3(1.0);
+uniform vec3 tint_rock = vec3(1.0);
 varying vec3 wpos;
 varying vec3 wn;
 // openings in the ground over the metro stairwells near the camera: centre xz, direction xz (along the stairs)
@@ -29,7 +33,12 @@ bool in_hole(vec2 p) {
 	}
 	return false;
 }
-void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz); }
+void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	// from high up the bed of the shallow sea came through the water: far away the two are too close for the depth buffer
+	if (wpos.y < 0.0 && CAMERA_POSITION_WORLD.y > 130.0) {
+		VERTEX.y -= min(-wpos.y, 1.0) * distance(wpos.xz, CAMERA_POSITION_WORLD.xz) * 0.0035;
+	}
+}
 void fragment() {
 	vec2 p = wpos.xz;
 	if (hole_count > 0 && in_hole(p)) {
@@ -40,11 +49,14 @@ void fragment() {
 		float slope0 = 1.0 - wn.y;
 		float rock = clamp(w.b + smoothstep(0.25, 0.45, slope0) * 2.0, 0.0, 1.0);
 		vec3 c0;
-		if (w.g > 0.5 && rock < 0.5) {
-			c0 = texture(sand_tex, p * 0.07).rgb;
-		} else {
-			vec3 g0 = texture(grass_tex, p * 0.09).rgb * mix(vec3(1.0), vec3(1.25, 1.0, 0.7), clamp(w.a, 0.0, 1.0));
-			c0 = rock > 0.02 ? mix(g0, texture(rock_tex, vec2(p.x + wpos.y, p.y - wpos.y) * 0.05).rgb, rock) : g0;
+		float sd = rock < 0.5 ? smoothstep(0.3, 0.7, w.g) : 0.0;
+		if (sd > 0.01) {
+			c0 = texture(sand_tex, p * 0.07).rgb * tint_sand;
+		}
+		if (sd < 0.99) {
+			vec3 g0 = texture(grass_tex, p * 0.09).rgb * tint_grass * mix(vec3(1.0), vec3(1.25, 1.0, 0.7), clamp(w.a, 0.0, 1.0));
+			g0 = rock > 0.02 ? mix(g0, texture(rock_tex, vec2(p.x + wpos.y, p.y - wpos.y) * 0.05).rgb * tint_rock, rock) : g0;
+			c0 = sd > 0.01 ? mix(g0, c0, sd) : g0;
 		}
 		c0 *= mix(0.55, 1.0, smoothstep(-3.0, 0.2, wpos.y));
 		ALBEDO = season(c0 * (1.0 - wetness * 0.25), clamp(w.r, 0.0, 1.0), wpos.y, wn.y);
@@ -59,8 +71,9 @@ void fragment() {
 	vec3 g = texture(grass_tex, p * 0.09).rgb * (0.75 + 0.35 * nz.r);
 	g = mix(g, vec3(dot(g, vec3(0.33))), 0.18);
 	g = mix(g, g * vec3(1.15, 1.05, 0.6), smoothstep(0.4, 0.8, nz.b));
-	vec3 s = texture(sand_tex, p * 0.07).rgb;
-	vec3 r = texture(rock_tex, vec2(p.x + wpos.y, p.y - wpos.y) * 0.05).rgb;
+	g *= tint_grass;
+	vec3 s = texture(sand_tex, p * 0.07).rgb * tint_sand;
+	vec3 r = texture(rock_tex, vec2(p.x + wpos.y, p.y - wpos.y) * 0.05).rgb * tint_rock;
 	vec3 d = texture(dirt_tex, p * 0.08).rgb;
 	vec3 col = g * w.r + s * w.g + r * w.b + d * w.a;
 	// far-distance colour variation to break tiling

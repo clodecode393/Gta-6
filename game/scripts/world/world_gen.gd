@@ -35,9 +35,11 @@ const LIGHTHOUSE := Vector2(6170.0, -120.0)
 const MESAS := [[Vector2(-3700, -2300), 150.0, 40.0], [Vector2(-4120, -1300), 115.0, 30.0], [Vector2(-3420, -1050), 80.0, 24.0],
 	[Vector2(-3950, 2250), 150.0, 42.0], [Vector2(-3420, 2050), 95.0, 28.0], [Vector2(-4250, 900), 90.0, 26.0]]
 
-enum D {OCEAN, DOWNTOWN, BUSINESS, MIDTOWN, BEACH, HILLS, RUSTSIDE, SOUTHSIDE, PORT, AIRPORT, SUBURBS, MOUNTAINS, FARMLAND, RIVER, DESERT, TOWN, ISLAND, ISLE_TOWN}
+enum D {OCEAN, DOWNTOWN, BUSINESS, MIDTOWN, BEACH, HILLS, RUSTSIDE, SOUTHSIDE, PORT, AIRPORT, SUBURBS, MOUNTAINS, FARMLAND, RIVER, DESERT, TOWN, ISLAND, ISLE_TOWN,
+	ISLE_AURORA, AURORA_CITY, AURORA_CBD, ISLE_SAPPHIRE, SAPPHIRE_TOWN, ISLE_PALMA, PALMA_TOWN, ISLE_FUEGO, FUEGO_TOWN, ISLE_WILD, ISLE_PRIVATE}
 const DISTRICT_NAMES := ["Океан", "Даунтаун", "Деловой квартал", "Мидтаун", "Корал-Бич", "Эльдорадо-Хиллз", "Ржавый квартал",
-	"Саут-Сайд", "Порт Сан-Мирадо", "Аэропорт", "Палм-Вэлли", "Сьерра-Верде", "Северные фермы", "Река Мирадо", "Пустыня Аренас", "Пуэбло-Секо", "Остров Лагуна", "Лагуна-Бэй"]
+	"Саут-Сайд", "Порт Сан-Мирадо", "Аэропорт", "Палм-Вэлли", "Сьерра-Верде", "Северные фермы", "Река Мирадо", "Пустыня Аренас", "Пуэбло-Секо", "Остров Лагуна", "Лагуна-Бэй",
+	"Остров Аврора", "Аврора-Сити", "Полярис — деловой центр", "Остров Сапфир", "Сапфир-Бэй", "Остров Санта-Пальма", "Пальмейра", "Остров Фуэго", "Порто-Негро", "Остров Туманов", "Частный остров"]
 
 enum RT {STREET, AVENUE, HIGHWAY, COUNTRY}
 const ROAD_WIDTH := [12.0, 17.0, 26.0, 9.0]
@@ -75,6 +77,10 @@ var hub := {}                 # service district around Castillo Customs (lots, 
 var collectibles: Array = []  # Vector3
 var stunt_jumps: Array = []   # {pos, yaw}
 var parking_spots: Array = [] # {pos, yaw, district}
+var isles: Isles              # the islands far out, each with a height map of its own
+var isle_specials := {}       # island -> landmark descriptors (gas stations, car parks), built when somebody is near
+var airports: Array = []      # {id, name, code, frame, w, run, gates} (see Isles.airport)
+var _by_isle := {}            # island -> its buildings
 var tunnel_x := Vector2(-1980.0, -1260.0)
 var tunnel_z := -2400.0
 
@@ -112,6 +118,8 @@ static func island_dist(x: float, z: float) -> float:
 	return d + 45.0 * sin(a * 5.0) + 25.0 * sin(a * 11.0 + 1.3) + 12.0 * sin(a * 23.0)
 
 static func district_at(x: float, z: float) -> int:
+	if absf(x) >= HALF or absf(z) >= HALF:
+		return Isles.district(x, z)
 	# borders lie between grid lines (multiples of 120 + 60) so streets never sit exactly on a border
 	if x > 2700.0 and island_dist(x, z) > 0.0:
 		return D.ISLE_TOWN if ISLE_TOWN_RECT.has_point(Vector2(x, z)) else D.ISLAND
@@ -148,7 +156,8 @@ static func district_at(x: float, z: float) -> int:
 	return D.DOWNTOWN
 
 static func is_city(d: int) -> bool:
-	return d in [D.DOWNTOWN, D.BUSINESS, D.MIDTOWN, D.RUSTSIDE, D.SOUTHSIDE, D.SUBURBS, D.HILLS, D.PORT, D.TOWN, D.ISLE_TOWN]
+	return d in [D.DOWNTOWN, D.BUSINESS, D.MIDTOWN, D.RUSTSIDE, D.SOUTHSIDE, D.SUBURBS, D.HILLS, D.PORT, D.TOWN, D.ISLE_TOWN,
+		D.AURORA_CITY, D.AURORA_CBD, D.SAPPHIRE_TOWN, D.PALMA_TOWN, D.FUEGO_TOWN]
 
 func mountain_mask(x: float, z: float) -> float:
 	var a := minf(-1080.0 - x, -720.0 - z)
@@ -267,7 +276,7 @@ func height_at(x: float, z: float) -> float:
 	var fx := (x + HALF) / HM_STEP
 	var fz := (z + HALF) / HM_STEP
 	if fx < 0.0 or fz < 0.0 or fx >= HM_N - 1 or fz >= HM_N - 1:
-		return -16.0
+		return isles.height_at(x, z)
 	var i := int(fx)
 	var j := int(fz)
 	var tx := fx - i
@@ -285,7 +294,7 @@ func surface_at(x: float, z: float) -> float:
 	var fx := (x + HALF) / HM_STEP
 	var fz := (z + HALF) / HM_STEP
 	if fx < 0.0 or fz < 0.0 or fx >= HM_N - 1 or fz >= HM_N - 1:
-		return -16.0
+		return isles.surface_at(x, z)
 	var i := int(fx)
 	var j := int(fz)
 	var tx := fx - i
@@ -442,11 +451,11 @@ func _add_edge(a: int, b: int, type: int, extra := {}) -> int:
 	for k in extra.keys():
 		ed2[k] = extra[k]
 	var mid := (pa + pb) * 0.5
-	if district_at(mid.x, mid.z) == D.RIVER or (absf(mid.x - RIVER_X) < 58.0):
+	if not extra.has("isle") and (district_at(mid.x, mid.z) == D.RIVER or (absf(mid.x - RIVER_X) < 58.0)):
 		ed2["bridge"] = true
 	if extra.get("bridge_road", false):
 		ed2["bridge"] = true   # the sea bridge to the island: one deck from shore to shore
-	if absf(mid.z - tunnel_z) < 30.0 and mid.x > tunnel_x.x and mid.x < tunnel_x.y:
+	if not extra.has("isle") and absf(mid.z - tunnel_z) < 30.0 and mid.x > tunnel_x.x and mid.x < tunnel_x.y:
 		ed2["tunnel"] = true
 	edges.append(ed2)
 	var id := edges.size() - 1
@@ -660,11 +669,16 @@ func node_radius(n: int) -> float:
 	return r
 
 func nearest_node(p: Vector3) -> int:
-	return astar.get_closest_point(p)
+	var n := astar.get_closest_point(p)
+	if n >= 0 and maxf(absf(p.x), absf(p.z)) > HALF:
+		var l := Isles.land(p)
+		if l != "sea" and l != Isles.land(nodes[n]):
+			return -1            # (an island without roads: the nearest one lies beyond the sea)
+	return n
 
 ## Returns closest point on the road network: [edge, t(0..1 from a), position]
 func nearest_road_point(p: Vector3) -> Array:
-	var n := astar.get_closest_point(p)
+	var n := nearest_node(p)
 	if n < 0:
 		return [-1, 0.0, p]
 	var best_e := -1
@@ -690,6 +704,8 @@ func route(from: Vector3, to: Vector3) -> PackedVector3Array:
 	var b := astar.get_closest_point(to)
 	if a < 0 or b < 0:
 		return PackedVector3Array()
+	if not Isles.same_land(nodes[a], nodes[b]):
+		return PackedVector3Array()      # (no road goes over the sea; it searched the whole map for one)
 	var ids := astar.get_id_path(a, b)
 	if ids.is_empty():
 		return PackedVector3Array()
@@ -846,6 +862,8 @@ func _add_building(cell: Dictionary, rect: Rect2, h: float, style: int, extra :=
 	return b
 
 func _palette(d: int, r: RandomNumberGenerator) -> Color:
+	if d >= D.ISLE_AURORA:
+		return IsleTowns.palette(d, r)
 	match d:
 		D.DOWNTOWN, D.BUSINESS:
 			return [Color(0.55, 0.62, 0.70), Color(0.40, 0.48, 0.58), Color(0.62, 0.66, 0.68), Color(0.30, 0.38, 0.45), Color(0.70, 0.68, 0.62)][r.randi() % 5]
@@ -882,6 +900,9 @@ func _fill_block(cell: Dictionary) -> void:
 		return
 	var key: Vector2i = cell["key"]
 	var dist_center := Vector2(b.get_center()).length()
+	if d >= D.ISLE_AURORA:
+		IsleTowns.fill(self, cell, r)
+		return
 	match d:
 		D.DOWNTOWN, D.BUSINESS:
 			var tall := clampf(1.0 - dist_center / 1500.0, 0.25, 1.0)
@@ -976,6 +997,10 @@ func _fill_perimeter(cell: Dictionary, r: RandomNumberGenerator, d: int) -> void
 				# a pastel resort town: shops and apartments, a few hotel towers
 				floors = r.randi_range(2, 5) if r.randf() < 0.85 else r.randi_range(8, 14)
 				style = BS.SHOP if r.randf() < 0.5 else BS.APARTMENT
+			elif d >= D.ISLE_AURORA:
+				var st := IsleTowns.street(d, r)
+				floors = st[0]
+				style = st[1]
 			var bd := _add_building(cell, sub.grow(-0.4), floors * 3.3 + 1.0, style, {"color": _palette(d, r), "face": face})
 			if r.randf() < 0.3:
 				bd["roof_items"] = true
@@ -1984,6 +2009,8 @@ func chunk_of(x: float, z: float) -> Vector2i:
 	return Vector2i(floori(x / CHUNK), floori(z / CHUNK))
 
 func generate(cache_path: String) -> void:
+	isles = Isles.new(self)
+	isles.generate(cache_path.get_basename() + "_isles.bin" if cache_path != "" else "")
 	build_heightmap(cache_path)
 	build_roads()
 	_level_roadbeds()
@@ -2004,6 +2031,39 @@ func generate(cache_path: String) -> void:
 	LifePlaces.define(self)
 	_define_plots()
 	add_poi("autodrome", "race", "Автодром Сан-Мирадо", Vector3(-3720, Autodrome.Y, 1324), 0.0, {"face": Vector2(0, -1)})
+	home_buildings = buildings.size()
+	home_nodes = nodes.size()
+	home_edges = edges.size()
+	IsleTowns.build(self, isles)
+	for i in range(home_buildings, buildings.size()):
+		var c := (buildings[i]["rect"] as Rect2).get_center()
+		var id := Isles.land(Vector3(c.x, 0, c.y))
+		if not _by_isle.has(id):
+			_by_isle[id] = []
+		(_by_isle[id] as Array).append(buildings[i])
+
+# ===================================================================== the lands
+var home_buildings := 0       # the buildings, junctions and roads of San Mirado itself come first in their lists
+var home_nodes := 0
+var home_edges := 0
+
+## numbers of the roads on the land p is on (out at sea: those of San Mirado)
+func edges_here(p: Vector3) -> Array:
+	var l := Isles.land(p)
+	var r: Vector2i = isle_edges.get(l, Vector2i(0, home_edges))
+	return range(r.x, r.y)
+
+var isle_edges := {}          # island -> Vector2i(first road, end)
+
+func buildings_of(id: String) -> Array:
+	return _by_isle.get(id, [])
+
+## places of a type on the same land as p (nobody drives across the sea to the next shop)
+func pois_near(p: Vector3, type := "") -> Array:
+	var l := Isles.land(p)
+	if l == "sea":
+		l = ""
+	return pois.filter(func(q: Dictionary) -> bool: return (type == "" or String(q["type"]) == type) and String(q.get("isle", "")) == l)
 
 # ===================================================================== building land
 ## the ground of the plots beside the roads is level with the road (before anything is placed on it)

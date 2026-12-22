@@ -728,6 +728,9 @@ func set_waypoint(p: Vector3, name := "") -> void:
 	_gps_arrive_t = 0.0
 	_gps_msg_t = 0.0
 	_refresh_routes()
+	if not Isles.same_land(p, world.map_pos()) and Isles.land(world.map_pos()) != "sea":
+		notify("%s — за морем: туда летают самолёты, ходят лодки. Метка стоит." % (name if name != "" else WorldGen.DISTRICT_NAMES[WorldGen.district_at(p.x, p.z)]), 4.0)
+		return
 	notify(("Маршрут проложен: " + name) if name != "" else "Метка установлена, маршрут проложен", 2.0)
 
 func markers() -> Array:
@@ -952,7 +955,7 @@ func _route_to_nearest(type: String, job_id: String, m: Minimap) -> void:
 	var best: Dictionary = {}
 	var bd := 1e12
 	var pp := world.map_pos()
-	for poi in world.gen.pois:
+	for poi in world.gen.pois_near(pp, type):
 		if String(poi["type"]) != type or (job_id != "" and String(poi.get("job", "")) != job_id):
 			continue
 		var dd := (poi["pos"] as Vector3).distance_squared_to(pp)
@@ -960,7 +963,7 @@ func _route_to_nearest(type: String, job_id: String, m: Minimap) -> void:
 			bd = dd
 			best = poi
 	if best.is_empty():
-		notify("Не найдено", 1.5)
+		notify("Не найдено" if Isles.land(pp) in ["", "sea"] else "На этом острове такого места нет", 2.0)
 		return
 	set_waypoint(m._route_point(best), String(best["name"]))
 	m.focus(best["pos"], 2.2)
@@ -1002,6 +1005,9 @@ func _phone_mechanic() -> void:
 			if pv != null and pv.owned_id == id:
 				notify("Механик: «Так вы же за её рулём!»", 3.0)
 				return
+			if not world.spawner.road_here(world.map_pos()):
+				notify("Механик: «Там же нет дорог! Не довезу.»", 3.0)
+				return
 			if Game.spend(50, "Механик"):
 				close_menu()
 				world.spawner.deliver_owned(id, world.map_pos())
@@ -1014,6 +1020,9 @@ func _phone_taxi() -> void:
 	_close_overlay()
 	if waypoint == Vector3.INF:
 		notify("Сначала поставьте метку на карте (M)", 3.0)
+		return
+	if not Isles.same_land(world.map_pos(), waypoint) or not world.spawner.road_here(world.map_pos()):
+		notify("Таксист: «По морю не езжу! До островов — самолётом, из аэропорта.»", 4.0)
 		return
 	var dist := world.map_pos().distance_to(waypoint)
 	var cost := 20 + int(dist * 0.03)

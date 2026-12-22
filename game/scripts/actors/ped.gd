@@ -656,6 +656,20 @@ func tick(dt: float, player: Player) -> void:
 					state = S.IDLE
 					timer = randf_range(5.0, 30.0)
 					play("idle")
+		S.BEACH when has_meta("isle"):      # along the water's edge of an island
+			var s: Dictionary = get_meta("isle")
+			var a := Vector2(global_position.x, global_position.z)
+			var d0 := Isles.dist(s, a.x, a.y)
+			var out := Vector2(Isles.dist(s, a.x + 6.0, a.y) - d0, Isles.dist(s, a.x, a.y + 6.0) - d0).normalized()
+			var go := (Vector2(-out.y, out.x) * dir + out * clampf((float(get_meta("boff")) - d0) * 0.08, -0.7, 0.7)).normalized() * speed * dt
+			var p3 := Vector3(a.x + go.x, 0, a.y + go.y)
+			p3.y = gen.height_at(p3.x, p3.z) + 0.02
+			if p3.y < 0.3 or p3.y > 5.0 or Isles.cleared(p3.x, p3.z):
+				dir = -dir
+				set_meta("boff", clampf(float(get_meta("boff")) + (4.0 if p3.y < 0.3 else -4.0), 8.0, 60.0))
+			else:
+				_face(p3 - global_position, clampf(dt * 10.0, 0.1, 1.0))
+				global_position = p3
 		S.BEACH:
 			t += dir * speed * dt
 			var z := float(get_meta("bz0", 0.0)) + t

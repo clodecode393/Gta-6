@@ -205,9 +205,30 @@ func set_weather(w: String, instant := false) -> void:
 func weather_name() -> String:
 	return WEATHER_NAMES.get(weather, weather)
 
+## the islands lie in the warm sea: it never snows there and the leaves do not turn
+var tropic := false
+var _home_snow := 0.0
+
+func set_tropic(on: bool) -> void:
+	if on == tropic:
+		return
+	tropic = on
+	if on:
+		_home_snow = snow_cover
+		snow_cover = 0.0
+		if weather in ["snow", "blizzard"]:
+			set_weather("cloudy", true)
+	else:
+		snow_cover = _home_snow if Season.now() == "winter" else 0.0
+	next_weather = _roll()
+
+func _roll() -> String:
+	var w := Season.roll(randf())
+	return {"snow": "rain", "blizzard": "storm"}.get(w, w) if tropic else w
+
 func _roll_weather() -> void:
-	set_weather(next_weather if next_weather != "" else Season.roll(randf()))
-	next_weather = Season.roll(randf())
+	set_weather(next_weather if next_weather != "" else _roll())
+	next_weather = _roll()
 	next_change = randf_range(2.0, 5.0)
 
 func _process(delta: float) -> void:
@@ -215,7 +236,7 @@ func _process(delta: float) -> void:
 	var dh := delta * 24.0 / Game.DAY_LENGTH_SEC * Game.time_scale
 	next_change -= dh
 	if next_weather == "":
-		next_weather = Season.roll(randf())
+		next_weather = _roll()
 	if next_change <= 0.0:
 		_roll_weather()
 	for k in cur.keys():
@@ -227,6 +248,23 @@ func _process(delta: float) -> void:
 	_update_weather(delta)
 	_update_street_lights(delta)
 	RenderingServer.global_shader_parameter_set("water_time", _t)
+
+var _dip := 0.0
+
+## what a camera of the world needs at its height: from an aeroplane one looks tens of kilometres far, and the sky
+## begins below the level of the eye
+func fit(cam: Camera3D) -> void:
+	var y := 0.0 if indoor else maxf(cam.global_position.y - 60.0, 0.0)
+	var far := 6000.0 + minf(y, 1700.0) * 9.0
+	if absf(cam.far - far) > 40.0:
+		cam.far = far
+	var near := 0.1 if y < 90.0 or cam.has_meta("close") else 0.6
+	if cam.near != near:
+		cam.near = near
+	var dip := sin(atan(y / far))
+	if absf(dip - _dip) > 0.0015:
+		_dip = dip
+		sky_mat.set_shader_parameter("dip", dip)
 
 func _update_sun() -> void:
 	var h := Game.time_hours
@@ -340,7 +378,7 @@ func _update_snow(delta: float, cam: Camera3D) -> void:
 		snow.global_position = cam.global_position + Vector3(0, 12, 0) + (-cam.global_basis.z * 8.0)
 	snow.emitting = fall > 0.0 and not indoor
 	snow.amount_ratio = clampf(fall, 0.1, 1.0)
-	var cold := Season.now() == "winter"
+	var cold := Season.now() == "winter" and not tropic
 	if fall > 0.0:
 		snow_cover = minf(1.0, snow_cover + delta * 0.012 * fall)
 	elif cold:
@@ -349,7 +387,7 @@ func _update_snow(delta: float, cam: Camera3D) -> void:
 		snow_cover = maxf(0.0, snow_cover - delta * 0.01 * (2.5 if float(cur["rain"]) > 0.1 else 1.0))
 	RenderingServer.global_shader_parameter_set("snow_amount", snow_cover)
 	var leaf := 0.0
-	match Season.now():
+	match Season.now() if not tropic else "":
 		"autumn": leaf = smoothstep(0.0, 0.35, Season.progress())
 		"winter": leaf = 1.0
 		"spring": leaf = -smoothstep(0.0, 0.3, Season.progress()) * 0.6

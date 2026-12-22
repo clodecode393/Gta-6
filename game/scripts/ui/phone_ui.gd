@@ -712,7 +712,7 @@ func _map() -> void:
 func nearest_poi(type: String, pred := Callable()) -> Dictionary:
 	var best := {}
 	var bd := 1e12
-	for p in world.gen.pois:
+	for p in world.gen.pois_near(world.map_pos(), type):
 		if String(p["type"]) == type and (not pred.is_valid() or bool(pred.call(p))):
 			var d := (p["pos"] as Vector3).distance_squared_to(world.map_pos())
 			if d < bd:

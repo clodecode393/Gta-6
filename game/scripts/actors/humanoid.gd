@@ -377,6 +377,17 @@ static func library() -> AnimationLibrary:
 		d["chest"] = Vector3(1.5 * sin(TAU * t), 0, 0)
 		d["head"] = Vector3(0, 15 * sin(TAU * t), 0)
 		return d))
+	# on the beach: on a lounger, on the sand, sitting on the sand
+	for lying: Array in [["lie", 0.43], ["sunbathe", 0.13]]:
+		var ly: float = lying[1]
+		L.add_animation(String(lying[0]), _anim(5.0, true, 6, func(t: float) -> Dictionary:
+			return _rest({"hips_pos": Vector3(0, ly, 0), "hips": Vector3(80, 0, 0), "chest": Vector3((-34.0 if ly > 0.3 else -6.0) + 1.5 * sin(TAU * t), 0, 0), "head": Vector3(-18, 8 * sin(TAU * t), 0),
+				"thigh_r": Vector3(8, 0, 4), "thigh_l": Vector3(50, 0, -4), "shin_r": Vector3(0, 0, 0), "shin_l": Vector3(-80, 0, 0),
+				"upperarm_r": Vector3(165, 0, 30), "upperarm_l": Vector3(5, 0, -14), "forearm_r": Vector3(110, 0, 0), "forearm_l": Vector3(12, 0, 0)})))
+	L.add_animation("sit_ground", _anim(4.0, true, 8, func(t: float) -> Dictionary:
+		return _rest({"hips_pos": Vector3(0, 0.12, 0), "hips": Vector3(18, 0, 0), "chest": Vector3(-8 + 1.5 * sin(TAU * t), 0, 0), "head": Vector3(-6, 18 * sin(TAU * t), 0),
+			"thigh_r": Vector3(98, 0, 8), "thigh_l": Vector3(98, 0, -8), "shin_r": Vector3(-72, 0, 0), "shin_l": Vector3(-72, 0, 0),
+			"upperarm_r": Vector3(48, 0, 14), "upperarm_l": Vector3(48, 0, -14), "forearm_r": Vector3(30, 0, 0), "forearm_l": Vector3(30, 0, 0)})))
 	L.add_animation("drive", _anim(2.0, true, 4, func(t: float) -> Dictionary:
 		var d := _rest(sit)
 		d["hips_pos"] = Vector3(0, 0.5, 0)

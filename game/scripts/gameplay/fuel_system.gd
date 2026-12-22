@@ -27,16 +27,7 @@ func setup(w: GameWorld) -> void:
 	for p in world.gen.pois:
 		if String(p["type"]) == "gas":
 			stations.append({"poi": p, "pumps": [], "center": p["pos"]})
-	for pp in world.builder.landmarks.pump_points:
-		var best: Dictionary = {}
-		var bd := 90.0
-		for st in stations:
-			var d := (st["center"] as Vector3).distance_to(pp)
-			if d < bd:
-				bd = d
-				best = st
-		if not best.is_empty():
-			(best["pumps"] as Array).append(pp)
+	add_pumps(world.builder.landmarks.pump_points)
 	_hose = MeshInstance3D.new()
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = 0.035
@@ -50,6 +41,19 @@ func setup(w: GameWorld) -> void:
 	_hose.visible = false
 	_hose.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_hose)
+
+## pumps belong to the station they stand at (those of an island come when the island is put up)
+func add_pumps(list: Array) -> void:
+	for pp in list:
+		var best: Dictionary = {}
+		var bd := 90.0
+		for st in stations:
+			var d := (st["center"] as Vector3).distance_to(pp)
+			if d < bd:
+				bd = d
+				best = st
+		if not best.is_empty() and not (best["pumps"] as Array).has(pp):
+			(best["pumps"] as Array).append(pp)
 
 func station_near(pos: Vector3, radius: float) -> Dictionary:
 	var best: Dictionary = {}

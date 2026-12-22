@@ -48,6 +48,20 @@ func setup(g: WorldGen, s: Streamer, lm: Landmarks) -> void:
 	for hv in gen.hub.get("vehicles", []):
 		special_points.append(hv)
 
+## boats at the piers of an island and the like: they are there as long as the island is
+func isle_vehicle(id: String, v: Dictionary) -> void:
+	special_points.append(["isle_%s_%d" % [id, special_points.size()], v["pos"], float(v["yaw"]), String(v["model"])])
+
+func isle_clear(id: String) -> void:
+	var tag := "isle_%s_" % id
+	special_points = special_points.filter(func(q: Array) -> bool: return not String(q[0]).begins_with(tag))
+	for k: String in specials.keys():
+		if k.begins_with(tag):
+			var v: Variant = specials[k]
+			if is_instance_valid(v) and (v as Vehicle).driver == null:
+				(v as Vehicle).queue_free()
+			specials.erase(k)
+
 var _clock := 0.0       # seconds of play (the pause menu and a slow or fast computer do not count)
 
 func _physics_process(delta: float) -> void:
@@ -389,6 +403,10 @@ func save_owned_state() -> void:
 				d["upgrades"] = v.upgrades.duplicate()
 
 ## Mechanic delivers an owned car to the nearest road near the player
+## can a car be brought there at all? (there are islands without a single road)
+func road_here(p: Vector3) -> bool:
+	return gen.nearest_node(p) >= 0
+
 func deliver_owned(id: int, near: Vector3) -> Vehicle:
 	var sp := road_spot(near + Vector3(15, 0, 15))
 	return spawn_owned(id, sp[0], sp[1])

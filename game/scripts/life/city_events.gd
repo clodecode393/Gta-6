@@ -228,7 +228,7 @@ func _road_spot(near: float, far: float, wide := false) -> Dictionary:
 	var c := world.map_pos()
 	var cam := get_viewport().get_camera_3d()
 	var es := []
-	for e in gen.edges.size():
+	for e in gen.edges_here(c):
 		var ed: Dictionary = gen.edges[e]
 		if int(ed["type"]) > WorldGen.RT.AVENUE or bool(ed["bridge"]) or bool(ed["tunnel"]) or float(ed["len"]) < 75.0 or not gen.live_edge(e):
 			continue

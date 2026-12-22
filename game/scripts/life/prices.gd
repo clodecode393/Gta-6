@@ -7,6 +7,7 @@ extends RefCounted
 const DISTRICT := {
 	WorldGen.D.DOWNTOWN: 1.35, WorldGen.D.BUSINESS: 1.3, WorldGen.D.HILLS: 1.4, WorldGen.D.MIDTOWN: 1.1, WorldGen.D.SOUTHSIDE: 0.95,
 	WorldGen.D.RUSTSIDE: 0.8, WorldGen.D.PORT: 0.85, WorldGen.D.SUBURBS: 1.0, WorldGen.D.TOWN: 0.85, WorldGen.D.ISLE_TOWN: 1.25,
+	WorldGen.D.AURORA_CITY: 1.15, WorldGen.D.AURORA_CBD: 1.35, WorldGen.D.SAPPHIRE_TOWN: 1.5, WorldGen.D.PALMA_TOWN: 0.75, WorldGen.D.FUEGO_TOWN: 0.8,
 }
 
 static func factor(poi: Dictionary, day := -1) -> float:

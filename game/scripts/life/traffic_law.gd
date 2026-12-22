@@ -43,7 +43,7 @@ func _pick_cameras() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77123
 	var list := []
-	for n in gen.nodes.size():
+	for n in gen.home_nodes:
 		if gen.node_signal[n] == 1:
 			var w := 0.0
 			for e in gen.node_edges[n]:

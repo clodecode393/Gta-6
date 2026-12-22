@@ -20,14 +20,16 @@ var plane_spawns: Array = []
 var heli_spawns: Array = []
 var pump_points: Array = []   # Vector3
 
-func build(builder: WorldBuilder, g: WorldGen) -> void:
+## list: what to build (gen.specials for San Mirado, gen.isle_specials[id] for an island)
+func build(builder: WorldBuilder, g: WorldGen, list: Array) -> void:
 	wb = builder
 	gen = g
 	col = wb.new_collider(self)
 	roadmb.use_uv2 = true
 	bldmb.use_uv2 = true
-	_bridges()
-	for s in gen.specials:
+	if list == gen.specials:
+		_bridges()
+	for s in list:
 		match String(s["type"]):
 			"tunnel": _tunnel(s)
 			"airport": _airport(s)
@@ -90,7 +92,7 @@ func _process(delta: float) -> void:
 
 # ------------------------------------------------------------------ bridges
 func _bridges() -> void:
-	for e in gen.edges.size():
+	for e in gen.home_edges:
 		if not gen.live_edge(e):
 			continue
 		var ed: Dictionary = gen.edges[e]

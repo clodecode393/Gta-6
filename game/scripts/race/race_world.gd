@@ -437,7 +437,7 @@ func _close_streets(t: RaceLine) -> void:
 			r.visible = false
 			r.collision_layer = 0
 	var bulbs: Array = []
-	for e in gen.edges.size():
+	for e in gen.home_edges:
 		if not gen.live_edge(e):
 			continue
 		var ed: Dictionary = gen.edges[e]

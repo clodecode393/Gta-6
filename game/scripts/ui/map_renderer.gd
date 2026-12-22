@@ -8,13 +8,20 @@ const M_PER_PX := WorldGen.HALF * 2.0 / SIZE
 var viewport: SubViewport
 var texture: ViewportTexture
 
+## the islands: [{id, rect (metres, x and z), tex}] - each has a picture of its own, in the scale of the big one
+var isles: Array = []
+
 class Painter extends Control:
 	var gen: WorldGen
+	var isle := ""
+	var area := Rect2(-WorldGen.HALF, -WorldGen.HALF, WorldGen.HALF * 2.0, WorldGen.HALF * 2.0)
 	func _draw() -> void:
-		var s := MapRenderer.SIZE / (WorldGen.HALF * 2.0)
-		var H := Vector2(WorldGen.HALF, WorldGen.HALF)
-		var tf := func(p: Vector3) -> Vector2: return Vector2((p.x + WorldGen.HALF) * s, (p.z + WorldGen.HALF) * s)
+		var s := 1.0 / MapRenderer.M_PER_PX
+		var H := -area.position
+		var tf := func(p: Vector3) -> Vector2: return Vector2((p.x + H.x) * s, (p.z + H.y) * s)
 		for c in gen.cells.values():
+			if String(c.get("isle", "")) != isle:
+				continue
 			var r: Rect2 = c["slab"]
 			var col := Color(0.42, 0.45, 0.48)
 			match String(c["kind"]):
@@ -25,14 +32,14 @@ class Painter extends Control:
 			if int(c["district"]) in [WorldGen.D.SUBURBS, WorldGen.D.HILLS] and String(c["kind"]) == "block":
 				col = Color(0.4, 0.5, 0.38)
 			draw_rect(Rect2((r.position + H) * s, r.size * s), col)
-		for b in gen.buildings:
+		for b in (gen.buildings.slice(0, gen.home_buildings) if isle == "" else gen.buildings_of(isle)):
 			if b.has("gone"):
 				continue
 			var r2: Rect2 = b["rect"]
 			var h: float = b["h"]
 			draw_rect(Rect2((r2.position + H) * s, r2.size * s), Color(0.6, 0.6, 0.62).darkened(clampf(h / 300.0, 0.0, 0.5)))
-		for e in gen.edges.size():
-			if not gen.live_edge(e):
+		for e in (range(gen.home_edges) if isle == "" else range(gen.home_edges, gen.edges.size())):
+			if not gen.live_edge(e) or (isle != "" and String(gen.edges[e]["isle"]) != isle):
 				continue
 			var ed: Dictionary = gen.edges[e]
 			var w := maxf(float(ed["width"]) * s, 1.5)
@@ -42,6 +49,24 @@ class Painter extends Control:
 			elif int(ed["type"]) == WorldGen.RT.COUNTRY:
 				col2 = Color(0.85, 0.8, 0.7)
 			draw_line(tf.call(gen.nodes[ed["a"]]), tf.call(gen.nodes[ed["b"]]), col2, w, true)
+		if isle != "":
+			for a: Dictionary in gen.airports:
+				if String(a["id"]) == isle:
+					var o: Vector3 = (a["frame"] as Transform3D).origin
+					var x0 := o.x + float(a["run"][0])
+					var ln := float(a["run"][1]) - float(a["run"][0])
+					draw_rect(Rect2((Vector2(x0, o.z + 370.0) + H) * s, Vector2(ln, 60.0) * s), Color(0.3, 0.3, 0.32))
+					draw_rect(Rect2((Vector2(x0 + 60.0, o.z + 260.0) + H) * s, Vector2(ln - 120.0, 26.0) * s), Color(0.35, 0.35, 0.37))
+					var tw2 := float(a["w"])
+					draw_rect(Rect2((Vector2(o.x - tw2 * 0.5 - 40.0, o.z + 90.0) + H) * s, Vector2(tw2 + 80.0, 160.0) * s), Color(0.45, 0.45, 0.47))
+					draw_rect(Rect2((Vector2(o.x - tw2 * 0.5, o.z) + H) * s, Vector2(tw2, 90.0) * s), Color(0.72, 0.74, 0.78))
+			if isle == "fuego":
+				draw_circle((Isles.VOLCANO + H) * s, Isles.CRATER * s, Color(0.16, 0.13, 0.13), true, -1.0, true)
+				draw_circle((Isles.VOLCANO + H) * s, 74.0 * s, Color(1.0, 0.42, 0.12), true, -1.0, true)
+			if isle == "wild":
+				var st: Vector2 = Isles.STRIP[0]
+				draw_rect(Rect2((st - Vector2(float(Isles.STRIP[1]), 11.0) + H) * s, Vector2(float(Isles.STRIP[1]) * 2.0, 22.0) * s), Color(0.42, 0.42, 0.4))
+			return
 		# the autodrome
 		var pd := Autodrome.PADDOCK
 		draw_rect(Rect2((pd.position + H) * s, pd.size * s), Color(0.45, 0.45, 0.48))
@@ -73,31 +98,25 @@ class Painter extends Control:
 				draw_rect(Rect2((tw.position + H) * s, tw.size * s), Color(0.35, 0.35, 0.37))
 
 func build(gen: WorldGen, height_tex: Texture2D) -> ViewportTexture:
-	viewport = SubViewport.new()
-	viewport.size = Vector2i(SIZE, SIZE)
-	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
-	viewport.transparent_bg = false
-	viewport.disable_3d = true
-	add_child(viewport)
-	var bg := TextureRect.new()
-	bg.texture = height_tex
-	bg.size = Vector2(SIZE, SIZE)
-	bg.stretch_mode = TextureRect.STRETCH_SCALE
 	var sh := Shader.new()
 	sh.code = """shader_type canvas_item;
 uniform sampler2D noise_tex : repeat_enable, filter_linear;
 uniform float desert_u = 0.19;
+uniform vec3 low = vec3(0.42, 0.56, 0.34);
+uniform vec3 high = vec3(0.62, 0.58, 0.52);
+uniform vec3 top = vec3(0.9);
+uniform vec3 beach = vec3(0.86, 0.8, 0.6);
 void fragment() {
 	float h = texture(TEXTURE, UV).r;
 	vec3 c;
 	if (h < 0.0) {
 		c = mix(vec3(0.25, 0.55, 0.75), vec3(0.06, 0.16, 0.34), clamp(-h / 30.0, 0.0, 1.0));
 	} else if (h < 2.5) {
-		c = vec3(0.86, 0.8, 0.6);
+		c = beach;
 	} else {
 		float t = clamp((h - 4.0) / 220.0, 0.0, 1.0);
-		c = mix(vec3(0.42, 0.56, 0.34), vec3(0.62, 0.58, 0.52), t);
-		c = mix(c, vec3(0.9), smoothstep(0.75, 1.0, t));
+		c = mix(low, high, t);
+		c = mix(c, top, smoothstep(0.75, 1.0, t));
 		c *= 0.92 + 0.08 * texture(noise_tex, UV * 6.0).g;
 		// the west desert: sand and red rock
 		float dsr = smoothstep(desert_u + 0.012, desert_u - 0.01, UV.x);
@@ -106,18 +125,49 @@ void fragment() {
 	}
 	COLOR = vec4(c, 1.0);
 }"""
+	viewport = _picture(gen, "", Rect2(-WorldGen.HALF, -WorldGen.HALF, WorldGen.HALF * 2.0, WorldGen.HALF * 2.0), height_tex, sh, {"desert_u": (-3080.0 + WorldGen.HALF) / (WorldGen.HALF * 2.0)})
+	texture = viewport.get_texture()
+	for i: Dictionary in Isles.LIST:
+		var id := String(i["id"])
+		var hf: float = i["half"]
+		var n: int = gen.isles.n[id]
+		var img := Image.create_from_data(n, n, false, Image.FORMAT_RF, (gen.isles.h[id] as PackedFloat32Array).to_byte_array())
+		var look := {"desert_u": -1.0}
+		match String(i["kind"]):
+			"volcano": look.merge({"low": Vector3(0.46, 0.52, 0.38), "high": Vector3(0.3, 0.27, 0.28), "beach": Vector3(0.32, 0.3, 0.3), "top": Vector3(0.24, 0.2, 0.2)})
+			"tropic": look.merge({"low": Vector3(0.3, 0.55, 0.28), "high": Vector3(0.24, 0.42, 0.24), "top": Vector3(0.24, 0.42, 0.24)})
+			"wild": look.merge({"low": Vector3(0.33, 0.45, 0.32), "high": Vector3(0.5, 0.5, 0.47), "top": Vector3(0.62, 0.62, 0.6)})
+		var r := Rect2((i["c"] as Vector2) - Vector2.ONE * hf, Vector2.ONE * hf * 2.0)
+		var v := _picture(gen, id, r, ImageTexture.create_from_image(img), sh, look)
+		isles.append({"id": id, "rect": r, "tex": v.get_texture(), "name": i["name"]})
+	return texture
+
+func _picture(gen: WorldGen, id: String, r: Rect2, height_tex: Texture2D, sh: Shader, look: Dictionary) -> SubViewport:
+	var v := SubViewport.new()
+	v.size = Vector2i((r.size / M_PER_PX).round())
+	v.render_target_update_mode = SubViewport.UPDATE_ONCE
+	v.transparent_bg = false
+	v.disable_3d = true
+	add_child(v)
+	var bg := TextureRect.new()
+	bg.texture = height_tex
+	bg.size = v.size
+	bg.stretch_mode = TextureRect.STRETCH_SCALE
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	var m := ShaderMaterial.new()
 	m.shader = sh
 	m.set_shader_parameter("noise_tex", Mats.tex("noise"))
-	m.set_shader_parameter("desert_u", (-3080.0 + WorldGen.HALF) / (WorldGen.HALF * 2.0))
+	for k in look:
+		m.set_shader_parameter(k, look[k])
 	bg.material = m
-	viewport.add_child(bg)
+	v.add_child(bg)
 	var p := Painter.new()
 	p.gen = gen
-	p.size = Vector2(SIZE, SIZE)
-	viewport.add_child(p)
-	texture = viewport.get_texture()
-	return texture
+	p.isle = id
+	p.area = r
+	p.size = v.size
+	v.add_child(p)
+	return v
 
 static func world_to_map(p: Vector3) -> Vector2:
 	return Vector2((p.x + WorldGen.HALF) / M_PER_PX, (p.z + WorldGen.HALF) / M_PER_PX)

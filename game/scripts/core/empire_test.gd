@@ -21,7 +21,7 @@ func _ready() -> void:
 		if (mode == g or mode.ends_with("_all")) and has_method("_" + g):
 			Game.money = 100000000
 			await call("_" + g)
-	if mode == "emp_shots" or mode == "race_shots":
+	if mode in ["emp_shots", "race_shots", "isle_shots"]:
 		await _emp_shots()
 	print("==== EMPIRE RESULTS ====")
 	var fails := 0
@@ -414,6 +414,7 @@ func _cam(from: Vector3, to: Vector3, fov := 45.0) -> Camera3D:
 	if c == null:
 		c = Camera3D.new()
 		c.name = "shotcam"
+		c.set_meta("world", true)
 		add_child(c)
 	c.fov = fov
 	c.global_position = from

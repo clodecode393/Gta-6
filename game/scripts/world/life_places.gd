@@ -184,9 +184,13 @@ static func _atms(gen: WorldGen, r: RandomNumberGenerator, by_d: Dictionary) -> 
 	var list := []
 	for d in [D.DOWNTOWN, D.BUSINESS, D.MIDTOWN, D.RUSTSIDE, D.SOUTHSIDE, D.SUBURBS, D.TOWN, D.ISLE_TOWN]:
 		list.append_array(by_d.get(d, []))
+	atms_for(gen, r, list, ATMS, "atm_", "")
+
+## `want` cash machines on the walls of the houses in the list, not near one another
+static func atms_for(gen: WorldGen, r: RandomNumberGenerator, list: Array, want: int, prefix: String, isle: String) -> void:
 	var n := 0
 	for k in 2600:
-		if n >= ATMS or list.is_empty():
+		if n >= want or list.is_empty():
 			break
 		var b: Dictionary = gen.buildings[int(list[r.randi() % list.size()])]
 		if b.has("podium") or int(b["style"]) == BS.HOUSE:
@@ -210,7 +214,10 @@ static func _atms(gen: WorldGen, r: RandomNumberGenerator, by_d: Dictionary) -> 
 				break
 		if not ok or absf(gen.height_at(p.x + f.x * 1.5, p.z + f.y * 1.5) - p.y) > 0.5:
 			continue
-		gen.add_poi("atm_%d" % n, "atm", "Банкомат", p + Vector3(f.x, 0, f.y) * 1.25, atan2(f.x, f.y), {"face": f, "wall": p})
+		var ex := {"face": f, "wall": p}
+		if isle != "":
+			ex["isle"] = isle
+		gen.add_poi(prefix + str(n), "atm", "Банкомат", p + Vector3(f.x, 0, f.y) * 1.25, atan2(f.x, f.y), ex)
 		n += 1
 
 ## two private places on every public car park

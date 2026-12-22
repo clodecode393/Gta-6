@@ -74,7 +74,7 @@ func build(g: WorldGen) -> void:
 	landmarks = Landmarks.new()
 	landmarks.name = "Landmarks"
 	add_child(landmarks)
-	landmarks.build(self, gen)
+	landmarks.build(self, gen, gen.specials)
 	_build_water()
 	apply_settings()
 	Settings.changed.connect(apply_settings)
@@ -138,11 +138,33 @@ var shell_boxes := 0
 func _build_world_shell() -> void:
 	var col := new_collider(self, Layers.WORLD)
 	var H := WorldGen.HALF
-	col.add_aabb(Vector3(-H - 300.0, BEDROCK_BOTTOM, -H - 300.0), Vector3(H + 300.0, BEDROCK_TOP, H + 300.0))
-	var N := WorldGen.HM_N
+	var L := Isles.LIMIT
+	col.add_aabb(Vector3(-L - 300.0, BEDROCK_BOTTOM, -L - 300.0), Vector3(L + 300.0, BEDROCK_TOP, L + 300.0))
+	for q: Array in shell_tiles(gen.height, WorldGen.HM_N, Vector2(-H, -H)):
+		col.add_aabb(q[0], q[1])
+		shell_boxes += 1
+	# the open sea around the height map: a flat floor out to the edge of the world (the islands out there stand on it)
+	var f := Isles.FLOOR - 0.3
+	col.add_aabb(Vector3(-L, BEDROCK_TOP - 1.0, -L), Vector3(L, f, -H))
+	col.add_aabb(Vector3(-L, BEDROCK_TOP - 1.0, H), Vector3(L, f, L))
+	col.add_aabb(Vector3(-L, BEDROCK_TOP - 1.0, -H), Vector3(-H, f, H))
+	col.add_aabb(Vector3(H, BEDROCK_TOP - 1.0, -H), Vector3(L, f, H))
+	# walls: inner faces WALL_INSET inside the edge of the world
+	var e := L - WALL_INSET
+	col.add_aabb(Vector3(-L - 300.0, BEDROCK_BOTTOM, -L - 300.0), Vector3(L + 300.0, WALL_TOP, -e))
+	col.add_aabb(Vector3(-L - 300.0, BEDROCK_BOTTOM, e), Vector3(L + 300.0, WALL_TOP, L + 300.0))
+	col.add_aabb(Vector3(-L - 300.0, BEDROCK_BOTTOM, -e), Vector3(-e, WALL_TOP, e))
+	col.add_aabb(Vector3(e, BEDROCK_BOTTOM, -e), Vector3(L + 300.0, WALL_TOP, e))
+	shell_boxes += 9
+
+## the blocks of rock under a height map of n x n samples whose north-west corner is at o: [[min, max], …]
+## (for the old map and every island; runs on worker threads too)
+static func shell_tiles(h: PackedFloat32Array, N: int, o: Vector2) -> Array:
+	var out: Array = []
 	var per := 16                      # heightmap samples per tile side (16 * 8 m = 128 m)
 	var tiles := int(ceil(float(N - 1) / per))
 	var step := per * WorldGen.HM_STEP
+	var x_end := o.x + (N - 1) * WorldGen.HM_STEP
 	for tj in tiles:
 		var j0 := tj * per
 		var j1 := mini(j0 + per, N - 1)
@@ -157,24 +179,17 @@ func _build_world_shell() -> void:
 				for j in range(j0, j1 + 1):
 					var row := j * N
 					for i in range(i0, i1 + 1):
-						mn = minf(mn, gen.height[row + i])
+						mn = minf(mn, h[row + i])
 				top = floorf(mn - 3.0)
 			if run_i >= 0 and top != run_top:
-				var x0 := -H + run_i * step
-				var x1 := minf(-H + ti * step, H)
-				col.add_aabb(Vector3(x0, BEDROCK_TOP - 1.0, -H + j0 * WorldGen.HM_STEP), Vector3(x1, run_top, -H + j1 * WorldGen.HM_STEP))
-				shell_boxes += 1
+				var x0 := o.x + run_i * step
+				var x1 := minf(o.x + ti * step, x_end)
+				out.append([Vector3(x0, BEDROCK_TOP - 1.0, o.y + j0 * WorldGen.HM_STEP), Vector3(x1, run_top, o.y + j1 * WorldGen.HM_STEP)])
 				run_i = -1
 			if ti < tiles and run_i < 0 and top > BEDROCK_TOP:
 				run_i = ti
 				run_top = top
-	# walls: inner faces WALL_INSET inside the heightmap edge, so the sea floor runs under them
-	var e := H - WALL_INSET
-	col.add_aabb(Vector3(-H - 300.0, BEDROCK_BOTTOM, -H - 300.0), Vector3(H + 300.0, WALL_TOP, -e))
-	col.add_aabb(Vector3(-H - 300.0, BEDROCK_BOTTOM, e), Vector3(H + 300.0, WALL_TOP, H + 300.0))
-	col.add_aabb(Vector3(-H - 300.0, BEDROCK_BOTTOM, -e), Vector3(-e, WALL_TOP, e))
-	col.add_aabb(Vector3(e, BEDROCK_BOTTOM, -e), Vector3(H + 300.0, WALL_TOP, e))
-	shell_boxes += 5
+	return out
 
 func _terrain_color(x: float, z: float, h: float) -> Color:
 	# splat weights r=grass g=sand b=rock a=dirt
@@ -640,10 +655,10 @@ func _ground_kind(cell: Dictionary) -> int:
 		"containers", "yard": return 4
 	var d: int = cell["district"]
 	match d:
-		WorldGen.D.SUBURBS, WorldGen.D.HILLS: return 2
+		WorldGen.D.SUBURBS, WorldGen.D.HILLS, WorldGen.D.PALMA_TOWN: return 2
 		WorldGen.D.PORT: return 4
 		WorldGen.D.TOWN: return 3
-		WorldGen.D.DOWNTOWN, WorldGen.D.BUSINESS: return 1
+		WorldGen.D.DOWNTOWN, WorldGen.D.BUSINESS, WorldGen.D.AURORA_CBD: return 1
 	return 1 if String(cell["kind"]) == "special" else 2
 
 func _cell_slab(mb: MeshBuilder, col: StaticCollider, cell: Dictionary) -> void:
@@ -720,8 +735,11 @@ func _flat_rect(mb: MeshBuilder, r: Rect2, y: float) -> void:
 		Vector3.UP, Vector2(r.position.x, r.position.y), Vector2(r.end.x, r.position.y), Vector2(r.end.x, r.end.y), Vector2(r.position.x, r.end.y))
 
 # ----------------------------------------------------------------- buildings
+## returns [[Rect2, y_bottom, y_top], ...] — the massing boxes of a building
 func building_parts(b: Dictionary) -> Array:
-	## returns [[Rect2, y_bottom, y_top], ...] — the massing boxes of a building
+	return parts_of(b, gen.cells)
+
+static func parts_of(b: Dictionary, cells: Dictionary) -> Array:
 	var rect: Rect2 = b["rect"]
 	var y0: float = b["y0"]
 	var h: float = b["h"]
@@ -747,7 +765,7 @@ func building_parts(b: Dictionary) -> Array:
 		var w := Rect2(rect.position.x - rect.size.x * 0.45, rect.position.y + rect.size.y * 0.3, rect.size.x * 0.5, rect.size.y * 0.6)
 		var lot: Rect2 = b.get("lot", rect)
 		if lot.encloses(w):
-			var cell: Dictionary = gen.cells.get(b["cell"], {})
+			var cell: Dictionary = cells.get(b["cell"], {})
 			if cell.has("slab"):
 				w = w.intersection((cell["slab"] as Rect2).grow(-WorldGen.BACK_PATH))      # not across the path round the block
 			if w.size.x > 3.0 and w.size.y > 3.0:
@@ -932,7 +950,8 @@ func _build_hlod() -> void:
 	root.name = "HLOD"
 	add_child(root)
 	var groups := {}
-	for b in gen.buildings:
+	for bi in gen.home_buildings:      # (the islands' own silhouettes come and go with them, see IsleWorld)
+		var b: Dictionary = gen.buildings[bi]
 		if b.has("gone"):
 			continue
 		var c := (b["rect"] as Rect2).get_center()
@@ -970,7 +989,7 @@ func _build_water() -> void:
 	cs.resize(hs.size()); cs.fill(Color.WHITE)
 	mb.add_grid(-n * step * 0.5, -n * step * 0.5, step, n, n, hs, ns, cs)
 	var inner := n * step * 0.5
-	var outer := 9000.0
+	var outer := 26000.0
 	var y := 0.0
 	for q in [[-outer, -outer, outer, -inner], [-outer, inner, outer, outer], [-outer, -inner, -inner, inner], [inner, -inner, outer, inner]]:
 		mb.add_quad(Vector3(q[0], y, q[1]), Vector3(q[2], y, q[1]), Vector3(q[2], y, q[3]), Vector3(q[0], y, q[3]), Vector3.UP)
@@ -979,6 +998,22 @@ func _build_water() -> void:
 	water.custom_aabb = AABB(Vector3(-outer, -5, -outer), Vector3(outer * 2, 10, outer * 2))
 	add_child(water)
 
+var _sea_low: Shader
+var _sea_high: Shader
+
+## the same sea, for a camera high up in the air (see the shader)
+func _sea_from(high: bool) -> void:
+	var m := water.mesh.surface_get_material(0) as ShaderMaterial
+	if _sea_low == null:
+		_sea_low = m.shader
+		_sea_high = Shader.new()
+		_sea_high.code = _sea_low.code.replace("render_mode diffuse_lambert", "#define HIGH\nrender_mode diffuse_lambert")
+	var want := _sea_high if high else _sea_low
+	if m.shader != want:
+		m.shader = want
+
 func update_water(cam_pos: Vector3) -> void:
 	if water:
+		if cam_pos.y > 170.0 or cam_pos.y < 130.0:
+			_sea_from(cam_pos.y > 170.0 and not Isles.is_room(cam_pos))
 		water.global_position = Vector3(snappedf(cam_pos.x, 12.0), 0.0, snappedf(cam_pos.z, 12.0))

@@ -185,8 +185,9 @@ func _node_spawn_point(min_d: float, max_d: float, prefer_dir := Vector3.ZERO) -
 	## returns [edge, from_node, pos] on the road graph around the player
 	var best := []
 	var best_score := -1e9
-	for k in 30:
-		var e := _rng.randi() % gen.edges.size()
+	var here := gen.edges_here(player.global_position)
+	for k in 30 if not here.is_empty() else 0:
+		var e: int = here[_rng.randi() % here.size()]
 		if not gen.live_edge(e):
 			continue
 		var ed: Dictionary = gen.edges[e]

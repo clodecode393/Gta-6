@@ -15,6 +15,7 @@ uniform float cloud_cover = 0.3;
 uniform float cloud_dark = 0.0;
 uniform float stars = 0.0;
 uniform float cloud_offset = 0.0;
+uniform float dip = 0.0;                 // how far below the level of the eye the visible sea ends (from high up in the air)
 uniform sampler2D noise_tex : hint_default_white, filter_linear_mipmap, repeat_enable;
 
 float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -32,7 +33,7 @@ float cloud_amount(vec3 d) {
 vec3 smooth_sky(vec3 d, vec3 sd, bool sun_on, float sun_energy) {
 	float h = d.y;
 	vec3 col = mix(horizon_color, zenith_color, pow(clamp(h, 0.0, 1.0), 0.55));
-	col = mix(col, ground_color, smoothstep(0.0, -0.08, h));
+	col = mix(col, ground_color, smoothstep(-dip, -dip - 0.08, h));
 	float sdot = dot(d, sd);
 	if (sun_on) {
 		float glow = pow(max(sdot, 0.0), 8.0) * 0.35 + pow(max(sdot, 0.0), 64.0) * 0.6;

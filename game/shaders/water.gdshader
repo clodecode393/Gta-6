@@ -9,6 +9,7 @@ global uniform float gfx_quality;
 uniform sampler2D height_tex : filter_linear, repeat_disable;
 uniform sampler2D noise_tex : hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform float world_half = 3200.0;
+uniform vec2 world_mid = vec2(0.0);      // the middle of the height map in use (San Mirado, or the island that is near)
 uniform vec3 deep_color : source_color = vec3(0.02, 0.10, 0.16);
 uniform vec3 shallow_color : source_color = vec3(0.05, 0.42, 0.45);
 uniform float detail = 1.0;
@@ -23,7 +24,7 @@ vec3 wave(vec2 p, vec2 dir, float wl, float amp, float speed) {
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec2 p = w.xz;
-	vec2 huv = (p + world_half) / (world_half * 2.0);
+	vec2 huv = (p - world_mid + world_half) / (world_half * 2.0);
 	float ground = texture(height_tex, huv).r;
 	float depth = clamp(-ground, 0.0, 30.0);
 	float damp = smoothstep(0.0, 6.0, depth) * 0.85 + 0.15;
@@ -38,8 +39,15 @@ void vertex() {
 }
 void fragment() {
 	vec2 p = wpos.xz;
-	vec2 huv = (p + world_half) / (world_half * 2.0);
+	vec2 huv = (p - world_mid + world_half) / (world_half * 2.0);
 	float ground = texture(height_tex, huv).r;
+#ifdef HIGH
+	// from an aeroplane: at a distance of kilometres the depth buffer no longer tells the sea from a beach a few
+	// metres above it, so the sea is cut out where there is land (see WorldBuilder)
+	if (ground > 0.7) {
+		discard;
+	}
+#endif
 	float depth = max(wpos.y - ground, 0.0);
 	// detail normals from scrolling noise
 	bool cheap = gfx_quality < 0.5;

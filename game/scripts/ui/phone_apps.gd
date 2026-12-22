@@ -226,6 +226,8 @@ func _car(id: int) -> void:
 				ui.toast("Вы же за её рулём!", false)
 			elif world.interactions.inside != null:
 				ui.toast("Сначала выйдите на улицу.", false)
+			elif not world.spawner.road_here(world.map_pos()):
+				ui.toast("Здесь нет дорог: машину не довезти.", false)
 			elif Game.spend(50, "Механик"):
 				var nv := world.spawner.deliver_owned(id, world.map_pos())
 				if nv != null:
@@ -372,7 +374,7 @@ func _got_car(c: Dictionary, credit: bool) -> void:
 				l["ref"] = "car_%d" % int(rec["id"])
 	Progress.add_xp(30, "cars")
 	var from := world.map_pos()
-	if c.has("seller"):
+	if c.has("seller") and world.spawner.road_here(from):
 		var a := randf() * TAU
 		from += Vector3(cos(a), 0, sin(a)) * randf_range(250.0, 600.0)
 	else:
@@ -693,7 +695,7 @@ func _fun() -> void:
 		var rr: Dictionary = r
 		ui.row(String(r["name"]), "Взнос %s • приз %s" % [m(int(r["fee"])), m(int(r["prize"]))], func() -> void: ui.go_to(world.activities._race_start(rr)[0], String(rr["name"])), "✓" if String(r["id"]) in Game.races_won else "GPS")
 	ui.section("Кафе и рестораны")
-	var food := world.gen.pois.filter(func(p: Dictionary) -> bool: return String(p["type"]) in ["food", "bar"])
+	var food := world.gen.pois_near(world.map_pos()).filter(func(p: Dictionary) -> bool: return String(p["type"]) in ["food", "bar"])
 	food.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return (a["pos"] as Vector3).distance_squared_to(world.map_pos()) < (b["pos"] as Vector3).distance_squared_to(world.map_pos()))
 	for p in food.slice(0, 8):
 		var q: Dictionary = p

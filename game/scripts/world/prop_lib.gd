@@ -3,7 +3,7 @@ extends RefCounted
 ## Procedural prop meshes. Convention: local -Z faces the road/forward. COLOR.a == 0 marks emissive/leaf parts.
 
 static var _meshes := {}
-const FOLIAGE := ["tree", "pine", "palm", "bush", "far_tree", "far_pine", "hedge"]
+const FOLIAGE := ["tree", "pine", "palm", "bush", "far_tree", "far_pine", "far_palm", "hedge"]
 # collision per type: [kind, radius/size, height] ; breakable types become debris when hit
 const COLLIDE := {
 	"lamp": ["cyl", 0.18, 8.0], "traffic_light": ["cyl", 0.2, 6.0], "tree": ["cyl", 0.35, 4.0], "pine": ["cyl", 0.4, 4.0],
@@ -41,6 +41,11 @@ static func mesh(type: String) -> ArrayMesh:
 			mb.add_cylinder(Vector3.ZERO, Vector3(0, 3, 0), 0.3, 0.25, 4, false)
 			mb.col = Color(0.17, 0.33, 0.12, 0.0)
 			mb.add_cylinder(Vector3(0, 2.5, 0), Vector3(0, 9, 0), 3.0, 0.4, 5, true)
+		"far_palm":
+			mb.col = Color(0.42, 0.33, 0.22, 1.0)
+			mb.add_cylinder(Vector3.ZERO, Vector3(0.3, 7, 0), 0.22, 0.16, 3, false)
+			mb.col = Color(0.2, 0.4, 0.14, 0.0)
+			mb.add_cylinder(Vector3(0.3, 5.9, 0), Vector3(0.3, 7.6, 0), 3.0, 0.2, 5, true)
 		"far_pine":
 			mb.col = Color(0.11, 0.24, 0.12, 0.25)
 			mb.add_cylinder(Vector3(0, 0.5, 0), Vector3(0, 14, 0), 2.6, 0.1, 5, true)

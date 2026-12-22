@@ -143,7 +143,7 @@ func _measure_jam() -> void:
 func _refresh_candidates() -> void:
 	candidates.clear()
 	var R := radius()
-	for e in gen.edges.size():
+	for e in gen.edges_here(center):
 		if not gen.live_edge(e):
 			continue
 		var ed: Dictionary = gen.edges[e]
@@ -164,9 +164,9 @@ func _pick_model(p: Vector3) -> String:
 	if r < 0.09:
 		return "skat" if _rng.randf() < 0.6 else "chopper"
 	match d:
-		WorldGen.D.HILLS, WorldGen.D.BUSINESS:
+		WorldGen.D.HILLS, WorldGen.D.BUSINESS, WorldGen.D.AURORA_CBD, WorldGen.D.SAPPHIRE_TOWN:
 			return VehicleCatalog.TRAFFIC_RICH[_rng.randi() % VehicleCatalog.TRAFFIC_RICH.size()]
-		WorldGen.D.RUSTSIDE, WorldGen.D.PORT:
+		WorldGen.D.RUSTSIDE, WorldGen.D.PORT, WorldGen.D.PALMA_TOWN, WorldGen.D.FUEGO_TOWN, WorldGen.D.ISLE_PALMA, WorldGen.D.ISLE_FUEGO:
 			return VehicleCatalog.TRAFFIC_POOR[_rng.randi() % VehicleCatalog.TRAFFIC_POOR.size()]
 	return VehicleCatalog.TRAFFIC_COMMON[_rng.randi() % VehicleCatalog.TRAFFIC_COMMON.size()]
 

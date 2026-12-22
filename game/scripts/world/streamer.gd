@@ -45,12 +45,22 @@ func setup(g: WorldGen, w: WorldBuilder) -> void:
 	Settings.changed.connect(_on_settings)
 	_on_settings()
 
+var _high := false
+
+## how far the simple trees are to be seen: from an aeroplane much farther than from the street
+func far_range() -> float:
+	return clampf(Settings.draw_distance() * 2.0, 2200.0 if _high else 700.0, 2600.0) * (1.6 if _high else 1.0)
+
+func set_high(on: bool) -> void:
+	_high = on
+	for k in far_nodes:
+		(far_nodes[k] as GeometryInstance3D).visibility_range_end = far_range()
+
 func _on_settings() -> void:
-	var dd := Settings.draw_distance()
 	for k in far_nodes.keys():
 		var n: MultiMeshInstance3D = far_nodes[k]
 		n.visibility_range_begin = 0.0
-		n.visibility_range_end = clampf(dd * 2.0, 700.0, 2600.0)
+		n.visibility_range_end = far_range()
 	budget_usec = 2000 if Settings.is_lowend() else 3500
 	_update_vis()
 
@@ -225,7 +235,7 @@ func _gen_props(key: Vector2i) -> Dictionary:
 			_add(lists, "hedge", _xf_face(Vector3(lot.get_center().x + rng.randf_range(-3, 3), gen.height_at(mp.x, mp.y) + 0.15, mp.y), Vector3(0, 0, 1)))
 	# beach furniture
 	var cc := _chunk_center(key)
-	if WorldGen.coast_x(cc.z) - cc.x < 260.0 and cc.z < 2500.0 and cc.z > -2900.0:
+	if absf(cc.x) < WorldGen.HALF and WorldGen.coast_x(cc.z) - cc.x < 260.0 and cc.z < 2500.0 and cc.z > -2900.0:
 		var z0 := key.y * WorldGen.CHUNK
 		var z := z0 + 4.0
 		while z < z0 + WorldGen.CHUNK:
@@ -297,11 +307,12 @@ func _edge_props(e: int, lists: Dictionary, lamps: Array, slots: Array, rng: Ran
 	if ed["bridge"] or not city:
 		return
 	# street trees
-	var tree_d := [WorldGen.D.MIDTOWN, WorldGen.D.SOUTHSIDE, WorldGen.D.SUBURBS, WorldGen.D.HILLS, WorldGen.D.RUSTSIDE, WorldGen.D.DOWNTOWN, WorldGen.D.BUSINESS]
+	var tree_d := [WorldGen.D.MIDTOWN, WorldGen.D.SOUTHSIDE, WorldGen.D.SUBURBS, WorldGen.D.HILLS, WorldGen.D.RUSTSIDE, WorldGen.D.DOWNTOWN, WorldGen.D.BUSINESS,
+		WorldGen.D.AURORA_CITY, WorldGen.D.AURORA_CBD, WorldGen.D.SAPPHIRE_TOWN, WorldGen.D.PALMA_TOWN, WorldGen.D.FUEGO_TOWN]
 	if d in tree_d and (type == WorldGen.RT.AVENUE or d != WorldGen.D.DOWNTOWN):
 		var ts := ra + 7.0
 		var step := 15.0 if d != WorldGen.D.RUSTSIDE else 30.0
-		var palms := mid.x > 1400.0 or d == WorldGen.D.HILLS
+		var palms := mid.x > 1400.0 or d in [WorldGen.D.HILLS, WorldGen.D.PALMA_TOWN]
 		while ts < len - rb - 4.0:
 			for sd2: float in [-1.0, 1.0]:
 				if rng.randf() < 0.85:
@@ -313,7 +324,7 @@ func _edge_props(e: int, lists: Dictionary, lamps: Array, slots: Array, rng: Ran
 		if rng.randf() < 0.6:
 			var hp := a + dir * rng.randf_range(ra, maxf(ra, len - rb)) + right * (w * 0.5 + 0.5) * sd3
 			_add(lists, "hydrant", _xf_face(Vector3(hp.x, y_of.call(hp), hp.z), -right * sd3))
-		if d in [WorldGen.D.DOWNTOWN, WorldGen.D.MIDTOWN, WorldGen.D.BUSINESS, WorldGen.D.SOUTHSIDE] and rng.randf() < 0.7:
+		if d in [WorldGen.D.DOWNTOWN, WorldGen.D.MIDTOWN, WorldGen.D.BUSINESS, WorldGen.D.SOUTHSIDE, WorldGen.D.AURORA_CITY, WorldGen.D.AURORA_CBD, WorldGen.D.SAPPHIRE_TOWN] and rng.randf() < 0.7:
 			var tp2 := a + dir * (ra + 1.0) + right * (w * 0.5 + 1.0) * sd3
 			_add(lists, "trash", _xf_face(Vector3(tp2.x, y_of.call(tp2), tp2.z), -right * sd3))
 			if rng.randf() < 0.5:
@@ -383,6 +394,8 @@ func _near_road(p: Vector2, key: Vector2i) -> bool:
 			return true
 	return false
 
+const NO_FOREST := {WorldGen.D.AURORA_CITY: true, WorldGen.D.AURORA_CBD: true, WorldGen.D.SAPPHIRE_TOWN: true, WorldGen.D.PALMA_TOWN: true, WorldGen.D.FUEGO_TOWN: true}
+
 func _forest(key: Vector2i) -> Array:
 	var out := []
 	var cc := _chunk_center(key)
@@ -399,7 +412,7 @@ func _forest(key: Vector2i) -> Array:
 			var x := x0 + (i + rng.randf()) * spacing
 			var z := z0 + (j + rng.randf()) * spacing
 			var dd := WorldGen.district_at(x, z)
-			if dd in [WorldGen.D.OCEAN, WorldGen.D.RIVER, WorldGen.D.BEACH, WorldGen.D.AIRPORT, WorldGen.D.PORT, WorldGen.D.TOWN, WorldGen.D.ISLE_TOWN]:
+			if dd in [WorldGen.D.OCEAN, WorldGen.D.RIVER, WorldGen.D.BEACH, WorldGen.D.AIRPORT, WorldGen.D.PORT, WorldGen.D.TOWN, WorldGen.D.ISLE_TOWN] or NO_FOREST.has(dd):
 				continue
 			var dens := 0.0
 			var type := "tree"
@@ -424,6 +437,24 @@ func _forest(key: Vector2i) -> Array:
 					dens = 0.09 + 0.06 * nz
 					var pick := rng.randf()
 					type = "cactus" if pick < 0.45 else ("dry_bush" if pick < 0.85 else "rock")
+				WorldGen.D.ISLE_AURORA:
+					dens = 0.16 if nz < 0.1 else 0.5
+				WorldGen.D.ISLE_SAPPHIRE, WorldGen.D.ISLE_PRIVATE:
+					dens = 0.16 + nz * 0.1
+					type = "palm"
+				WorldGen.D.ISLE_PALMA:
+					# the jungle: dense up the hills, palms along the sand
+					var hp := gen.height_at(x, z)
+					dens = 0.25 if hp < 7.0 else 0.8 + nz * 0.2
+					type = "palm" if hp < 9.0 or rng.randf() < 0.55 else "tree"
+				WorldGen.D.ISLE_FUEGO:
+					# green at the foot of the volcano, bare ash above
+					var hf := gen.height_at(x, z)
+					dens = 0.0 if hf > 120.0 else (0.3 + nz * 0.25) * smoothstep(120.0, 50.0, hf)
+					type = "palm" if hf < 9.0 else ("dry_bush" if rng.randf() < 0.3 else "tree")
+				WorldGen.D.ISLE_WILD:
+					dens = 0.8 + nz * 0.2
+					type = "pine" if rng.randf() < 0.8 else "tree"
 				_:
 					dens = 0.0
 			if dens <= 0.0 or rng.randf() > dens:
@@ -436,6 +467,8 @@ func _forest(key: Vector2i) -> Array:
 			if gen.normal_at(x, z).y < 0.72:
 				continue
 			if _near_road(Vector2(x, z), key) or gen.on_plot(x, z):
+				continue
+			if dd >= WorldGen.D.ISLE_AURORA and Isles.cleared(x, z):
 				continue
 			out.append([type, _xf_rand(Vector3(x, h - 0.2, z), rng, 0.8, 1.5)])
 	return out
@@ -456,23 +489,29 @@ func _build_far_forest() -> void:
 		var trees := _forest(k)
 		if trees.is_empty():
 			continue
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		var single := MeshBuilder.new()
-		mm.mesh = PropLib.mesh("far_pine") if WorldGen.district_at(_chunk_center(k).x, _chunk_center(k).z) == WorldGen.D.MOUNTAINS else PropLib.mesh("far_tree")
-		mm.instance_count = trees.size()
-		var c2 := _chunk_center(k)
-		for i in trees.size():
-			var xf: Transform3D = trees[i][1]
-			xf.origin -= c2
-			mm.set_instance_transform(i, xf)
-		var mmi := MultiMeshInstance3D.new()
-		mmi.multimesh = mm
-		mmi.material_override = Mats.get_mat("foliage")
-		mmi.position = c2
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var mmi := far_node(k, trees)
 		root.add_child(mmi)
 		far_nodes[k] = mmi
+
+## the cheap trees of a chunk that are seen from far away
+func far_node(k: Vector2i, trees: Array) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	var c2 := _chunk_center(k)
+	mm.mesh = PropLib.mesh("far_pine") if WorldGen.district_at(c2.x, c2.z) in [WorldGen.D.MOUNTAINS, WorldGen.D.ISLE_WILD] else PropLib.mesh("far_tree")
+	if c2.length() > WorldGen.HALF and trees.filter(func(t: Array) -> bool: return String(t[0]) == "palm").size() * 2 > trees.size():
+		mm.mesh = PropLib.mesh("far_palm")
+	mm.instance_count = trees.size()
+	for i in trees.size():
+		var xf: Transform3D = trees[i][1]
+		xf.origin -= c2
+		mm.set_instance_transform(i, xf)
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = Mats.get_mat("foliage")
+	mmi.position = c2
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mmi
 
 # ------------------------------------------------------------------ load / unload
 func _load(key: Vector2i) -> void:

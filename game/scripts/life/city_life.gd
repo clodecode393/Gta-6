@@ -75,11 +75,11 @@ static func crowd(d: int, h := -1.0, day := -1) -> float:
 	match d:
 		WorldGen.D.BUSINESS, WorldGen.D.PORT, WorldGen.D.RUSTSIDE:
 			return _curve(CROWD_WORK, hh) * (0.55 if free else 1.0)
-		WorldGen.D.DOWNTOWN:
+		WorldGen.D.DOWNTOWN, WorldGen.D.AURORA_CBD:
 			return maxf(_curve(CROWD_WORK, hh), _curve(CROWD_FUN, hh) * 0.8) * (0.85 if free else 1.0)
-		WorldGen.D.SUBURBS, WorldGen.D.HILLS, WorldGen.D.TOWN:
+		WorldGen.D.SUBURBS, WorldGen.D.HILLS, WorldGen.D.TOWN, WorldGen.D.PALMA_TOWN, WorldGen.D.FUEGO_TOWN:
 			return _curve(CROWD_HOME, hh)
-		WorldGen.D.MIDTOWN, WorldGen.D.SOUTHSIDE, WorldGen.D.BEACH, WorldGen.D.ISLE_TOWN:
+		WorldGen.D.MIDTOWN, WorldGen.D.SOUTHSIDE, WorldGen.D.BEACH, WorldGen.D.ISLE_TOWN, WorldGen.D.AURORA_CITY, WorldGen.D.SAPPHIRE_TOWN:
 			return maxf(_curve(CROWD_FUN, hh), _curve(CROWD_WORK, hh) * 0.9)
 	return _curve(CROWD_WORK, hh)
 
@@ -113,7 +113,10 @@ func setup(w: GameWorld) -> void:
 	for p in gen.pois:
 		if String(p["type"]) == "tower":
 			world.traffic.centre = p["pos"]
-	_make_people()
+	_make_people("", PEOPLE, 90210)
+	for s: Dictionary in Isles.LIST:      # (after everybody of San Mirado, whose numbers are in the saves)
+		if not (s["town"] as Array).is_empty():
+			_make_people(String(s["id"]), 14 if String(s["id"]) == "aurora" else 7, hash(String(s["id"])) & 0xffff)
 	for k2 in by_cell:      # (houses torn down for building land; the people were chosen with them, as in older saves)
 		by_cell[k2] = (by_cell[k2] as Array).filter(func(i: int) -> bool: return not gen.buildings[i].has("gone"))
 	events = CityEvents.new()
@@ -130,11 +133,14 @@ func doors(cell_key: Vector2i) -> Array:
 			out.append([d[0], d[1], i])
 	return out
 
-func _make_people() -> void:
+func _make_people(isle: String, most: int, seed_: int) -> void:
 	var r := RandomNumberGenerator.new()
-	r.seed = 90210
+	r.seed = seed_
+	var first := people.size()
 	var jobs := []
 	for p in gen.pois:
+		if String(p.get("isle", "")) != isle:
+			continue
 		var t := String(p["type"])
 		if t == "biz" and String(p.get("biz", "")) in ["gas", ""]:
 			t = "biz"
@@ -146,7 +152,7 @@ func _make_people() -> void:
 	var towers := []
 	for k in by_cell:
 		var c: Dictionary = gen.cells[k]
-		if int(c["district"]) in [WorldGen.D.DOWNTOWN, WorldGen.D.BUSINESS] and not bool(c["sloped"]):
+		if String(c.get("isle", "")) == isle and int(c["district"]) in [WorldGen.D.DOWNTOWN, WorldGen.D.BUSINESS, WorldGen.D.AURORA_CBD] and not bool(c["sloped"]):
 			towers.append(k)
 	for i in range(jobs.size() - 1, 0, -1):
 		var j := r.randi() % (i + 1)
@@ -157,7 +163,7 @@ func _make_people() -> void:
 	var nm := r.randi() % 16
 	var at := 0
 	for i in 160:
-		if people.size() >= PEOPLE:
+		if people.size() - first >= most:
 			break
 		var office := people.size() % 3 == 2 and not towers.is_empty()
 		var type := ""

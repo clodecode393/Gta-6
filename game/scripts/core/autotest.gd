@@ -2682,7 +2682,7 @@ func _shell_test() -> void:
 	clr = pl.global_position.y - w.gen.height_at(pl.global_position.x, pl.global_position.z)
 	_check("shell_rescue_player", clr > -1.0, "clearance %.1f" % clr)
 	# a car fired at the edge of the world at 1000 km/h stays inside
-	var e := WorldGen.HALF - 400.0
+	var e := Isles.LIMIT - 400.0
 	var ps := Vector3(e, 2.0, 100.0)
 	w.teleport(Vector3(e - 30.0, 2.0, 100.0), 0.0)
 	await _secs(1.0)
@@ -2697,8 +2697,8 @@ func _shell_test() -> void:
 		maxx = maxf(maxx, v3.global_position.x)
 		if i % 20 == 0:
 			v3.linear_velocity.x = maxf(v3.linear_velocity.x, 200.0)
-	print("SHELL edge: furthest x %.0f (wall at %.0f), y %.1f" % [maxx, WorldGen.HALF - WorldBuilder.WALL_INSET, v3.global_position.y if is_instance_valid(v3) else 0.0])
-	_check("shell_edge_wall", maxx < WorldGen.HALF - WorldBuilder.WALL_INSET + 1.0 and is_instance_valid(v3) and v3.global_position.y > -60.0, "furthest x %.0f" % maxx)
+	print("SHELL edge: furthest x %.0f (wall at %.0f), y %.1f" % [maxx, Isles.LIMIT - WorldBuilder.WALL_INSET, v3.global_position.y if is_instance_valid(v3) else 0.0])
+	_check("shell_edge_wall", maxx < Isles.LIMIT - WorldBuilder.WALL_INSET + 1.0 and is_instance_valid(v3) and v3.global_position.y > -60.0, "furthest x %.0f" % maxx)
 	if is_instance_valid(v3):
 		v3.queue_free()
 

@@ -566,6 +566,8 @@ func _parked(id: String, cid: int) -> void:
 			ui.toast("Вы уже в паркинге: садитесь за руль прямо здесь.", false)
 		elif is_instance_valid(world.spawner.owned_spawned.get(cid)):
 			ui.toast("Машина уже на улице.", false)
+		elif not world.spawner.road_here(world.map_pos()):
+			ui.toast("Здесь нет дорог: машину не довезти.", false)
 		elif Game.spend(50, "Механик"):
 			world.spawner.deliver_owned(cid, world.map_pos())
 			ui.toast("Машина ждёт на ближайшей дороге"), "$50")
