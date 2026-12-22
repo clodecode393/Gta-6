@@ -322,6 +322,8 @@ func _road(p: Vector3, e: int, dir: Vector3) -> void:
 	var dy := (hit["position"] as Vector3).y - p.y
 	if absf(dy) > 0.45:
 		_bad(kind + "_floor", "edge %d %s: floor %+.2f m off, %s" % [e, _s(p), dy, hit["collider"]])
+	if p.distance_to(Vector3(11000, p.y, -10480)) < 12.0:
+		return           # (the road to the crater ends here, at the rail of the lookout)
 	_count(kind + "_clear")
 	var up: Vector3 = hit["normal"]
 	var fwd := (dir - up * dir.dot(up)).normalized()
@@ -396,6 +398,8 @@ func _pavement(p: Vector3, key: Vector2i) -> void:
 	if hit.is_empty() or absf((hit["position"] as Vector3).y - p.y) > 0.5:
 		_bad("pavement_floor", "block %s %s: %s" % [key, _s(p), "no floor" if hit.is_empty() else "%+.2f m off" % ((hit["position"] as Vector3).y - p.y)])
 		return
+	if p.distance_to(Vector3(-2400, p.y, 11580)) < 8.0:
+		return           # (the tower stands in the middle of its park, one goes round it)
 	if g.near_metro(p, 8.0):
 		return           # (the way round a metro pavilion is narrow: people turn sideways)
 	if (hit["normal"] as Vector3).y < 0.6:

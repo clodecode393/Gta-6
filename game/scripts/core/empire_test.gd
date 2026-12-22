@@ -182,6 +182,7 @@ func _emp_drive() -> void:
 	_check("tyres_dry", float(res["dry_slick"]) < float(res["dry_snow"]) * 0.88, str(res))
 
 func _put_car(id: String, su := {}) -> Vehicle:
+	w.air.set_process(false)          # (the test cars have the runway for themselves)
 	var yaw := atan2(-1.0, 0.0)
 	w.teleport(RUNWAY + Vector3(0, 0, 6), 0.0)
 	await _secs(0.4)

@@ -340,17 +340,22 @@ func _airport(s: Dictionary) -> void:
 		put.call(x3 - 4.0, x3 + 4.0, -37.0, -30.0, 4, false, -0.025)
 	# the helipad
 	var hp := o + Vector3(hw + 26.0, 0.05, 200.0)
-	vcol.col = Color(0.95, 0.85, 0.2)
-	vcol.add_cylinder(hp, hp + Vector3(0, 0.06, 0), 9.0, 9.0, 20)
-	vcol.col = Color(0.95, 0.95, 0.95)
-	for b: Array in [[-3.0, -4.0, -1.8, 4.0], [1.8, -4.0, 3.0, 4.0], [-1.8, -0.6, 1.8, 0.6]]:
-		vcol.add_box(hp + Vector3(b[0], 0.0, b[1]), hp + Vector3(b[2], 0.09, b[3]))
+	var pads := [hp]
+	if id == "":
+		pads.append(Vector3(-2435.0, y + 0.05, 1935.0))       # (and one by the hangar where helicopters are sold)
+	for q: Vector3 in pads:
+		vcol.col = Color(0.95, 0.85, 0.2)
+		vcol.add_cylinder(q, q + Vector3(0, 0.06, 0), 9.0, 9.0, 20)
+		vcol.col = Color(0.95, 0.95, 0.95)
+		for b: Array in [[-3.0, -4.0, -1.8, 4.0], [1.8, -4.0, 3.0, 4.0], [-1.8, -0.6, 1.8, 0.6]]:
+			vcol.add_box(q + Vector3(b[0], 0.0, b[1]), q + Vector3(b[2], 0.09, b[3]))
 	if id == "":
 		# the open ground between the hangars and the terminal
 		put.call(-690.0, -hw - 70.0, 112.0, 225.0, 4, true, -0.03)
 		plane_spawns.append([Vector3(-2475.0, y + 0.5, 1840.0), PI])
 		plane_spawns.append([Vector3(-2100.0, y + 0.5, 1900.0), PI * 0.5])
-		heli_spawns.append([hp + Vector3(0, 0.5, 0), 0.0])
+		for q2: Vector3 in pads:
+			heli_spawns.append([q2 + Vector3(0, 0.5, 0), 0.0])
 
 # ------------------------------------------------------------------ port
 func _port(s: Dictionary) -> void:

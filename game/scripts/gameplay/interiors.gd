@@ -53,7 +53,8 @@ static func _table_set(mb: MeshBuilder, col: StaticCollider, p: Vector3, npcs: A
 
 static func build(type: String, poi: Dictionary) -> Dictionary:
 	_slot += 1
-	var o := ORIGIN + Vector3(_slot * 120.0, 0, 0)
+	# twelve side by side, twelve rows, then the next floor: all of them stay inside Isles.is_room, however many are seen
+	var o := ORIGIN + Vector3((_slot % 12) * 120.0, float((_slot / 144) * 60), float((_slot / 12) % 12) * 80.0)
 	var root := Node3D.new()
 	root.name = "Interior_" + type
 	var mb := MeshBuilder.new()

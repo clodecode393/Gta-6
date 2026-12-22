@@ -163,12 +163,20 @@ func path(id: String, g: int, type: String, home: bool) -> AirPath:
 		_paths[k] = AirPath.home(a, g, type) if home else AirPath.away(a, g, type)
 	return _paths[k]
 
-## missions, contests and lessons that need the runway have it for themselves
+## missions, contests and lessons that need the runway of San Mirado have it for themselves, and where the player stands
+## or drives on a runway nobody lands or takes off
 func closed(id: String) -> bool:
-	if id != "":
-		return false
-	return world.missions.active != null or world.activities.job != "" or world.activities._race_running \
-		or world.player.vehicle != null and world.player.vehicle.kind == "plane" and (ports[""] as AirPort).fr.origin.distance_to(world.player.global_position) < 1500.0
+	return _on_runway(id) or id == "" and _duty()
+
+func _on_runway(id: String) -> bool:
+	var o: AirPort = ports[id]
+	var q := o.inv * world.player.global_position
+	return world.player.train_car == null and absf(q.z - AirPath.RUN_Z) < 60.0 and absf(q.x) < 1250.0 and q.y < 60.0
+
+func _duty() -> bool:
+	var o: AirPort = ports[""]
+	return world.missions.active != null or world.life.fun.busy() or world.activities.job != "" or world.activities._race_running \
+		or world.player.vehicle != null and world.player.vehicle.kind == "plane" and o.fr.origin.distance_to(world.player.global_position) < 1500.0
 
 func _move(delta: float) -> void:
 	var n := Air.now()
@@ -177,7 +185,10 @@ func _move(delta: float) -> void:
 	var check := _hit <= 0.0
 	if check:
 		_hit = 0.1
-	var shut := closed("")
+	var work := _duty()
+	var shut := {}
+	for id: String in ports:
+		shut[id] = closed(id)
 	for k: String in planes:
 		var s: Dictionary = planes[k]
 		var node: Airliner = s["node"]
@@ -193,7 +204,12 @@ func _move(delta: float) -> void:
 		else:
 			q = away.at((n - dep) * 120.0)
 		var docked := int(q["ph"]) == AirPath.DOCKED
-		node.visible = docked or not (shut and String(s["port"]) == "")
+		# (nothing vanishes or appears before one's eyes: what is near already goes on)
+		var hide_: bool = not docked and shut[s["port"]]
+		var duty: bool = String(s["port"]) == "" and work
+		if hide_ != bool(s.get("hid", false)) and (docked or hide_ and duty or n < arr - home.total / 120.0 + 0.05 or (q["xf"] as Transform3D).origin.distance_to(pp) > 900.0):
+			s["hid"] = hide_
+		node.visible = not bool(s.get("hid", false))
 		node.global_transform = q["xf"]
 		s["docked"] = docked
 		s["v"] = q["v"]

@@ -73,12 +73,12 @@ const PLACES := {
 const ATMS := {"aurora": 9, "sapphire": 3, "palma": 2, "fuego": 2}
 ## sights: [island, id, name, place, yaw the visitor looks at it from]
 const SIGHTS := [
-	["aurora", "sight_tower", "Башня «Аврора»", Vector2(-2400, 11580)], ["aurora", "sight_hill", "Смотровая гора", Vector2(-3620, 12350)],
+	["aurora", "sight_tower", "Башня «Аврора»", Vector2(-2400, 11609)], ["aurora", "sight_hill", "Смотровая гора", Vector2(-3620, 12350)],
 	["sapphire", "sight_lagoon", "Лагуна с виллами над водой", Vector2(11690, -1120)], ["sapphire", "sight_marina", "Яхтенная гавань", Vector2(13500, -1520)],
-	["palma", "sight_temple", "Храм Солнца", Vector2(-11240, 440)], ["palma", "sight_falls", "Водопад Санта-Пальма", Vector2(-10700, 830)],
+	["palma", "sight_temple", "Храм Солнца", Vector2(-11240, 456)], ["palma", "sight_falls", "Водопад Санта-Пальма", Vector2(-10700, 830)],
 	["fuego", "sight_crater", "Кратер Фуэго", Vector2(11000, -11300)], ["fuego", "sight_springs", "Горячие источники", Vector2(10560, -10930)],
 	["wild", "sight_village", "Заброшенная деревня", Vector2(-11720, -9800)], ["wild", "sight_radar", "Радарная станция", Vector2(-10950, -10350)],
-	["wild", "sight_wreck", "Ржавый кит", Vector2(-11280, -8890)], ["wild", "sight_strip", "Старый аэродром", Vector2(-10480, -9330)], ["wild", "sight_bunker", "Бункер «Туман»", Vector2(-10180, -10700)],
+	["wild", "sight_wreck", "Ржавый кит", Vector2(-11280, -8890)], ["wild", "sight_strip", "Старый аэродром", Vector2(-10480, -9330)], ["wild", "sight_bunker", "Бункер «Туман»", Vector2(-10180, -10684)],
 ]
 
 static func build(gen: WorldGen, isles: Isles) -> void:
@@ -127,7 +127,7 @@ static func _streets(gen: WorldGen, isles: Isles, s: Dictionary) -> void:
 		for i in range(int(t[0]), int(t[1]) + 1):
 			if i < int(t[1]):
 				gen._add_edge(gen._grid_node(i, j), gen._grid_node(i + 1, j), _kind(j - int(t[2])), tag)
-			if j < int(t[3]):
+			if j < int(t[3]) and not (Isles.AURORA_PARK.has(Vector2i(i, j)) and Isles.AURORA_PARK.has(Vector2i(i - 1, j))):      # (no avenue through the park and its tower)
 				gen._add_edge(gen._grid_node(i, j), gen._grid_node(i, j + 1), _kind(i - int(t[0])), tag)
 	var known := {}
 	for r: Dictionary in isles.paths[id]:

@@ -557,6 +557,7 @@ func _all_cars() -> void:
 	var quickest := ["", 0.0]
 	var n := 0
 	Engine.time_scale = 3.0   # same fixed physics step, three per frame: ~210 models in a third of the time
+	w.air.set_process(false)  # (the cars drive on the runway: no aeroplane takes off over them meanwhile)
 	for id in ids:
 		var spd: Dictionary = VehicleCatalog.spec(id)
 		var v := w.spawner.spawn(id, Vector3(-2500.0, WorldGen.CITY_Y + 0.7, 2160.0), -PI * 0.5, Vehicle.Mode.DRIVEN)
@@ -569,9 +570,16 @@ func _all_cars() -> void:
 		Input.action_press("move_forward")
 		await _secs(2.5)
 		Input.action_release("move_forward")
+		if not is_instance_valid(v):
+			bad.append("%s is gone" % id)
+			continue
 		var vmax := v.linear_velocity.length()
 		Input.action_press("move_back")
 		await _secs(1.2)
+		if not is_instance_valid(v):
+			Input.action_release("move_back")
+			bad.append("%s is gone" % id)
+			continue
 		var after_brake := v.linear_velocity.length()
 		Input.action_release("move_back")
 		var upright := v.global_basis.y.dot(Vector3.UP) > 0.8
@@ -587,6 +595,7 @@ func _all_cars() -> void:
 		v.queue_free()
 		await _secs(0.1)
 	Engine.time_scale = 1.0
+	w.air.set_process(true)
 	print("ALLCARS %d driven, quickest after 2.5 s: %s (%.0f km/h)" % [n, quickest[0], float(quickest[1]) * 3.6])
 	_check("all_cars_drive", bad.is_empty(), "%d cars & bikes accelerate, brake, stay upright %s" % [n, str(bad)])
 

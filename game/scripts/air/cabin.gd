@@ -716,8 +716,8 @@ func aisle_of(id: String) -> Vector3:
 	var bd := 1e9
 	for z: Dictionary in zones:
 		var r: Rect2 = z["r"]
-		if z.has("st") or absf(float(z["y0"]) - s.y) > 0.1:
-			continue
+		if z.has("st") or absf(float(z["y0"]) - s.y) > 0.1 or r.size.y < 2.0 or s.z - 0.35 < r.position.y or s.z - 0.35 > r.end.y:
+			continue          # (only the aisle along the row, not the gap at the curtain)
 		var q := Vector3(clampf(s.x, r.position.x + 0.05, r.end.x - 0.05), s.y, clampf(s.z - 0.35, r.position.y + 0.02, r.end.y - 0.02))
 		if q.distance_to(s) < bd:
 			bd = q.distance_to(s)

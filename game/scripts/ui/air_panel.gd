@@ -240,7 +240,7 @@ func _seat() -> void:
 		v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(v)
-		for l: Label in [_text("%s   $%s" % [tr(Air.CLASS_NAME[c]), Life.fmt(Air.fare(f, c))], 22, Air.CLASS_COLOR[c]), _text(Air.CLASS_TEXT[c], 14, Color(0.85, 0.88, 0.93), true), _text("Свободно мест: %d" % free, 14, DIM)]:
+		for l: Label in [_text("%s   $%s" % [tr(Air.CLASS_NAME[c]), Life.fmt(Air.fare(f, c))], 22, Air.CLASS_COLOR[c] if c != cls else Color.WHITE), _text(Air.CLASS_TEXT[c], 14, Color(0.85, 0.88, 0.93), true), _text("Свободно мест: %d" % free, 14, DIM)]:
 			l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			v.add_child(l)
 		h.add_child(b)

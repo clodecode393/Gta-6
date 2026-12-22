@@ -11,8 +11,8 @@ func _ready() -> void:
 	anchor_right = 1.0
 	offset_left = -500
 	offset_right = -20
-	offset_top = 214
-	offset_bottom = 486
+	offset_top = 262
+	offset_bottom = 526
 
 func _process(delta: float) -> void:
 	_t -= delta

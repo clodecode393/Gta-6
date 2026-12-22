@@ -237,6 +237,13 @@ func _life_phone() -> void:
 		var id := String(a[0])
 		if id in ["snake", "save"]:
 			continue
+		if id == "air":            # (a window of its own instead of a page of the phone)
+			w.hud.close_all()
+			await get_tree().process_frame
+			w.hud.open_phone(id)
+			await _secs(0.2)
+			_check("phone_app_air", w.hud.menu_open() and _phone() == null, "the ticket window")
+			continue
 		var seen := {}
 		var n := 0
 		for round_i in 4:      # (some buttons change or close the page: again until nothing new is found)

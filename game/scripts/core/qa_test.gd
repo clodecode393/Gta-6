@@ -466,7 +466,7 @@ func _economy() -> void:
 	var n_ok := 0
 	for p in w.gen.pois:
 		var t := String(p["type"])
-		if seen.has(t) or not t in ["food", "store", "bar", "club", "clothes", "guns", "dealer", "hotel", "hospital", "police", "bank", "mall", "tower", "airport", "marina", "hangar"]:
+		if seen.has(t) or not t in ["food", "store", "bar", "club", "clothes", "guns", "dealer", "hotel", "hospital", "police", "bank", "mall", "tower", "marina", "hangar"]:
 			continue
 		seen[t] = true
 		w.teleport(p["pos"], 0.0)
@@ -482,6 +482,13 @@ func _economy() -> void:
 		else:
 			print("    interior problem: ", t)
 	_check("all_interiors", n_ok == seen.size(), "%d / %d types" % [n_ok, seen.size()])
+	Interiors._slot += 260          # (a long session: hundreds of rooms seen)
+	var far: Dictionary = _poi("bank").duplicate()
+	far["id"] = "far_room"
+	await ip.enter_interior(far)
+	await _secs(0.4)
+	_check("far_room", ip.inside != null and Isles.is_room(pl.global_position), str(pl.global_position.round()))
+	await ip.leave_interior()
 	# dealer purchase -> owned vehicle outside
 	var dealer: Dictionary = w.gen.poi_by_id.get("dealer_midtown", _poi("dealer"))
 	w.teleport(dealer["pos"], 0.0)
@@ -1266,6 +1273,7 @@ func _fuel() -> void:
 	w.police.reset_all()
 	var bad := []
 	for st in F.stations:
+		w.isle.ensure(st["center"])          # (an island's pumps are there once the island is)
 		if (st["pumps"] as Array).size() < 4 or not (st["poi"] as Dictionary).has("shop"):
 			bad.append(st["poi"]["id"])
 	_check("fuel_all_stations", bad.is_empty() and F.stations.size() >= 8, "%d stations, each with pumps and a kiosk %s" % [F.stations.size(), str(bad)])
