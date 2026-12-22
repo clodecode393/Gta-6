@@ -84,6 +84,8 @@ func _shots() -> void:
 			var kind := String(q["type"]) + String(q.get("biz", "")) + String(q.get("kind", ""))
 			if seen.has(kind) or not q.has("face"):
 				continue
+			if OS.get_environment("KINDS") != "" and not kind in OS.get_environment("KINDS").split(","):
+				continue
 			seen[kind] = true
 			var at: Vector3 = q["pos"]
 			var f: Vector2 = q["face"]
@@ -134,6 +136,15 @@ func _street_views(per: int) -> String:
 	return ";".join(out)
 
 ## does the traffic flow and do people get on everywhere? FLOW=60: so many seconds in each of about 30 places
+func _on_road(p: Vector3) -> bool:
+	for ed: Dictionary in g.edges:
+		var a: Vector3 = g.nodes[ed["a"]]
+		var b: Vector3 = g.nodes[ed["b"]]
+		var c := Geometry2D.get_closest_point_to_segment(Vector2(p.x, p.z), Vector2(a.x, a.z), Vector2(b.x, b.z))
+		if c.distance_to(Vector2(p.x, p.z)) < float(ed["width"]) * 0.5 + 1.5:
+			return true
+	return false
+
 func _flow(secs: float) -> void:
 	w.peds.process_mode = Node.PROCESS_MODE_INHERIT
 	w.traffic.process_mode = Node.PROCESS_MODE_INHERIT
@@ -143,12 +154,33 @@ func _flow(secs: float) -> void:
 		var q: Vector3 = g.nodes[n]
 		if spots.all(func(o: Vector3) -> bool: return Vector2(o.x - q.x, o.z - q.z).length() > 850.0):
 			spots.append(q)
+	if OS.get_environment("FLOWPOI") != "":      # e.g. metro/0/3: the first third of the stations
+		var f := OS.get_environment("FLOWPOI").split("/")
+		if f[0] != "grid":
+			spots = g.pois.filter(func(q: Dictionary) -> bool: return String(q["type"]) == f[0]).map(func(q: Dictionary) -> Vector3: return q["pos"])
+		spots = range(spots.size()).filter(func(i: int) -> bool: return i % int(f[2]) == int(f[1])).map(func(i: int) -> Vector3: return spots[i])
 	var stuck := 0
 	var seen := 0
+	var places := 0
 	for q: Vector3 in spots:
 		Game.time_hours = 8.5 if spots.find(q) % 2 == 0 else 17.5
 		Game.wanted = 0
-		w.teleport(q + Vector3(9, 1, 9), 0.0)
+		if OS.get_environment("FLOWAT") != "" and Vector2(q.x, q.z).distance_to(Vector2(float(OS.get_environment("FLOWAT").get_slice(",", 0)), float(OS.get_environment("FLOWAT").get_slice(",", 1)))) > 500.0:
+			continue
+		# beside the road: a player on it stops the traffic
+		var at := q + Vector3(9, 1, 9)
+		for r in [9.0, 13.0, 18.0, 25.0, 35.0]:
+			var free := false
+			for k in 16:
+				at = q + Vector3(cos(TAU * k / 16.0), 0, sin(TAU * k / 16.0)) * r
+				if not _on_road(at):
+					free = true
+					break
+			if free:
+				break
+		at.y = g.height_at(at.x, at.z) + 1.0
+		places += 1
+		w.teleport(at, 0.0)
 		w.player.velocity = Vector3.ZERO
 		var still := {}
 		var t := 0.0
@@ -174,9 +206,24 @@ func _flow(secs: float) -> void:
 				still[p] = was
 				if float(was[1]) == 45.0:
 					stuck += 1
-					print("FLOW person state %d '%s' stands 45 s at %s, target %s" % [p.state, p.mission_tag, _s(p.global_position), _s(p.target)])
+					var eye: Vector3 = p.global_position + Vector3(0, 0.95 - p.y_off, 0)
+					var walls := []
+					for k in 8:
+						var h := _ray(eye, eye + Vector3(cos(TAU * k / 8.0), 0, sin(TAU * k / 8.0)) * 0.5, Layers.WORLD | Layers.PROP)
+						if not h.is_empty():
+							walls.append("%d° %.2f m %s/%d" % [k * 45, (h["position"] as Vector3).distance_to(eye), (h["collider"] as Node).name, int(h["shape"])])
+					print("     at %s to %s, walls %s, rect %s, cell %s" % [p.global_position, p.target, walls, p.rect, p.cell.get("key")])
+					for e in g.metro:
+						var rel: Vector3 = p.global_position - (e["center"] as Vector3)
+						if rel.length() < 12.0:
+							var dd := Vector3(e["dir"].x, 0, e["dir"].y)
+							var nn := Vector3(-e["dir"].y, 0, e["dir"].x) * float(e["side"])
+							var tg: Vector3 = p.target - (e["center"] as Vector3)
+							print("     metro %s: along %.1f across %.1f, target along %.1f across %.1f, detour %s, route %d" % [e["name"], rel.dot(dd), rel.dot(nn), tg.dot(dd), tg.dot(nn), _s(p._detour), p.route.size()])
+					print("FLOW person state %d '%s' stands 45 s at %s, target %s, player %.1f m, light %s, held %.1f, detour %s, metas %s" % [p.state, p.mission_tag, _s(p.global_position), _s(p.target),
+							p.global_position.distance_to(w.player.global_position), p._light, p._held, _s(p._detour), p.get_meta_list()])
 		seen += w.traffic.cars.size() + w.peds.peds.size()
-	print("FLOW %d places, %d cars and people at the end, %d stuck" % [spots.size(), seen, stuck])
+	print("FLOW %d places, %d cars and people at the end, %d stuck" % [places, seen, stuck])
 	print("==== %d passed, %d failed ====" % [1 if stuck == 0 else 0, 0 if stuck == 0 else 1])
 	get_tree().quit()
 

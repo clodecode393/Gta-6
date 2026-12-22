@@ -223,10 +223,32 @@ func _process(delta: float) -> void:
 					np.target = np.walk_point(np.t)
 				else:
 					np.target = door + Vector3(d.x, 0, d.y) * randf_range(12.0, 25.0)
+				_way_out(np, e)
 				np.door = door
 				np.state = Ped.S.GOTO
+				np.set_meta("from_door", true)
 				np.play("walk", np.speed / 1.3)
 				world.set_meta("metro_out", int(world.get_meta("metro_out", 0)) + 1)
+
+## from the open end of the stairwell to `target`: round it on the side of the block. Straight on, somebody
+## going back past the entrance went down into the opening and stood at its rear railing for good.
+func _way_out(p: Ped, e: Dictionary) -> void:
+	var c: Vector3 = e["center"]
+	var d2: Vector2 = e["dir"]
+	var d := Vector3(d2.x, 0, d2.y)
+	var n := Vector3(-d2.y, 0, d2.x) * float(e["side"])      # from the road towards the block
+	var goal := p.target
+	var along := (goal - c).dot(d)
+	if along > HOLE_ALONG + 0.4:
+		return
+	var way := [c + d * (HOLE_ALONG + 1.5) + n * 2.3]
+	if along < -HOLE_ALONG:
+		way.append(c - d * (HOLE_ALONG + 1.5) + n * 2.3)
+	p.target = way[0]
+	p.route = []
+	for i in range(1, way.size()):
+		p.route.append([way[i], -1, 0])
+	p.route.append([goal, -1, 0])
 
 # ------------------------------------------------------------------ inside: the hall and the car
 ## the underground station (built far away like every interior): platform, track, trains coming and

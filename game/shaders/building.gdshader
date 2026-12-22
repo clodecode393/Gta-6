@@ -25,6 +25,15 @@ void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
+// share of the pixel covered by stripes of width w (period 1) starting at whole numbers: thin joints fade into
+// their average with the distance instead of turning into moire
+float stripes(float x, float w, float fw) {
+	fw = max(fw, 0.0005);
+	float a = x - fw * 0.5;
+	float b = x + fw * 0.5;
+	return clamp(((floor(b) - floor(a)) * w + min(fract(b), w) - min(fract(a), w)) / fw, 0.0, 1.0);
+}
+
 // returns window mask (aa-filtered) for a grid cell layout
 float win_mask(vec2 uv, vec2 cell, vec2 lo, vec2 hi, out vec2 id) {
 	vec2 c = uv / cell;
@@ -44,6 +53,7 @@ void fragment() {
 	int style = int(UV2.y + 0.5);
 	vec3 tint = COLOR.rgb;
 	vec2 uv = UV;
+	vec2 px = fwidth(uv);      // metres of the wall in one pixel
 	bool roof = wnormal.y > 0.5;
 	bool cheap = gfx_quality < 0.5;
 	vec4 nz = cheap ? vec4(0.5) : texture(noise_tex, wpos.xz * 0.013 + wpos.y * 0.01);
@@ -57,7 +67,8 @@ void fragment() {
 		if (style == 3 || style == 7) {
 			// clay tiles
 			vec2 t = wpos.xz * vec2(3.0, 2.0);
-			float row = step(0.85, fract(t.y)) + step(0.9, fract(t.x + floor(t.y) * 0.5));
+			vec2 ft = fwidth(wpos.xz) * vec2(3.0, 2.0);
+			float row = stripes(t.y + 0.15, 0.15, ft.y) + stripes(t.x + floor(t.y) * 0.5 + 0.1, 0.1, ft.x);
 			roofc *= 0.85 + 0.15 * nz.b - row * 0.2;
 		} else {
 			roofc *= 0.8 + 0.3 * nz.g + 0.1 * nz.b;
@@ -83,13 +94,16 @@ void fragment() {
 			if (style == 9) {
 				vec2 b = uv * vec2(4.0, 13.0);
 				b.x += step(1.0, mod(floor(b.y), 2.0)) * 0.5;
-				vec2 fb = fract(b);
-				float mortar = max(step(fb.x, 0.06), step(fb.y, 0.1));
-				wall = mix(tint * (0.8 + 0.3 * hash12(floor(b))), vec3(0.7, 0.68, 0.62), mortar * 0.8);
+				vec2 fb = px * vec2(4.0, 13.0);
+				float jx = stripes(b.x, 0.06, fb.x);
+				float jy = stripes(b.y, 0.1, fb.y);
+				float mortar = jx + jy - jx * jy;
+				float one = mix(hash12(floor(b)), 0.5, smoothstep(0.4, 1.2, max(fb.x, fb.y)));
+				wall = mix(tint * (0.8 + 0.3 * one), vec3(0.7, 0.68, 0.62), mortar * 0.8);
 			}
 			if (!cheap) { vec2 idf; frame = (1.0 - m) * win_mask(uv, vec2(3.2, 3.3), vec2(0.25, 0.27), vec2(0.75, 0.85), idf); }
 		} else if (style == 3) { // house siding
-			float sid = step(0.88, fract(uv.y * 4.0));
+			float sid = stripes(uv.y * 4.0 + 0.12, 0.12, px.y * 4.0);
 			wall = tint * (0.95 - sid * 0.12);
 			m = win_mask(uv, vec2(4.2, 3.2), vec2(0.35, 0.28), vec2(0.65, 0.75), id);
 			if (!cheap) { vec2 idf2; frame = (1.0 - m) * win_mask(uv, vec2(4.2, 3.2), vec2(0.32, 0.25), vec2(0.68, 0.78), idf2); }
@@ -101,7 +115,7 @@ void fragment() {
 				m = win_mask(uv - vec2(0.0, 4.2), vec2(3.0, 3.3), vec2(0.25, 0.3), vec2(0.75, 0.8), id);
 			}
 		} else if (style == 5) { // warehouse corrugated
-			float rib = 0.5 + 0.5 * sin(uv.x * 12.566);
+			float rib = 0.5 + 0.5 * sin(uv.x * 12.566) * (1.0 - smoothstep(0.2, 0.5, px.x * 2.0));
 			wall = tint * (0.8 + 0.2 * rib);
 			m = 0.0;
 			if (uv.y > 0.0 && uv.y < 5.0) {
@@ -113,7 +127,7 @@ void fragment() {
 			m = 0.0;
 		}
 		// floor slab lines
-		float slab = (style <= 2) ? step(0.94, fract(uv.y / 3.6)) * 0.15 : 0.0;
+		float slab = (style <= 2) ? stripes(uv.y / 3.6 + 0.06, 0.06, px.y / 3.6) * 0.15 : 0.0;
 		wall *= 1.0 - slab;
 		wall = mix(wall, vec3(0.9), frame * 0.8);
 		float lit = step(1.0 - lit_chance, hash12(id + vec2(seed * 31.0, seed * 17.0)));
@@ -122,7 +136,7 @@ void fragment() {
 		albedo = mix(wall, glass, m);
 		rough = mix(rough, 0.08, m);
 		metal = mix(metal, 0.65, m * step(0.5, 1.0 - lowend));
-		float farfade = clamp(1.0 - length(fwidth(uv)) * 0.6, 0.35, 1.0);
+		float farfade = clamp(1.0 - length(px) * 0.6, 0.35, 1.0);
 		emit = lightc * lit * m * night_factor * 1.0 * farfade;
 		// ambient occlusion where the wall meets the ground + slightly brighter upper floors (sky light)
 		albedo *= mix(0.58, 1.0, smoothstep(0.0, 2.8, uv.y)) * (0.95 + 0.07 * smoothstep(3.0, 45.0, uv.y));

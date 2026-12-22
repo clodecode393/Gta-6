@@ -178,6 +178,7 @@ func near_corner() -> int:
 
 var _detour := Vector3.INF   # corner of a building being walked around on the way to the move_to goal
 var _detour_t := 0.0
+var _detour_r := 0.9              # how near to the corner is near enough
 var _detour_goal := Vector3.INF
 
 func move_to(p: Vector3, spd: float, dt: float) -> bool:
@@ -187,7 +188,7 @@ func move_to(p: Vector3, spd: float, dt: float) -> bool:
 	if _detour != Vector3.INF:
 		_detour_t -= dt
 		var dd := Vector2(_detour.x - global_position.x, _detour.z - global_position.z).length()
-		if _detour_t <= 0.0 or dd < 0.9:
+		if _detour_t <= 0.0 or dd < _detour_r:
 			_detour = Vector3.INF
 		else:
 			goal = _detour
@@ -259,10 +260,11 @@ func _clear_dir(dirn: Vector3, step: float, final_goal := Vector3.INF) -> Vector
 		if corner != Vector3.INF:
 			_detour = corner
 			_detour_goal = final_goal
-			_detour_t = 12.0
+			_detour_t = 12.0 if _detour_r > 0.5 else 5.0
 			var to_c := corner - global_position
 			to_c.y = 0.0
 			if to_c.length() > 0.3:
+				reach = minf(reach, to_c.length())
 				_wall_q.to = from + to_c.normalized() * reach
 				if space.intersect_ray(_wall_q).is_empty():
 					return to_c.normalized()
@@ -288,9 +290,10 @@ func _box_corner(hit: Dictionary, goal: Vector3) -> Vector3:
 	if PhysicsServer3D.shape_get_type(shape) != PhysicsServer3D.SHAPE_BOX:
 		return Vector3.INF
 	var he: Vector3 = PhysicsServer3D.shape_get_data(shape)
-	if he.x < 2.5 and he.z < 2.5:
-		return Vector3.INF   # a prop (bus stop, bench, kiosk...): sliding past it is enough; corners only for buildings
 	var bx: Transform3D = PhysicsServer3D.body_get_state(rid, PhysicsServer3D.BODY_STATE_TRANSFORM) as Transform3D * PhysicsServer3D.body_get_shape_transform(rid, si)
+	if he.x < 2.5 and he.z < 2.5:
+		return _prop_corner(bx, he, goal)
+	_detour_r = 0.9
 	var best := Vector3.INF
 	var best_len := INF
 	for sx: float in [-1.0, 1.0]:
@@ -304,6 +307,32 @@ func _box_corner(hit: Dictionary, goal: Vector3) -> Vector3:
 			if l < best_len:
 				best_len = l
 				best = c
+	return best
+
+## the same for a small thing (bench, kiosk, bus stop): a corner that can be seen from here. Only sliding along it,
+## somebody who came out of a door right behind a bench stepped to and fro in front of it for good.
+func _prop_corner(bx: Transform3D, he: Vector3, goal: Vector3) -> Vector3:
+	var gl := bx.affine_inverse() * goal
+	if absf(gl.x) < he.x + 0.4 and absf(gl.z) < he.z + 0.4:
+		return Vector3.INF           # he is going to this very thing
+	var space := get_world_3d().direct_space_state
+	var best := Vector3.INF
+	var best_len := INF
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			var c := bx * Vector3(sx * (he.x + 0.5), 0.0, sz * (he.z + 0.5))
+			c.y = global_position.y
+			var here := Vector2(c.x - global_position.x, c.z - global_position.z).length()
+			if here < 0.35:
+				continue
+			var l := here + Vector2(goal.x - c.x, goal.z - c.z).length()
+			if l >= best_len:
+				continue
+			_wall_q.to = Vector3(c.x, _wall_q.from.y, c.z)
+			if space.intersect_ray(_wall_q).is_empty():
+				best_len = l
+				best = c
+	_detour_r = 0.3
 	return best
 
 func _face(d: Vector3, smooth := 0.0) -> void:
