@@ -408,6 +408,16 @@ static func library() -> AnimationLibrary:
 		return _rest({"hips_pos": Vector3(0, 0.95 - 0.3 * q, 0), "thigh_r": Vector3(72 * q, 0, 8), "thigh_l": Vector3(72 * q, 0, -8), "shin_r": Vector3(-105 * q, 0, 0), "shin_l": Vector3(-105 * q, 0, 0),
 			"foot_r": Vector3(28 * q, 0, 0), "foot_l": Vector3(28 * q, 0, 0), "spine": Vector3(-14 * q, 0, 0), "upperarm_r": Vector3(8, 0, 120 + 45 * (1.0 - q)), "upperarm_l": Vector3(8, 0, -120 - 45 * (1.0 - q)),
 			"forearm_r": Vector3(70 * q, 0, 0), "forearm_l": Vector3(70 * q, 0, 0)})))
+	# at a car on the line or at a bench: both hands in front, bending a little
+	L.add_animation("work", _anim(1.6, true, 12, func(t: float) -> Dictionary:
+		var w := sin(TAU * t)
+		var w2 := sin(TAU * t * 2.0)
+		return _rest({"spine": Vector3(-16 + 3 * w, 6 * w, 0), "head": Vector3(-14, 0, 0), "upperarm_r": Vector3(58 + 9 * w2, 0, 6), "forearm_r": Vector3(38 - 14 * w2, 0, 0),
+			"upperarm_l": Vector3(52 - 7 * w2, 0, -6), "forearm_l": Vector3(46 + 10 * w, 0, 0), "thigh_r": Vector3(6, 0, 5), "thigh_l": Vector3(-4, 0, -5)})))
+	# wiping the floor with a mop
+	L.add_animation("mop", _anim(1.8, true, 12, func(t: float) -> Dictionary:
+		var w := sin(TAU * t)
+		return _rest({"spine": Vector3(-14, 14 * w, 0), "upperarm_r": Vector3(40 + 12 * w, 0, 4), "forearm_r": Vector3(45, 0, 0), "upperarm_l": Vector3(30 + 14 * w, 0, -4), "forearm_l": Vector3(55, 0, 0), "head": Vector3(-16, 8 * w, 0)})))
 	L.add_animation("punch", _anim(0.45, false, 9, func(t: float) -> Dictionary:
 		var e := sin(clampf(t / 0.35, 0.0, 1.0) * PI)
 		return _rest({"upperarm_r": Vector3(20 + 65 * e, 0, 10 - 8 * e), "forearm_r": Vector3(100 - 90 * e, 0, 0), "upperarm_l": Vector3(50, 0, -15),

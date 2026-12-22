@@ -534,7 +534,7 @@ func _build_nodes() -> void:
 		wm.visibility_range_end = 75.0 if kind != "plane" else 300.0
 		wn.add_child(wm)
 		add_child(wn)
-		wn.position = Vector3(p.x, wr, p.z)
+		wn.position = Vector3(float(wd.get("vx", p.x)), wr, p.z)
 		wheel_nodes.append(wn)
 	if data.has("salon"):
 		CustomCar.decorate(body_mi, spec, data)
@@ -817,7 +817,7 @@ func _drive_car(delta: float) -> void:
 		w["slip"] = clampf(slip + absf(v_lat) * 0.08, 0.0, 2.0)
 		apply_force(wf * tot.x + ws * tot.y, offset)
 		# visual wheel
-		wn.position = Vector3((w["mount"] as Vector3).x, (w["mount"] as Vector3).y - (1.0 - comp) * rest_len, (w["mount"] as Vector3).z)
+		wn.position = Vector3(float(w.get("vx", (w["mount"] as Vector3).x)), (w["mount"] as Vector3).y - (1.0 - comp) * rest_len, (w["mount"] as Vector3).z)
 		w["spin"] = float(w["spin"]) + v_long / r * delta
 		wn.basis = Basis(Vector3.UP, -steer_a) * Basis(Vector3.RIGHT, -float(w["spin"]))
 	# stability assist (cars on the ground, not with the handbrake): turn as the wheels steer, no tighter

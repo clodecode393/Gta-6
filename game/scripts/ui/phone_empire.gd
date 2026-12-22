@@ -1,10 +1,11 @@
 class_name PhoneEmpire
 extends RefCounted
-## The app «Автоимперия»: the player's own car make in the phone. Brand, models, drafts, prototypes; the dealerships,
-## the factory and the underground parkings add their own pages.
+## The app «Автоимперия»: the player's own car make in the phone. Brand, models, drafts, prototypes; the pages about
+## land, dealerships, the works and the underground car parks are in PhoneSites.
 
 var ui: PhoneUI
 var world: GameWorld
+var sites: PhoneSites
 
 static var _me: PhoneEmpire
 
@@ -12,7 +13,13 @@ static func open(u: PhoneUI, w: GameWorld) -> void:
 	_me = PhoneEmpire.new()
 	_me.ui = u
 	_me.world = w
+	_me.sites = PhoneSites.new(u, w)
 	u.push("Автоимперия", _me._home)
+
+## straight to one building: "site_<plot>"
+static func open_page(arg: String) -> void:
+	if _me != null and arg.begins_with("site_"):
+		_me.sites.open_site(arg.substr(5))
 
 func _studio(id := "", page := "") -> void:
 	var w := world
@@ -23,6 +30,7 @@ func _home() -> void:
 		ui.info("Своя автомобильная марка: имя, логотип и машины, которые вы придумаете сами. Регистрация стоит $%s." % Life.fmt(AutoBrand.BRAND_FEE))
 		ui.button("Придумать марку", func() -> void: _studio("", "brand"))
 		ui.button("Просто посмотреть конструктор", func() -> void: _studio("", "body"), PhoneApps.DARK)
+		sites.home_part()
 		return
 	var b := AutoBrand.brand()
 	var lv := BrandLogo.new()
@@ -37,6 +45,7 @@ func _home() -> void:
 	ui.info("Продано машин: %d • выручка %s • расходы %s" % [int(st["sold"]), PhoneApps.m(int(st["income"])), PhoneApps.m(int(st["spent"]))], 16)
 	ui.button("Новая модель", func() -> void: _studio())
 	ui.button("Изменить марку и логотип", func() -> void: _studio("", "brand"), PhoneApps.DARK)
+	sites.home_part()
 	ui.section("Модели")
 	if AutoBrand.models().is_empty():
 		ui.info("Пока ни одной. Нарисуйте первую в конструкторе.")

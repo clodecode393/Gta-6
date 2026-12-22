@@ -2126,6 +2126,8 @@ func _occlusion_scan() -> void:
 func _near_boxes(key: Vector2i, from: Vector3, to: Vector3) -> Dictionary:
 	var out := {"inside": false, "near": 999.0, "hit": []}
 	for b in w.gen.buildings:
+		if b.has("gone"):
+			continue
 		var br: Rect2 = b["rect"]
 		if not br.grow(40.0).has_point(Vector2(from.x, from.z)):
 			continue

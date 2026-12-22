@@ -378,7 +378,7 @@ static func show_car(parent: Node3D, rec: Dictionary, p: Vector3, yaw: float) ->
 	for wdef in dm.get("wheels", []):
 		var wm := MeshInstance3D.new()
 		wm.mesh = dm["wheel"]
-		wm.position = Vector3((wdef["pos"] as Vector3).x, float(wdef["r"]), (wdef["pos"] as Vector3).z)
+		wm.position = Vector3(float(wdef.get("vx", (wdef["pos"] as Vector3).x)), float(wdef["r"]), (wdef["pos"] as Vector3).z)
 		mi.add_child(wm)
 
 # ------------------------------------------------------------------ office

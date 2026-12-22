@@ -352,8 +352,9 @@ static func _car(s: Dictionary) -> Dictionary:
 	_part(paint, 1)
 	paint.add_box(Vector3(-W * 0.5 - 0.02, clearance, -L * 0.5 - 0.06), Vector3(W * 0.5 + 0.02, clearance + 0.16, -L * 0.5 + 0.25))
 	paint.add_box(Vector3(-W * 0.5 - 0.02, clearance, L * 0.5 - 0.25), Vector3(W * 0.5 + 0.02, clearance + 0.16, L * 0.5 + 0.06))
-	paint.add_box(Vector3(-W * 0.5 - 0.03, clearance + 0.02, -L * 0.3), Vector3(-W * 0.5 + 0.01, clearance + 0.12, L * 0.3))
-	paint.add_box(Vector3(W * 0.5 - 0.01, clearance + 0.02, -L * 0.3), Vector3(W * 0.5 + 0.03, clearance + 0.12, L * 0.3))
+	var sill := minf(L * 0.3, L * (0.62 if style not in ["bus", "truck"] else 0.66) * 0.5 - wr * 1.16)      # (up to the wheels)
+	paint.add_box(Vector3(-W * 0.5 - 0.03, clearance + 0.02, -sill), Vector3(-W * 0.5 + 0.01, clearance + 0.12, sill))
+	paint.add_box(Vector3(W * 0.5 - 0.01, clearance + 0.02, -sill), Vector3(W * 0.5 + 0.03, clearance + 0.12, sill))
 	# grille
 	if not real:
 		paint.add_box(Vector3(-W * 0.25, clearance + 0.18, -L * 0.5 - 0.02), Vector3(W * 0.25, clearance + 0.32, -L * 0.5 + 0.05))
@@ -361,7 +362,7 @@ static func _car(s: Dictionary) -> Dictionary:
 	_part(paint, 0)
 	for sd: float in [-1.0, 1.0]:
 		paint.add_box(Vector3(sd * (cw * 0.5) - 0.06 + sd * 0.1, belt + 0.05, -L * 0.18), Vector3(sd * (cw * 0.5) + 0.06 + sd * 0.1, belt + 0.16, -L * 0.18 + 0.1))
-	# wheel arches (dark) to hide the wheel tops
+	# wheel arches: a dark opening in the side, the wheel stands in it a finger's breadth proud of the body
 	_part(paint, 1)
 	var wb := L * (0.62 if style not in ["bus", "truck"] else 0.66)
 	var wx := W * 0.5 - wr * 0.55
@@ -369,8 +370,21 @@ static func _car(s: Dictionary) -> Dictionary:
 	if style == "truck" or style == "bus":
 		axles = [-wb * 0.5, wb * 0.35, wb * 0.5]
 	for az in axles:
+		if _top_at(pr["lower"], -float(az)) < wr * 2.22:
+			# a low nose or tail: the wing bulges over the wheel
+			_part(paint, 0)
+			for sd5: float in [-1.0, 1.0]:
+				var arc := PackedVector2Array()
+				for k5 in 11:
+					var a5 := lerpf(0.3, PI - 0.3, k5 / 10.0)
+					arc.append(Vector2(-float(az) + cos(a5) * wr * 1.2, wr + sin(a5) * wr * 1.2))
+				var from := paint.vcount()
+				_extrude(paint, arc, wr * 0.95, 0.0)
+				for vi in range(from, paint.verts.size()):
+					paint.verts[vi] += Vector3(sd5 * (W * 0.5 - wr * 0.475), 0, 0)
+			_part(paint, 1)
 		for sd2: float in [-1.0, 1.0]:
-			paint.add_box(Vector3(sd2 * (W * 0.5) - 0.02 * sd2 - (0.04 if sd2 < 0 else 0.0), wr * 1.75, az - wr * 1.05), Vector3(sd2 * (W * 0.5) + (0.04 if sd2 > 0 else 0.0), wr * 1.9, az + wr * 1.05))
+			_arch(paint, sd2 * (W * 0.5 + 0.008), wr, az, wr * 1.15, clearance)
 	# lights: head (front = -Z), tail, indicators, reverse
 	var fz := -L * 0.5 - 0.03
 	var rz := L * 0.5 + 0.03
@@ -409,11 +423,31 @@ static func _car(s: Dictionary) -> Dictionary:
 		var az2: float = axles[i]
 		for sd4: float in [-1.0, 1.0]:
 			wheels.append({"pos": Vector3(sd4 * wx, wr + 0.12, az2), "steer": i == 0, "drive": (s["drive"] == "awd") or (s["drive"] == "fwd" and i == 0) or (s["drive"] == "rwd" and i > 0),
-				"r": wr})
+				"r": wr, "vx": sd4 * (W * 0.5 - wr * 0.375 + 0.025)})
 	var res := {"body": mesh, "wheel": _wheel_mesh(wr, wr * 0.75), "wheels": wheels, "seat": Vector3(-W * 0.22, clearance + 0.1, -L * 0.05 + (0.0 if style not in ["bus", "truck"] else -L * 0.35)),
 		"exit": Vector3(-W * 0.5 - 0.9, 0.3, -L * 0.05), "size": Vector3(W, H - clearance, L), "center_y": clearance + (H - clearance) * 0.5,
 		"lod": _lod_mesh(s, pr, clearance, axles, wr), "head_y": ly}
 	return res
+
+## how high the lower body is at a place along the car (x forward)
+static func _top_at(p: PackedVector2Array, x: float) -> float:
+	var y := 0.0
+	for i in p.size():
+		var a := p[i]
+		var b := p[(i + 1) % p.size()]
+		if (a.x - x) * (b.x - x) <= 0.0 and absf(a.x - b.x) > 0.001:
+			y = maxf(y, lerpf(a.y, b.y, (x - a.x) / (b.x - a.x)))
+	return y
+
+## the half round opening for a wheel, flat on the side of the body, never below its lower edge
+static func _arch(mb: MeshBuilder, x: float, y: float, z: float, r: float, low: float) -> void:
+	var a0 := asin(clampf((low - y) / r, -0.9, 0.9))
+	var n := Vector3(signf(x), 0, 0)
+	const SEGS := 12
+	for k in SEGS:
+		var a := lerpf(a0, PI - a0, float(k) / SEGS)
+		var b := lerpf(a0, PI - a0, float(k + 1) / SEGS)
+		mb.add_tri(Vector3(x, low, z), Vector3(x, y + sin(a) * r, z + cos(a) * r), Vector3(x, y + sin(b) * r, z + cos(b) * r), n)
 
 static func _lod_mesh(s: Dictionary, pr: Dictionary, clearance: float, axles: Array, wr: float) -> ArrayMesh:
 	## low-detail: the real silhouette (body + greenhouse profiles) + static wheel boxes, single surface
@@ -480,19 +514,26 @@ static func _wheel_mesh(r: float, w: float) -> ArrayMesh:
 	var key := "wheel_%.2f_%.2f" % [r, w]
 	if _cache.has(key):
 		return _cache[key]
-	# ~70 triangles (was 280): 10-sided tyre, rim discs, 3 spokes on each face
+	# ~130 triangles: 14-sided tyre with its side walls, a bright rim, dark behind five spokes
 	var mb := MeshBuilder.new()
 	_part(mb, 3)
-	mb.add_cylinder(Vector3(-w * 0.5, 0, 0), Vector3(w * 0.5, 0, 0), r, r, 10, false)
+	mb.add_cylinder(Vector3(-w * 0.5, 0, 0), Vector3(w * 0.5, 0, 0), r, r, 14, true)
+	for sd: float in [1.0, -1.0]:
+		for q in [[4, 0.68, 0.006], [1, 0.58, 0.009], [4, 0.14, 0.018]]:
+			_part(mb, q[0])
+			for k0 in 12:
+				var a0 := TAU * k0 / 12.0
+				var a1 := TAU * (k0 + 1) / 12.0
+				var x0 := sd * (w * 0.5 + float(q[2]))
+				var r0 := r * float(q[1])
+				mb.add_tri(Vector3(x0, 0, 0), Vector3(x0, cos(a0) * r0, sin(a0) * r0), Vector3(x0, cos(a1) * r0, sin(a1) * r0), Vector3(sd, 0, 0))
 	_part(mb, 4)
-	mb.add_cylinder(Vector3(w * 0.5, 0, 0), Vector3(w * 0.5 + 0.01, 0, 0), r * 0.62, r * 0.62, 8, true)
-	mb.add_cylinder(Vector3(-w * 0.5 - 0.01, 0, 0), Vector3(-w * 0.5, 0, 0), r * 0.62, r * 0.62, 8, true)
-	for k in 3:
-		var a := TAU * k / 3.0
+	for k in 5:
+		var a := TAU * k / 5.0
 		for sx: float in [1.0, -1.0]:
 			var x := sx * (w * 0.5 + 0.015)
-			var dir := Vector3(0, cos(a), sin(a)) * r * 0.58
-			var side := Vector3(0, -sin(a), cos(a)) * 0.03
+			var dir := Vector3(0, cos(a), sin(a)) * r * 0.6
+			var side := Vector3(0, -sin(a), cos(a)) * r * 0.09
 			mb.add_quad(Vector3(x, 0, 0) - side, Vector3(x, 0, 0) + side, Vector3(x, 0, 0) + dir + side, Vector3(x, 0, 0) + dir - side, Vector3(sx, 0, 0))
 	var m := mb.commit(null, paint_mat())
 	_cache[key] = m

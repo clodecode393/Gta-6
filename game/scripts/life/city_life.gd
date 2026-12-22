@@ -114,6 +114,8 @@ func setup(w: GameWorld) -> void:
 		if String(p["type"]) == "tower":
 			world.traffic.centre = p["pos"]
 	_make_people()
+	for k2 in by_cell:      # (houses torn down for building land; the people were chosen with them, as in older saves)
+		by_cell[k2] = (by_cell[k2] as Array).filter(func(i: int) -> bool: return not gen.buildings[i].has("gone"))
 	events = CityEvents.new()
 	events.name = "CityEvents"
 	add_child(events)

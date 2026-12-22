@@ -300,7 +300,7 @@ func _house_door(near: Vector3, min_d: float, max_d: float) -> Vector3:
 	var gen := world.gen
 	for k in 60:
 		var b: Dictionary = gen.buildings[_rng.randi() % gen.buildings.size()]
-		if not int(b["style"]) in [WorldGen.BS.HOUSE, WorldGen.BS.APARTMENT, WorldGen.BS.BRICK]:
+		if b.has("gone") or not int(b["style"]) in [WorldGen.BS.HOUSE, WorldGen.BS.APARTMENT, WorldGen.BS.BRICK]:
 			continue
 		var r: Rect2 = b["rect"]
 		var f: Vector2 = b.get("face", Vector2(0, -1))

@@ -79,6 +79,8 @@ func skip_hours(hours: float) -> void:
 		_life_h += step
 		if _life_h >= 0.5:
 			Business.tick(_life_h)
+			Factory.tick(_life_h)
+			Dealers.tick(_life_h)
 			CarMarket.tick_ads(_life_h)
 			_life_h = 0.0
 	time_changed.emit(time_hours)
@@ -88,6 +90,9 @@ var _life_h := 0.0
 ## midnight: businesses settle the day, rent comes in and goes out, the bank takes loan payments
 func _new_day() -> void:
 	Business.daily()
+	Factory.daily()
+	Dealers.daily()
+	Parking.daily()
 	Estate.daily()
 	Law.daily()
 	Bank.daily()
@@ -203,6 +208,7 @@ func net_worth() -> int:
 	for p in owned_properties:
 		var pid := String(p)
 		t += Business.sale_price(pid) if Business.is_business(pid) else Estate.value(pid)
+	t += Land.total_value()
 	return t
 
 ## regular income a day: businesses, rent and the average wage so far
@@ -210,7 +216,7 @@ func daily_income_estimate() -> int:
 	var wages := 0
 	for j in job_stats.values():
 		wages += int(j.get("earned", 0))
-	return Business.total_estimate() + Estate.rent_income() - Estate.lease_total() + wages / maxi(day, 1)
+	return Business.total_estimate() + Land.income_estimate() + Estate.rent_income() - Estate.lease_total() + wages / maxi(day, 1)
 
 # ----------------------------------------------------------- wanted/health
 func set_wanted(level: int) -> void:

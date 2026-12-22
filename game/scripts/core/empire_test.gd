@@ -2,7 +2,7 @@ extends "res://scripts/core/life_test.gd"
 ## Tests of the big updates (own cars, dealerships, factory, parking, racing, islands, air travel, own companies),
 ## by groups that can run side by side: --autotest=emp_design | emp_drive | … | emp_all; emp_shots takes pictures
 
-const EMP := ["emp_design", "emp_drive", "emp_studio", "emp_lang"]
+const EMP := ["emp_design", "emp_drive", "emp_studio", "emp_lang", "emp_land", "emp_dealer", "emp_shop", "emp_factory", "emp_park"]
 const RUNWAY := Vector3(-2850, WorldGen.CITY_Y + 0.7, 2160)
 
 func _ready() -> void:
@@ -443,6 +443,825 @@ func _shot_cars() -> void:
 		await _pic("%s_b" % b)
 		v.queue_free()
 		i += 1
+
+# ------------------------------------------------------------------ land and what is built on it
+## the pressed door, desk or board at a spot of a plot
+func _point(id: String, name_: String) -> Dictionary:
+	for q in w.life.points:
+		if String(q["id"]) == "emp_%s_%s" % [id, name_] or String(q["id"]) == name_:
+			return q
+	return {}
+
+func _bounds(n: Node, fr: Transform3D) -> AABB:
+	var out := AABB()
+	var first := true
+	for g in n.find_children("*", "MeshInstance3D", true, false):
+		var a: AABB = (fr.affine_inverse() * (g as MeshInstance3D).global_transform) * (g as MeshInstance3D).get_aabb()
+		out = a if first else out.merge(a)
+		first = false
+	return out
+
+## choose the entry of the open menu that starts with a text
+func _press(txt: String) -> bool:
+	if not w.hud.menu_open():
+		return false
+	for it in w.hud.menu.items:
+		if String(it["text"]).begins_with(txt) and (it["act"] as Callable).is_valid():
+			(it["act"] as Callable).call()
+			return true
+	return false
+
+func _emp_land() -> void:
+	var gen := w.gen
+	_check("land_all_placed", gen.plots.size() == Land.PLOTS.size(), "%d of %d" % [gen.plots.size(), Land.PLOTS.size()])
+	for id: String in Land.ids():
+		var p := Land.place(id)
+		var fr := Land.frame(id)
+		var hw := float(p["w"]) * 0.5
+		var hd := float(p["d"]) * 0.5
+		var worst := 0.0
+		for q in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1), Vector2(0, 0), Vector2(0, 1), Vector2(0, -1), Vector2(1, 0), Vector2(-1, 0)]:
+			var g := fr * Vector3(q.x * (hw - 1.0), 0, q.y * (hd - 1.0))
+			worst = maxf(worst, absf(gen.surface_at(g.x, g.z) - g.y))
+		_check("land_level_" + id, worst < 0.45, "%.2f m" % worst)
+		var hit := ""
+		var rect := (p["rect"] as Rect2).grow(-1.0)
+		for bl in gen.buildings:
+			if not bool(bl.get("gone", false)):
+				if rect.intersects(bl["rect"]):
+					hit = "building at %s" % (bl["rect"] as Rect2).get_center().round()
+		for poi in gen.pois:
+			if String(poi["type"]) != "plot" and rect.has_point(Vector2((poi["pos"] as Vector3).x, (poi["pos"] as Vector3).z)):
+				hit = "poi %s" % poi["id"]
+		_check("land_free_" + id, hit == "", hit)
+		_check("land_poi_" + id, gen.poi_by_id.has("plot_" + id))
+		# the way in leads to a road
+		var out := fr * Vector3(0, 0, hd + float(p["apron"]) + 2.5)
+		_check("land_road_" + id, gen._edge_under(Vector2(out.x, out.z)) >= 0, "no road at %s" % out.round())
+		_check("land_step_" + id, absf(gen.surface_at(out.x, out.z) - fr.origin.y) < 0.5, "%.2f" % (gen.surface_at(out.x, out.z) - fr.origin.y))
+	# buying and selling
+	Game.money = 1000
+	Bank.st()["bal"] = 0 if Bank.st().has("bal") else Bank.st().get("bal", 0)
+	_check("land_poor", Land.buy("seco2") != "" and not Land.owned("seco2"))
+	Game.money = 100000000
+	var before := Game.funds()
+	var e0 := Land.buy("seco2")
+	_check("land_buy", e0 == "" and Land.owned("seco2") and absi(before - Game.funds() - Land.price("seco2")) <= 5000, "%s paid %d, price %d" % [e0, before - Game.funds(), Land.price("seco2")])
+	_check("land_twice", Land.buy("seco2") != "")
+	_check("land_build_first", Dealers.build("palm", "s", "glass") != "")
+	_check("land_ready_made", Land.buy("mid") == "" and Land.kind_of("mid") == "dealer" and String(Land.site("mid")["name"]) == "Мидтаун Моторс")
+	_check("land_value", Land.value("mid") > 0 and Game.net_worth() >= Land.total_value())
+	Game.save_game(9)
+	Land.sell("mid")
+	_check("land_sold", not Land.owned("mid"))
+	Game.load_game(9)
+	_check("land_saved", Land.owned("mid") and Land.owned("seco2") and Land.kind_of("mid") == "dealer", str(Land.all_owned()))
+	Game.money = 1000000000
+	# every building on every plot it fits: inside its borders, the way in is free, the board can be reached
+	var n := 0
+	var bad := ""
+	for id2: String in Land.ids():
+		if not Land.owned(id2):
+			Land.buy(id2)
+		for k in ["dealer", "factory", "parking"]:
+			if Land.kind_of(id2) != "":
+				Land.demolish(id2)
+			var e := ""
+			match k:
+				"dealer":
+					var sz: String = Dealers.SIZE_ORDER[n % 4]
+					var arch: String = Dealers.ARCHS[n % 5][0]
+					if not Dealers.fits(id2, Dealers.new_building(sz, arch)):
+						continue
+					e = Dealers.build(id2, sz, arch)
+					for r in Dealers.ROOM_ORDER:
+						Dealers.add_room(id2, r)
+				"factory":
+					_brand()
+					e = "small" if not Factory.fits(id2, "s") else Factory.build(id2, "l" if Factory.fits(id2, "l") else "m")
+					if e == "small":
+						continue
+				"parking": e = Parking.build(id2, "s", 1, 10)
+			if e != "":
+				bad += "%s %s: %s; " % [id2, k, e]
+				continue
+			w.empire.rebuild_now(id2)
+			var s: Dictionary = w.empire.sites[id2]
+			var bb := _bounds(s["root"], Land.frame(id2))
+			var pl := Land.place(id2)
+			var over := maxf(maxf(-float(pl["w"]) * 0.5 - bb.position.x, bb.end.x - float(pl["w"]) * 0.5), maxf(-float(pl["d"]) * 0.5 - bb.position.z, bb.end.z - float(pl["d"]) * 0.5 - float(pl["apron"])))
+			if over > 0.6:
+				bad += "%s %s sticks out %.1f; " % [id2, k, over]
+			n += 1
+			if n % 8 == 0:
+				await get_tree().process_frame
+		w.empire._drop(id2)
+	_check("land_buildings", bad == "" and n > 40, "%d built. %s" % [n, bad])
+
+# ------------------------------------------------------------------ the dealership as a business
+func _emp_dealer() -> void:
+	_brand()
+	Game.money = 500000000
+	Land.buy("mid2")
+	_check("dl_build", Dealers.build("mid2", "m", "glass", "Проверка") == "" and Land.kind_of("mid2") == "dealer")
+	var b := Dealers.st("mid2")
+	_check("dl_rooms", Dealers.add_room("mid2", "vip") == "" and (b["slots"] as Array).size() == 15 and Dealers.add_room("mid2", "vip") != "")
+	# order, delivery, showroom
+	var cat := Dealers.catalogue()
+	_check("dl_catalogue", cat.size() > 90 and cat.all(func(m: String) -> bool: return Dealers.fits_hall(m)), str(cat.size()))
+	_check("dl_empty_no_customers", Dealers.rate("mid2", b) == 0.0)
+	for k in 6:
+		_check("dl_order%d" % k, Dealers.order("mid2", String(cat[20 + k * 9]), 3) == "")
+	_check("dl_too_many", Dealers.order("mid2", String(cat[0]), 50) != "")
+	_check("dl_on_the_way", Dealers.count(b) == 18 and Dealers.shown(b) == 0)
+	for o in b["orders"]:
+		o["at"] = 0.0
+	Dealers.tick(0.1)
+	_check("dl_arrived", Dealers.shown(b) == 15 and (b["stock"] as Array).size() == 3 and (b["orders"] as Array).is_empty(), "%d + %d" % [Dealers.shown(b), (b["stock"] as Array).size()])
+	# people
+	_check("dl_no_seller", Dealers.staff_n(b, "seller") == 0)
+	var tries := 0
+	while Dealers.staff_n(b, "seller") < 3 and tries < 40:
+		tries += 1
+		var l := Dealers.applicants("mid2")
+		for q in l.size():
+			if String(l[q]["r"]) == "seller":
+				Dealers.hire("mid2", q)
+				break
+		b["app_day"] = -1
+	for r in ["manager", "guard", "cleaner", "mech"]:
+		(b["staff"] as Array).append(Dealers.person(r))
+	_check("dl_staff", Dealers.staff_n(b, "seller") == 3 and Dealers.wages(b) > 500, "%d people, %d a day" % [(b["staff"] as Array).size(), Dealers.wages(b)])
+	# prices decide
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	Game.time_hours = 13.0
+	var sold := func(n: int) -> int:
+		var c := 0
+		for k2 in n:
+			c += int(int(Dealers.customer("mid2", b, rng)["buy"]) >= 0)
+		return c
+	var usual: int = sold.call(600)
+	for s in b["slots"]:
+		s["disc"] = 0.15
+	var cheap: int = sold.call(600)
+	for s2 in b["slots"]:
+		s2["disc"] = 0.0
+		s2["price"] = int(s2["price"]) * 2
+	var dear: int = sold.call(600)
+	for s3 in b["slots"]:
+		s3["price"] = int(s3["price"]) / 2
+	_check("dl_prices", cheap > usual and usual > 20 and dear < usual / 6, "of 600: discount %d, usual %d, double %d" % [cheap, usual, dear])
+	# a promotion brings people
+	var r0 := Dealers.rate("mid2", b)
+	_check("dl_promo", Dealers.start_promo("mid2", "sale10") == "" and Dealers.rate("mid2", b) > r0 * 1.5 and Dealers.ask(b, b["slots"][0]) < int(b["slots"][0]["price"]))
+	b["promo"] = {}
+	_check("dl_ads", Dealers.advertise("mid2") == "" and Dealers.rate("mid2", b) > r0 * 1.4)
+	b["ads"] = 0
+	# a whole day passes while the player is elsewhere
+	b["reorder"] = true
+	var est := Dealers.estimate("mid2")
+	var bank0 := Game.funds()
+	for k3 in 48:
+		Game.time_hours = 9.0 + k3 * 0.25
+		Dealers.tick(0.25)
+		for o2 in b["orders"]:
+			o2["at"] = 0.0
+	var day: Dictionary = (b["day"] as Dictionary).duplicate()
+	_check("dl_day", int(day["vis"]) >= 8 and int(day["sold"]) >= 1 and int(day["rev"]) > int(day["cost"]), str(day))
+	_check("dl_reorder", Dealers.count(b) == 18, "%d cars" % Dealers.count(b))
+	Dealers.daily()
+	_check("dl_report", (b["log"] as Array).size() == 1 and int(b["log"][0]["sold"]) == int(day["sold"]) and Game.funds() != bank0, "profit %d, forecast %d" % [int(b["log"][0]["profit"]), est])
+	# ten days: the forecast is about right
+	var sum := 0
+	for d in 10:
+		for k4 in 48:
+			Game.time_hours = 9.0 + k4 * 0.25
+			Dealers.tick(0.25)
+			for o3 in b["orders"]:
+				o3["at"] = 0.0
+		Dealers.daily()
+		sum += int(b["log"][0]["profit"])
+	_check("dl_forecast", est > 0 and sum / 10 > est * 0.35 and sum / 10 < est * 2.5, "ten days: %d a day, forecast %d" % [sum / 10, est])
+	# own cars: on sale and back
+	var rec := Game.add_owned_vehicle(String(cat[30]), Color.RED, Color.WHITE)
+	var cid := int(rec["id"])
+	Dealers.to_yard("mid2", 0)
+	while Dealers.room_for(b) < 1:
+		(b["stock"] as Array).pop_back()
+	_check("dl_own_in", Dealers.offer_own("mid2", cid) == "" and Game.get_owned_vehicle(cid).is_empty())
+	var uid := -1
+	for l2 in [b["slots"], b["stock"]]:
+		for c2 in l2:
+			if c2 != null and c2.has("rec"):
+				uid = int(c2["u"])
+	_check("dl_own_back", not Dealers.take_out("mid2", uid).is_empty() and not Game.get_owned_vehicle(cid).is_empty())
+	# own make through the dealership
+	var id_ := _model("Заря", "hatch")
+	_check("dl_own_make", Dealers.order("mid2", id_, 1) == "" and int(AutoBrand.model(id_)["made"]) == 1)
+	# another size, another style
+	_check("dl_rebuild", Dealers.rebuild("mid2", "l", "future") == "" and (b["slots"] as Array).size() == 19, str((b["slots"] as Array).size()))
+	_check("dl_smaller", Dealers.rebuild("mid2", "s", "loft") == "" and (b["slots"] as Array).size() == 7)
+	Dealers.rename("mid2", "Новое имя")
+	Dealers.set_look("mid2", "wall", "1f3a5a")
+	Game.save_game(9)
+	var j := JSON.stringify(b).length()
+	Dealers.rename("mid2", "Другое")
+	Game.load_game(9)
+	b = Dealers.st("mid2")
+	_check("dl_saved", String(b["name"]) == "Новое имя" and String(b["look"]["wall"]) == "1f3a5a" and String(b["size"]) == "s" and absi(JSON.stringify(b).length() - j) < 900, "%s %s %s %d/%d" % [b["name"], b["look"]["wall"], b["size"], JSON.stringify(b).length(), j])
+	# no money for wages
+	Game.money = 0
+	Bank.debit(Bank.balance(), "проба")
+	(b["slots"] as Array).fill(null)
+	b["stock"] = []
+	var st0 := (b["staff"] as Array).size()
+	Dealers.daily()
+	_check("dl_broke", (b["staff"] as Array).size() == st0 - 1, "%d → %d" % [st0, (b["staff"] as Array).size()])
+
+# ------------------------------------------------------------------ customers that can be seen
+func _emp_shop() -> void:
+	_brand()
+	Game.money = 500000000
+	Game.time_hours = 13.0
+	_mk_dealer("mid", "m", "glass", ["office", "lounge"])
+	var b := Dealers.st("mid")
+	await _stand("mid", Vector3(6.0, 1.0, 20.0))
+	await _secs(3.0)
+	var s: Dictionary = w.empire.sites["mid"]
+	_check("sh_cars", (s["cars"] as Dictionary).size() == (s["want"] as Array).size() and (s["cars"] as Dictionary).size() > 20, "%d of %d" % [(s["cars"] as Dictionary).size(), (s["want"] as Array).size()])
+	_check("sh_staff", (s["staff"] as Array).size() >= 6, str((s["staff"] as Array).size()))
+	_check("sh_desk", not _point("mid", "desk").is_empty())
+	# into the hall on foot through the sliding doors
+	var fr := Land.frame("mid")
+	w.teleport(fr * ((s["info"]["door"] as Vector3) + Vector3(0, 0.3, 1.5)), Land.place("mid")["yaw"])
+	await _secs(1.2)
+	var z_in := float((s["info"]["in"] as Vector3).z) - 1.0
+	pl.yaw = float(Land.place("mid")["yaw"])
+	Input.action_press("move_forward")
+	await _secs(2.6)
+	Input.action_release("move_forward")
+	var q := fr.affine_inverse() * pl.global_position
+	_check("sh_walk_in", q.z < z_in and absf(q.y) < 0.5, "at %s, hall from %.1f" % [q.round(), z_in])
+	_check("sh_inside", w.empire.player_inside("mid"))
+	# customers come, walk from car to car, somebody buys and drives away
+	var seen := {}
+	var far_y := 0.0
+	var stuck := {}
+	var modes := {}
+	var cars_out := 0
+	var sold0 := int(b["sold"])
+	for k in 150:
+		b["queue"] = maxf(float(b["queue"]), 2.0)
+		await _secs(0.4)
+		for g in s["guests"]:
+			var p: Variant = g["ped"]
+			if not is_instance_valid(p):
+				continue
+			var ped := p as Ped
+			seen[ped.get_instance_id()] = true
+			modes[String(g["mode"])] = true
+			far_y = maxf(far_y, absf((fr.affine_inverse() * ped.global_position).y - DealerBuild.FY))
+			var last: Array = stuck.get(ped.get_instance_id(), [ped.global_position, 0])
+			if String(g["mode"]) == "walk" and (last[0] as Vector3).distance_to(ped.global_position) < 0.05:
+				last[1] = int(last[1]) + 1
+			else:
+				last = [ped.global_position, 0]
+			stuck[ped.get_instance_id()] = last
+			if int(last[1]) > 20:
+				modes["STUCK"] = true
+		cars_out = maxi(cars_out, w.empire.shoppers._gone.size())
+		if cars_out > 0 and seen.size() >= 6 and modes.has("deal"):
+			break
+	_check("sh_customers", seen.size() >= 4 and modes.has("walk") and modes.has("look"), "%d people, %s" % [seen.size(), str(modes.keys())])
+	_check("sh_not_stuck", not modes.has("STUCK"))
+	_check("sh_on_floor", far_y < 0.35, "%.2f m" % far_y)
+	# a sure buyer: the car is handed over and joins the traffic
+	if cars_out == 0:
+		var car: Dictionary = b["slots"][0] if b["slots"][0] != null else b["slots"][1]
+		w.teleport(fr * Vector3(-12, 1.0, 20.0), 0.0)
+		var g2 := w.empire.shoppers._deliver("mid", Land.place("mid"), car)
+		_check("sh_deliver", not g2.is_empty())
+		if not g2.is_empty():
+			w.empire.shoppers._gone.append(g2)
+	var v: Vehicle = null
+	if not w.empire.shoppers._gone.is_empty():
+		v = w.empire.shoppers._gone[0]["v"]
+	w.teleport(fr * Vector3(-14, 1.0, 22.0), 0.0)
+	for k2 in 70:
+		await _secs(0.5)
+		if w.empire.shoppers._gone.is_empty():
+			break
+	_check("sh_drove_off", v != null and is_instance_valid(v) and w.empire.shoppers._gone.is_empty() and v.mode == Vehicle.Mode.TRAFFIC, "sold %d" % (int(b["sold"]) - sold0))
+	# the player sells himself
+	b["queue"] = 3.0
+	for k3 in 40:
+		await _secs(0.25)
+		if not (s["guests"] as Array).is_empty() and w.empire.shoppers.can_talk(s["guests"][0]["ped"]):
+			break
+	if (s["guests"] as Array).is_empty():
+		w.empire.shoppers._come("mid", s, b, true)
+	var guest: Dictionary = s["guests"][0]
+	w.teleport((guest["ped"] as Ped).global_position + Vector3(1.2, 0.2, 0), 0.0)
+	await _secs(0.2)
+	w.empire.shoppers.talk(guest["ped"])
+	await _secs(0.3)
+	_check("sh_talk", w.hud.menu_open() and String(guest["mode"]) == "player")
+	guest["v"]["purse"] = 9000000.0
+	guest["mood"] = 1.0
+	var made := false
+	for k4 in 12:
+		var n0 := int(b["sold"])
+		var slot := (b["slots"] as Array).find_custom(func(c: Variant) -> bool: return c != null)
+		w.empire.shoppers._offer("mid", guest, guest["ped"], slot, 0.15)
+		await _secs(0.2)
+		_press("По рукам")
+		await _secs(0.2)
+		if int(b["sold"]) > n0 or guest.has("done"):
+			made = true
+			break
+	w.hud.close_menu()
+	_check("sh_sell_myself", made)
+	# he goes away: nobody is left behind, the business goes on
+	w.teleport(fr * Vector3(0, 1.0, 420.0), 0.0)
+	await _secs(1.5)
+	_check("sh_leave", (s["guests"] as Array).is_empty())
+	w.teleport(fr * Vector3(0, 1.0, 900.0), 0.0)
+	await _secs(1.5)
+	_check("sh_dropped", not w.empire.sites.has("mid"))
+
+# ------------------------------------------------------------------ the works
+func _emp_factory() -> void:
+	Game.money = 1000000000
+	Land.buy("air1")
+	_check("fa_ready_made", Land.kind_of("air1") == "factory")
+	Land.buy("air3")
+	_check("fa_no_brand", Factory.build("air3", "l") != "")
+	_brand()
+	var md := _model("Комета", "mid", {"c1": "e02020"})
+	var m2 := _model("Лимит", "coupe", {"ed": "limited", "limit": 5})
+	_check("fa_build", Factory.build("air3", "m", "Проверка") == "")
+	var b := Factory.st("air3")
+	Game.day = 5
+	Game.time_hours = 8.0
+	b["clock"] = Factory.now()
+	_check("fa_job", Factory.set_job("air3", 0, md) == "" and String(b["lines"][0]["m"]) == md)
+	# hours pass
+	for k in 24:
+		Game.time_hours = 8.0 + k * 0.5
+		Factory.run("air3")
+	_check("fa_makes", int(b["made"]) >= 2 and Factory.stored(b) == int(b["made"]) and (b["lines"][0]["wip"] as Array).size() == 7, "%d made, %d stored, pace %.2f an hour" % [int(b["made"]), Factory.stored(b), Factory.pace(b, b["lines"][0])])
+	var c: Dictionary = b["store"][md]
+	var sp := VehicleCatalog.spec(md)
+	_check("fa_cost", int(c["cost"]) > int(sp["cost"]) * 0.5 and int(c["cost"]) < int(sp["price"]), "cost %d, plan %d, price %d" % [int(c["cost"]), int(sp["cost"]), int(sp["price"])])
+	# the better the line, the faster; without people nothing goes
+	var p0 := Factory.pace(b, b["lines"][0])
+	_check("fa_tech", Factory.upgrade("air3", 0) == "" and Factory.pace(b, b["lines"][0]) > p0 * 1.4)
+	b["staff"]["worker"] = 0
+	_check("fa_no_people", Factory.pace(b, b["lines"][0]) == 0.0 and Factory.why_idle(b, b["lines"][0]) == "нет рабочих")
+	_check("fa_hire", Factory.hire("air3", "worker", 40) == "" and Factory.hire("air3", "eng", 2) == "" and Factory.hire("air3", "driver", 1) == "")
+	_check("fa_night", Factory.shift(b, 3.0) == false and Factory.shift(b, 12.0))
+	# materials
+	b["buy"] = false
+	for k2 in Factory.MAT_ORDER:
+		b["mats"][k2] = 0.0
+	var before := int(b["made"])
+	Game.day = 6
+	for k3 in 20:
+		Game.time_hours = 6.5 + k3 * 0.5
+		Factory.run("air3")
+	_check("fa_no_material", (b["lines"][0]["wip"] as Array).is_empty() and int(b["made"]) <= before + 7, "wip %d" % (b["lines"][0]["wip"] as Array).size())
+	_check("fa_buy_mat", Factory.buy_mat("air3", "steel", 200) == "" and float(b["mats"]["steel"]) == 200.0)
+	b["buy"] = true
+	# a limited series ends by itself, a batch too
+	_check("fa_line2", Factory.add_line("air3") == "" and Factory.set_job("air3", 1, m2) == "")
+	b["lines"][1]["tech"] = 3
+	_check("fa_batch", Factory.set_job("air3", 0, md, 4) == "")
+	Game.day = 7
+	for d in 4:
+		for k4 in 32:
+			Game.day = 7 + d
+			Game.time_hours = 6.0 + k4 * 0.5
+			Factory.run("air3")
+	_check("fa_limited", int(AutoBrand.model(m2)["made"]) <= 5 and not AutoBrand.can_make(m2) and (b["lines"][1]["wip"] as Array).is_empty(), "made %d of 5" % int(AutoBrand.model(m2)["made"]))
+	_check("fa_batch_done", int(b["lines"][0]["left"]) == 0 and Factory.why_idle(b, b["lines"][0]) == "партия готова", Factory.why_idle(b, b["lines"][0]))
+	# the ways out
+	Factory.put(b, md, 30, 20000)
+	var f0 := float(b["till"])
+	var n0 := int(b["store"][md]["n"])
+	_check("fa_wholesale", Factory.wholesale("air3", md, 5) == "" and float(b["till"]) > f0 and int(b["store"][md]["n"]) == n0 - 5)
+	_check("fa_flood", Factory.wholesale_price(b, md, 5) / 5 < Factory.wholesale_price({"rooms": b["rooms"]}, md, 5) / 5)
+	var dl := Factory.deals("air3")
+	_check("fa_deals", dl.size() >= 1)
+	if dl.size() >= 1:
+		dl[0]["m"] = md
+		dl[0]["n"] = 6
+		var till := float(b["till"])
+		_check("fa_deal_kept", Factory.accept("air3", 0) == "" and float(b["till"]) >= till + int(dl[0]["p"] if not dl.is_empty() else 1) * 1 and int(b["day"].get("moved", 0)) >= 6, str(b["day"]))
+	Land.buy("rust")
+	_check("fa_to_dealer", Dealers.order("rust", md, 3, "", "factory") == "" and int(Dealers.st("rust")["orders"][0]["n"]) == 3)
+	_check("fa_for_me", not Factory.take_out("air3", md).is_empty())
+	Game.time_hours = 12.0
+	AutoBrand.add_rep(60.0)
+	var sent := int(b["sent"])
+	for k5 in 40:
+		Factory.tick(0.25)
+	_check("fa_direct", int(b["sent"]) > sent, "%d sold from the gate" % (int(b["sent"]) - sent))
+	Factory.daily()
+	_check("fa_report", (b["log"] as Array).size() == 1 and int(b["log"][0]["rev"]) > 0, str(b["log"][0]))
+	# to see it
+	for q in ["lab", "canteen", "ware", "paint", "solar"]:
+		Factory.add_plant("air3", q)
+	_check("fa_plants", (b["rooms"] as Array).size() == 5 and Factory.store_room(b) == 360)
+	Factory.set_job("air3", 0, md, -1)
+	Game.time_hours = 10.0
+	b["clock"] = Factory.now() - 1.0
+	b["night"] = false
+	await _stand("air3", Vector3(0, 1.0, 40.0))
+	await _secs(2.0)
+	var s: Dictionary = w.empire.sites["air3"]
+	_check("fa_people", (s["staff"] as Array).size() >= 6, str((s["staff"] as Array).size()))
+	var cars: Dictionary = s["info"]["lines"][0]["cars"]
+	_check("fa_on_belt", cars.size() >= 1, str(cars.size()))
+	var x0 := {}
+	for k6 in cars:
+		x0[k6] = (cars[k6]["n"] as Node3D).position.x
+	b["lines"][0]["tech"] = 3
+	for k7 in 40:
+		await _secs(0.5)
+		Game.time_hours += 0.05
+	var moved := 0
+	for k8 in x0:
+		if not cars.has(k8) or (cars[k8]["n"] as Node3D).position.x > float(x0[k8]) + 5.0:
+			moved += 1
+	_check("fa_belt_moves", moved == x0.size() and not x0.is_empty(), "%d of %d" % [moved, x0.size()])
+	Game.save_game(9)
+	var made := int(b["made"])
+	b["made"] = 0
+	Game.load_game(9)
+	b = Factory.st("air3")
+	Factory.run("air3")
+	_check("fa_saved", int(b["made"]) >= made and int(b["lines"][0]["tech"]) == 3 and String(b["name"]) == "Проверка", "%d, %d" % [int(b["made"]), made])
+
+# ------------------------------------------------------------------ the underground car park
+func _emp_park() -> void:
+	Game.money = 2000000000
+	Game.time_hours = 12.0
+	var id := "mid2"
+	Land.buy(id)
+	_check("pk_build", Parking.build(id, "m", 2, 100, "Коллекция") == "" and Parking.capacity(id) == 100)
+	var b := Parking.st(id)
+	var g := w.empire.garage
+	for x in ["gates", "vip", "show", "cctv", "guard"]:
+		_check("pk_extra_" + x, Parking.add_extra(id, x) == "")
+	_check("pk_places", Parking.buy_places(id, 20) == "" and int(b["places"]) == 120 and Parking.capacity(id) == 130 and Parking.buy_places(id, 500) == "" and Parking.buy_places(id, 1) != "")
+	_check("pk_floor", Parking.add_floor(id) == "" and int(b["floors"]) == 3)
+	_check("pk_more_places", Parking.buy_places(id, 500) == "" and Parking.capacity(id) >= 216, str(Parking.capacity(id)))
+	var cat := Dealers.catalogue()
+	var mine := Game.add_owned_vehicle(String(cat[60]), Color.RED, Color.WHITE)
+	await _stand(id, Vector3(0, 1.0, float(Land.place(id)["d"]) * 0.5 + 9.0))
+	# drive in: the gate opens, the lift takes the car down
+	var fr := Land.frame(id)
+	var hd := float(Land.place(id)["d"]) * 0.5
+	var v := w.spawner.spawn_owned(int(mine["id"]), fr * Vector3(4.45, 0.4, hd - 8.0), Land.place(id)["yaw"])
+	await _secs(0.5)
+	pl.enter_vehicle(v)
+	await _secs(1.8)
+	Input.action_press("move_forward")
+	var down := false
+	for k in 120:
+		await _secs(0.1)
+		if absf(v.speed) > 3.0:
+			Input.action_release("move_forward")
+		elif (fr.affine_inverse() * v.global_position).z > hd - 27.0:
+			Input.action_press("move_forward")
+		else:
+			Input.action_release("move_forward")
+			Input.action_press("move_back")
+		if g.open_id == id:
+			down = true
+			break
+	Input.action_release("move_forward")
+	Input.action_release("move_back")
+	await _secs(2.0)
+	_check("pk_drive_in", down and pl.vehicle == v and w.interactions.inside != null, "at %s" % (fr.affine_inverse() * v.global_position).round())
+	if not down:
+		g._go(id, 0)
+		g._moving = true
+		pl.exit_vehicle(true)
+		g._set_car(v, ParkWorld.ORIGIN + ParkBuild.lift_xf(b, 0).origin + Vector3(0, 0.4, 0), PI * 0.5)
+		pl.enter_vehicle(v)
+		g._moving = false
+	_check("pk_on_floor", absf(v.global_position.y - ParkWorld.ORIGIN.y) < 1.0, "%.2f" % (v.global_position.y - ParkWorld.ORIGIN.y))
+	# down the ramp under its own power
+	var top := ParkWorld.ORIGIN + Vector3(-ParkBuild.RAMP - 6.0, 0.4, ParkBuild.ZB + 0.3 + ParkBuild.STRIP * 0.5)
+	g._set_car(v, top, -PI * 0.5)
+	Input.action_press("move_forward")
+	var low := 0.0
+	for k2 in 90:
+		await _secs(0.1)
+		low = v.global_position.y - ParkWorld.ORIGIN.y
+		if v.speed > 6.0:
+			Input.action_release("move_forward")
+		elif v.speed < 4.0:
+			Input.action_press("move_forward")
+		if v.global_position.x - ParkWorld.ORIGIN.x > ParkBuild.RAMP + 3.0:
+			break
+	Input.action_release("move_forward")
+	_check("pk_ramp", absf(low + ParkBuild.H) < 0.8, "%.2f m" % low)
+	await _secs(0.6)
+	_check("pk_floor2", g.cur == 1 and g.floors.has(0) and g.floors.has(2), "floor %d, built %s" % [g.cur, str(g.floors.keys())])
+	# park it on a place of the second floor
+	var place := 72 + 5
+	var x := ParkBuild.place_xf(b, place)
+	g._set_car(v, ParkWorld.ORIGIN + x.origin + Vector3(0, 0.35, 0), x.basis.get_euler().y)
+	await _secs(0.4)
+	_check("pk_place_known", g.place_at(b, v.global_position - ParkWorld.ORIGIN) == place)
+	var pr := g.prompt(pl.global_position)
+	_check("pk_prompt", String(pr.get("text", "")).contains("место 78"), str(pr.get("text", "")))
+	pl.exit_vehicle(true)
+	await _secs(0.6)
+	_check("pk_parked", int(mine["place"]) == place and String(mine["garage"]) == "park_mid2" and pl.vehicle == null, str(mine.get("place", -1)))
+	_check("pk_stands", (g.floors[1]["cars"] as Dictionary).has(int(mine["id"])))
+	_check("pk_player_ok", absf(pl.global_position.y - ParkWorld.ORIGIN.y + ParkBuild.H) < 0.6, "%.2f" % (pl.global_position.y - ParkWorld.ORIGIN.y))
+	# a big collection: only what is near is there
+	for k3 in 200:
+		var r := Game.add_owned_vehicle(String(cat[(k3 * 7) % cat.size()]), Color(Dealers.any_color(String(cat[(k3 * 7) % cat.size()]))), Color.WHITE)
+		Parking.put(id, r)
+	await _secs(6.0)
+	var here := 0
+	for f in g.floors:
+		here += (g.floors[f]["cars"] as Dictionary).size()
+	_check("pk_streaming", Parking.cars(id).size() == 201 and here > 25 and here < 170, "%d of 201 cars, floors %s" % [here, str(g.floors.keys())])
+	var used := {}
+	var twice := 0
+	for r2 in Parking.cars(id):
+		twice += int(used.has(int(r2["place"])))
+		used[int(r2["place"])] = true
+	_check("pk_own_place", twice == 0, "%d" % twice)
+	# straight to another car, sit in it, up to the street
+	var other: Dictionary = Parking.cars(id)[150]
+	await g.go_to_car(id, other)
+	await _secs(2.5)
+	_check("pk_go_to", pl.global_position.distance_to(ParkWorld.ORIGIN + ParkBuild.place_xf(b, int(other["place"])).origin) < 6.0 and g.cur == Parking.floor_of(b, int(other["place"])))
+	var pr2 := g.prompt(ParkWorld.ORIGIN + ParkBuild.place_xf(b, int(other["place"])).origin + Vector3(1.5, 0, 0))
+	_check("pk_car_prompt", String(pr2.get("text", "")) != "", str(pr2.get("text", "")))
+	g.sit(int(other["id"]))
+	await _secs(0.8)
+	_check("pk_sit", pl.vehicle != null and pl.vehicle.owned_id == int(other["id"]))
+	await g.drive_out()
+	await _secs(1.0)
+	_check("pk_out", g.open_id == "" and w.interactions.inside == null and pl.vehicle != null and pl.global_position.distance_to(fr * Vector3(0, 0, hd - 16.0)) < 15.0 and g.floors.is_empty(), "%s" % (fr.affine_inverse() * pl.global_position).round())
+	# left on the street the place stays his
+	_check("pk_place_kept", int(other["place"]) >= 0 and Parking.car_at(id, int(other["place"])) == other)
+	pl.exit_vehicle(true)
+	# on foot, cameras, halls, floors
+	await g.walk_in(id)
+	await _secs(1.0)
+	_check("pk_walk_in", g.open_id == id and w.interactions.inside != null and pl.global_position.distance_to(ParkWorld.ORIGIN + ParkBuild.door_pos(b, 0)) < 4.0)
+	g.cctv()
+	await _secs(0.4)
+	_check("pk_cctv", g.watch != null and g.watch.current)
+	w.hud._close_overlay()
+	await _secs(0.3)
+	_check("pk_cctv_off", g.watch == null and pl.camera.current)
+	Parking.move(id, mine, Parking.VIP0)
+	_check("pk_vip", int(mine["place"]) == Parking.VIP0 and Parking.place_text(b, int(mine["place"])).begins_with("VIP"))
+	await g.to_floor(2)
+	await _secs(0.6)
+	_check("pk_lift", g.cur == 2 and absf(pl.global_position.y - ParkWorld.ORIGIN.y + 2.0 * ParkBuild.H) < 0.7, "%.2f" % (pl.global_position.y - ParkWorld.ORIGIN.y))
+	# a save made down there
+	w.store_player_pos()
+	Game.save_game(9)
+	_check("pk_save_pos", Game.player_pos.distance_to(fr.origin) < 90.0, str(Game.player_pos.round()))
+	await w.interactions.leave_interior()
+	await _secs(0.6)
+	_check("pk_leave", g.open_id == "" and pl.global_position.distance_to(fr.origin) < 90.0 and g.root == null, "%s %.0f" % [g.open_id, pl.global_position.distance_to(fr.origin)])
+	Game.load_game(9)
+	b = Parking.st(id)
+	_check("pk_saved", Parking.cars(id).size() == 201 and int(b["floors"]) == 3 and int(Game.get_owned_vehicle(int(mine["id"]))["place"]) == Parking.VIP0, "%d cars" % Parking.cars(id).size())
+	# nobody else's car goes down, a full car park says so
+	var t := w.spawner.spawn(String(cat[3]), fr * Vector3(4.45, 0.4, hd - 27.0), Land.place(id)["yaw"], Vehicle.Mode.PARKED, Color.BLUE, Color.WHITE)
+	pl.enter_vehicle(t)
+	await _secs(1.5)
+	_check("pk_private", g.open_id == "" and pl.vehicle == t)
+	pl.exit_vehicle(true)
+	_check("pk_limits", Parking.add_floor(id) == "" and Parking.max_places(b) == 288)
+	# everything goes: the cars stay his
+	var n0 := Game.owned_vehicles.size()
+	_check("pk_not_from_inside", Land.sell(id) != "")
+	w.teleport(fr * Vector3(0, 1.0, hd + 14.0), 0.0)
+	await _secs(0.4)
+	var e := Land.sell(id)
+	_check("pk_sold", e == "" and Game.owned_vehicles.size() == n0 and String(Game.get_owned_vehicle(int(mine["id"])).get("garage", "")) == "", e)
+
+## a view of a plot from its own frame
+func _pcam(id: String, from: Vector3, to: Vector3, fov := 50.0) -> void:
+	var fr := Land.frame(id)
+	_cam(fr * from, fr * to, fov)
+
+func _stand(id: String, at := Vector3(0, 1.0, 20.0)) -> void:
+	w.teleport(Land.frame(id) * at, 0.0)
+	await _secs(0.8)
+	w.empire.rebuild_now(id)
+	await _secs(2.5)
+
+## a dealership with cars and people on every plot of the list: [plot, size, arch, rooms, look]
+func _mk_dealer(id: String, size: String, arch: String, rooms: Array, look := {}) -> void:
+	if not Land.owned(id):
+		Land.buy(id)
+	if Land.kind_of(id) != "":
+		Land.demolish(id)
+	var e := Dealers.build(id, size, arch, "Вектор " + arch)
+	if e != "":
+		print("build ", id, " ", e)
+		return
+	for r in rooms:
+		e = Dealers.add_room(id, r)
+		if e != "":
+			print("room ", id, " ", r, " ", e)
+	var b := Dealers.st(id)
+	(b["look"] as Dictionary).merge(look, true)
+	var cat := Dealers.catalogue()
+	var k := 0
+	while Dealers.room_for(b) > 3:
+		var m := String(cat[(k * 17 + 3) % cat.size()])
+		(b["stock"] as Array).append(Dealers.new_car(b, m, Dealers.any_color(m), Dealers.maker_price(m)))
+		k += 1
+	Dealers.fill(b)
+	for r2 in Dealers.ROLE_ORDER:
+		for j in Dealers.staff_max(b, r2):
+			(b["staff"] as Array).append(Dealers.person(r2))
+	Land.changed(id)
+
+func _shot_dealers() -> void:
+	w.hud.visible = false
+	_brand()
+	var only := OS.get_environment("ONLY").split(",", false)
+	for q in [["mid", "m", "glass", ["office", "lounge"], {}], ["rust", "s", "loft", ["office"], {"facade": "8e4630", "wall": "9a5b3a", "floor": "6f7378", "accent": "ff6a00"}],
+			["lag", "l", "classic", ["vip", "service"], {"wall": "d9d4c8", "floor": "b9b2a4", "accent": "f0d020"}], ["air3", "xl", "future", ["vip", "office", "store"], {"facade": "2a2d33", "accent": "2bb5c8"}],
+			["farm2", "m", "cont", ["lounge", "store"], {"facade": "23425f", "accent": "ff6a00"}]]:
+		var id := String(q[0])
+		if not only.is_empty() and not id in only:
+			continue
+		_mk_dealer(id, q[1], q[2], q[3], q[4])
+		await _stand(id)
+		var p := Land.place(id)
+		var d := float(p["d"]) * 0.5
+		await _secs(3.0)
+		_pcam(id, Vector3(26, 7, d + 14), Vector3(-2, 3, 0))
+		await _pic("%s_a" % id)
+		_pcam(id, Vector3(-60, 45, d + 20), Vector3(0, 0, -6), 60.0)
+		await _pic("%s_b" % id)
+		var s: Dictionary = w.empire.sites[id]
+		var zc := float(s["info"]["zc"])
+		var hw := float(s["info"]["w"]) * 0.5
+		var hd := float(Dealers.size_row(Dealers.st(id))[2]) * 0.5
+		_pcam(id, Vector3(hw - 1.5, 3.4, zc + hd - 1.5), Vector3(-hw * 0.4, 0.6, zc - hd * 0.4), 70.0)
+		await _secs(0.5)
+		await _pic("%s_c" % id)
+		_pcam(id, Vector3(0.0, 1.8, zc - 1.0), Vector3(0.0, 1.2, zc - hd), 70.0)
+		await _pic("%s_d" % id)
+		_pcam(id, Vector3(hw + 24.0, 14.0, -float(p["d"]) * 0.5 - 6.0), Vector3(0, 2, zc - hd), 60.0)
+		await _pic("%s_e" % id)
+
+func _shot_wheels() -> void:
+	w.hud.visible = false
+	var o := RUNWAY + Vector3(30, 0, 0)
+	w.teleport(o + Vector3(0, 0, 40), 0.0)
+	await _secs(1.0)
+	var m := String(Dealers.catalogue()[40])
+	w.spawner.spawn(m, o, 0.0, Vehicle.Mode.PARKED, Color.RED, Color.WHITE)
+	var n := EmpireWorld.car_node({"model": m, "color": "2a62d9"})
+	add_child(n)
+	n.global_position = Vector3(o.x + 3.5, GameWorld.ground_at(o), o.z)
+	await _secs(1.0)
+	_cam(o + Vector3(-3.0, 1.2, -5.0), o + Vector3(1.8, 0.3, 0), 50.0)
+	await _pic("wheels")
+	# one of every shape, both sides
+	var seen := {}
+	var k := 0
+	for id in VehicleCatalog.ids():
+		var sp := VehicleCatalog.spec(id)
+		var key := String(sp.get("body", sp.get("style", "")))
+		if String(sp["kind"]) != "car" or seen.has(key):
+			continue
+		seen[key] = id
+		w.spawner.spawn(id, o + Vector3(-12.0 + (k % 6) * 4.2, 0, -14.0 - (k / 6) * 8.5), 0.5 if k % 2 == 0 else 2.6, Vehicle.Mode.PARKED, Color(Dealers.any_color(id)), Color.WHITE)
+		k += 1
+	print(seen)
+	await _secs(1.0)
+	for r in (k + 5) / 6:
+		_cam(o + Vector3(-1.5, 2.6, -14.0 - r * 8.5 + 9.0), o + Vector3(-1.5, 0.3, -14.0 - r * 8.5), 75.0)
+		await _pic("row%d" % r)
+
+func _shot_factory() -> void:
+	w.hud.visible = false
+	_brand()
+	Game.money = 2000000000
+	var md := _model("Комета", "mid", {"c1": "e02020"})
+	var m2 := _model("Караван", "suv", {"c1": "2a62d9"})
+	var id := OS.get_environment("ONLY") if OS.get_environment("ONLY") != "" else "farm2"
+	Land.buy(id)
+	if Land.kind_of(id) == "":
+		var e := Factory.build(id, "l" if Factory.fits(id, "l") else "m", "Вектор")
+		if e != "":
+			print("factory ", e)
+	var b := Factory.st(id)
+	while (b["lines"] as Array).size() < int(Factory.size_row(b)[2]):
+		Factory.add_line(id)
+	for k in (b["lines"] as Array).size():
+		b["lines"][k]["tech"] = k % 4
+		b["lines"][k]["m"] = md if k % 2 == 0 else m2
+	for r in Factory.PLANT_ORDER:
+		Factory.add_plant(id, r)
+	b["staff"] = {"worker": 120, "eng": 4, "check": 3, "driver": 2}
+	for k2 in Factory.MAT_ORDER:
+		b["mats"][k2] = 600.0
+	Factory.run(id)
+	b["clock"] = Factory.now() - 8.0
+	Factory.run(id)
+	print("made ", b["made"], " bad ", b["bad"], " wip ", (b["lines"][0]["wip"] as Array).size(), " store ", b["store"])
+	await _stand(id)
+	await _secs(4.0)
+	var p := Land.place(id)
+	var dd := float(p["d"]) * 0.5
+	_pcam(id, Vector3(60, 24, dd + 34), Vector3(0, 3, 0), 55.0)
+	await _pic("f_a")
+	_pcam(id, Vector3(-90, 70, -dd - 30), Vector3(0, 0, 0), 60.0)
+	await _pic("f_b")
+	var s: Dictionary = w.empire.sites[id]
+	var c: Vector3 = s["info"]["lines"][0]["at"]
+	for q in [["f_c", Vector3(5.0, 3.2, 26.0), Vector3(0, 1.0, 0.0)], ["f_d", Vector3(6.0, 2.4, -16.0), Vector3(0, 1.0, -28.0)], ["f_e", Vector3(5.5, 2.2, 4.0), Vector3(0, 1.0, -4.0)], ["f_f", Vector3(5.0, 2.4, 30.0), Vector3(0, 0.8, 22.0)]]:
+		_pcam(id, c + (q[1] as Vector3), c + (q[2] as Vector3), 65.0)
+		w.teleport(Land.frame(id) * (c + (q[1] as Vector3)) , 0.0)
+		await _secs(1.5)
+		await _pic(q[0])
+
+func _shot_park() -> void:
+	w.hud.visible = false
+	Game.money = 2000000000
+	var cat := Dealers.catalogue()
+	var sets := [["mid2", "s", "glass", {"decor": "stripes"}], ["down", "m", "stone", {"wall": "2b2e35", "floor": "1c1d21", "ceil": "hex", "lamps": "cove", "decor": "race", "accent": "2bb5c8", "mark": "ffffff"}],
+		["palm", "m", "green", {"wall": "f2f2ef", "floor": "e4e4e2", "ceil": "panel", "lamps": "spots", "decor": "plants", "mark": "3fa34d", "accent": "3fa34d"}], ["seco", "l", "metal", {"wall": "8f949b", "floor": "25405e", "ceil": "lines", "decor": "art", "accent": "ff6a00"}]]
+	var only := OS.get_environment("ONLY").split(",", false)
+	for q in sets:
+		var id := String(q[0])
+		if not only.is_empty() and not id in only:
+			continue
+		Land.buy(id)
+		print(Parking.build(id, q[1], 3, 60, "Коллекция"))
+		var b := Parking.st(id)
+		b["arch"] = q[2]
+		(b["look"] as Dictionary).merge(q[3], true)
+		for x in Parking.EXTRA_ORDER:
+			Parking.add_extra(id, x)
+		for k in 46:
+			var m := String(cat[(k * 13 + 5) % cat.size()])
+			var r := Game.add_owned_vehicle(m, Color(Dealers.any_color(m)), Color("e5e5e5"))
+			Parking.put(id, r, Parking.VIP0 + k if k < 5 else (Parking.SHOW0 + k - 5 if k < 9 else -1))
+		await _stand(id)
+		var d := float(Land.place(id)["d"]) * 0.5
+		_pcam(id, Vector3(22, 6, d + 12), Vector3(-2, 2.5, d - 24), 55.0)
+		await _pic("%s_a" % id)
+		await w.empire.garage.walk_in(id)
+		await _secs(5.0)
+		var L := ParkBuild.half(b)
+		for v in [["b", Vector3(L - 3.0, 2.2, 8.9), Vector3(-L, 0.4, 7.0)], ["c", Vector3(-L + 2.0, 2.4, -9.0), Vector3(L, 0.4, -10.0)], ["d", Vector3(-L - 1.0, 2.4, -8.9), Vector3(-L - 24.0, 0.6, -8.9)], ["e", Vector3(-L - 1.0, 2.6, 8.9), Vector3(-L - 24.0, 0.8, 8.9)], ["f", Vector3(-12.0, 2.6, 21.6), Vector3(12.0, -2.0, 21.6)], ["g", Vector3(L - 14.0, 2.6, 21.6), Vector3(L, 1.0, 21.0)]]:
+			_cam(ParkWorld.ORIGIN + (v[1] as Vector3), ParkWorld.ORIGIN + (v[2] as Vector3), 70.0)
+			w.player.global_position = ParkWorld.ORIGIN + (v[1] as Vector3) - Vector3(0, 2.0, 0)
+			await _secs(2.0)
+			await _pic("%s_%s" % [id, v[0]])
+		w.interactions.leave_interior(true)
+		await _secs(0.5)
+
+func _shot_panel() -> void:
+	_brand()
+	Game.money = 2000000000
+	_mk_dealer("mid", "m", "glass", ["office"])
+	Land.buy("mid2")
+	Land.buy("farm2")
+	for q in [["mid", "dealer", "size", "out"], ["mid", "dealer", "rooms", "top"], ["mid", "dealer", "look", "in"], ["mid2", "parking", "size", "out"], ["mid2", "parking", "marks", "in"], ["farm2", "factory", "size", "out"]]:
+		var bp := BuildPanel.open(w, q[0], q[1])
+		await get_tree().create_timer(0.4, true).timeout
+		bp._go(q[2])
+		await get_tree().create_timer(0.2, true).timeout
+		bp.look_from(q[3])
+		await get_tree().create_timer(1.0, true).timeout
+		await _pic("p_%s_%s" % [q[1], q[2]])
+		bp.close()
+		await _secs(0.2)
+	for a in ["", "site_mid"]:
+		w.hud.open_phone("empire", a)
+		await _secs(0.5)
+		await _pic("ph_%s" % (a if a != "" else "home"))
+		w.hud._close_overlay()
+	Game.owned_vehicles.clear()
+	Game.add_owned_vehicle(String(Dealers.catalogue()[40]), Color("b01418"), Color("e5e5e5"))
+	CollectionView.open(w, PhoneSites.collection())
+	await get_tree().create_timer(1.0, true).timeout
+	await _pic("coll")
+	w.hud._close_overlay()
 
 # ------------------------------------------------------------------ languages
 func _emp_lang() -> void:

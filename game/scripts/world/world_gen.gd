@@ -67,6 +67,8 @@ var poi_by_id := {}
 var parks: Array = []         # Rect2
 var highways: Array = []      # Array of PackedVector2Array polylines (+ meta)
 var corridor_dist := PackedFloat32Array()
+var plots := {}               # building land for sale: id -> {id, pos, w, d, yaw, face, apron, rect} (see Land.PLOTS)
+var driveways: Array = []     # Rect2: no lamps, trees or parked cars there
 var specials: Array = []      # misc landmark descriptors consumed by WorldBuilder
 var spawn_points := {}        # name -> [pos, yaw]
 var hub := {}                 # service district around Castillo Customs (lots, parked vehicles, npcs, job points)
@@ -1991,7 +1993,91 @@ func generate(cache_path: String) -> void:
 	_level_pads()
 	_flatten_flat_blocks()
 	build_gameplay_points()
+	_level_plots()
 	_free_shells()
 	_define_railway()
 	_define_metro()
 	LifePlaces.define(self)
+	_define_plots()
+
+# ===================================================================== building land
+## the ground of the plots beside the roads is level with the road (before anything is placed on it)
+func _level_plots() -> void:
+	for p in Land.PLOTS:
+		if not p[2] is Rect2:
+			continue
+		var r: Rect2 = p[2]
+		var f: Vector2 = p[3]
+		var y := height_at(r.get_center().x + f.x * (r.size.x * 0.5 + 16.0), r.get_center().y + f.y * (r.size.y * 0.5 + 16.0))
+		var a := r.grow(28.0)
+		for j in range(ceili((a.position.y + HALF) / HM_STEP), floori((a.end.y + HALF) / HM_STEP) + 1):
+			for i in range(ceili((a.position.x + HALF) / HM_STEP), floori((a.end.x + HALF) / HM_STEP) + 1):
+				var k := j * HM_N + i
+				if _bed[k] != 0:
+					continue
+				var q := Vector2(-HALF + i * HM_STEP, -HALF + j * HM_STEP)
+				var dx := maxf(maxf(r.position.x - q.x, q.x - r.end.x), 0.0)
+				var dz := maxf(maxf(r.position.y - q.y, q.y - r.end.y), 0.0)
+				height[k] = lerpf(y, height[k], smoothstep(9.0, 28.0, sqrt(dx * dx + dz * dz)))
+
+## the plots as places in the world. The blocks in the city become empty land: their old houses are marked
+## `gone` (they stay in the list, because places and people refer to buildings by their number).
+func _define_plots() -> void:
+	for p in Land.PLOTS:
+		var id := String(p[0])
+		var f: Vector2 = p[3]
+		var r: Rect2
+		var y := 0.0
+		var apron := 0.0
+		if p[2] is Vector2i:
+			var cell: Dictionary = cells.get(p[2], {})
+			if cell.is_empty():
+				push_warning("no block for the plot " + id)
+				continue
+			r = cell["build"]
+			y = float(cell["y"]) + 0.15
+			apron = float(cell["sidewalk"]) + 0.6
+			cell["kind"] = "plot"
+			for b in buildings:
+				if b["cell"] == p[2]:
+					b["gone"] = true
+		else:
+			r = p[2]
+			y = height_at(r.get_center().x, r.get_center().y)
+			var e := _edge_under(r.get_center() + f * ((r.size.x if absf(f.x) > 0.5 else r.size.y) * 0.5 + 16.0))
+			apron = 16.0 - float(edges[e]["width"]) * 0.5 + 0.6 if e >= 0 else 8.0
+		var along := r.size.x if absf(f.y) > 0.5 else r.size.y
+		var deep := r.size.y if absf(f.y) > 0.5 else r.size.x
+		var c := r.get_center()
+		plots[id] = {"id": id, "pos": Vector3(c.x, y, c.y), "w": along, "d": deep, "yaw": atan2(f.x, f.y), "face": f, "apron": apron, "rect": r, "city": p[2] is Vector2i}
+		var g := c + f * (deep * 0.5 + apron * 0.5)
+		var half := Vector2(9.0, apron * 0.5 + 3.0) if absf(f.y) > 0.5 else Vector2(apron * 0.5 + 3.0, 9.0)
+		driveways.append(Rect2(g - half, half * 2.0))
+		var gate := c + f * (deep * 0.5 + 1.0)
+		add_poi("plot_" + id, "plot", String(p[1]), Vector3(gate.x, y, gate.y), atan2(f.x, f.y), {"face": f, "plot": id})
+
+func _edge_under(p: Vector2) -> int:
+	var best := -1
+	var bd := 40.0
+	for e in edges.size():
+		if not live_edge(e):
+			continue
+		var a: Vector3 = nodes[edges[e]["a"]]
+		var b: Vector3 = nodes[edges[e]["b"]]
+		var d := Geometry2D.get_closest_point_to_segment(p, Vector2(a.x, a.z), Vector2(b.x, b.z)).distance_to(p)
+		if d < bd:
+			bd = d
+			best = e
+	return best
+
+func on_driveway(p: Vector3) -> bool:
+	for r: Rect2 in driveways:
+		if r.has_point(Vector2(p.x, p.z)):
+			return true
+	return false
+
+func on_plot(x: float, z: float) -> bool:
+	for id in plots:
+		if (plots[id]["rect"] as Rect2).grow(3.0).has_point(Vector2(x, z)):
+			return true
+	return false

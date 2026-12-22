@@ -167,6 +167,8 @@ func _walker_gap(p: Vector2) -> float:
 func _add(lists: Dictionary, type: String, xf: Transform3D) -> void:
 	if gen.near_metro(xf.origin, 6.5):   # the stairwell and the way people walk round it
 		return   # metro pavilion here
+	if gen.on_driveway(xf.origin):
+		return   # the way into a building plot
 	if not lists.has(type):
 		lists[type] = []
 	(lists[type] as Array).append(xf)
@@ -342,6 +344,8 @@ func _edge_props(e: int, lists: Dictionary, lamps: Array, slots: Array, rng: Ran
 					var pp := a + dir * ps + right * (w * 0.5 - 1.3) * sd5
 					pp.y = gen.height_at(pp.x, pp.z) + 0.05
 					var fwd := dir * sd5
+					if gen.on_driveway(pp) or gen.on_driveway(pp + dir * 4.0) or gen.on_driveway(pp - dir * 4.0):
+						continue
 					slots.append([pp, atan2(-fwd.x, -fwd.z)])
 			ps += 7.0
 
@@ -431,7 +435,7 @@ func _forest(key: Vector2i) -> Array:
 				continue
 			if gen.normal_at(x, z).y < 0.72:
 				continue
-			if _near_road(Vector2(x, z), key):
+			if _near_road(Vector2(x, z), key) or gen.on_plot(x, z):
 				continue
 			out.append([type, _xf_rand(Vector3(x, h - 0.2, z), rng, 0.8, 1.5)])
 	return out

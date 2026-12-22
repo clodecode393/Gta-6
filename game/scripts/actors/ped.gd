@@ -29,6 +29,7 @@ var _dt_acc := 0.0
 var gen: WorldGen
 var mgr: Node
 var y_off := 0.15
+var floor_y := NAN                # the level floor he walks on (a showroom, a hall) instead of the ground
 var last_bark := 0.0
 var flee_from_player := false
 var crime_reported := false
@@ -85,6 +86,7 @@ func setup(l: Dictionary) -> void:
 	_off = Vector3.ZERO
 	_held = 0.0
 	_light = []
+	floor_y = NAN
 	set_umbrella(false)
 	collision_layer = Layers.PED
 	visible = true
@@ -159,6 +161,8 @@ func street_vel() -> Vector3:
 	return to.normalized() * k
 
 func ground_y(x: float, z: float) -> float:
+	if not is_nan(floor_y):
+		return floor_y
 	if not cell.is_empty() and not bool(cell.get("sloped", false)):
 		return float(cell["y"]) + y_off
 	return gen.surface_at(x, z) + y_off
@@ -206,7 +210,9 @@ func move_to(p: Vector3, spd: float, dt: float) -> bool:
 		_face(d, clampf(dt * 10.0, 0.1, 1.0))
 		return false   # boxed in: wait rather than walk into the wall
 	var np := global_position + dirn * step
-	if has_meta("ray_floor"):
+	if not is_nan(floor_y):
+		np.y = move_toward(np.y, floor_y, dt * 1.5)
+	elif has_meta("ray_floor"):
 		# on a pier, a deck or a platform: the floor under the feet, not the ground far below; where there
 		# is none (the edge) the ped stays put
 		var fy := _floor_under(np)
@@ -603,6 +609,8 @@ func tick(dt: float, player: Player) -> void:
 			var gy := gen.height_at(np.x, np.z) + 0.1
 			if not cell.is_empty():
 				gy = maxf(gy, ground_y(np.x, np.z) - 0.05)
+			elif not is_nan(floor_y):
+				gy = maxf(gy, floor_y)
 			if np.y <= gy and vel.y < 0.0:
 				np.y = gy
 				vel = Vector3.ZERO

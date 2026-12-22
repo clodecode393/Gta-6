@@ -32,6 +32,7 @@ func open_page(app: String, arg: String) -> void:
 			var nm := String(PropertyCatalog.info(arg).get("name", arg))
 			ui.push(nm, _home_page.bind(arg) if Game.has_property(arg) else _estate_offer.bind(arg))
 		"cars": ui.push(CarMarket.title(Game.get_owned_vehicle(int(arg))), _car.bind(int(arg)))
+		"empire": PhoneEmpire.open_page(arg)
 
 static func m(n: int) -> String:
 	return ("−$" if n < 0 else "$") + Life.fmt(absi(n))

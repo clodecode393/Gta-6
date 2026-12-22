@@ -1341,6 +1341,8 @@ func _curb() -> void:
 ## standing behind a building, must never end up inside a building
 func _inside_building(p: Vector3) -> bool:
 	for b in w.gen.buildings:
+		if b.has("gone"):
+			continue
 		var r: Rect2 = b["rect"]
 		if r.grow(-0.35).has_point(Vector2(p.x, p.z)) and p.y < float(b["y0"]) + float(b["h"]):
 			return true
@@ -1357,6 +1359,9 @@ func _ped_walls() -> void:
 	var tested := 0
 	while tested < 14 and bi < w.gen.buildings.size():
 		var b: Dictionary = w.gen.buildings[bi]
+		if b.has("gone"):
+			bi += 1
+			continue
 		bi += 37
 		var r: Rect2 = b["rect"]
 		if r.size.x < 10.0 or r.size.y < 10.0:
@@ -1391,6 +1396,8 @@ func _ped_walls() -> void:
 	# a cop chasing the player who stands on the far side of a building
 	var b2: Dictionary = {}
 	for b in w.gen.buildings:
+		if b.has("gone"):
+			continue
 		var r2: Rect2 = b["rect"]
 		if r2.size.x > 14.0 and r2.size.y > 14.0 and float(b["h"]) > 8.0:
 			b2 = b

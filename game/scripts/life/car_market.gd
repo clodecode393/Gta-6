@@ -253,6 +253,8 @@ static func sell(id: int, price: int, how: String) -> String:
 static func capacity(pid: String) -> int:
 	if pid == "":
 		return 9999
+	if pid.begins_with("park_"):
+		return Parking.capacity(Parking.of_pid(pid))
 	return int(PropertyCatalog.info(pid).get("garage", 0)) if Game.has_property(pid) else 0
 
 static func cars_in(pid: String) -> Array:
@@ -263,9 +265,13 @@ static func places() -> Array:
 	for p in Game.all_properties():
 		if capacity(String(p)) > 0:
 			out.append(String(p))
+	for q in Parking.owned():
+		out.append(Parking.pid(q))
 	return out
 
 static func place_name(pid: String) -> String:
+	if pid.begins_with("park_"):
+		return "паркинг «%s»" % String(Parking.st(Parking.of_pid(pid)).get("name", ""))
 	return "стоянка механика" if pid == "" else String(PropertyCatalog.info(pid).get("name", pid))
 
 static func free_place(pid: String) -> bool:
@@ -275,6 +281,9 @@ static func free_place(pid: String) -> bool:
 static func park(rec: Dictionary, pid: String) -> String:
 	if String(rec.get("garage", "")) == pid and pid != "":
 		return pid
+	if pid.begins_with("park_"):
+		return pid if Parking.put(Parking.of_pid(pid), rec) >= 0 else park(rec, "")
+	rec.erase("place")
 	rec["garage"] = pid if pid == "" or free_place(pid) else ""
 	return String(rec["garage"])
 

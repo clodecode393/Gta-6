@@ -314,6 +314,8 @@ func _build_city_chunks() -> void:
 		add.call(_chunk_key(ctr.x, ctr.y), "cells", cell)
 	for i in gen.buildings.size():
 		var b: Dictionary = gen.buildings[i]
+		if b.has("gone"):
+			continue
 		var ctr2 := (b["rect"] as Rect2).get_center()
 		add.call(_chunk_key(ctr2.x, ctr2.y), "buildings", i)
 	city_root = Node3D.new()
@@ -931,6 +933,8 @@ func _build_hlod() -> void:
 	add_child(root)
 	var groups := {}
 	for b in gen.buildings:
+		if b.has("gone"):
+			continue
 		var c := (b["rect"] as Rect2).get_center()
 		var k := Vector2i(floori(c.x / SUPER), floori(c.y / SUPER))
 		if not groups.has(k):

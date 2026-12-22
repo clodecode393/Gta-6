@@ -26,6 +26,8 @@ class Painter extends Control:
 				col = Color(0.4, 0.5, 0.38)
 			draw_rect(Rect2((r.position + H) * s, r.size * s), col)
 		for b in gen.buildings:
+			if b.has("gone"):
+				continue
 			var r2: Rect2 = b["rect"]
 			var h: float = b["h"]
 			draw_rect(Rect2((r2.position + H) * s, r2.size * s), Color(0.6, 0.6, 0.62).darkened(clampf(h / 300.0, 0.0, 0.5)))

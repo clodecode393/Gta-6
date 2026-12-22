@@ -19,8 +19,9 @@ const ICONS := {
 	"metro": ["М", Color(1.0, 0.3, 0.3), "Метро"], "atm": ["$", Color(0.55, 0.85, 0.75), "Банкомат"],
 	"office": ["briefcase", Color(0.85, 0.75, 1.0), "Офис"], "garage": ["car", Color(0.8, 0.8, 0.8), "Гараж"],
 	"biz": ["tower", Color(0.8, 0.6, 1.0), "Бизнес"], "fun": ["glass", Color(1.0, 0.5, 0.7), "Развлечения"],
+	"plot": ["tower", Color(0.95, 0.85, 0.3), "Участки и здания"],
 }
-const LEGEND := ["hospital", "autoshop", "police", "gas", "store", "food", "jobcenter", "parking", "clothes", "guns", "dealer", "bank", "hotel", "property", "station", "metro", "atm", "office", "garage", "biz", "fun"]
+const LEGEND := ["hospital", "autoshop", "police", "gas", "store", "food", "jobcenter", "parking", "clothes", "guns", "dealer", "bank", "hotel", "property", "station", "metro", "atm", "office", "garage", "biz", "fun", "plot"]
 var full_map := false
 var world: GameWorld
 var tex: Texture2D
@@ -143,6 +144,11 @@ func _draw() -> void:
 			continue
 		if poi.has("price") and Game.has_property(String(poi["id"])):
 			col = Color(0.3, 1.0, 0.4)
+		if t == "plot":
+			var pk := String(Land.building(String(poi["plot"])).get("kind", ""))
+			sym = {"dealer": "car", "factory": "wrench", "parking": "P"}.get(pk, sym)
+			if Land.owned(String(poi["plot"])):
+				col = Color(0.3, 1.0, 0.4)
 		_icon(s, sym, col, (10.0 if t in ["hospital", "autoshop", "police", "gas", "job", "jobcenter"] else 8.5) if full_map else 8.0)
 		if full_map:
 			_hits.append([s, _route_point(poi), String(poi["name"])])

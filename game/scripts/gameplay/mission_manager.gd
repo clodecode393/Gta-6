@@ -244,6 +244,8 @@ func _m2(m: Mission) -> bool:
 	# pick a mansion in the hills
 	var target := Vector3(1300, 0, -2000)
 	for b in world.gen.buildings:
+		if b.has("gone"):
+			continue
 		if int(b["district"]) == WorldGen.D.HILLS and b.get("pool", false):
 			var r: Rect2 = b["rect"]
 			target = Vector3(r.get_center().x, float(b["y0"]), r.end.y + 5.0 if (b.get("face", Vector2(0, 1)) as Vector2).y > 0 else r.position.y - 5.0)

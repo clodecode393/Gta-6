@@ -91,6 +91,8 @@ func _process(delta: float) -> void:
 				if pt.has("cb"):
 					current["cb"] = pt["cb"]
 				break
+		if inside.has("prompt"):
+			current = (inside["prompt"] as Callable).call(p)
 		_place_markers_interior()
 	else:
 		_place_markers(p, pl)
@@ -125,6 +127,8 @@ func _process(delta: float) -> void:
 			var ped := world().peds.nearest_ped(p, 2.0)
 			if ped and not ped.cop and ped.mission_tag in ["", "resident", "bus"] and ped.state in [Ped.S.WALK, Ped.S.IDLE, Ped.S.CHAT, Ped.S.WAIT_CROSS, Ped.S.TALK, Ped.S.BEACH, Ped.S.GOTO]:
 				current = {"text": "Поговорить", "action": "talk", "ped": ped}
+			elif ped and ped.mission_tag == "client" and ped.state != Ped.S.DEAD and world().empire.shoppers.can_talk(ped):
+				current = {"text": "Помочь покупателю", "action": "life", "cb": world().empire.shoppers.talk.bind(ped)}
 		# trains: boarding / waiting on a platform, getting off at a station
 		if current.is_empty() and pl.vehicle == null and world().railway != null:
 			var rt := world().railway.prompt_text()
@@ -545,7 +549,10 @@ func leave_interior(silent := false) -> void:
 	var root: Node = inside["root"]
 	if root.get_parent():
 		remove_child(root)
+	var after: Callable = inside.get("on_leave", Callable())
 	inside = null
+	if after.is_valid():
+		after.call()
 	var pl := world().player
 	pl.indoor = false
 	world().sky.indoor = false

@@ -26,6 +26,7 @@ var cheats: Cheats
 var fx: WorldFX
 var tricks: BikeTricks
 var life: Life
+var empire: EmpireWorld
 var railway: Railway
 var projectiles: Projectiles
 var metro: Metro
@@ -167,6 +168,10 @@ func build_world() -> void:
 	life.name = "Life"
 	add_child(life)
 	life.setup(self)
+	empire = EmpireWorld.new()
+	empire.name = "Empire"
+	add_child(empire)
+	empire.setup(self)
 	_place_player()
 	loading.emit(0.98, "Загрузка района...")
 	await get_tree().process_frame

@@ -174,7 +174,7 @@ static func build(type: String, poi: Dictionary) -> Dictionary:
 				for wdef in dm.get("wheels", []):
 					var wm := MeshInstance3D.new()
 					wm.mesh = dm["wheel"]
-					wm.position = Vector3((wdef["pos"] as Vector3).x, float(wdef["r"]), (wdef["pos"] as Vector3).z)
+					wm.position = Vector3(float(wdef.get("vx", (wdef["pos"] as Vector3).x)), float(wdef["r"]), (wdef["pos"] as Vector3).z)
 					mi.add_child(wm)
 			points.append({"pos": counter, "text": "Каталог: купить транспорт", "action": "shop_" + type})
 		"hotel", "tower", "bank", "airport", "hospital", "police":
