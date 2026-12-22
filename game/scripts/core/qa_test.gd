@@ -864,7 +864,7 @@ func _hub() -> void:
 	var unknown := []
 	for t in Minimap.ICONS.keys():
 		var sym := String(Minimap.ICONS[t][0])
-		if sym.length() > 2 and not sym in ["medical", "wrench", "police", "fuel", "shop", "food", "glass", "shirt", "gun", "car", "taxi", "truck", "bus", "box", "hardhat", "hook", "trash", "heli", "briefcase", "house", "bed", "plane", "boat", "drop", "tower", "train"]:
+		if sym.length() > 2 and not sym in ["medical", "wrench", "police", "fuel", "shop", "food", "glass", "shirt", "gun", "car", "taxi", "truck", "bus", "box", "hardhat", "hook", "trash", "heli", "briefcase", "house", "bed", "plane", "boat", "drop", "tower", "train", "flag"]:
 			unknown.append(sym)
 	for id in Jobs.ORDER:
 		if String(Jobs.DEFS[id]["icon"]) == "":

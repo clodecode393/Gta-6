@@ -19,9 +19,9 @@ const ICONS := {
 	"metro": ["М", Color(1.0, 0.3, 0.3), "Метро"], "atm": ["$", Color(0.55, 0.85, 0.75), "Банкомат"],
 	"office": ["briefcase", Color(0.85, 0.75, 1.0), "Офис"], "garage": ["car", Color(0.8, 0.8, 0.8), "Гараж"],
 	"biz": ["tower", Color(0.8, 0.6, 1.0), "Бизнес"], "fun": ["glass", Color(1.0, 0.5, 0.7), "Развлечения"],
-	"plot": ["tower", Color(0.95, 0.85, 0.3), "Участки и здания"],
+	"plot": ["tower", Color(0.95, 0.85, 0.3), "Участки и здания"], "race": ["flag", Color(1.0, 0.5, 0.35), "Автодром"],
 }
-const LEGEND := ["hospital", "autoshop", "police", "gas", "store", "food", "jobcenter", "parking", "clothes", "guns", "dealer", "bank", "hotel", "property", "station", "metro", "atm", "office", "garage", "biz", "fun", "plot"]
+const LEGEND := ["hospital", "autoshop", "police", "gas", "store", "food", "jobcenter", "parking", "clothes", "guns", "dealer", "bank", "hotel", "property", "station", "metro", "atm", "office", "garage", "biz", "fun", "plot", "race"]
 var full_map := false
 var world: GameWorld
 var tex: Texture2D
@@ -233,6 +233,14 @@ static func _pts(p: Vector2, s: float, arr: Array) -> PackedVector2Array:
 ## Vector map symbols (scale s ~ icon radius * 0.6). Returns false for unknown kinds (drawn as text).
 static func draw_symbol(ci: CanvasItem, kind: String, p: Vector2, s: float, c: Color, bg: Color) -> bool:
 	match kind:
+		"flag":
+			ci.draw_line(p + Vector2(-0.55, -0.8) * s, p + Vector2(-0.55, 0.85) * s, c, maxf(s * 0.16, 1.0))
+			for k in 6:
+				var q := p + Vector2(-0.5 + (k % 3) * 0.42, -0.8 + (k / 3) * 0.42) * s
+				if k % 2 == 0:
+					ci.draw_rect(Rect2(q, Vector2(0.42, 0.42) * s), c)
+				else:
+					ci.draw_rect(Rect2(q, Vector2(0.42, 0.42) * s), bg)
 		"medical":
 			ci.draw_rect(Rect2(p + Vector2(-0.28, -0.9) * s, Vector2(0.56, 1.8) * s), c)
 			ci.draw_rect(Rect2(p + Vector2(-0.9, -0.28) * s, Vector2(1.8, 0.56) * s), c)

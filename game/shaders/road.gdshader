@@ -1,5 +1,5 @@
 // Asphalt with procedural lane markings. UV.x = metres across (0..width), UV.y = metres along.
-// UV2.x = type (0 street,1 avenue,2 highway,3 country,4 junction,5 parking,6 runway,7 taxiway), UV2.y = length/width info.
+// UV2.x = type (0 street,1 avenue,2 highway,3 country,4 junction,5 parking,6 runway,7 taxiway,8 race track,9 speed line), UV2.y = length/width info.
 shader_type spatial;
 render_mode diffuse_lambert;
 
@@ -60,6 +60,15 @@ void fragment() {
 		base *= 0.8;
 	} else if (type == 7) {
 		yellow += line(u, c, 0.3);
+	} else if (type == 8) {
+		// a race track: white edges, dark rubber where everybody drives (COLOR.g: across the road)
+		white += line(u, 0.25, 0.22) + line(u, width - 0.25, 0.22);
+		float d = abs(u - COLOR.g * width);
+		base *= 0.92 - 0.3 * (1.0 - smoothstep(0.6, 2.6, d)) * (0.75 + 0.5 * nz.g);
+	} else if (type == 9) {
+		// the speed line: two lanes with a line between them, rubber in both
+		white += line(u, 0.4, 0.25) + line(u, width - 0.4, 0.25) + line(u, c, 0.2) * dash(v, 12.0, 0.66);
+		base *= 0.9 - 0.22 * (1.0 - smoothstep(0.5, 1.9, abs(abs(u - c) - c * 0.5)));
 	}
 	// zebra crossings at both ends of city streets
 	if ((type == 0 || type == 1) && len > 20.0) {

@@ -71,6 +71,14 @@ func _physics_process(delta: float) -> void:
 		_orphan_t = 5.0
 		_adopt_orphans(c)
 
+var race_way: RaceLine = null        # streets that belong to a race: nobody parks there (RaceWorld)
+
+func on_race(p: Vector3) -> bool:
+	if race_way == null:
+		return false
+	var i := race_way.find(p)
+	return absf(race_way.c[i].y - p.y) < 6.0 and Vector2(race_way.c[i].x - p.x, race_way.c[i].z - p.z).length() < race_way.half[i] + 3.4
+
 func _update_parked(c: Vector3) -> void:
 	var limit := int(Settings.car_count() * 0.6) + 4
 	var cam := get_viewport().get_camera_3d()
@@ -101,7 +109,7 @@ func _update_parked(c: Vector3) -> void:
 			break
 		var pos: Vector3 = s[0]
 		var key := "%d_%d" % [roundi(pos.x * 2.0), roundi(pos.z * 2.0)]
-		if parked.has(key):
+		if parked.has(key) or on_race(pos):
 			continue
 		var d := pos.distance_to(c)
 		if d < 35.0:

@@ -27,6 +27,12 @@ var _prog_pos := Vector3.INF # progress watchdog: where the car was when the 15 
 var _prog_t := 0.0
 var _ghost: Vehicle = null   # last resort: the stuck-in-front car we may pass through for a few seconds
 var _ghost_t := 0.0
+var _ghosts: Array = []      # the same for every car standing around us when we are boxed in on all sides
+var _way := INF              # the shortest way left to the goal so far, and for how long it has not got shorter
+var _way_t := 0.0
+var _way_tick := 0.0
+var _way_to := Vector3.INF
+var rescued := 0             # how often the car had to be put back on its lane (the tests ask)
 var arrived := false
 var lane_offset := 2.0
 var ray: PhysicsRayQueryParameters3D
@@ -136,10 +142,20 @@ func _target_point(v: Vehicle) -> Vector3:
 func _watchdog(v: Vehicle, dt: float) -> void:
 	if _ghost != null:
 		_ghost_t -= dt
-		if _ghost_t <= 0.0 or not is_instance_valid(_ghost):
+		# (not while it is still inside the other car: the two would be thrown apart)
+		var near := false
+		for g in _ghosts + [_ghost]:
+			if is_instance_valid(g) and (g as Vehicle).global_position.distance_to(v.global_position) < 4.4:
+				near = true
+		if (_ghost_t <= 0.0 and (not near or _ghost_t < -15.0)) or not is_instance_valid(_ghost):
 			if is_instance_valid(_ghost):
 				v.remove_collision_exception_with(_ghost)
 			_ghost = null
+			for g in _ghosts:
+				if is_instance_valid(g):
+					v.remove_collision_exception_with(g)
+			_ghosts.clear()
+	_boxed_in(v, dt)
 	if _prog_pos == Vector3.INF or v.global_position.distance_to(_prog_pos) > 3.0:
 		_prog_pos = v.global_position
 		_prog_t = 0.0
@@ -159,6 +175,88 @@ func _watchdog(v: Vehicle, dt: float) -> void:
 		v.add_collision_exception_with(other)
 		_reverse = 0.0
 		_hold = 0.0
+
+## A mission car can also be boxed in with a lamp post before it and a queue of cars behind it, or go back and forth
+## at the same spot: it moves then, but gets no nearer. After 25 s of that it passes through the cars around it, and
+## after 45 s (the player loses the mission otherwise) it is put back on its lane a little farther on.
+func _boxed_in(v: Vehicle, dt: float) -> void:
+	if goal != Goal.GOTO or arrived:
+		_way = INF
+		_way_t = 0.0
+		return
+	_way_t += dt
+	_way_tick -= dt
+	if _way_tick > 0.0:
+		return
+	_way_tick = 0.5
+	var left := v.global_position.distance_to(target_pos)
+	if path_i < path.size():
+		left = v.global_position.distance_to(path[path_i])
+		for k in range(path_i + 1, path.size()):
+			left += path[k - 1].distance_to(path[k])
+	if left < _way - 4.0 or _way_to.distance_to(target_pos) > 5.0:
+		_way = left
+		_way_to = target_pos
+		_way_t = 0.0
+		return
+	if _way_t > 25.0 and _ghost == null:
+		var q := PhysicsShapeQueryParameters3D.new()
+		var ball := SphereShape3D.new()
+		ball.radius = 7.0
+		q.shape = ball
+		q.transform.origin = v.global_position
+		q.collision_mask = Layers.VEHICLE
+		q.exclude = [v.get_rid()]
+		for h in v.get_world_3d().direct_space_state.intersect_shape(q, 12):
+			var o := h.get("collider") as Vehicle
+			if o != null and o.driver == null and o.linear_velocity.length() < 1.0 and not _ghosts.has(o):
+				_ghosts.append(o)
+				v.add_collision_exception_with(o)
+		if not _ghosts.is_empty():
+			_ghost = _ghosts[0]
+			_ghost_t = 6.0
+	if _way_t > 45.0 and path_i < path.size() and _back_to_lane(v):
+		_way_t = 0.0
+		_way = INF
+
+func _back_to_lane(v: Vehicle) -> bool:
+	var to := path[path_i]
+	var from := path[path_i - 1] if path_i > 0 else v.global_position
+	var d := to - from
+	d.y = 0.0
+	if d.length() < 6.0:
+		if path_i + 1 >= path.size():
+			return false
+		from = to
+		to = path[path_i + 1]
+		d = to - from
+		d.y = 0.0
+	var ln := d.length()
+	if ln < 6.0:
+		return false
+	d /= ln
+	var at := clampf((v.global_position - from).dot(d), 0.0, ln)
+	for ahead: float in [8.0, 14.0, 20.0, 28.0, 36.0, 0.0]:
+		if at + ahead > ln - 2.0:
+			continue
+		var p := from + d * (at + ahead) + Vector3(-d.z, 0.0, d.x) * lane_offset
+		p.y = maxf(gen.height_at(p.x, p.z), lerpf(from.y, to.y, (at + ahead) / ln)) + 0.6
+		var free := true
+		for n in v.get_tree().get_nodes_in_group("vehicles"):
+			if n != v and (n as Node3D).global_position.distance_to(p) < 6.0:
+				free = false
+		if not free:
+			continue
+		v.global_transform = Transform3D(Basis(Vector3.UP, atan2(-d.x, -d.z)), p)
+		v.linear_velocity = Vector3.ZERO
+		v.angular_velocity = Vector3.ZERO
+		_reverse = 0.0
+		_hold = 0.0
+		_avoid = 0.0
+		_prog_pos = Vector3.INF
+		rescued += 1
+		return true
+	return false
 
 ## which side of the car is free to drive past an obstacle ahead: -1 left, +1 right, 0 neither
 func _free_side(v: Vehicle) -> float:
@@ -266,8 +364,14 @@ func update(v: Vehicle, dt: float) -> void:
 	if ray == null:
 		ray = PhysicsRayQueryParameters3D.new()
 		ray.collision_mask = Layers.WORLD | Layers.VEHICLE | Layers.PROP
-	ray.exclude = [v.get_rid()] if _ghost == null else [v.get_rid(), _ghost.get_rid()]
 	_watchdog(v, dt)
+	var skip: Array[RID] = [v.get_rid()]
+	if is_instance_valid(_ghost):
+		skip.append(_ghost.get_rid())
+	for g in _ghosts:
+		if is_instance_valid(g):
+			skip.append((g as Vehicle).get_rid())
+	ray.exclude = skip
 	# level look-ahead: a car pitched on a kerb or a bump must not take the road surface for a wall
 	var fwd := -v.global_basis.z
 	fwd.y = 0.0

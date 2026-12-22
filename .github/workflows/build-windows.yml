@@ -76,7 +76,7 @@ jobs:
         timeout-minutes: 120
         run: |
           cd Game
-          foreach ($m in @("orient", "curb", "allcars", "stunts", "m4van", "pedwalls", "sanity", "soak", "stream", "leak", "tunnel", "carwater", "shell", "train", "weapons", "slopes", "metro", "blood", "ch2", "stationwalk", "surfstop", "wrecks", "ch3", "armed", "drift", "tuning", "propsonroad", "roadsoverblocks", "oddsaves", "eventloop", "settingsall")) {
+          foreach ($m in @("orient", "curb", "allcars", "stunts", "m4van", "vanjam", "pedwalls", "sanity", "soak", "stream", "leak", "tunnel", "carwater", "shell", "train", "weapons", "slopes", "metro", "blood", "ch2", "stationwalk", "surfstop", "wrecks", "ch3", "armed", "drift", "tuning", "propsonroad", "roadsoverblocks", "oddsaves", "eventloop", "settingsall")) {
             ./SanMirado.console.exe --headless -- --autotest=$m 2>&1 | Tee-Object -FilePath "$m.log"
             if (-not (Select-String -Path "$m.log" -Pattern "==== \d+ passed, 0 failed ====")) {
               Write-Error "Test $m failed"
@@ -106,6 +106,7 @@ jobs:
             Game/allcars.log
             Game/stunts.log
             Game/m4van.log
+            Game/vanjam.log
             Game/curb.log
             Game/pedwalls.log
             Game/sanity.log
@@ -147,11 +148,11 @@ jobs:
 
       - name: Bank, phone, cars, businesses, homes, law, seasons, living city, free time, skills; quitting at any moment; odd player behaviour
         shell: pwsh
-        timeout-minutes: 90
+        timeout-minutes: 150
         run: |
           cd Game
           $failed = @()
-          foreach ($m in @("life_money", "life_phone", "life_cars", "life_biz", "life_estate", "life_rooms", "life_law", "life_weather", "life_skills", "life_city", "life_fun", "emp_design", "emp_drive", "emp_studio", "emp_lang", "emp_land", "emp_dealer", "emp_shop", "emp_factory", "emp_park", "emp_saves", "suspects", "quitload", "geom", "news")) {
+          foreach ($m in @("life_money", "life_phone", "life_cars", "life_biz", "life_estate", "life_rooms", "life_law", "life_weather", "life_skills", "life_city", "life_fun", "emp_design", "emp_drive", "emp_studio", "emp_lang", "emp_land", "emp_dealer", "emp_shop", "emp_factory", "emp_park", "emp_saves", "race_laps", "race_go", "race_elim", "race_solo", "race_drag", "race_city1", "race_city2", "race_champ", "race_team", "race_test", "race_abort", "race_ui", "race_pad", "race_seat", "suspects", "quitload", "geom", "news")) {
             ./SanMirado.console.exe --headless --fixed-fps 60 -- --autotest=$m 2>&1 | Tee-Object -FilePath "$m.log"
             if (-not (Select-String -Path "$m.log" -Pattern "==== \d+ passed, 0 failed ====")) { $failed += $m }
           }

@@ -1994,11 +1994,16 @@ func generate(cache_path: String) -> void:
 	_flatten_flat_blocks()
 	build_gameplay_points()
 	_level_plots()
+	_track_mask = Autodrome.level(self)
+	for i in nodes.size():
+		if Autodrome.BOUNDS.has_point(Vector2(nodes[i].x, nodes[i].z)):
+			nodes[i].y = height_at(nodes[i].x, nodes[i].z)
 	_free_shells()
 	_define_railway()
 	_define_metro()
 	LifePlaces.define(self)
 	_define_plots()
+	add_poi("autodrome", "race", "Автодром Сан-Мирадо", Vector3(-3720, Autodrome.Y, 1324), 0.0, {"face": Vector2(0, -1)})
 
 # ===================================================================== building land
 ## the ground of the plots beside the roads is level with the road (before anything is placed on it)
@@ -2076,7 +2081,13 @@ func on_driveway(p: Vector3) -> bool:
 			return true
 	return false
 
+var _track_mask := PackedByteArray()     # where the autodrome is: nothing grows there
+
 func on_plot(x: float, z: float) -> bool:
+	if Autodrome.BOUNDS.grow(60.0).has_point(Vector2(x, z)):
+		var k := int(round((z + HALF) / HM_STEP)) * HM_N + int(round((x + HALF) / HM_STEP))
+		if k >= 0 and k < _track_mask.size() and _track_mask[k] != 0:
+			return true
 	for id in plots:
 		if (plots[id]["rect"] as Rect2).grow(3.0).has_point(Vector2(x, z)):
 			return true

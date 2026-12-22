@@ -12,6 +12,7 @@ func open(id: String) -> void:
 		"jobs": ui.push("Работа", _jobs)
 		"cars": ui.push("Авто", _cars)
 		"empire": PhoneEmpire.open(ui, world)
+		"race": PhoneRace.open(ui, world)
 		"estate": ui.push("Жильё", _estate)
 		"biz": ui.push("Бизнес", _biz)
 		"progress": ui.push("Развитие", _progress)

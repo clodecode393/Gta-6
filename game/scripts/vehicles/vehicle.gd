@@ -107,6 +107,7 @@ var _thr := 0.0
 var _g := 1
 var _gap := 0.0                # no pull while the gears change
 var _hot_said := false
+var loose := 1.0                # what is under the wheels: 1 asphalt … 0.6 deep gravel (RaceWorld)
 static var test_surface := {}  # the test ground waters its tracks: {wet, snow}
 
 func setup(id: String, c1: Color, c2 := Color.WHITE) -> void:
@@ -263,6 +264,11 @@ func _update_road(delta: float, aspeed: float) -> void:
 		if player_drives and not test_surface.is_empty():
 			wet = float(test_surface["wet"])
 			snow = float(test_surface["snow"])
+		elif Autodrome.near(global_position):      # the lanes of the test ground
+			var lane := Autodrome.surface(global_position.x, global_position.z)
+			if not lane.is_empty():
+				wet = float(lane["wet"])
+				snow = float(lane["snow"])
 		var cond := {}
 		if player_drives and (not rs.is_empty() or not tyre in ["road", "sport", "winter"]):
 			cond = {"temp": tyre_t, "wear": float(upgrades.get("tyre_wear", 0.0))}
@@ -279,7 +285,7 @@ func _update_road(delta: float, aspeed: float) -> void:
 		road_k = Tyres.grip(tyre, wet, snow, cond)
 		if player_drives:
 			road_k *= 1.0 + 0.008 * Progress.skill_level("drive")
-		else:
+		elif not ai is RaceAI:                    # (racing drivers have the same grip as the player)
 			road_k = lerpf(1.0, road_k, 0.4)      # (the others know their city: they brake earlier)
 
 # ------------------------------------------------------------------ tuning parts that show
@@ -771,7 +777,7 @@ func _drive_car(delta: float) -> void:
 		var pv := linear_velocity + angular_velocity.cross(offset)
 		var v_long := pv.dot(wf)
 		var v_lat := pv.dot(ws)
-		var mu := grip * road_k * (0.9 if kind == "car" else 1.0)
+		var mu := grip * road_k * (0.9 if kind == "car" else 1.0) * loose
 		if hb and not w["steer"]:
 			mu *= 0.38
 		if kind == "plane":
@@ -838,7 +844,7 @@ func _drive_car(delta: float) -> void:
 		apply_central_force(-right * v_side * mass * 2.2 * fade)
 	# the general damping of the physics world (0.1) used to stop a small hatchback at 110 km/h instead of the
 	# 155 in its papers: with the throttle open it is taken back, so cars really get near their top speed
-	if thr > 0.0 and not reverse and grounded > 0 and driver is Player and kind in ["car", "bike"] and aspeed < top_ms * pm:
+	if thr > 0.0 and not reverse and grounded > 0 and (driver is Player or ai is RaceAI) and kind in ["car", "bike"] and aspeed < top_ms * pm:
 		apply_central_force(linear_velocity * mass * 0.1 * thr)
 	# aerodynamics
 	var drag := power * pm * 0.3 / (top_ms * top_ms * pm * pm)

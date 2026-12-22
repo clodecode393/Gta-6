@@ -213,6 +213,19 @@ func _figures() -> void:
 				_figures(), 16))
 
 # ------------------------------------------------------------------ actions (also used by the tests)
+## what a set of tyres costs a car with these parts: 0 when it has one
+static func tyre_price(u: Dictionary, t: String) -> int:
+	if t in (u.get("tyre_sets", []) as Array) or t == String(u.get("tyres", "road")) or (u.get("setup") is Dictionary and t == String(u["setup"].get("tyre", ""))):
+		return 0
+	return int(Tyres.DATA[t]["price"])
+
+static func own_tyre(u: Dictionary, t: String) -> void:
+	var l: Array = u.get("tyre_sets", [])
+	for x: String in [t, String(u.get("tyres", "road"))]:
+		if not x in l:
+			l.append(x)
+	u["tyre_sets"] = l
+
 func has_tyres(t: String) -> bool:
 	return t == String(_was["tyre"]) or t == String(RaceSetup.factory(spec)["tyre"]) or t in (up().get("tyre_sets", []) as Array)
 

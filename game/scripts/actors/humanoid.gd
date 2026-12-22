@@ -384,6 +384,12 @@ static func library() -> AnimationLibrary:
 		d["forearm_r"] = Vector3(35, 0, 0); d["forearm_l"] = Vector3(35, 0, 0)
 		d["spine"] = Vector3(8, 0, 0)
 		return d))
+	# in a low car: the legs stretched forward, leaning back a little; in a prototype he nearly lies
+	for q in [["drive_low", 13.0], ["drive_lie", 34.0]]:
+		var back: float = q[1]
+		L.add_animation(q[0], _anim(2.0, true, 4, func(_t: float) -> Dictionary:
+			return _rest({"hips_pos": Vector3(0, 0.5, 0), "thigh_r": Vector3(97, 0, 5), "thigh_l": Vector3(97, 0, -5), "shin_r": Vector3(-15, 0, 0), "shin_l": Vector3(-15, 0, 0),
+				"spine": Vector3(back, 0, 0), "head": Vector3(-back * 0.8, 0, 0), "upperarm_r": Vector3(68.0 - back, 0, 12), "upperarm_l": Vector3(68.0 - back, 0, -12), "forearm_r": Vector3(25, 0, 0), "forearm_l": Vector3(25, 0, 0)})))
 	L.add_animation("ride", _anim(2.0, true, 4, func(t: float) -> Dictionary:
 		var d := _rest({"hips_pos": Vector3(0, 0.6, 0), "thigh_r": Vector3(65, 0, 14), "thigh_l": Vector3(65, 0, -14), "shin_r": Vector3(-80, 0, 0), "shin_l": Vector3(-80, 0, 0),
 			"spine": Vector3(-25, 0, 0), "upperarm_r": Vector3(70, 0, 15), "upperarm_l": Vector3(70, 0, -15), "forearm_r": Vector3(20, 0, 0), "forearm_l": Vector3(20, 0, 0)})

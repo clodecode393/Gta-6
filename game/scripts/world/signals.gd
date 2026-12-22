@@ -4,6 +4,7 @@ extends RefCounted
 ## Cycle: NS green 14s, NS yellow 3s, all-red 1.5s, EW green 14s, EW yellow 3s, all-red 1.5s.
 const CYCLE := 37.0
 static var clock := 0.0
+static var race := false        # the streets are closed for a race: nobody walks across
 
 static func phase(node_id: int) -> float:
 	return fposmod(clock + float(node_id % 7) * 5.3, CYCLE)
@@ -25,6 +26,8 @@ static func axis_of(dir: Vector3) -> int:
 ## pedestrians may cross a street running along `street_axis` when that street's traffic is red
 ## and stays red long enough to get over (`secs`): nobody steps out just before the cars start
 static func ped_can_cross(node_id: int, street_axis: int, secs := 0.0) -> bool:
+	if race:
+		return false
 	if state(node_id, street_axis) != 0.0:
 		return false
 	var p := phase(node_id)

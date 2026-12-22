@@ -178,11 +178,14 @@ func _build() -> void:
 	veh_panel.offset_right = -24
 	veh_panel.offset_top = -170
 	veh_panel.offset_bottom = -24
+	veh_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	veh_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN   # the turbo row makes it taller: grow up, not off the screen
 	root.add_child(veh_panel)
 	var vv := VBoxContainer.new()
 	veh_panel.add_child(vv)
 	veh_name_l = UIStyle.label("", 18, Color(0.8, 0.85, 0.95))
+	veh_name_l.clip_text = true                              # (a long name with a radio station pushed the panel off the screen)
+	veh_name_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	vv.add_child(veh_name_l)
 	var sp := HBoxContainer.new()
 	vv.add_child(sp)

@@ -136,6 +136,12 @@ static func defs() -> Array:
 		["med_10", "Спаситель", "Вылечите 10 пациентов", 10, func() -> int: return counter("healed"), 2500, 300],
 		["race_4", "Король улиц", "Выиграйте все уличные гонки", 4, func() -> int: return Game.races_won.size(), 5000, 500],
 		["contest_3", "Чемпион", "Победите в 3 автосоревнованиях", 3, func() -> int: return counter("contest_won"), 4000, 400],
+		["track_1", "Первый подиум", "Поднимитесь на подиум автодрома", 1, func() -> int: return int(Game.life["race"]["podiums"]), 1500, 150],
+		["track_20", "Гонщик", "Выиграйте 20 гонок", 20, func() -> int: return int(Game.life["race"]["wins"]), 40000, 1200],
+		["cup_1", "Обладатель кубка", "Выиграйте чемпионат", 1, _cups, 25000, 800],
+		["cup_6", "Легенда автоспорта", "Выиграйте все шесть кубков", 6, _cups, 1000000, 5000],
+		["medals_6", "Золотой круг", "6 золотых медалей в гонках на время", 6, _golds, 30000, 1000],
+		["tester", "Испытатель", "Испытайте на полигоне 5 машин или настроек", 5, func() -> int: return (Game.life["race"]["tests"] as Array).size(), 5000, 300],
 		["hoops", "Снайпер под кольцом", "15 очков в баскетболе", 15, func() -> int: return best("basket"), 500, 120],
 		["goals", "Бомбардир", "5 голов из 5 пенальти", 5, func() -> int: return best("penalty"), 500, 120],
 		["fish", "Рыбак", "Поймайте 10 рыб", 10, func() -> int: return counter("fish"), 800, 150],
@@ -149,6 +155,18 @@ static func defs() -> Array:
 		["season", "Круглый год", "Застаньте все 4 времени года", 4, func() -> int: return places("season"), 1000, 250],
 		["skill_10", "Предел", "Доведите навык до 10", 10, _best_skill, 5000, 600],
 	]
+
+static func _cups() -> int:
+	var n := 0
+	for p in (Game.life["race"]["cups"] as Dictionary).values():
+		n += int(int(p) == 1)
+	return n
+
+static func _golds() -> int:
+	var n := 0
+	for p in (Game.life["race"]["medals"] as Dictionary).values():
+		n += int(int(p) == 3)
+	return n
 
 static func _tasks() -> int:
 	var t := 0

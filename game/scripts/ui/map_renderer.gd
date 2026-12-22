@@ -42,6 +42,18 @@ class Painter extends Control:
 			elif int(ed["type"]) == WorldGen.RT.COUNTRY:
 				col2 = Color(0.85, 0.8, 0.7)
 			draw_line(tf.call(gen.nodes[ed["a"]]), tf.call(gen.nodes[ed["b"]]), col2, w, true)
+		# the autodrome
+		var pd := Autodrome.PADDOCK
+		draw_rect(Rect2((pd.position + H) * s, pd.size * s), Color(0.45, 0.45, 0.48))
+		draw_rect(Rect2((Autodrome.TEST.position + H) * s, Autodrome.TEST.size * s), Color(0.5, 0.5, 0.52))
+		draw_line(tf.call(Vector3(Autodrome.STRIP_X0 + 60.0, 0, Autodrome.STRIP_Z)), tf.call(Vector3(Autodrome.STRIP_X0 - Autodrome.STRIP_LEN, 0, Autodrome.STRIP_Z)), Color(0.25, 0.25, 0.28), 4.0, true)
+		for id: String in ["short", "gp"]:
+			var rp := PackedVector2Array()
+			var rl := Autodrome.track(id)
+			for i in range(0, rl.size() + 2, 2):
+				rp.append(tf.call(rl.c[i % rl.size()]))
+			draw_polyline(rp, Color(0.95, 0.95, 0.95), 4.0, true)
+			draw_polyline(rp, Color(0.2, 0.2, 0.23), 2.6, true)
 		# the high-speed railway
 		var hp := PackedVector2Array()
 		for q in WorldGen.HSR_PTS:

@@ -17,11 +17,11 @@ func _ready() -> void:
 	w = main.world
 	pl = w.player
 	await _secs(1.0)
-	for g in EMP:
-		if (mode == g or mode == "emp_all") and has_method("_" + g):
+	for g in _groups():
+		if (mode == g or mode.ends_with("_all")) and has_method("_" + g):
 			Game.money = 100000000
 			await call("_" + g)
-	if mode == "emp_shots":
+	if mode == "emp_shots" or mode == "race_shots":
 		await _emp_shots()
 	print("==== EMPIRE RESULTS ====")
 	var fails := 0
@@ -33,6 +33,9 @@ func _ready() -> void:
 			print("ok   %s  %s" % [r[0], r[2]])
 	print("==== %d passed, %d failed ====" % [results.size() - fails, fails])
 	get_tree().quit()
+
+func _groups() -> Array:
+	return EMP
 
 func _brand() -> void:
 	if not AutoBrand.has_brand():
@@ -755,13 +758,18 @@ func _emp_shop() -> void:
 	_check("sh_drove_off", v != null and is_instance_valid(v) and w.empire.shoppers._gone.is_empty() and v.mode == Vehicle.Mode.TRAFFIC, "sold %d" % (int(b["sold"]) - sold0))
 	# the player sells himself
 	b["queue"] = 3.0
-	for k3 in 40:
+	var guest := {}
+	for k3 in 80:
 		await _secs(0.25)
-		if not (s["guests"] as Array).is_empty() and w.empire.shoppers.can_talk(s["guests"][0]["ped"]):
+		# somebody who is free: another one may be signing at the desk just now
+		for g0: Dictionary in s["guests"]:
+			if w.empire.shoppers.can_talk(g0["ped"]):
+				guest = g0
+				break
+		if not guest.is_empty():
 			break
-	if (s["guests"] as Array).is_empty():
-		w.empire.shoppers._come("mid", s, b, true)
-	var guest: Dictionary = s["guests"][0]
+		if k3 == 40:
+			w.empire.shoppers._come("mid", s, b, true)
 	w.teleport((guest["ped"] as Ped).global_position + Vector3(1.2, 0.2, 0), 0.0)
 	await _secs(0.2)
 	w.empire.shoppers.talk(guest["ped"])

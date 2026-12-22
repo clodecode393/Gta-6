@@ -27,6 +27,7 @@ var fx: WorldFX
 var tricks: BikeTricks
 var life: Life
 var empire: EmpireWorld
+var race: RaceWorld
 var railway: Railway
 var projectiles: Projectiles
 var metro: Metro
@@ -172,6 +173,10 @@ func build_world() -> void:
 	empire.name = "Empire"
 	add_child(empire)
 	empire.setup(self)
+	race = RaceWorld.new()
+	race.name = "Race"
+	add_child(race)
+	race.setup(self)
 	_place_player()
 	loading.emit(0.98, "Загрузка района...")
 	await get_tree().process_frame

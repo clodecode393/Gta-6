@@ -16,6 +16,7 @@ var blocks: Array = []       # [pos, width] of closed lanes (road works), kept b
 var sirens: Array = []       # [pos, forward] of ambulances and patrols on a call: the others make way
 var passing: Array = []      # cars that go round an obstacle on the wrong side of the road
 var rush := 1.0              # share of the traffic that is out at this hour (CityLife)
+var closed := false           # the streets belong to a race (RaceWorld)
 var stream := 0.0            # +1: the morning stream runs to `centre`, -1: back home
 var centre := Vector3.ZERO
 var jam := 0.0               # how slow the traffic moves around here, 0..1
@@ -55,6 +56,10 @@ func _physics_process(delta: float) -> void:
 	if _cand_timer <= 0.0:
 		_cand_timer = 1.5
 		_refresh_candidates()
+	if closed:
+		while not cars.is_empty():
+			_remove(cars.size() - 1, true)
+		return
 	spawn_timer -= delta
 	if spawn_timer <= 0.0:
 		spawn_timer = 0.25

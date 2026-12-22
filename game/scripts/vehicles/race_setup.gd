@@ -34,6 +34,13 @@ const KEYS := [
 ]
 const NAMES := [["dry", "Dry Racing", "сухая трасса"], ["wet", "Wet Racing", "дождь"], ["snow", "Snow Racing", "снег"], ["drag", "Drag Racing", "прямая"], ["extreme", "Extreme Racing", "предел"], ["street", "Street", "на каждый день"]]
 
+## how a set-up is called in lists: ready ones by their name, the player's own as he called them
+static func title_of(id: String) -> String:
+	for n in NAMES:
+		if String(n[0]) == id:
+			return String(n[1])
+	return id if id != "" else "Street"
+
 static func standard(tyre := "road") -> Dictionary:
 	var s := {"tyre": tyre, "abs": true, "name": "street"}
 	for k in KEYS:

@@ -72,6 +72,7 @@ func _ready() -> void:
 		"probe": await _probe_spot()
 		"fxpool": await _fx_pool()
 		"m4van": await _m4_van()
+		"vanjam": await _van_jam()
 		"allcars": await _all_cars()
 		"hyper": await _hyper()
 		"tunnel": await _tunnel_drive()
@@ -1160,6 +1161,63 @@ func _m4_van() -> void:
 	_check("m4_van_reaches_port", passed, "t=%.0f s, %d m left" % [t, roundi(left)])
 	_check("m4_van_no_wall_hits", wall_hits == 0, "%d wall hits" % wall_hits)
 	_check("m4_van_never_stuck", max_stuck < 12.0 and max_queue < 25.0, "longest stop %.1f s, longest wait in a queue at a red light %.1f s, %d stops over 3 s" % [max_stuck, max_queue, stuck_events])
+
+## a mission van boxed in on every side: a post before it, cars that do not move behind it and beside it. It used to
+## stand there for ever and the mission with it (seen once on Windows: 649 seconds)
+func _van_jam() -> void:
+	w.traffic.set_process(false)
+	w.traffic.set_physics_process(false)
+	for c in 3:
+		var a := Vector3(-2040.0 + c * 1080.0, 0, 960.0)
+		var e := int(w.gen.nearest_road_point(a)[0])
+		var n0: Vector3 = w.gen.nodes[int(w.gen.edges[e]["a"])]
+		var n1: Vector3 = w.gen.nodes[int(w.gen.edges[e]["b"])]
+		var d := (n1 - n0).normalized()
+		var r := Vector3(-d.z, 0, d.x)
+		var p := n0.lerp(n1, 0.35) + r * 2.0
+		w.teleport(p - d * 30.0 + Vector3.UP, 0.0)
+		await _secs(1.5)
+		for n in get_tree().get_nodes_in_group("vehicles"):
+			if (n as Node3D).global_position.distance_to(p) < 60.0:
+				n.queue_free()
+		await _secs(0.2)
+		var yaw := atan2(-d.x, -d.z)
+		var made: Array = []
+		var van := w.spawner.spawn("courier", p + Vector3(0, 0.4, 0), yaw, Vehicle.Mode.DRIVEN)
+		van.refuel_full()
+		var ai := VehicleAI.new()
+		ai.set_goto(w.gen.nodes[int(w.gen.edges[e]["b"])] + d * 480.0, 17.0)
+		van.ai = ai
+		van.npc_driver = true
+		made.append(van)
+		var post := StaticBody3D.new()
+		var cs := CollisionShape3D.new()
+		var cyl := CylinderShape3D.new()
+		cyl.radius = 0.25
+		cyl.height = 5.0
+		cs.shape = cyl
+		post.add_child(cs)
+		w.add_child(post)
+		post.global_position = p + d * 3.9 + Vector3(0, 2.5, 0)
+		var wall := {0: [[-6.2, 0.0], [0.3, -2.7], [0.3, 2.7]], 1: [[-6.2, 0.0], [-6.2, 2.4], [-1.0, -2.7]], 2: [[-5.9, 0.0]]}
+		for q in wall[c]:
+			var o := w.spawner.spawn("mirado", p + d * float(q[0]) + r * float(q[1]) + Vector3(0, 0.4, 0), yaw, Vehicle.Mode.TRAFFIC)
+			made.append(o)
+		var t := 0.0
+		while t < 110.0 and van.global_position.distance_to(p) < 60.0:
+			await get_tree().physics_frame
+			t += get_physics_process_delta_time()
+			w.player.global_position = van.global_position - d * 25.0 + Vector3(0, 1.0, 0)
+			w.player.velocity = Vector3.ZERO
+		_check("jam_%d_gets_out" % c, van.global_position.distance_to(p) >= 60.0, "after %.0f s, put back %d times" % [t, ai.rescued])
+		await _secs(24.0)
+		_check("jam_%d_solid_again" % c, ai._ghosts.is_empty() and ai._ghost == null and van.get_collision_exceptions().is_empty(), "%d, %s" % [ai._ghosts.size(), van.get_collision_exceptions()])
+		post.queue_free()
+		for m in made:
+			if is_instance_valid(m):
+				(m as Node).queue_free()
+	w.traffic.set_process(true)
+	w.traffic.set_physics_process(true)
 
 ## lineup screenshots of all real two-wheelers (8 per picture) on the airport runway
 func _bike_shots() -> void:

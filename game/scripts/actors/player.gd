@@ -30,6 +30,7 @@ var swimming := false
 var aiming := false
 var stamina := 1.0
 var input_enabled := true
+var autopilot := Callable()     # somebody else at the wheel for a while: (vehicle, delta), see RaceWorld, TestGround
 var dead := false
 var _fire_cd := 0.0
 var _step_t := 0.0
@@ -583,6 +584,14 @@ func enter_vehicle(v: Vehicle) -> void:
 	body.position = Vector3.ZERO
 	body.rotation = Vector3.ZERO
 	body.play("ride" if v.kind == "bike" else ("drive" if v.kind != "boat" else "sit"), 0.1)
+	if v.kind == "car":
+		# under the roof: in a low car the seat is on the floor (the head used to stick out)
+		var roof := float(v.data["center_y"]) + (v.data["size"] as Vector3).y * 0.5 - v.seat_node.position.y
+		var down := 1.37 * body.scale.y - (roof - 0.07)
+		if down > 0.0:
+			body.position.y = -minf(down, 0.6)
+			if down > 0.2:
+				body.play("drive_low" if down < 0.55 else "drive_lie", 0.1)
 	weapon_node.visible = false
 	Audio.play_at("car_door", v.global_position, -2.0)
 	yaw = v.global_rotation.y
@@ -637,6 +646,10 @@ func _drive(delta: float) -> void:
 	v.brake = Input.get_action_strength("move_back") if on else (0.5 if v.kind != "plane" else 0.0)
 	v.steer = (Input.get_action_strength("move_right") - Input.get_action_strength("move_left")) if on else 0.0
 	v.handbrake = on and Input.is_action_pressed("jump")
+	if not on and v.kind in ["car", "bike"] and absf(v.speed) < 1.5:
+		# standing with the controls off: held, or the brake pedal would mean "backwards"
+		v.brake = 0.0
+		v.handbrake = true
 	if v.kind == "bike":
 		v.lean = (Input.get_action_strength("bike_lean_back") - Input.get_action_strength("bike_lean_fwd")) if on else 0.0
 		v.air_roll = (Input.get_action_strength("roll_right") - Input.get_action_strength("roll_left")) if on else 0.0
@@ -650,6 +663,8 @@ func _drive(delta: float) -> void:
 	elif v.kind == "plane":
 		v.lift_input = (Input.get_action_strength("sprint") - Input.get_action_strength("crouch")) if on else 0.0
 		v.roll_input = (Input.get_action_strength("roll_right") - Input.get_action_strength("roll_left")) if on else 0.0
+	if autopilot.is_valid() and not cutscene:
+		autopilot.call(v, delta)
 	if v.health <= 0.0 and v.kind != "boat":
 		if Time.get_ticks_msec() / 1000.0 - _enter_t > 1.0:
 			take_damage(40.0, null)

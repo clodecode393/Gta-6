@@ -10,11 +10,16 @@ MASK = ['371', '482', '593', '614', '725', '836', '947', '158', '269', '813', '9
 LEAD = re.compile(r'^(?:[^\w%\[({"$“]|_)*')
 TAIL = re.compile(r'(?:\s*[:…→◂▸]+\s*|\s+)$')
 NAMES = set('Marcus Elena Dave Carmen Ollie Rita Samir Greta Tony Louise Victor Aisha Anna Lucia Olga Emily Rosa Chloe Eva Martha Jane Pauline Isabelle Teresa Sophie Gloria Ines Diego Tom Luis Henry Max Pablo Oscar Gleb Sam Juan Neil Eddie Mark Bruno Ramos Wallace Bell Ortega Krueger Hill Moreno Fletcher Sanchez Becker Lawson Duval Parker Vega Cole Rivas Alex Felix Mika Nina Holt Kane Mia Artem Leo Vera Sal WASD'.split()) | {
+    'Marco Vega', 'Irina Sato', 'Dan Holloway', 'Luca Ferraro', 'Anya Kovacs', 'Theo Barnes', 'Nico Ramos', 'Jade Winters', 'Oleg Marchenko', 'Sam Okafor', 'Clara Lind', 'Rick Stone', 'Mia Torres', 'Victor Grey',
+    'Yuna Pak', 'Bill Carter', 'Pasha Orlov', 'Greta Nilsen', 'Hugo Mendez', 'Leah Chen', 'Adam Novak', 'Sonya Bell', 'Kai Andersen', 'Ray Morgan', 'Tropic Cola', 'Palma Bank', 'Rapira', 'Strela Auto', 'TROPIC COLA', 'CASTILLO CUSTOMS', 'PALMA BANK', 'MIRADO PLAZA', 'RADIO LAGUNA', 'Laguna Racing', 'Tornado Motorsport', 'X-Proto', 'GT Mirado',
     'Nina Ortega', 'Victor Kane', 'Felix Arroyo', 'Domingo Rivas', 'Ray Castillo', 'Alcantara', 'San Mirado', 'SAN MIRADO', 'Castillo Customs', 'Pueblo Seco', 'Laguna', 'Castillo', 'Vesper GT', 'Neon FM 101.5', 'Beat City 98.7',
     'Sol Latino 105.2', 'Chill Wave 89.1', 'Rock Highway 94.3', 'Synthwave', 'Hip-hop', 'Laguna Bay', 'Sierra Verde', 'Eldorado Hills', 'Mirado Express', 'GLONASS'}
 
 HINTS = dict(l.rstrip('\n').split('=', 1) for l in open(os.path.join(H, 'hints.txt'), encoding='utf-8') if '=' in l)
-RULES = [(re.compile(a), b) for a, b in [(r'\b(?<!street )race\b(?! car|track)', 'car race'), (r'^Race\b(?! car)', 'Car race'), (r'\b(?<!fuel )tank\b', 'fuel tank'), (r'\btyres\b', 'car tyres'),
+RULES = [(re.compile(a), b) for a, b in [(r'\bSpeedway\b', 'Autodrome'), (r'\bspeedway\b', 'autodrome'), (r'\bSPEEDWAY\b', 'AUTODROME'), (r'\b([Tt])est driver\b', r'\1est pilot'), (r'\bstands with spectators\b', 'grandstands full of spectators'),
+    (r'\bspeed straight\b', 'high-speed straight road'), (r'\bSpeed [Ss]traight\b', 'High-speed straight road'), (r'\bSPEED STRAIGHT\b', 'HIGH-SPEED STRAIGHT ROAD'), (r'\b([Tt])ime attacks?\b', r'\1imed race'),
+    (r'^Drivers?$', 'Racing drivers'), (r'\bdrivers and mechanics\b', 'racing drivers and mechanics'), (r'\bset-?ups?\b', 'car settings'), (r'\b[Pp]rogrammes\b', 'Tests'), (r'\b(?<!race )circuit\b', 'race track'), (r'\bCircuit\b', 'Race track'), (r'\bcones\b', 'traffic cones'), (r'\bCones\b', 'Traffic cones'), (r'\bcone hit\b', 'traffic cone hit'),
+    (r'\b(?<!street )race\b(?! car|track)', 'car race'), (r'^Race\b(?! car)', 'Car race'), (r'\b(?<!fuel )tank\b', 'fuel tank'), (r'\btyres\b', 'car tyres'),
     (r'\brims\b', 'wheel rims'), (r'\bshift\b', 'work shift'), (r'\bthe hood\b', 'the car hood'), (r'\bset-up\b', 'settings'), (r'\bmarker\b', 'map marker'),
     (r'\bNo\. (?=%)', 'number '), (r'\blvl\b\.?', 'level')]]
 # short units stay as they are; only where the alphabet differs they are written the local way
