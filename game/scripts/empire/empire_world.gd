@@ -24,6 +24,7 @@ func setup(w: GameWorld) -> void:
 	garage = ParkWorld.new()
 	garage.name = "Garage"
 	add_child(garage)
+	add_child(CityScreens.new(world))
 	garage.setup(self)
 	Parking.fix_places()
 	for id in gen.plots:
@@ -239,7 +240,7 @@ func _car_col(s: Dictionary) -> void:
 	s["ccol"] = c
 
 ## a car to look at: the full model near, a simple one farther away
-static func car_node(rec: Dictionary, far := false) -> Node3D:
+static func car_node(rec: Dictionary, far := false, lod := true) -> Node3D:
 	var model := String(rec["model"])
 	var dm: Dictionary = VehicleCatalog.build(model)
 	var root := Node3D.new()
@@ -255,6 +256,8 @@ static func car_node(rec: Dictionary, far := false) -> Node3D:
 		LifeInteriors.show_car(holder, rec, Vector3.ZERO, 0.0)
 		body = holder
 		root.add_child(holder)
+	if not lod:
+		return root              # (on a stage of its own, always near)
 	for g in body.find_children("*", "GeometryInstance3D", true, false):
 		(g as GeometryInstance3D).visibility_range_end = near
 	if body is GeometryInstance3D:
@@ -397,6 +400,19 @@ func put_person(fr: Transform3D, q: Dictionary) -> Ped:
 			look["hat_color"] = Color(0.95, 0.8, 0.1)
 		"cleaner", "barista":
 			look["shirt"] = Color("3a8a5a")
+		"lab":
+			look["shirt"] = Color("f4f6f8")
+			look["pants"] = Color("dfe5ea")
+			look["sleeves"] = 2
+			look["legs"] = 1
+		"gardener":
+			look["shirt"] = Color("2f7d4f")
+			look["pants"] = Color("4a3b2a")
+			look["hat"] = true
+			look["hat_color"] = Color("d9c18a")
+		"show":
+			look["shirt"] = Color.from_hsv(r.randf(), 0.75, 0.9)
+			look["pants"] = Color.from_hsv(r.randf(), 0.5, 0.35)
 		"beach":
 			look["sleeves"] = 0
 			look["legs"] = 0
@@ -451,6 +467,14 @@ func _firm(s: Dictionary, id: String, delta: float) -> void:
 	for w: Dictionary in s["want"]:
 		if w.has("turn") and (s["cars"] as Dictionary).has(w["key"]):
 			(s["cars"][w["key"]]["node"] as Node3D).rotate_y(delta * 0.35)
+	if info.has("live"):
+		info["live_t"] = float(info.get("live_t", 0.0)) - delta
+		if float(info["live_t"]) <= 0.0:
+			info["live_t"] = 2.0
+			for e2: Array in info["live"]:
+				var t := String((e2[1] as Callable).call())
+				if (e2[0] as Label3D).text != t:
+					BuildKit.write(e2[0], t, float(e2[2]), float(e2[3]))
 	for l: Variant in info.get("show", []):
 		(l as OmniLight3D).light_color = Color.from_hsv(fposmod(Time.get_ticks_msec() * 0.00006 + (l as OmniLight3D).position.x * 0.05, 1.0), 0.6, 1.0)
 

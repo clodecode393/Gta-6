@@ -2,14 +2,18 @@ extends "res://scripts/core/empire_test.gd"
 ## Tests of the enterprises and the private islands: --autotest=firm_money | firm_city | … | firm_all; firm_shots takes pictures
 ## (ONLY=kinds, HOUR=)
 
-const FIRM := ["firm_money", "firm_city", "firm_rides", "firm_isle", "firm_save", "firm_ui"]
+const FIRM := ["firm_money", "firm_city", "firm_rides", "firm_isle", "firm_save", "firm_ui", "firm_more", "firm_works", "firm_auction"]
 const PICS := ["firm_shots"]
 const FULL := {
 	"hotel": {"std": 5, "lux": 3, "suite": 2, "rest": 1, "pool": 1, "spa": 1, "bar": 1, "conf": 1}, "mall": {"food": 1, "clothes": 1, "tech": 1, "toys": 1, "jewel": 1, "court": 1, "cinema": 1, "sport": 1},
 	"museum": {"hall": 4, "rare": 1, "cafe": 1, "gift": 1, "guide": 1, "light": 1}, "park": {"wheel": 1, "coaster": 1, "carousel": 1, "tower": 1, "ship": 1, "splash": 1, "food": 1},
 	"cafe": {"terrace": 1, "kitchen": 1, "bar": 1, "music": 1}, "spa": {"pools": 1, "sauna": 1, "massage": 1, "garden": 1}, "villas": {"villa": 4, "pool": 1, "butler": 1},
-	"beach": {"bar": 1, "sport": 1, "stage": 1, "lounge": 1}, "power": {"wind": 4, "solar": 4, "store": 2}, "pad": {"taxi": 1, "lounge": 1}, "strip": {"terminal": 1, "hangar": 1, "lights": 1}, "marina": {"berths": 2, "ferry": 1, "club": 1}}
-const PLACE := {"hotel": "mid", "mall": "seco2", "museum": "mid2", "park": "", "cafe": "heron.4", "spa": "heron.5", "villas": "heron.7", "beach": "heron.8", "power": "heron.9", "pad": "heron.11", "strip": "heron.13", "marina": "heron.14"}
+	"beach": {"bar": 1, "sport": 1, "stage": 1, "lounge": 1}, "power": {"wind": 4, "solar": 4, "store": 2}, "pad": {"taxi": 1, "lounge": 1}, "strip": {"terminal": 1, "hangar": 1, "lights": 1}, "marina": {"berths": 2, "ferry": 1, "club": 1},
+	"auction": {"hall": 1, "vip": 1, "expert": 1, "online": 1, "yard": 1, "cafe": 1}, "lab": {"engine": 1, "aero": 1, "tyre": 1, "battery": 1, "mat": 1, "robot": 1}, "workshop": {"lift": 3, "tune": 1, "paint": 1, "wash": 1, "detail": 1, "tow": 1},
+	"aqua": {"tunnel": 1, "reef": 1, "jelly": 1, "dolphin": 1, "cafe": 1, "gift": 1}, "garden": {"palm": 1, "cactus": 1, "butterfly": 1, "rose": 1, "lake": 1, "japan": 1, "cafe": 1}, "uni": {"eng": 1, "med": 1, "econ": 1, "it": 1, "air": 1, "lib": 1, "dorm": 1, "sport": 1},
+	"film": {"stage": 2, "city": 1, "fx": 1, "post": 1, "costume": 1, "premiere": 1}, "tv": {"show": 1, "sport": 1, "ads": 1, "sat": 1, "screens": 1}, "fashion": {"atelier": 1, "shoes": 1, "jewel": 1, "online": 1}, "tech": {"soft": 3, "dc": 1, "phones": 1, "game": 1, "robot": 1}}
+const PLACE := {"hotel": "mid", "mall": "seco2", "museum": "mid2", "park": "", "cafe": "heron.4", "spa": "heron.5", "villas": "heron.7", "beach": "heron.8", "power": "heron.9", "pad": "heron.11", "strip": "heron.13", "marina": "heron.14",
+	"auction": "down2", "lab": "air4", "workshop": "rust2", "aqua": "isle3", "garden": "mid4", "uni": "mid3", "film": "seco4", "tv": "biz2", "fashion": "palm2", "tech": "farm5"}
 
 func _groups() -> Array:
 	return FIRM + (PICS if mode == "firm_shots" else [])
@@ -55,7 +59,17 @@ const VIEW := {
 	"power": [[Vector3(44, 26, 62), Vector3(0, 16, -4), 62], [Vector3(-4, 2.6, 24), Vector3(-10, 1.6, 6), 75]],
 	"pad": [[Vector3(16, 9, 24), Vector3(0, 1, -2), 62]],
 	"strip": [[Vector3(70, 34, 96), Vector3(-10, 0, 10), 62], [Vector3(-330, 5, -4), Vector3(0, 0, -4), 55], [Vector3(-4, 2.4, 41), Vector3(6, 1.4, 30), 75], [Vector3(-33, 3.4, 18), Vector3(-33, 2, 40), 70]],
-	"marina": [[Vector3(60, 30, -30), Vector3(0, 0, 50), 62], [Vector3(-1, 4.2, 6), Vector3(4, 2.4, 60), 75], [Vector3(26, 3.8, 30), Vector3(8, 1.2, 44), 75]]}
+	"marina": [[Vector3(60, 30, -30), Vector3(0, 0, 50), 62], [Vector3(-1, 4.2, 6), Vector3(4, 2.4, 60), 75], [Vector3(26, 3.8, 30), Vector3(8, 1.2, 44), 75]],
+	"auction": [[Vector3(44, 20, 62), Vector3(-4, 3, -8), 62], [Vector3(0, 3.2, -7), Vector3(0, 1.8, -40), 75], [Vector3(-6, 2.3, -26), Vector3(2, 1.0, -37), 70], [Vector3(10, 3.4, -8), Vector3(17, 1, -28), 75], [Vector3(-20, 6, 26), Vector3(-38, 0, 8), 65]],
+	"lab": [[Vector3(44, 22, 56), Vector3(0, 4, -26), 62], [Vector3(0, 2.4, -23), Vector3(-14, 1.6, -36), 75], [Vector3(-12.6, 2.2, -32), Vector3(-12.6, 1.9, -44), 75], [Vector3(-20, 2.2, -32.5), Vector3(-21, 1.2, -41), 75], [Vector3(4.2, 2.3, -30), Vector3(1.5, 1.2, -42), 80], [Vector3(20.5, 2.2, -32), Vector3(21, 1.2, -42), 75]],
+	"workshop": [[Vector3(38, 20, 44), Vector3(-2, 2, -22), 62], [Vector3(2.5, 2.8, -23), Vector3(-14, 1.4, -36), 75], [Vector3(14, 2.4, -22.5), Vector3(9, 1.4, -40), 75], [Vector3(-22, 5, 0), Vector3(-30, 1, -30), 65], [Vector3(36, 5, -2), Vector3(28, 1.4, -30), 65]],
+	"aqua": [[Vector3(52, 28, 66), Vector3(6, 2, -10), 62], [Vector3(0, 1.9, -25), Vector3(0, 2.0, -48), 80], [Vector3(-13, 2.2, -26), Vector3(-23, 1.9, -40), 75], [Vector3(13, 2.2, -26), Vector3(20.6, 2.2, -38), 75], [Vector3(-6, 2.6, -12.4), Vector3(6, 2, -23), 75], [Vector3(7, 6, 4), Vector3(28, 1, 22), 65]],
+	"garden": [[Vector3(50, 34, 62), Vector3(0, 0, -8), 62], [Vector3(3, 2.6, 26), Vector3(0, 1.0, 0), 75], [Vector3(2, 2.6, -22.5), Vector3(-2, 3.2, -40), 80], [Vector3(-31, 2.4, -26.6), Vector3(-31, 1, -38), 75], [Vector3(31, 2.4, -26.6), Vector3(31, 1.7, -38), 75], [Vector3(15, 3.4, 24), Vector3(34, 1, 13), 70], [Vector3(-19, 4.4, 28), Vector3(-36, 0, 14), 65]],
+	"uni": [[Vector3(50, 32, 64), Vector3(0, 6, -14), 62], [Vector3(0, 2.4, -23), Vector3(0, 1.8, -38), 75], [Vector3(18.5, 3.2, -23), Vector3(12, 1.6, -42), 75], [Vector3(-8.4, 2.4, -22.5), Vector3(-16, 1.4, -38), 75], [Vector3(2, 3, 24), Vector3(0, 7, -20), 75]],
+	"film": [[Vector3(54, 32, 72), Vector3(0, 3, -10), 62], [Vector3(-13, 2.8, -31), Vector3(-18, 1.4, -48), 75], [Vector3(2, 3, 22), Vector3(0, 3, -20), 75], [Vector3(-25, 3, -6), Vector3(-40, 3, -10), 75], [Vector3(16, 3, 44), Vector3(60, 5, 41), 65], [Vector3(-7, 2.6, -26), Vector3(-26, 1.6, -42), 75]],
+	"tv": [[Vector3(54, 30, 70), Vector3(-6, 14, -22), 66], [Vector3(-8, 2.4, -28), Vector3(-12, 1.6, -40), 75], [Vector3(17, 2.8, -27.5), Vector3(10, 1.4, -40), 75], [Vector3(2, 2.4, -17.5), Vector3(-1, 2, -26), 75]],
+	"fashion": [[Vector3(42, 20, 58), Vector3(0, 3, -10), 62], [Vector3(2, 2.4, -8.6), Vector3(-9, 1.2, -14), 75], [Vector3(2.4, 2.6, -20), Vector3(0, 1.4, -37), 75], [Vector3(-11, 2.6, -23), Vector3(-18, 1.2, -36), 75]],
+	"tech": [[Vector3(50, 30, 68), Vector3(0, 6, -20), 62], [Vector3(0, 2.4, -22.5), Vector3(0, 2, -38), 75], [Vector3(-21.5, 2.6, -26), Vector3(-40, 1.2, -44), 75], [Vector3(3, 2.4, -22), Vector3(12, 0.9, -27), 75], [Vector3(-5.5, 2.8, -34), Vector3(-16, 1, -46), 75], [Vector3(34, 2.8, -28.6), Vector3(34, 1, -42), 75]]}
 
 func _firm_shots() -> void:
 	Game.time_hours = float(OS.get_environment("HOUR")) if OS.get_environment("HOUR") != "" else 13.0
@@ -80,6 +94,19 @@ func _firm_shots() -> void:
 			await _shot("%s_%d" % [k, i])
 	if "ui" in only:
 		await _ui_shots()
+	if "hall" in only:
+		have("auction", FULL["auction"])
+		w.hud.visible = true
+		var hp := AuctionPanel.open(w)
+		for a in 4:
+			hp._stage.rotation.y = 0.6 + a * 1.5
+			await get_tree().create_timer(0.4, true).timeout
+			await _shot("hall_%d" % a)
+			for mi in hp._stage.find_children("*", "MeshInstance3D", true, false):
+				if a == 0:
+					print("HALL ", mi.get_path().get_concatenated_names().right(60), " ", (mi as MeshInstance3D).get_aabb(), " surfaces ", (mi as MeshInstance3D).mesh.get_surface_count(), " at ", (mi as MeshInstance3D).position, " end ", (mi as MeshInstance3D).visibility_range_end)
+	if "ui2" in only:
+		await _more_ui_shots()
 	if "ride" in only:
 		await _ride_shots()
 	if "town" in only:
@@ -143,7 +170,7 @@ func _firm_money() -> void:
 		var c1 := Firm.cost(Firm.rec(full))
 		print("MONEY %-7s small $%d → %d a day (%.0f days), full $%d → %d a day (%.0f days), staff %d, want %d cap %d" % [k, c0, e0, float(c0) / maxf(e0, 1), c1, e1, float(c1) / maxf(e1, 1), Firm.staff_n(Firm.rec(full)), Firm.want(full, Firm.rec(full)), Firm.cap(Firm.rec(full))])
 		_check("money_start_" + k, k in ["pad", "strip", "marina", "power"] or e0 > -c0 / 60, "%d" % e0)
-		_check("money_grows_" + k, e1 > e0 and e1 > 0 and float(c1) / maxf(e1, 1) < 160.0, "%d → %d" % [e0, e1])
+		_check("money_grows_" + k, (k in Works.MAKERS and k != "lab") or e1 > e0 and e1 > 0 and float(c1) / maxf(e1, 1) < 160.0, "%d → %d" % [e0, e1])
 	var id := String(PLACE["hotel"])
 	var b := Firm.rec(id)
 	# a day passes: what the tick gathers is what the estimate says
@@ -217,7 +244,19 @@ func _firm_city() -> void:
 	Game.money = 2000000000
 	Game.time_hours = 14.0
 	w.sky.set_weather("clear", true)
-	for k in ["hotel", "mall", "museum", "park", "cafe", "spa", "villas", "beach", "power", "pad", "strip", "marina"]:
+	await _visit(["hotel", "mall", "museum", "park", "cafe", "spa", "villas", "beach", "power", "pad", "strip", "marina"])
+	# the board by the road: the enterprise's page
+	var id2 := have("cafe")
+	_hop(id2)
+	await _secs(1.0)
+	w.empire.land_menu(id2)
+	await _frames(3)
+	_check("city_board", w.hud.menu_open(), "")
+	w.hud.close_all()
+
+## every kind, small and full: the net of paths, walls, guests that walk
+func _visit(kinds: Array) -> void:
+	for k: String in kinds:
 		for full: bool in [false, true]:
 			var id := have(k, FULL[k] if full else {})
 			_hop(id)
@@ -267,14 +306,6 @@ func _firm_city() -> void:
 				_check("city_walk_" + k, moved > 0 and under.is_empty(), "walking %d, lost %d, of %d" % [moved, under.size(), gs.size()])
 			Land.st()[id]["kind"] = ""
 			Land.changed(id)
-	# the board by the road: the enterprise's page
-	var id2 := have("cafe")
-	_hop(id2)
-	await _secs(1.0)
-	w.empire.land_menu(id2)
-	await _frames(3)
-	_check("city_board", w.hud.menu_open(), "")
-	w.hud.close_all()
 
 # ------------------------------------------------------------------ the rides
 func _firm_rides() -> void:
@@ -473,8 +504,10 @@ func _wide(ph: PhoneUI) -> String:
 
 func _firm_ui() -> void:
 	Game.money = 2000000000
-	for k in ["hotel", "mall", "museum", "park", "power", "strip", "marina"]:
+	for k in ["hotel", "mall", "museum", "park", "power", "strip", "marina"] + MORE:
 		have(k, FULL[k])
+	Works.start(String(PLACE["film"]), "comedy", 1, "Золотой отпуск")
+	Works.study(String(PLACE["lab"]), "engine1")
 	Firm.daily()
 	w.hud.open_phone("firm")
 	await _frames(4)
@@ -490,6 +523,10 @@ func _firm_ui() -> void:
 			pages.append(["show", f._show.bind(id)])
 		if kd == "mall":
 			pages.append(["shops", f._shops.bind(id)])
+	var pm := PhoneMore.on(ph, w)
+	Game.add_owned_vehicle("mirado", Color.RED, Color.WHITE)
+	pages.append_array([["film_works", pm.works.bind(PLACE["film"])], ["film_start", pm.start.bind(PLACE["film"], "action")], ["tech_works", pm.works.bind(PLACE["tech"])], ["wear_works", pm.works.bind(PLACE["fashion"])],
+		["study", pm.study.bind(PLACE["lab"])], ["tv", pm.tv.bind(PLACE["tv"])], ["tv_slot", pm._slot.bind(PLACE["tv"], 2)], ["courses", pm.courses.bind(PLACE["uni"])], ["auction", pm.auction], ["offer", pm._offer.bind(int(Game.owned_vehicles[-1]["id"]))]])
 	for p: Array in pages:
 		ph.push(String(p[0]), p[1])
 		await _frames(4)
@@ -604,3 +641,300 @@ func _ride_shots() -> void:
 		if r.rider != null:
 			r.rider.stop()
 		await _secs(0.5)
+
+# ------------------------------------------------------------------ the ten makers and helpers of the city
+const MORE := ["auction", "lab", "workshop", "aqua", "garden", "uni", "film", "tv", "fashion", "tech"]
+
+func _firm_more() -> void:
+	Game.money = 2000000000
+	Game.time_hours = 14.0
+	w.sky.set_weather("clear", true)
+	await _visit(MORE)
+	# everything that can be used by hand can be reached and answers
+	for k: String in MORE:
+		var id := have(k, FULL[k])
+		_hop(id)
+		await _secs(0.6)
+		if k == "workshop":
+			# two of its places are for the car
+			for key: String in ["svc", "wash"]:
+				for a2: Dictionary in (w.empire.sites[id]["kit"] as BuildKit).points.duplicate():
+					if a2["id"] == key:
+						var car := w.spawner.spawn("mirado", (a2["pos"] as Vector3) + Vector3(0, 0.6, 0), Land.frame(id).basis.get_euler().y, Vehicle.Mode.PARKED)
+						await _secs(0.5)
+						pl.enter_vehicle(car)
+						await _secs(0.8)
+						_check("more_car_" + key, pl.vehicle == car and String((a2["text"] as Callable).call()) != "" and car.global_position.distance_to(a2["pos"]) < float(a2["r"]), "%.1f m" % car.global_position.distance_to(a2["pos"]))
+						(a2["act"] as Callable).call()
+						await _secs(0.4)
+						_check("more_car_act_" + key, w.hud.menu_open() or key == "wash", "")
+						await _leave()
+						pl.exit_vehicle(true)
+						car.queue_free()
+						await _secs(0.3)
+		for a: Dictionary in (w.empire.sites[id]["kit"] as BuildKit).points.duplicate():
+			if a["text"] is Callable and String((a["text"] as Callable).call()) == "":
+				continue
+			var p: Vector3 = a["pos"]
+			w.teleport(p + Vector3(0, 0.4, 0), 0.0)
+			await _secs(0.8)
+			_check("more_stand_%s_%s" % [k, a["id"]], pl.global_position.distance_to(p) < float(a["r"]) + 0.6, "%.1f m away" % pl.global_position.distance_to(p))
+			var notes: int = w.hud.notify_box.get_child_count()
+			(a["act"] as Callable).call()
+			await _secs(0.4)
+			var open: bool = w.hud.menu_open() or pl.ride != null or pl.emote != "" or w.hud.notify_box.get_child_count() > notes
+			_check("more_act_%s_%s" % [k, a["id"]], open, "")
+			await _leave()
+		Land.st()[id]["kind"] = ""
+		Land.changed(id)
+
+func _leave() -> void:
+	if pl.ride is FirmSeat:
+		(pl.ride as FirmSeat).stop()
+	pl.play_emote("", 0.0)
+	w.hud.close_menu()
+	w.hud.close_all()
+	await _secs(0.5)
+
+# ------------------------------------------------------------------ projects, discoveries, programme, courses
+func _firm_works() -> void:
+	Game.money = 2000000000
+	Game.time_hours = 12.0
+	seed(7)
+	# a film from the idea to the last dollar
+	var film := have("film")
+	var b := Firm.rec(film)
+	_check("works_needs", Works.start(film, "scifi", 1, "Рейс") != "", "")
+	b["parts"] = FULL["film"].duplicate()
+	b["staff"] = Firm.need(b)
+	var had := Game.money
+	_check("works_start", Works.start(film, "drama", 1, "Тихий берег") == "" and Game.money == had - Works.price(b, "drama", 1), "")
+	_check("works_short_name", Works.start(film, "drama", 1, " ") != "", "")
+	for k in 4:
+		Works.start(film, "comedy", 0, "Проба %d" % k)
+	_check("works_places", (Works.st(b)["now"] as Array).size() == Works.places(b) and Works.places(b) == 3, "%d" % (Works.st(b)["now"] as Array).size())
+	var e0 := Firm.estimate(film)
+	var days := 0
+	while not (Works.st(b)["now"] as Array).is_empty() and days < 12:
+		Game.skip_hours(24.0)
+		days += 1
+	_check("works_out", (Works.st(b)["done"] as Array).size() == 3 and days <= 4, "%d in %d days" % [(Works.st(b)["done"] as Array).size(), days])
+	_check("works_income", Works.income(b) > 20000.0 and Firm.estimate(film) > e0, "%d a day" % int(Works.income(b)))
+	var i0 := Works.income(b)
+	Game.skip_hours(72.0)
+	_check("works_fade", Works.income(b) < i0 * 0.62 and int(b["works"]["done"][0]["sum"]) > 0, "%d → %d" % [int(i0), int(Works.income(b))])
+	_check("works_news", not (Firm.st()["log"] as Array).is_empty(), "")
+	# what pays for itself: an ordinary film at an ordinary budget
+	var back := []
+	for t: String in Works.TYPES["film"]:
+		var q := Works.expect(b, 1)
+		back.append(Works.first_day(b, t, 1, q) / Works.trend("film", t) / (1.0 - Works.FADE) / float(Works.TYPES["film"][t][1]))
+	print("WORKS film quality %.0f, back per dollar: %s" % [Works.expect(b, 1), str(back.map(func(x: float) -> float: return snappedf(x, 0.01)))])
+	_check("works_worth", back.min() > 1.1 and back.max() < 5.5, "")
+	# the player's part
+	Works.play_a_part(film)
+	_check("works_part", w.hud.menu_open(), "")
+	w.hud.close_all()
+	# discoveries change the cars, the works and the power stations
+	var lab := have("lab")
+	var lb := Firm.rec(lab)
+	_check("lab_locked", Works.study(lab, "engine1") != "", "")
+	lb["parts"] = FULL["lab"].duplicate()
+	lb["staff"] = Firm.need(lb)
+	_check("lab_order", Works.study(lab, "engine2") != "" and Works.study(lab, "engine1") == "", "")
+	_check("lab_twice", Works.study(lab, "engine1") != "", "")
+	Game.skip_hours(48.0)
+	_check("lab_found", Works.known("engine1") and is_equal_approx(Works.boost("power"), 0.03), "%.2f" % Works.boost("power"))
+	for t2: String in Works.TREE:
+		Works.techs()[t2] = Game.day
+	_check("lab_all", Works.boost("power") > 0.14 and Works.boost("want") > 0.05 and Works.boost("mats") < 0.3, "%.2f %.2f" % [Works.boost("power"), Works.boost("mats")])
+	_check("lab_known", Works.study(lab, "engine1") != "", "")
+	# television
+	var tv := have("tv")
+	var tb := Firm.rec(tv)
+	_check("tv_needs", TvShow.pick(tv, "evening", "show") != "", "")
+	tb["parts"] = FULL["tv"].duplicate()
+	tb["staff"] = Firm.need(tb)
+	var v0 := TvShow.viewers(tb, 2)
+	_check("tv_pick", TvShow.pick(tv, "evening", "show") == "" and TvShow.viewers(tb, 2) > v0, "%d → %d" % [v0, TvShow.viewers(tb, 2)])
+	var v1 := TvShow.viewers(tb, 2)
+	Game.skip_hours(24.0 * 6)
+	_check("tv_tired", TvShow.viewers(tb, 2) < v1, "%d → %d" % [v1, TvShow.viewers(tb, 2)])
+	_check("tv_income", TvShow.income(tb) > 5000.0 and TvShow.push() > 0.1, "%d a day, push %.2f" % [int(TvShow.income(tb)), TvShow.push()])
+	await _secs(3.0)
+	var cs: CityScreens
+	for c in w.empire.get_children():
+		if c is CityScreens:
+			cs = c
+	_check("tv_screens", cs != null and cs.places.size() >= 8 and (cs.labels[0][1] as Label3D).text == TvShow.board_line(tv), "%d" % (cs.places.size() if cs != null else -1))
+	Land.st()[tv]["kind"] = ""
+	await _secs(3.0)
+	_check("tv_screens_off", cs != null and cs.places.is_empty(), "")
+	TvShow.interview(have("tv", FULL["tv"]))
+	_check("tv_talk", w.hud.menu_open(), "")
+	w.hud.close_all()
+	# fashion: the city wears it
+	var fa := have("fashion", FULL["fashion"])
+	var fb := Firm.rec(fa)
+	_check("wear_start", Works.start(fa, "evening", 2, "Лунный шёлк") == "", "")
+	(Works.st(fb)["now"][0] as Dictionary)["q"] = 80.0
+	Game.skip_hours(72.0)
+	_check("wear_trend", int((Firm.st().get("trend", {}) as Dictionary).get("until", 0)) > Game.day, str(Firm.st().get("trend", {})))
+	Works.wear(fa)
+	_check("wear_menu", w.hud.menu_open(), "")
+	w.hud.close_all()
+	# technology
+	var te := have("tech", FULL["tech"])
+	_check("tech_places", Works.places(Firm.rec(te)) == 4 and Works.start(te, "phone", 3, "Аква Линк") == "", "")
+	# the university
+	var price0 := Law.med_price(1000)
+	var un := have("uni", FULL["uni"])
+	_check("uni_med", Law.med_price(1000) * 2 <= price0 + 1, "%d → %d" % [price0, Law.med_price(1000)])
+	Firm.rec(un)["parts"].erase("air")
+	var h0 := Game.time_hours
+	var sk := float(Game.life["skills"].get("trade", 0.0)) if Game.life.has("skills") else 0.0
+	var oks := 0
+	for k2 in 4:
+		oks += int(PhoneMore.learn(un, PhoneMore.COURSES[4]) == "")
+	_check("uni_lessons", oks == 3, "%d, time %.1f → %.1f, skill was %.1f" % [oks, h0, Game.time_hours, sk])
+	# an old save knows nothing of all this
+	Firm.st().erase("tech")
+	Firm.st().erase("auc")
+	Firm.st().erase("trend")
+	for i: String in Firm.owned():
+		Firm.rec(i).erase("works")
+		Firm.rec(i).erase("tv")
+	Game.skip_hours(30.0)
+	_check("works_old_save", Works.boost("power") == 0.0 and Firm.estimate(te) > -10000000, "")
+
+# ------------------------------------------------------------------ the car auctions
+func _firm_auction() -> void:
+	Game.money = 2000000000
+	Game.time_hours = 12.0
+	var l := Auction.lots()
+	_check("auc_lots", l.size() == 6 and l.all(func(q: Dictionary) -> bool: return int(q["start"]) > 0 and int(q["start"]) < int(q["worth"])), "%d" % l.size())
+	# the others alone: the price ends near the worth
+	var r := []
+	for k in 60:
+		var q: Dictionary = l[k % 6].duplicate(true)
+		var s := AuctionSale.new(q, k)
+		s.play_out()
+		r.append(float(s.price) / float(q["worth"]) if s.leader != "" else 0.0)
+	r.sort()
+	print("AUCTION price / worth: least %.2f, middle %.2f, most %.2f" % [r[0], r[30], r[59]])
+	_check("auc_price", r[30] > 0.7 and r[30] < 1.15 and r[59] < 1.35, "")
+	Auction.st()["day"] = -1
+	l = Auction.lots()
+	# the player wins with patience
+	var lot: Dictionary = l[0]
+	var n0 := Game.owned_vehicles.size()
+	var m0 := Game.money
+	var sale := AuctionSale.new(lot, 5)
+	var t := 0.0
+	while not sale.done and t < 400.0:
+		if sale.leader != "me":
+			sale.bid(1.0)
+		else:
+			_check("auc_not_twice", sale.bid(1.0) != "", "") if t < 1.0 else null
+		sale.step(0.1)
+		t += 0.1
+	_check("auc_won", String(lot["end"]) == "me" and Game.owned_vehicles.size() == n0 + 1 and Game.money < m0, "%s, %d cars, %.0f s" % [lot["end"], Game.owned_vehicles.size(), t])
+	_check("auc_paid", int(lot["sold"]) == sale.price, "")
+	# no money, no bid
+	var keep := Game.money
+	var poor := AuctionSale.new(l[1], 3)
+	Game.money = 0
+	_check("auc_poor", Game.funds() > 0 or poor.can_bid() != "", "%d left" % Game.funds())
+	Game.money = keep
+	# the player sells
+	var mine := int(Game.owned_vehicles[-1]["id"])
+	var worth := CarMarket.value(Game.owned_vehicles[-1])
+	_check("auc_offer", Auction.offer(mine, int(worth * 0.5)) == "" and Auction.offer(mine, 5) != "", "")
+	var own: Dictionary = Auction.lots()[-1]
+	var own_sale := AuctionSale.new(own, 9)
+	_check("auc_own_bid", own_sale.can_bid() != "", "")
+	own_sale.play_out()
+	_check("auc_sold", Game.get_owned_vehicle(mine).is_empty() == (String(own["end"]) != "back"), "%s for %d of %d" % [own["end"], int(own["sold"]), worth])
+	# the night: everything is sold, a new list
+	var ns := l.map(func(q: Dictionary) -> int: return int(q["n"]))
+	Game.skip_hours(24.0)
+	var l2 := Auction.lots()
+	_check("auc_new_day", l2.size() == 6 and not int(l2[0]["n"]) in ns, "")
+	# an own house: more lots, a share, no fee
+	var id := have("auction", FULL["auction"])
+	Game.skip_hours(24.0)
+	_check("auc_house", Auction.lots().size() == Auction.count() and Auction.count() == 12 and Auction.lots().all(func(q: Dictionary) -> bool: return bool(q.get("checked", false))), "%d" % Auction.lots().size())
+	var till := float(Firm.rec(id)["till"])
+	AuctionSale.new(Auction.lots()[1]).play_out()
+	_check("auc_share", float(Firm.rec(id)["till"]) >= till, "%d → %d" % [int(till), int(Firm.rec(id)["till"])])
+	# the panel
+	var p := AuctionPanel.open(w)
+	await _frames(5)
+	_check("auc_panel", is_instance_valid(p) and w.hud.menu_open(), "")
+	p.begin()
+	p.bid(1.0)
+	await _secs(1.0)
+	_check("auc_panel_bid", p.sale != null and p.sale.log.size() >= 1, "%d" % p.sale.log.size())
+	await _shot("auction_panel")
+	p.close()
+	await _frames(4)
+	_check("auc_panel_shut", not w.hud.menu_open() and Auction.lots().any(func(q: Dictionary) -> bool: return String(q["end"]) != ""), "")
+	# the list survives a save
+	var js: Variant = JSON.parse_string(JSON.stringify(Game.life["firm"]))
+	Game.life["firm"] = js
+	var ok := AuctionSale.new(Auction.next_lot()).play_out()
+	_check("auc_after_save", ok != "" and Auction.lots().size() == 12, ok)
+
+func _more_ui_shots() -> void:
+	Game.money = 780000000
+	for k: String in MORE:
+		have(k, FULL[k])
+	seed(3)
+	Works.start(PLACE["film"], "action", 2, "Последний патруль")
+	Works.start(PLACE["film"], "comedy", 1, "Золотой отпуск")
+	Works.start(PLACE["fashion"], "evening", 2, "Лунный шёлк")
+	Works.start(PLACE["tech"], "phone", 2, "Аква Линк")
+	Works.study(PLACE["lab"], "engine1")
+	Works.study(PLACE["lab"], "battery1")
+	Game.skip_hours(60.0)
+	Works.start(PLACE["film"], "drama", 1, "Тихий берег")
+	Works.study(PLACE["lab"], "engine2")
+	Game.skip_hours(10.0)
+	Game.time_hours = 18.6
+	w.hud.visible = true
+	w.hud.open_phone("firm")
+	var ph: PhoneUI = w.hud.overlay.get_child(0)
+	await _secs(0.5)
+	await _shot("m_home")
+	var f := PhoneFirms._me
+	var pm := PhoneMore.on(ph, w)
+	for q: Array in [["film", f._firm.bind(PLACE["film"])], ["works", pm.works.bind(PLACE["film"])], ["start", pm.start.bind(PLACE["film"], "hist")], ["study", pm.study.bind(PLACE["lab"])], ["tv", pm.tv.bind(PLACE["tv"])], ["slot", pm._slot.bind(PLACE["tv"], 2)], ["courses", pm.courses.bind(PLACE["uni"])], ["auction", pm.auction]]:
+		ph.push(String(q[0]), q[1])
+		await _secs(0.4)
+		await _shot("m_" + String(q[0]))
+	w.hud.close_all()
+	var ap := AuctionPanel.open(w)
+	await get_tree().create_timer(1.0, true).timeout
+	ap.begin()
+	for k2 in 3:
+		ap.bid(1.0)
+		await get_tree().create_timer(2.5, true).timeout
+	await _shot("m_hall")
+	ap.close()
+	await _secs(0.3)
+	# the screens in the city
+	w.hud.visible = false
+	var cs: CityScreens
+	for c in w.empire.get_children():
+		if c is CityScreens:
+			cs = c
+	cs.refresh()
+	for i in 4:
+		var p: Dictionary = cs.places[i * 2]
+		var n := Vector3(sin(float(p["yaw"])), 0, cos(float(p["yaw"])))
+		w.teleport((p["pos"] as Vector3) + n * 14.0 + Vector3(0, -11.0, 0), 0.0)
+		await _secs(5.0)
+		pl.visible = false
+		_cam((p["pos"] as Vector3) + n * 26.0 + n.cross(Vector3.UP) * 12.0 + Vector3(0, -9.0, 0), (p["pos"] as Vector3) + Vector3(0, -2.0, 0), 65.0)
+		await _secs(0.4)
+		await _shot("m_city_%d" % i)

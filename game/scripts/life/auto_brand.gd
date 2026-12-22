@@ -261,6 +261,10 @@ static func spec(d0: Dictionary) -> Dictionary:
 	s["top"] = top_of(d)
 	s["power"] = (3500.0 + hp * 25.0) * lerpf(0.86, 1.2, float(d["acc"]))
 	s["grip"] = clampf(lerpf(1.2, 1.95, float(d["hand"])) * float(su[5]) + minf(hp, 1500.0) / 6000.0 + (0.12 if d["body"] == "proto" else 0.0) - (0.12 if d["body"] in ["suv", "suv_coupe", "boxy", "pickup"] else 0.0), 1.05, 2.4)
+	# what the player's own research centre has found out
+	s["top"] = float(s["top"]) * (1.0 + Works.boost("top"))
+	s["power"] = float(s["power"]) * (1.0 + Works.boost("power"))
+	s["grip"] = float(s["grip"]) * (1.0 + Works.boost("grip"))
 	s["brk"] = float(br[3]) * float(row(PADS, d["pads"])[3])
 	var gb := row(GEARBOX, d["box"])
 	s["eng"] = {"turbo": float(e[8]), "gears": int(gb[3]), "gap": float(gb[4]), "rpm": int(e[10]), "x": d["engine"] == "x50"}

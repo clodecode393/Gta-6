@@ -1729,9 +1729,10 @@ func _city_traffic() -> void:
 	Game.time_hours = 8.2
 	await _secs(0.5)
 	var rush_n := w.traffic.max_cars()
+	var rush_f: float = w.traffic.rush          # (with the preset for weak computers both numbers are close to the least of 4)
 	Game.time_hours = 3.5
 	await _secs(0.5)
-	_check("rush_hour_cars", rush_n > w.traffic.max_cars() * 2, "rush %d, night %d" % [rush_n, w.traffic.max_cars()])
+	_check("rush_hour_cars", rush_f > w.traffic.rush * 2.0 and rush_n > w.traffic.max_cars(), "rush %d, night %d; %.2f, %.2f" % [rush_n, w.traffic.max_cars(), rush_f, w.traffic.rush])
 	Game.time_hours = 12.0
 	# a dead car in the lane: the others get past it, on an avenue and on a narrow street
 	for t in [WorldGen.RT.AVENUE, WorldGen.RT.STREET]:

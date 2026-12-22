@@ -3,7 +3,7 @@ extends RefCounted
 ## Deterministic procedural layout of the San Mirado island: districts, terrain, road graph,
 ## city blocks, buildings, landmarks and points of interest. Pure data — no scene nodes.
 
-const VERSION := 12
+const VERSION := 13
 const GRID := 120.0
 const IMIN := -25
 const IMAX := 18

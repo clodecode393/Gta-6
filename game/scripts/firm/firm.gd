@@ -35,8 +35,28 @@ const KINDS := {
 		"names": ["Южный Ветер", "Альбатрос", "Горизонт", "Крыло"], "staff": {"tech": 2, "pilot": 1}},
 	"marina": {"name": "Яхтенная марина", "fits": ["pier"], "base": 160000, "want": 40.0, "cap": 10, "spend": 230.0, "open": [6, 23], "who": "Яхт и гостей", "pay": "Стоянка",
 		"names": ["Тихая Гавань", "Морской Узел", "Якорь", "Парус"], "staff": {"dock": 2}},
+	"auction": {"name": "Аукционный дом", "fits": ["plot"], "base": 420000, "want": 260.0, "cap": 90, "spend": 26.0, "open": [10, 22], "who": "Гостей", "pay": "Вход",
+		"names": ["Золотой Молоток", "Первая Ставка", "Наследие", "Кларион"], "staff": {"auct": 1, "cash": 1, "guard": 1}},
+	"lab": {"name": "Исследовательский центр", "fits": ["plot"], "base": 520000, "want": 26.0, "cap": 8, "spend": 1100.0, "open": [8, 21], "who": "Заказчиков", "pay": "Испытание",
+		"names": ["Вектор", "Импульс", "Прорыв", "Квант"], "staff": {"sci": 2, "admin": 1}},
+	"workshop": {"name": "Автомастерская", "fits": ["plot"], "base": 240000, "want": 62.0, "cap": 14, "spend": 390.0, "open": [8, 22], "who": "Клиентов", "pay": "Ремонт",
+		"names": ["Автодоктор", "Пятый Цилиндр", "Гаечный Ключ", "Механика"], "staff": {"mech": 2, "cash": 1}},
+	"aqua": {"name": "Океанариум", "fits": ["plot", "big"], "base": 620000, "want": 430.0, "cap": 140, "spend": 30.0, "open": [9, 21], "who": "Посетителей", "pay": "Билет",
+		"names": ["Синяя Бездна", "Нептун", "Риф", "Океан"], "staff": {"cash": 2, "zoo": 1, "clean": 1}},
+	"garden": {"name": "Ботанический сад", "fits": ["plot", "big"], "base": 180000, "want": 330.0, "cap": 150, "spend": 15.0, "open": [8, 21], "who": "Посетителей", "pay": "Билет",
+		"names": ["Эдем", "Зелёный Лист", "Магнолия", "Тихий Сад"], "staff": {"garden": 2, "cash": 1}},
+	"uni": {"name": "Университет", "fits": ["plot"], "base": 900000, "want": 270.0, "cap": 110, "spend": 130.0, "open": [8, 20], "who": "Студентов", "pay": "Обучение",
+		"names": ["Мирадо Университет", "Академия Залива", "Политех", "Новая Школа"], "staff": {"prof": 3, "admin": 2, "clean": 1}},
+	"film": {"name": "Киностудия", "fits": ["plot"], "base": 800000, "want": 170.0, "cap": 80, "spend": 42.0, "open": [9, 23], "who": "Гостей", "pay": "Экскурсия",
+		"names": ["Мираж Пикчерс", "Сапфир Фильм", "Третий Дубль", "Закат Студио"], "staff": {"oper": 1, "actor": 2, "host": 1, "admin": 1}},
+	"tv": {"name": "Телеканал", "fits": ["plot"], "base": 700000, "want": 70.0, "cap": 50, "spend": 14.0, "open": [0, 24], "who": "Гостей студии", "pay": "Реклама",
+		"names": ["Мирадо ТВ", "Залив ТВ", "Прайм Сити", "Волна ТВ"], "staff": {"host": 2, "oper": 1, "admin": 1}},
+	"fashion": {"name": "Дом моды", "fits": ["plot"], "base": 380000, "want": 250.0, "cap": 80, "spend": 74.0, "open": [10, 22], "who": "Покупателей", "pay": "Покупка",
+		"names": ["Веласка", "Дом Мирадо", "Атлас", "Лейла"], "staff": {"tailor": 1, "seller": 1, "cash": 1, "model": 3}},
+	"tech": {"name": "Технологическая компания", "fits": ["plot"], "base": 760000, "want": 130.0, "cap": 50, "spend": 120.0, "open": [9, 21], "who": "Покупателей", "pay": "Покупка",
+		"names": ["Мирасофт", "Нейрон", "Байтлаб", "Синтез"], "staff": {"prog": 4, "admin": 1}},
 }
-const ORDER := ["hotel", "mall", "museum", "park", "cafe", "spa", "villas", "beach", "power", "pad", "strip", "marina"]
+const ORDER := ["hotel", "mall", "museum", "park", "auction", "workshop", "aqua", "garden", "uni", "film", "tv", "fashion", "tech", "lab", "cafe", "spa", "villas", "beach", "power", "pad", "strip", "marina"]
 ## name, price of one, how many at most, places a day, money from each visitor (of its own places, or of everybody when it
 ## has none), how much it draws, staff, what it is
 const PARTS := {
@@ -120,10 +140,91 @@ const PARTS := {
 		"ferry": ["Паром", 220000, 1, 60, 38.0, 10.0, {"dock": 1, "pilot": 1}, "Туристы с материка каждый час"],
 		"club": ["Яхт-клуб", 150000, 1, 0, 70.0, 14.0, {"waiter": 1, "admin": 1}, "Регаты и прогулки"],
 	},
+	"auction": {
+		"hall": ["Большой зал", 140000, 1, 80, 26.0, 12.0, {"guard": 1}, "Ещё четыре ряда кресел, два лота в день сверху"],
+		"vip": ["VIP-ложи", 120000, 1, 10, 210.0, 12.0, {"waiter": 1}, "Богатые покупатели поднимают цены"],
+		"expert": ["Эксперты", 70000, 1, 0, 7.0, 8.0, {"expert": 2}, "Проверяют каждую машину: скрытых дефектов нет"],
+		"online": ["Торги в сети", 90000, 1, 0, 9.0, 10.0, {"admin": 2}, "Ставки со всего мира"],
+		"yard": ["Двор лотов", 60000, 1, 40, 26.0, 8.0, {"guard": 1}, "Машины на улице, три лота в день сверху"],
+		"cafe": ["Кафе", 50000, 1, 0, 9.0, 4.0, {"barman": 1}, "Кофе и пирожные"],
+	},
+	"lab": {
+		"engine": ["Моторный стенд", 220000, 1, 4, 1300.0, 8.0, {"sci": 1, "tech": 1}, "Открытия: мощность машин вашей марки"],
+		"aero": ["Аэротруба", 380000, 1, 4, 2000.0, 12.0, {"sci": 1}, "Открытия: скорость и прижим"],
+		"tyre": ["Шинный барабан", 160000, 1, 4, 1050.0, 6.0, {"sci": 1}, "Открытия: сцепление"],
+		"battery": ["Лаборатория батарей", 260000, 1, 4, 1500.0, 9.0, {"sci": 1}, "Открытия: электростанции дают больше"],
+		"mat": ["Лаборатория материалов", 200000, 1, 4, 1200.0, 7.0, {"sci": 1}, "Открытия: заводу нужно меньше материалов"],
+		"robot": ["Лаборатория роботов", 340000, 1, 4, 1900.0, 11.0, {"sci": 2}, "Открытия: линии заводов быстрее"],
+	},
+	"workshop": {
+		"lift": ["Подъёмник", 60000, 3, 10, 390.0, 6.0, {"mech": 1}, "Ещё один бокс"],
+		"tune": ["Тюнинг-цех", 140000, 1, 6, 1300.0, 12.0, {"mech": 1}, "Диски, турбины, подвеска"],
+		"paint": ["Покрасочная камера", 120000, 1, 6, 850.0, 8.0, {"mech": 1}, "Любой цвет за час"],
+		"wash": ["Мойка", 70000, 1, 40, 26.0, 7.0, {"clean": 1}, "Щётки и пена"],
+		"detail": ["Детейлинг", 80000, 1, 6, 560.0, 8.0, {"mech": 1}, "Полировка и химчистка под навесом"],
+		"tow": ["Эвакуатор", 90000, 1, 8, 250.0, 8.0, {"mech": 1}, "Привозит сломанные машины со всего города"],
+	},
+	"aqua": {
+		"tunnel": ["Туннель с акулами", 420000, 1, 180, 32.0, 26.0, {"zoo": 1, "guard": 1}, "Стеклянный туннель под водой"],
+		"reef": ["Коралловый риф", 240000, 1, 100, 26.0, 16.0, {"zoo": 1}, "Сотня ярких рыб"],
+		"jelly": ["Зал медуз", 180000, 1, 80, 22.0, 14.0, {"zoo": 1}, "Светятся в темноте"],
+		"dolphin": ["Дельфинарий", 460000, 1, 200, 34.0, 30.0, {"zoo": 2}, "Бассейн под открытым небом и трибуны"],
+		"cafe": ["Кафе", 60000, 1, 0, 8.0, 4.0, {"barman": 1}, "Кофе и пирожные"],
+		"gift": ["Сувениры", 50000, 1, 0, 7.0, 4.0, {"seller": 1}, "Плюшевые акулы"],
+	},
+	"garden": {
+		"palm": ["Тропическая оранжерея", 220000, 1, 120, 16.0, 18.0, {"garden": 1}, "Пальмы под стеклянным сводом"],
+		"cactus": ["Дом кактусов", 90000, 1, 60, 11.0, 8.0, {"garden": 1}, "Пустыня под стеклом"],
+		"butterfly": ["Дом бабочек", 120000, 1, 70, 15.0, 14.0, {"garden": 1}, "Садятся прямо на руки"],
+		"rose": ["Розарий", 60000, 1, 60, 8.0, 9.0, {"garden": 1}, "Шесть больших клумб"],
+		"lake": ["Озеро с мостом", 140000, 1, 60, 9.0, 14.0, {"garden": 1}, "Кувшинки и красный мостик"],
+		"japan": ["Японский сад", 110000, 1, 60, 11.0, 12.0, {"garden": 1}, "Сакура, камни, ворота"],
+		"cafe": ["Чайный домик", 70000, 1, 0, 7.0, 5.0, {"barman": 1, "waiter": 1}, "Травяной чай и пироги"],
+	},
+	"uni": {
+		"eng": ["Инженерный факультет", 320000, 1, 60, 150.0, 12.0, {"prof": 2}, "Исследования идут быстрее. Курсы: вождение, механика"],
+		"med": ["Медицинский факультет", 420000, 1, 50, 210.0, 14.0, {"prof": 2}, "Вас лечат вдвое дешевле. Курсы: медицина, сила"],
+		"econ": ["Экономический факультет", 260000, 1, 70, 140.0, 10.0, {"prof": 2}, "Все предприятия работают лучше. Курсы: торговля"],
+		"it": ["Факультет информатики", 300000, 1, 70, 160.0, 13.0, {"prof": 2}, "Технологические продукты лучше. Курсы: точность"],
+		"air": ["Авиационный факультет", 520000, 1, 30, 340.0, 14.0, {"prof": 1, "pilot": 1}, "Курсы: пилотирование"],
+		"lib": ["Библиотека", 140000, 1, 0, 5.0, 10.0, {"admin": 1}, "Тысячи книг"],
+		"dorm": ["Общежитие", 280000, 1, 90, 45.0, 10.0, {"guard": 1, "clean": 1}, "Студенты со всей страны"],
+		"sport": ["Спортплощадка", 90000, 1, 0, 3.0, 8.0, {}, "Курсы: бег и дыхание"],
+	},
+	"film": {
+		"stage": ["Ещё павильон", 360000, 2, 0, 6.0, 12.0, {"oper": 1, "tech": 1}, "Ещё один фильм одновременно"],
+		"city": ["Улица-декорация", 180000, 1, 60, 28.0, 12.0, {"guard": 1}, "Город из фанеры для боевиков"],
+		"fx": ["Цех спецэффектов", 280000, 1, 0, 3.0, 10.0, {"tech": 2}, "Зелёный экран: можно снимать фантастику"],
+		"post": ["Монтажная", 160000, 1, 0, 0.0, 5.0, {"prog": 2}, "Фильмы выходят быстрее и лучше, мультфильмы"],
+		"costume": ["Костюмерная", 90000, 1, 0, 2.0, 5.0, {"tailor": 1}, "Исторические фильмы"],
+		"premiere": ["Летний кинотеатр", 120000, 1, 60, 24.0, 12.0, {"cash": 1}, "Премьеры под открытым небом"],
+	},
+	"tv": {
+		"show": ["Студия шоу", 320000, 1, 40, 22.0, 16.0, {"host": 1, "oper": 1}, "Вечернее шоу и викторина со зрителями"],
+		"sport": ["Спортивная редакция", 180000, 1, 0, 0.0, 10.0, {"host": 1}, "Спорт и гонки в прямом эфире"],
+		"ads": ["Рекламный отдел", 120000, 1, 0, 0.0, 4.0, {"admin": 3}, "Реклама +25 %, больше гостей у всех ваших предприятий"],
+		"sat": ["Спутниковые антенны", 260000, 1, 0, 0.0, 12.0, {"tech": 1}, "Зрителей на 30 % больше"],
+		"screens": ["Экраны на улицах", 200000, 1, 0, 0.0, 12.0, {"tech": 1}, "Ваш канал на больших экранах в городе"],
+	},
+	"fashion": {
+		"atelier": ["Ателье", 140000, 1, 0, 14.0, 10.0, {"tailor": 3}, "Коллекции лучше, вечерние платья"],
+		"shoes": ["Обувь", 120000, 1, 40, 52.0, 8.0, {"seller": 1}, "Стена обуви и свои коллекции"],
+		"jewel": ["Украшения", 240000, 1, 0, 18.0, 10.0, {"seller": 1, "guard": 1}, "Витрины с золотом"],
+		"online": ["Магазин в сети", 90000, 1, 60, 44.0, 8.0, {"admin": 2}, "Доставка по всей стране"],
+	},
+	"tech": {
+		"soft": ["Отдел разработки", 140000, 3, 0, 4.0, 6.0, {"prog": 4}, "Ещё один продукт одновременно"],
+		"dc": ["Дата-центр", 420000, 1, 20, 480.0, 10.0, {"tech": 2}, "Двадцать пять серверных шкафов, облако для компаний"],
+		"phones": ["Линия смартфонов", 380000, 1, 40, 170.0, 14.0, {"tech": 3}, "Свои телефоны"],
+		"game": ["Игровая студия", 180000, 1, 0, 9.0, 8.0, {"prog": 2, "artist": 1}, "Видеоигры и автоматы для гостей"],
+		"robot": ["Роботы", 340000, 1, 10, 620.0, 12.0, {"sci": 1, "tech": 1}, "Домашние помощники"],
+	},
 }
 const ROLES := {"admin": ["Администратор", 110], "maid": ["Горничная", 75], "butler": ["Дворецкий", 150], "cook": ["Повар", 120], "waiter": ["Официант", 80], "barman": ["Бармен", 90],
 	"guard": ["Охранник", 100], "clean": ["Уборщик", 65], "cash": ["Кассир", 80], "seller": ["Продавец", 85], "guide": ["Экскурсовод", 95], "oper": ["Оператор", 95], "master": ["Мастер", 120],
-	"tech": ["Техник", 130], "pilot": ["Пилот", 240], "dock": ["Матрос", 90], "artist": ["Артист", 140]}
+	"tech": ["Техник", 130], "pilot": ["Пилот", 240], "dock": ["Матрос", 90], "artist": ["Артист", 140],
+	"prof": ["Профессор", 190], "sci": ["Учёный", 210], "mech": ["Механик", 125], "actor": ["Актёр", 180], "host": ["Ведущий", 200], "prog": ["Программист", 180], "tailor": ["Портной", 115], "model": ["Модель", 160],
+	"garden": ["Садовник", 85], "zoo": ["Смотритель", 110], "auct": ["Аукционист", 220], "expert": ["Эксперт", 170]}
 ## what an island gains from the ways to get there: tourists a day
 const WAYS := {"pier": 26.0, "marina": 24.0, "ferry": 85.0, "pad": 14.0, "taxi": 30.0, "strip": 70.0, "terminal": 110.0, "lights": 25.0}
 const LOOKS := {"wall": ["f4f1ea", "e9d8b8", "d98c6a", "8fb7c9", "9db59a", "5a6472", "2b2f3a", "c9b6d6"], "accent": ["0f766e", "d4a017", "b4232a", "1d4ed8", "ea580c", "15803d", "7c3aed", "111827"],
@@ -141,6 +242,16 @@ static func rec(id: String) -> Dictionary:
 ## own enterprises, those of the city first
 static func owned() -> Array:
 	return Land.st().keys().filter(func(i: String) -> bool: return KINDS.has(String(Land.st()[i].get("kind", ""))))
+
+static func of_kind(k: String) -> Array:
+	return owned().filter(func(i: String) -> bool: return String(Land.st()[i]["kind"]) == k)
+
+static func has_kind(k: String) -> bool:
+	return Land.st().values().any(func(b: Dictionary) -> bool: return String(b.get("kind", "")) == k)
+
+## is there an enterprise of this kind with this part?
+static func has_part(k: String, p: String) -> bool:
+	return Land.st().values().any(func(b: Dictionary) -> bool: return String(b.get("kind", "")) == k and part(b, p) > 0)
 
 static func place_kind(id: String) -> String:
 	return String(Land.place(id).get("size", "plot"))
@@ -296,7 +407,7 @@ static func service(b: Dictionary) -> float:
 	for r: String in nd:
 		f += clampf(float(int((b["staff"] as Dictionary).get(r, 0))) / float(int(nd[r])), 0.0, 1.0)
 	f = f / nd.size() if not nd.is_empty() else 1.0
-	return f * clampf(0.55 + 0.45 * float(b["wage"]), 0.6, 1.15) * (1.06 if bool(b["manager"]) else 1.0)
+	return f * clampf(0.55 + 0.45 * float(b["wage"]), 0.6, 1.15) * (1.06 if bool(b["manager"]) else 1.0) * (1.0 + Works.boost("service") + (0.03 if has_part("uni", "econ") else 0.0))
 
 static func hire(id: String, role: String, by: int) -> String:
 	var b := rec(id)
@@ -387,7 +498,10 @@ static func want(id: String, b: Dictionary) -> float:
 		w *= 1.35
 	if isle(id) == "":
 		w *= season(false)
-	if String(b["kind"]) in ["park", "beach"] and Game.weather in ["rain", "heavy_rain", "storm", "snow", "blizzard"]:
+	if String(b["kind"]) == "workshop":
+		w *= 1.0 + 0.08 * mini(of_kind("workshop").size() - 1, 8)       # (a chain: people know the name)
+	w *= 1.0 + Works.boost("want") + TvShow.push()
+	if String(b["kind"]) in ["park", "beach", "garden"] and Game.weather in ["rain", "heavy_rain", "storm", "snow", "blizzard"]:
 		w *= 0.45
 	return w * float((st()["market"] as Dictionary).get(b["kind"], 1.0)) * (1.1 if Progress.has_perk("business") else 1.0)
 
@@ -420,7 +534,7 @@ static func energy(b: Dictionary) -> float:
 		return 0.0
 	var wind: float = {"clear": 0.55, "cloudy": 0.75, "rain": 0.9, "heavy_rain": 1.0, "storm": 1.0, "fog": 0.25, "snow": 0.7, "blizzard": 1.0}.get(Game.weather, 0.6)
 	var sun: float = {"clear": 1.0, "cloudy": 0.65, "rain": 0.35, "heavy_rain": 0.2, "storm": 0.15, "fog": 0.45, "snow": 0.4, "blizzard": 0.15}.get(Game.weather, 0.6)
-	return part(b, "wind") * float(PARTS["power"]["wind"][4]) * wind + part(b, "solar") * float(PARTS["power"]["solar"][4]) * sun
+	return (part(b, "wind") * float(PARTS["power"]["wind"][4]) * wind + part(b, "solar") * float(PARTS["power"]["solar"][4]) * sun) * (1.0 + Works.boost("energy"))
 
 static func used(b: Dictionary) -> float:
 	return cost(b) / 60000.0 if String(b["kind"]) != "power" else 0.0
@@ -436,7 +550,7 @@ static func grid(i: String) -> Vector2:
 
 ## a day of the building itself: repairs, current
 static func upkeep(id: String, b: Dictionary) -> int:
-	var u := cost(b) * UPKEEP
+	var u := cost(b) * UPKEEP * (1.0 - Works.boost("upkeep"))
 	var i := isle(id)
 	if i != "" and String(b["kind"]) != "power":
 		var g := grid(i)
@@ -450,7 +564,7 @@ static func gross(id: String, b: Dictionary) -> float:
 		if i != "":
 			g = maxf(g - grid(i).y * g / maxf(maxf(grid(i).x, g), 1.0), 0.0)
 		return g * 112.0 * float(b["price"]) * (1.0 + 0.15 * part(b, "store")) * clampf(service(b), 0.3, 1.1)
-	return takings(b, minf(want(id, b), cap(b))) * premium(isle(id))
+	return takings(b, minf(want(id, b), cap(b))) * premium(isle(id)) + (TvShow.income(b) if String(b["kind"]) == "tv" else Works.income(b))
 
 ## guests of a private island pay more: the more there is on it, the more it is a resort
 static func premium(i: String) -> float:
@@ -458,7 +572,7 @@ static func premium(i: String) -> float:
 
 static func estimate(id: String) -> int:
 	var b := rec(id)
-	return int(gross(id, b) * (1.0 - TAX)) - wages(b) - upkeep(id, b)
+	return int((gross(id, b) + (Auction.commission(b) if String(b["kind"]) == "auction" else 0.0)) * (1.0 - TAX)) - wages(b) - upkeep(id, b)
 
 static func total_estimate() -> int:
 	var t := 0
@@ -496,6 +610,7 @@ static func curve(b: Dictionary) -> float:
 static func tick(h: float) -> void:
 	for id: String in owned():
 		var b := rec(id)
+		Works.tick(id, b, h)
 		if not is_open(b):
 			continue
 		var f := h / hours(b) * curve(b)
@@ -509,6 +624,7 @@ static func tick(h: float) -> void:
 
 static func daily() -> void:
 	market_day()
+	Auction.midnight()
 	var all := 0
 	var list := owned()
 	for id: String in list:
@@ -518,7 +634,8 @@ static func daily() -> void:
 		var rev := int(float(b["till"]))
 		var w := wages(b)
 		var u := upkeep(id, b)
-		var tax := int(rev * TAX)
+		var tax := int(maxi(rev, 0) * TAX)
+		Works.daily(b)
 		var p := rev - w - u - tax
 		b["till"] = 0.0
 		b["total"] = int(b["total"]) + p
@@ -555,7 +672,8 @@ static func advertise(id: String) -> String:
 # ------------------------------------------------------------------ the market: other companies
 ## name, what they do, worth in millions at the beginning
 const RIVALS := [["Кейн Холдинг", "hotel", 940.0], ["Палма Групп", "mall", 610.0], ["Вега Авто", "museum", 380.0], ["Карнавал Инк", "park", 295.0], ["Лагуна Резортс", "beach", 520.0],
-	["Мирадо Энерго", "power", 760.0], ["Норд Марин", "marina", 440.0], ["Гурман и Ко", "cafe", 120.0], ["Скай Лайн", "strip", 830.0], ["Уайт Спа", "spa", 90.0]]
+	["Мирадо Энерго", "power", 760.0], ["Норд Марин", "marina", 440.0], ["Гурман и Ко", "cafe", 120.0], ["Скай Лайн", "strip", 830.0], ["Уайт Спа", "spa", 90.0],
+	["Дом «Кларк и сын»", "auction", 210.0], ["Быстрый Ключ", "workshop", 140.0], ["Залив Студиос", "film", 690.0], ["Сити Медиа", "tv", 880.0], ["Вокс Системс", "tech", 1320.0], ["Мадам Дюваль", "fashion", 270.0]]
 
 static func rivals() -> Dictionary:
 	var r: Dictionary = st()["rivals"]

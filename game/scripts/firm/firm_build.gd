@@ -34,7 +34,11 @@ var info := {}
 var rng := RandomNumberGenerator.new()
 
 static func build(k: BuildKit, rec: Dictionary, place: Dictionary, own_: bool, id_: String) -> Dictionary:
-	var f := FirmYard.new() if String(rec["kind"]) in ["park", "power", "pad", "strip", "marina"] else FirmBuild.new()
+	var f: FirmBuild
+	match String(rec["kind"]):
+		"park", "power", "pad", "strip", "marina": f = FirmYard.new()
+		"auction", "lab", "workshop", "aqua", "garden", "uni", "film", "tv", "fashion", "tech": f = FirmMore.new()
+		_: f = FirmBuild.new()
 	f.kit = k
 	f.b = rec
 	f.p = place
@@ -108,7 +112,8 @@ func man(q: Vector3, yaw: float, anim: String, role: String) -> void:
 	if not own:
 		return
 	if int((b["staff"] as Dictionary).get(role, 0)) > staff.filter(func(e: Dictionary) -> bool: return e["r"] == role).size():
-		staff.append({"pos": q, "yaw": yaw, "anim": anim, "role": {"cook": "cleaner", "barman": "barista", "waiter": "barista", "guard": "guard", "clean": "cleaner", "maid": "cleaner", "oper": "worker", "tech": "mech", "master": "cleaner"}.get(role, "seller"),
+		staff.append({"pos": q, "yaw": yaw, "anim": anim, "role": {"cook": "cleaner", "barman": "barista", "waiter": "barista", "guard": "guard", "clean": "cleaner", "maid": "cleaner", "oper": "worker", "tech": "mech", "master": "cleaner",
+			"mech": "mech", "sci": "lab", "garden": "gardener", "zoo": "gardener", "actor": "show", "artist": "show", "model": "show", "prog": "plain", "tailor": "plain"}.get(role, "seller"),
 			"r": role, "key": "%s%d" % [role, staff.size()]})
 
 func act(pid: String, q: Vector3, r: float, text: Variant, cb: Callable) -> void:
@@ -193,7 +198,7 @@ func yard(tone := GRASS) -> void:
 
 ## paved ways over the lawn wherever people walk outside
 func ribbons() -> void:
-	if not kind in ["hotel", "park", "museum", "cafe", "spa", "villas"]:
+	if not kind in ["hotel", "park", "museum", "cafe", "spa", "villas", "garden", "uni", "aqua", "auction", "lab", "tv", "fashion", "tech"]:
 		return
 	var wide := 7.0 if kind == "park" else 4.4
 	for i in nav.get_point_ids():

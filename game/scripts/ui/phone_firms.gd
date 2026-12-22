@@ -25,6 +25,10 @@ static func open_page(arg: String) -> void:
 	if _me != null and arg.begins_with("site_"):
 		var id := arg.substr(5)
 		_me.ui.push(String(Land.site(id).get("name", Land.plot_name(id))), _me._firm.bind(id))
+	elif _me != null and arg == "auction":
+		PhoneMore.on(_me.ui, _me.world).page("auction", "")
+	elif _me != null and (arg.begins_with("works_") or arg.begins_with("courses_")):
+		PhoneMore.on(_me.ui, _me.world).page(arg.get_slice("_", 0), arg.substr(arg.find("_") + 1))
 	elif _me != null and arg.begins_with("isle_"):
 		_me.ui.push(PrivateIsles.isle_name(arg.substr(5)), _me._isle.bind(arg.substr(5)))
 
@@ -85,6 +89,13 @@ func _home() -> void:
 	for kd: String in Firm.ORDER:
 		var v := float((Firm.st()["market"] as Dictionary).get(kd, 1.0))
 		ui.gauge(String(Firm.KINDS[kd]["name"]), v - 0.7, 0.6, Color(0.5, 0.9, 0.55) if v >= 1.0 else Color(0.95, 0.6, 0.35), "%d %%" % roundi(v * 100.0))
+	ui.row("Аукционы машин", "Сегодня лотов: %d" % Auction.lots().size(), func() -> void: ui.push("Аукцион", PhoneMore.on(ui, world).auction))
+	if not Works.techs().is_empty():
+		ui.info("Открытий сделано: %d из %d" % [Works.techs().size(), Works.TREE.size()], 15, GREY)
+	if not (Firm.st()["log"] as Array).is_empty():
+		ui.section("Новости империи")
+		for t: String in (Firm.st()["log"] as Array).slice(0, 5):
+			ui.info(t, 15)
 	ui.row("Свои машины, салоны и заводы", "Приложение «Автоимперия»", func() -> void: ui.apps.open("empire"))
 
 func _km(i: String) -> float:
@@ -117,7 +128,9 @@ func _build(id: String) -> void:
 static func _about(k: String) -> String:
 	return {"hotel": "Номера, ресторан, бассейн, спа, бар на крыше", "mall": "Магазины, фуд-корт, кинотеатр", "museum": "Ваши машины в залах, билеты, VIP-зал", "park": "Колесо, горки, карусель, башня — можно кататься",
 		"cafe": "Кухня, терраса, живая музыка", "spa": "Бассейны, сауны, массаж", "villas": "Дома для отдыха со своими бассейнами", "beach": "Лежаки, бар, сцена, беседки", "power": "Ветряки и солнечные панели: свет для острова и на продажу",
-		"pad": "Экскурсии и воздушное такси", "strip": "Полоса, терминал, ангар, рейсы", "marina": "Причалы, паром, яхт-клуб"}.get(k, "")
+		"pad": "Экскурсии и воздушное такси", "strip": "Полоса, терминал, ангар, рейсы", "marina": "Причалы, паром, яхт-клуб",
+		"auction": "Торги каждый день, доля с каждой продажи", "lab": "Открытия, которые помогают всей империи", "workshop": "Ремонт, тюнинг, мойка; свои машины дешевле", "aqua": "Акулы, риф, медузы, дельфины", "garden": "Оранжереи, бабочки, озеро, японский сад",
+		"uni": "Факультеты, библиотека, курсы для вас", "film": "Снимайте фильмы, играйте в них, смотрите премьеры", "tv": "Программа передач, рейтинги, интервью", "fashion": "Коллекции, показы, вещи для вас и моды города", "tech": "Приложения, игры, смартфоны, дата-центр"}.get(k, "")
 
 func _route(id: String) -> void:
 	ui.go_to(PrivateIsles.gate(id) if PrivateIsles.is_site(id) else Land.frame(id) * Vector3(0, 0, float(Land.place(id)["d"]) * 0.5 + float(Land.place(id)["apron"])), Land.plot_name(id))
@@ -144,6 +157,7 @@ func _firm(id: String) -> void:
 	var sv := Firm.service(b)
 	if sv < 0.8:
 		ui.info("Людей мало или им мало платят: гости уходят недовольными.", 15, WARN)
+	PhoneMore.on(ui, world).rows(id)
 	ui.section("Работа")
 	ui.row("Персонал", "Людей: %d • зарплаты %s в день" % [Firm.staff_n(b), m(Firm.wages(b))], func() -> void: ui.push("Персонал", _staff.bind(id)))
 	ui.row("Что построено", "Добавить, убрать, увеличить", func() -> void: ui.push("Что построено", _parts.bind(id)))

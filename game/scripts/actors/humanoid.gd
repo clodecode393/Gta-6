@@ -106,7 +106,7 @@ static func random_look(rng: RandomNumberGenerator, female_chance := 0.5, distri
 	var shirt := Color.from_hsv(rng.randf(), rng.randf_range(0.2, 0.8), rng.randf_range(0.3, 0.95))
 	if rich and rng.randf() < 0.5:
 		shirt = [Color(0.95, 0.95, 0.95), Color(0.1, 0.1, 0.12), Color(0.2, 0.25, 0.4)][rng.randi() % 3]
-	return {
+	var out := {
 		"body": "f" if f else "m",
 		"skin": SKIN_TONES[rng.randi() % SKIN_TONES.size()],
 		"hair": hair,
@@ -120,6 +120,13 @@ static func random_look(rng: RandomNumberGenerator, female_chance := 0.5, distri
 		"legs": 0 if rng.randf() < 0.2 else 1,
 		"height": rng.randf_range(0.94, 1.06),
 	}
+	# the last good collection of the player's fashion house is to be seen in the streets
+	var tr: Dictionary = Game.life["firm"].get("trend", {}) if Game.life.has("firm") else {}
+	if not tr.is_empty() and Game.day <= int(tr["until"]) and randf() < float(tr["k"]):
+		out["shirt"] = Color(String(tr["colors"][0]))
+		out["pants"] = Color(String(tr["colors"][1]))
+		out["shoes"] = Color(String(tr["colors"][2]))
+	return out
 
 func play(name: String, blend := 0.2, speed := 1.0) -> void:
 	if current != name:

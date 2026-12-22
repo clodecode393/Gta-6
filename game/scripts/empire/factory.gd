@@ -212,7 +212,7 @@ static func need(b: Dictionary, model: String, k: String) -> float:
 	var u := float(sp.get("cost", 20000)) * SHARE / 1000.0 * float(MATS[k][2])
 	if bool(sp.get("ev", false)):
 		u *= {"steel": 0.85, "parts": 1.25, "plast": 0.95, "paint": 1.0}[k]
-	return u * (0.93 if has(b, "lab") else 1.0)
+	return u * (0.93 if has(b, "lab") else 1.0) * (1.0 - Works.boost("mats"))
 
 static func enough_for(b: Dictionary, model: String) -> int:
 	var n := 1 << 20
@@ -272,7 +272,7 @@ static func pace(b: Dictionary, l: Dictionary) -> float:
 	f *= clampf(float(int(b["staff"]["worker"])) / maxf(workers_needed(b), 1.0), 0.0, 1.0)
 	f *= 1.0 + 0.08 * clampf(float(int(b["staff"]["eng"])) / maxf((b["lines"] as Array).size(), 1.0), 0.0, 1.0)
 	f *= clampf(0.7 + 0.3 * float(b["wage"]), 0.75, 1.15) * (1.07 if has(b, "canteen") else 1.0)
-	return float(t[2]) * f * EmpireCheat.speed()
+	return float(t[2]) * f * EmpireCheat.speed() * (1.0 + Works.boost("pace"))
 
 static func stored(b: Dictionary) -> int:
 	var n := 0

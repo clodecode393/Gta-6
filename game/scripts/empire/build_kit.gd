@@ -117,13 +117,18 @@ func text(s: String, p: Vector3, size: float, c: Color, yaw := 0.0, far := 160.0
 	l.position = p
 	l.rotation.y = yaw
 	l.visibility_range_end = far
+	write(l, s, size, width)
+	root.add_child(l)
+	return l
+
+## new words on a board: a long name gets smaller letters, never wider than its board
+static func write(l: Label3D, s: String, size: float, width: float) -> void:
+	l.text = s
+	l.pixel_size = size / 96.0
 	if width > 0.0:
-		# a long name gets smaller letters, never wider than its board
 		var w := (l.font if l.font else ThemeDB.fallback_font).get_string_size(Lang.t(s), HORIZONTAL_ALIGNMENT_LEFT, -1, 96).x * l.pixel_size
 		if w > width:
 			l.pixel_size *= width / w
-	root.add_child(l)
-	return l
 
 func lamp(p: Vector3, reach: float, power: float, c: Color) -> void:
 	var o := OmniLight3D.new()

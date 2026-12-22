@@ -332,7 +332,14 @@ func _do(action: String, poi: Dictionary) -> void:
 			_sleep_and_save()
 		"wardrobe": _clothes_menu({"id": "home", "tier": 0.0})
 		"tv":
-			Game.notify.emit("Новости: «Застройщик Виктор Кейн обещает «новое лицо» Ржавого квартала. Жители протестуют.»", 6.0)
+			# the world's news and, one after the other, what the player's own empire is talked about for
+			var said: Array = Game.life["firm"].get("log", [])
+			var turn := int(Game.stats.get("tv_turn", 0))
+			Game.stats["tv_turn"] = turn + 1
+			if said.is_empty() or turn % 4 == 3:
+				Game.notify.emit("Новости: «Застройщик Виктор Кейн обещает «новое лицо» Ржавого квартала. Жители протестуют.»", 6.0)
+			else:
+				Game.notify.emit(Lang.t("Новости") + ": " + Lang.t(String(said[turn % said.size()])), 6.0)
 		"heal":
 			if Game.health >= Game.max_health:
 				Game.notify.emit("Вы здоровы.", 2.0)
@@ -890,7 +897,7 @@ func _tuning_menu(poi: Dictionary) -> void:
 		return
 	var items := []
 	var dmg := v.max_health - v.health
-	var off := 1.0 - 0.04 * Progress.skill_level("craft")      # a mechanic himself pays for the parts only
+	var off := (1.0 - 0.04 * Progress.skill_level("craft")) * float(poi.get("off", 1.0))      # a mechanic himself pays for the parts only; the own workshop is cheap
 	var fix := int((dmg * 1.5 + 50) * off)
 	items.append({"text": "Ремонт", "price": fix, "act": func() -> void:
 		if Game.spend(fix, "Ремонт"):

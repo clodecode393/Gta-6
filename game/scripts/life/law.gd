@@ -119,4 +119,4 @@ static func buy_insurance() -> String:
 
 ## what medical help costs the player: the insurance pays four fifths of it
 static func med_price(base: int) -> int:
-	return maxi(1, int(base * (0.2 if insured() else 1.0)))
+	return maxi(1, int(base * (0.2 if insured() else 1.0) * (0.5 if Firm.has_part("uni", "med") else 1.0)))
