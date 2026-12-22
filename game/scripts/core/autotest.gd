@@ -153,6 +153,8 @@ func _hold_sim(action: String, s: float) -> void:
 	Input.action_release(action)
 
 func _full() -> void:
+	# (movement is held for seconds of simulated time: a slow CI machine, compiling shaders on its first frames,
+	# ran far fewer physics steps than the wall-clock seconds waited)
 	var pl := w.player
 	# --- on foot
 	await _shot("01_spawn")
@@ -160,11 +162,11 @@ func _full() -> void:
 	pl.yaw = 0.0
 	await _secs(1.0)
 	var p0 := pl.global_position
-	await _hold("move_forward", 2.0)
+	await _hold_sim("move_forward", 2.0)
 	_check("walk_run", pl.global_position.distance_to(p0) > 4.0, "moved %.1f m" % pl.global_position.distance_to(p0))
 	Input.action_press("sprint")
 	p0 = pl.global_position
-	await _hold("move_forward", 1.5)
+	await _hold_sim("move_forward", 1.5)
 	Input.action_release("sprint")
 	_check("sprint", pl.global_position.distance_to(p0) > 6.0, "moved %.1f m, stamina %.2f" % [pl.global_position.distance_to(p0), pl.stamina])
 	var y0 := pl.global_position.y
@@ -195,22 +197,22 @@ func _full() -> void:
 	await _frames(5)
 	pl.try_enter_vehicle()
 	_check("enter_vehicle", pl.vehicle == car, "")
-	await _secs(1.0)
+	await _secs_sim(1.0)
 	p0 = car.global_position
-	await _hold("move_forward", 4.0)
+	await _hold_sim("move_forward", 4.0)
 	var kmh := car.kmh()
 	_check("car_accelerates", kmh > 40.0, "%.0f km/h after 4s" % kmh)
 	await _shot("02_driving")
-	await _hold("move_back", 1.2)
+	await _hold_sim("move_back", 1.2)
 	_check("car_brakes", car.kmh() < kmh - 25.0, "%.0f -> %.0f km/h in 1.2 s" % [kmh, car.kmh()])
 	Input.action_press("move_right")
 	var yaw0 := car.global_rotation.y
-	await _hold("move_forward", 1.5)
+	await _hold_sim("move_forward", 1.5)
 	Input.action_release("move_right")
 	_check("car_steers", absf(wrapf(car.global_rotation.y - yaw0, -PI, PI)) > 0.1, "yaw change %.2f" % wrapf(car.global_rotation.y - yaw0, -PI, PI))
-	await _hold("move_back", 2.0)
+	await _hold_sim("move_back", 2.0)
 	Input.action_press("jump")
-	await _secs(1.0)
+	await _secs_sim(1.0)
 	Input.action_release("jump")
 	_check("car_upright", car.global_basis.y.y > 0.7, "up.y %.2f" % car.global_basis.y.y)
 	var wheels_ok := true
@@ -253,7 +255,7 @@ func _full() -> void:
 	_check("heli_moves_forward", heli.linear_velocity.length() > 3.0, "%.1f m/s" % heli.linear_velocity.length())
 	Input.action_press("roll_right")
 	Input.action_press("move_right")
-	await _hold("move_forward", 2.0)
+	await _hold_sim("move_forward", 2.0)
 	Input.action_release("roll_right")
 	Input.action_release("move_right")
 	await _secs(3.0)
