@@ -513,10 +513,12 @@ func _on_player_died() -> void:
 	respawn("hospital")
 	Game.set_health(Game.max_health, 0.0)
 	player.revive()
-	player.input_enabled = true
+	player.input_enabled = not hud.menu_open()      # (the phone opened meanwhile gives it back when it closes)
 	Audio.play_voice("gen_wasted")
 	await hud.fade(0.0, 0.8)
 	respawning = false
+	if not hud.menu_open():
+		hud._release_player()      # (a menu closed while the screen was black left him without control)
 
 func busted() -> void:
 	if respawning or player.dead:
@@ -546,7 +548,7 @@ func busted() -> void:
 	player._update_weapon_mesh()
 	police.reset_all()
 	respawn("police")
-	player.input_enabled = true
+	player.input_enabled = not hud.menu_open()      # (the phone opened meanwhile gives it back when it closes)
 	Audio.play_voice("gen_busted")
 	if life != null and had >= 3:
 		await life.prison.lock_up(had, gave_up)
@@ -555,6 +557,8 @@ func busted() -> void:
 		Progress.add_rep(-1)
 	await hud.fade(0.0, 0.8)
 	respawning = false
+	if not hud.menu_open():
+		hud._release_player()      # (a menu closed while the screen was black left him without control)
 
 func respawn(kind: String) -> void:
 	if fuel:

@@ -408,8 +408,8 @@ func enter_interior(poi: Dictionary) -> void:
 	_return_pos = door_p + Vector3((poi.get("face", Vector2(0, 1)) as Vector2).x, 0.3, (poi.get("face", Vector2(0, 1)) as Vector2).y) * 2.0
 	_return_yaw = float(poi["yaw"]) + PI
 	await world().hud.fade(1.0, 0.35)
-	if pl.dead or world().respawning:
-		set_busy(false)   # shot down at the door: off to the hospital, not inside
+	if pl.dead or world().respawning or pl.vehicle != null:
+		set_busy(false)   # shot down at the door: off to the hospital, not inside; or got into a car that moment
 		await world().hud.fade(0.0, 0.2)
 		return
 	var it := _interior(poi, itype)

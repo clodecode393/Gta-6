@@ -791,6 +791,23 @@ func _life_law() -> void:
 		await _secs(0.3)
 	await _secs(2.0)
 	_check("jail_released", not Law.jailed() and w.interactions.inside == null and pl.global_position.y < 200.0, str(pl.global_position.round()))
+	# the phone in the hand during the arrest: closed while the screen is black or later, the player moves again
+	for late: bool in [false, true]:
+		Game.set_wanted(1)
+		w.busted()
+		await _secs(1.0)
+		w.hud.open_phone()
+		var t := 0.0
+		while w.respawning and t < 12.0:
+			await _secs(0.05)
+			t += 0.05
+			if not late and w.hud.menu_open() and w.hud.fade_rect.color.a < 0.7 and t > 2.0:
+				w.hud._close_overlay()
+		var behind := pl.input_enabled and w.hud.menu_open()
+		if w.hud.menu_open():
+			w.hud._close_overlay()
+		await _secs(0.3)
+		_check("arrest_with_phone" + ("_late" if late else ""), pl.input_enabled and not behind and not w.respawning, "input %s, behind a menu %s" % [pl.input_enabled, behind])
 	# bail
 	Game.set_wanted(3)
 	await w.busted()
