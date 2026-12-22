@@ -362,6 +362,12 @@ static func _garage(c: Dictionary) -> void:
 static func show_car(parent: Node3D, rec: Dictionary, p: Vector3, yaw: float) -> void:
 	var model := String(rec["model"])
 	var dm: Dictionary = VehicleCatalog.build(model)
+	if VehicleCatalog.spec(model).has("own"):
+		var st := CustomCar.statue(VehicleCatalog.spec(model), Color(String(rec["color"])), Color(String(rec.get("color2", "e5e5e5"))), rec.get("upgrades", {}))
+		st.position = p + Vector3(0, 0.02, 0)
+		st.rotation.y = yaw
+		parent.add_child(st)
+		return
 	var mi := MeshInstance3D.new()
 	mi.mesh = dm["body"]
 	mi.set_instance_shader_parameter("paint1", Color(String(rec["color"])))

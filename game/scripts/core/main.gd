@@ -47,6 +47,8 @@ func _ready() -> void:
 			script = "res://scripts/core/qa_test.gd"
 		elif autotest.begins_with("life_"):
 			script = "res://scripts/core/life_test.gd"
+		elif autotest.begins_with("emp_"):
+			script = "res://scripts/core/empire_test.gd"
 		elif autotest == "monkey":
 			script = "res://scripts/core/monkey_test.gd"
 		elif autotest == "geom":

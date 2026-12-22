@@ -99,6 +99,15 @@ static var cheat_speed := 1.0  # cheat: engine power / top speed multiplier for 
 static var cheat_god := false  # cheat: the player's vehicle takes no damage
 
 static var streamer: Streamer = null
+## the player's own cars: what design and set-up make of the forces (RaceSetup.coeff); empty for every other car
+var rs := {}
+var tyre_t := 22.0             # temperature of the tyres (°C)
+var eng_t := 0.3               # 1.0: the engine is too hot and gives less
+var _thr := 0.0
+var _g := 1
+var _gap := 0.0                # no pull while the gears change
+var _hot_said := false
+static var test_surface := {}  # the test ground waters its tracks: {wet, snow}
 
 func setup(id: String, c1: Color, c2 := Color.WHITE) -> void:
 	model_id = id
@@ -177,13 +186,39 @@ func apply_upgrades(u: Dictionary) -> void:
 		for w in wheels:
 			if w.has("mount0"):
 				w["mount"] = (w["mount0"] as Vector3) + Vector3(0, ride_drop, 0)
+	if spec.has("eng") or (kind == "car" and u.get("setup") is Dictionary):
+		_apply_setup(u)
+	elif not rs.is_empty():      # (the factory set-up of a real make is back)
+		rs = {}
+		downforce = 0.0
+		brake_mult = float(spec.get("brk", 1.0))
 	_apply_trim()
 	_update_tuning_parts()
+
+## an own car: engine, gears, springs, brakes and wings the way they are set up
+func _apply_setup(u: Dictionary) -> void:
+	var su := RaceSetup.of(spec, u)
+	rs = RaceSetup.coeff(spec, su)
+	power *= float(rs["pull"])
+	top_ms *= float(rs["top"])
+	downforce = float(rs["aero"])
+	brake_mult = float(spec.get("brk", 1.0)) * float(rs["bpow"])
+	fuel_use = float(spec.get("fuel_use", 1.0))
+	var n := maxi(wheels.size(), 1)
+	var sport := 0.35 * int(spec.get("susp_lvl", 0))
+	spring_pre = mass * 9.81 / n
+	spring_k = maxf(spring_k, mass * 9.81 / n / (rest_len * 0.5) * (1.0 + sport)) * float(rs["stiff"])
+	damper = 0.35 * 2.0 * sqrt(spring_k * mass / n) * float(rs["damp"])
+	ride_drop = maxf(ride_drop, 0.02 * int(spec.get("susp_lvl", 0))) + float(rs["drop"])
+	for i in wheels.size():
+		wheels[i]["mount"] = (wheels[i]["mount0"] as Vector3) + Vector3(0, ride_drop, 0)
+		if spec.has("eng"):
+			(wheel_nodes[i].get_child(0) as MeshInstance3D).mesh = CustomCar.wheel_of(spec, su)
 
 ## the colour of the wheels and the tint of the windows
 func _apply_trim() -> void:
 	var rh := String(upgrades.get("rims", ""))
-	var rc := Color(rh) if rh != "" else Color(0.82, 0.82, 0.84)
+	var rc := Color(rh) if rh != "" else (Color(0.82, 0.82, 0.84) if not spec.has("design") else Color(String(spec["design"]["rimc"])))
 	for wn in wheel_nodes:
 		(wn.get_child(0) as MeshInstance3D).set_instance_shader_parameter("rim_col", rc)
 	if not _interior_view:
@@ -222,7 +257,26 @@ func _update_road(delta: float, aspeed: float) -> void:
 	var w := GameWorld.instance
 	road_k = 1.0
 	if w != null and w.sky != null and kind in ["car", "bike"]:
-		road_k = w.sky.grip_for(String(upgrades.get("tyres", "road")))
+		var tyre := String(upgrades.get("tyres", "road")) if rs.is_empty() else String(rs["tyre"])
+		var wet: float = w.sky.wetness
+		var snow: float = w.sky.snow_cover
+		if player_drives and not test_surface.is_empty():
+			wet = float(test_surface["wet"])
+			snow = float(test_surface["snow"])
+		var cond := {}
+		if player_drives and (not rs.is_empty() or not tyre in ["road", "sport", "winter"]):
+			cond = {"temp": tyre_t, "wear": float(upgrades.get("tyre_wear", 0.0))}
+			var sl := 0.0
+			for q in wheels:
+				sl = maxf(sl, float(q["slip"]))
+			tyre_t = Tyres.warm(tyre_t, tyre, aspeed, sl, wet, snow, 0.5)
+			if aspeed > 2.0:
+				var km2 := aspeed * 0.0005
+				upgrades["tyre_wear"] = clampf(float(cond["wear"]) + km2 * 0.01 * float(Tyres.DATA[tyre]["wear"]) * (1.0 + sl * 6.0) * lerpf(0.6, 1.6, clampf(aspeed / 60.0, 0.0, 1.0)), 0.0, 1.0)
+		if not rs.is_empty():
+			cond["press"] = rs["press"]
+			cond["width"] = rs["width"]
+		road_k = Tyres.grip(tyre, wet, snow, cond)
 		if player_drives:
 			road_k *= 1.0 + 0.008 * Progress.skill_level("drive")
 		else:
@@ -482,6 +536,8 @@ func _build_nodes() -> void:
 		add_child(wn)
 		wn.position = Vector3(p.x, wr, p.z)
 		wheel_nodes.append(wn)
+	if data.has("salon"):
+		CustomCar.decorate(body_mi, spec, data)
 	seat_node = Node3D.new()
 	seat_node.position = data["seat"]
 	add_child(seat_node)
@@ -502,6 +558,8 @@ func _apply_paint() -> void:
 		mi.set_instance_shader_parameter("paint2", color2)
 		mi.set_instance_shader_parameter("dirt", randf_range(0.0, 0.35))
 		mi.set_instance_shader_parameter("burnt", 0.0)
+		if spec.has("design"):
+			mi.set_instance_shader_parameter("metallic_paint", {"gloss": 0.05, "metallic": 0.45, "matte": -1.0, "chrome": 1.0}[String(spec["design"]["finish"])])
 	for wn in wheel_nodes:
 		(wn.get_child(0) as MeshInstance3D).set_instance_shader_parameter("paint1", Color(0.6, 0.6, 0.62))
 
@@ -638,8 +696,12 @@ func _drive_car(delta: float) -> void:
 	var reverse := false
 	if can_drive and (driver != null or reverse_request) and brk > 0.1 and speed < 1.0 and thr < 0.1:
 		reverse = true
+	var own := not rs.is_empty()
+	if own:
+		_thr = move_toward(_thr, thr, delta * float(rs["resp"])) if thr > _thr else thr
+		thr = _thr
 	# steering: speed sensitive
-	var max_steer := (0.62 if kind == "car" else 0.5) * lerpf(1.0, 0.28, clampf(aspeed / 42.0, 0.0, 1.0))
+	var max_steer := (0.62 if kind == "car" else 0.5) * lerpf(1.0, 0.28, clampf(aspeed / 42.0, 0.0, 1.0)) * (float(rs["steer"]) if own else 1.0)
 	steer_smooth = move_toward(steer_smooth, steer * max_steer, delta * 2.5)
 	var n := wheels.size()
 	var driven := 0
@@ -658,6 +720,12 @@ func _drive_car(delta: float) -> void:
 	elif thr > 0.0:
 		var ratio := clampf(aspeed / (top_ms * pm), 0.0, 1.2)
 		drive_force = power * pm * thr * clampf(1.0 - pow(ratio, 3.0), 0.0, 1.0) * (1.0 + 0.6 * clampf(1.0 - aspeed / 8.0, 0.0, 1.0))
+	var load_sum := 0.0
+	if own:
+		drive_force = _own_engine(delta, drive_force, thr, aspeed, pm)
+		for q in wheels:
+			if q["drive"]:
+				load_sum += float(q["load"])
 	var bl := clampi(int(upgrades.get("brakes", 0)), 0, 3)
 	var brake_force := (0.0 if reverse else brk) * mass * 9.0 * brake_mult * float(BRAKE_MULT[bl]) / n
 	var grounded := 0
@@ -708,12 +776,23 @@ func _drive_car(delta: float) -> void:
 			mu *= 0.38
 		if kind == "plane":
 			mu = 0.6
+		if own:
+			mu *= float(rs["front"] if w["steer"] else rs["rear"]) * (float(rs["corner"]) if absf(v_lat) > 0.3 else 1.0)
 		var f_lat := clampf(-v_lat * m_wheel * 28.0, -mu * fz, mu * fz)
 		var f_long := 0.0
 		if w["drive"]:
-			f_long += drive_force / driven
+			var share := 1.0 / driven
+			if own:
+				if driven == 4:
+					share = (float(rs["pfront"]) if w["steer"] else 1.0 - float(rs["pfront"])) * 0.5
+				if load_sum > 0.0:
+					share = lerpf(share, float(w["load"]) / load_sum, 0.35 + 0.65 * float(rs["diff"]))
+			var df := drive_force * share
+			if own:      # traction control keeps the wheels from spinning; without it they do
+				df = signf(df) * minf(absf(df), mu * fz * lerpf(3.0, 0.98, float(rs["tc"])))
+			f_long += df
 		if brake_force > 0.0 or (hb and not w["steer"]):
-			var bf := brake_force + (m_wheel * 12.0 if hb and not w["steer"] else 0.0)
+			var bf := brake_force * (1.0 if not own else 2.0 * (float(rs["bbal"]) if w["steer"] else 1.0 - float(rs["bbal"]))) + (m_wheel * 12.0 if hb and not w["steer"] else 0.0)
 			var stop_f := absf(v_long) * m_wheel / delta
 			f_long -= signf(v_long) * minf(bf, stop_f)
 		f_long -= v_long * m_wheel * 0.02   # rolling resistance
@@ -722,6 +801,14 @@ func _drive_car(delta: float) -> void:
 			lim *= lerpf(1.0, road_k, 0.6)      # locked wheels slide on snow and on wet asphalt
 		if brake_force > 0.0 and bl > 0:
 			lim *= float(BRAKE_GRIP[bl])   # sports brakes and tyres: the car stops in a much shorter distance
+		if own:
+			if brake_force > 0.0:
+				lim *= float(rs["brake_c"])
+				if not bool(rs["abs"]) and aspeed > 3.0 and brake_force * 1.2 > lim:
+					lim *= 0.8          # locked wheels
+					f_lat *= 0.25
+			elif absf(f_long) > lim * 1.05:
+				lim *= lerpf(1.0, 0.78, clampf(absf(f_long) / maxf(lim, 1.0) - 1.05, 0.0, 1.0))   # spinning wheels pull less
 		var tot := Vector2(f_long, f_lat)
 		var slip := 0.0
 		if tot.length() > lim and lim > 0.0:
@@ -744,6 +831,8 @@ func _drive_car(delta: float) -> void:
 		var actual := angular_velocity.dot(up)
 		var fade := 1.0 - clampf((aspeed - 22.0) / 30.0, 0.0, 0.65)
 		var yaw_i := mass * (sz.z * sz.z + sz.x * sz.x) / 12.0
+		if own:
+			fade = clampf(fade * maxf(float(rs["esc"]), 0.12), 0.0, 1.5)
 		apply_torque(up * (ideal - actual) * yaw_i * 5.0 * fade)
 		var v_side := linear_velocity.dot(right)
 		apply_central_force(-right * v_side * mass * 2.2 * fade)
@@ -782,6 +871,10 @@ func _drive_car(delta: float) -> void:
 	gear = clampi(int(gs) + 1, 1, gear_count)
 	var frac := gs - floorf(gs)
 	rpm = lerpf(rpm, (0.25 + 0.7 * frac) if aspeed > 0.5 else (0.18 + 0.4 * thr), clampf(delta * 8.0, 0.0, 1.0))
+	if own:
+		var gc := RaceSetup.gear_curve(rs, aspeed, top_ms)
+		gear = _g
+		rpm = lerpf(rpm, 0.2 + 0.78 * float(gc[1]) if aspeed > 0.5 else 0.18 + 0.5 * thr, clampf(delta * 10.0, 0.0, 1.0))
 	if reverse:
 		gear = -1
 	# self-righting when stuck upside down
@@ -805,6 +898,56 @@ func _drive_car(delta: float) -> void:
 			Game.notify.emit("Бензин закончился! Дотолкайте машину до заправки или вызовите механика.", 4.0)
 		elif fuel_l > 0.5:
 			_empty_warned = false
+
+## what the engine of an own car gives now: its torque in this gear, the pause of a gear change, heat - and the
+## experimental "Impulse", which takes the car to 100 km/h in 50 ms by itself (the tyres could never do that)
+func _own_engine(delta: float, force: float, thr: float, aspeed: float, pm: float) -> float:
+	var gc := RaceSetup.gear_curve(rs, aspeed, top_ms * pm)
+	if int(gc[0]) > _g:
+		_g = int(gc[0])
+		if thr > 0.3 and aspeed > 1.0:
+			_gap = float(rs["gap"])
+	elif int(gc[0]) < _g and int(RaceSetup.gear_curve(rs, aspeed * 1.09 + 0.5, top_ms * pm)[0]) < _g:
+		_g = int(gc[0])          # (changes down later than it changed up: no hunting between two gears)
+	_gap = maxf(_gap - delta, 0.0)
+	if bool(rs["x"]) and driver is Player and throttle > 0.6 and fuel_l > 0.0 and speed > -1.0 and not handbrake:
+		_impulse(delta, throttle)
+	if force <= 0.0:
+		return force
+	force *= float(gc[2]) * (0.15 if _gap > 0.0 else 1.0)
+	var heat := thr * (0.4 + 0.6 * float(gc[1])) * float(rs["heat"]) * 0.018 - 0.011 * (0.4 + aspeed / 45.0)
+	eng_t = clampf(eng_t + heat * delta, 0.2, 1.25)
+	if eng_t > 1.0:
+		force *= 0.7
+		if not _hot_said and driver is Player:
+			_hot_said = true
+			Game.notify.emit("Двигатель перегрелся: мощность упала. Сбавьте или улучшите охлаждение.", 4.0)
+	elif eng_t < 0.85:
+		_hot_said = false
+	return force
+
+func _impulse(delta: float, thr: float) -> void:
+	var on_ground := 0
+	for w in wheels:
+		if w["ground"]:
+			on_ground += 1
+	if on_ground < 3:
+		return
+	var up := global_transform.basis.y
+	var dir := -global_transform.basis.z
+	var v := maxf(speed, 0.0)
+	var add := 0.0
+	if v < 27.78:
+		add = minf(27.9 / 0.05 * delta, 27.9 - v)
+		angular_velocity *= 0.15           # the car stays straight while it is thrown forward
+	else:
+		add = 42.0 * thr * delta * clampf(1.0 - pow(v / maxf(top_ms, 1.0), 2.0), 0.0, 1.0)
+	# never into something it could not even see coming
+	var nose := global_position + up * 0.6 + dir * (float((data["size"] as Vector3).z) * 0.5)
+	var ahead := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(nose, nose + dir * maxf(v * 0.25, 7.0), Layers.WORLD | Layers.VEHICLE, [get_rid()]))
+	if not ahead.is_empty() and (ahead["normal"] as Vector3).y < 0.5:
+		return
+	linear_velocity += dir * add
 
 # ------------------------------------------------------------------ two-wheeler tricks
 func is_bicycle() -> bool:
@@ -1252,7 +1395,7 @@ func _update_sounds(delta: float) -> void:
 		var r := rpm if mode == Mode.DRIVEN else clampf(absf(traffic_speed) / 25.0, 0.15, 0.8)
 		if kind in ["heli", "plane", "boat"]:
 			r = clampf(throttle * 0.6 + 0.3, 0.2, 1.0)
-		engine_snd.pitch_scale = base + r * 1.5
+		engine_snd.pitch_scale = (base + r * 1.5) * float(spec.get("pitch", 1.0))
 		engine_snd.volume_db = lerpf(-12.0, -2.0, clampf(throttle, 0.0, 1.0)) + (4.0 if driver != null else 0.0)
 	if skid_snd:
 		var slip := 0.0

@@ -11,7 +11,7 @@ const APPS := [
 	["contacts", "Контакты", "call", Color(0.25, 0.8, 0.4)], ["messages", "Сообщения", "msg", Color(0.3, 0.6, 1.0)],
 	["map", "Карта", "pin", Color(0.95, 0.4, 0.35)], ["bank", "Банк", "dollar", Color(0.15, 0.65, 0.45)],
 	["jobs", "Работа", "briefcase", Color(0.45, 0.6, 0.85)], ["cars", "Авто", "car", Color(0.9, 0.55, 0.2)],
-	["estate", "Жильё", "house", Color(0.6, 0.45, 0.85)], ["biz", "Бизнес", "tower", Color(0.75, 0.5, 0.95)],
+	["empire", "Автоимперия", "badge", Color(0.85, 0.2, 0.3)], ["estate", "Жильё", "house", Color(0.6, 0.45, 0.85)], ["biz", "Бизнес", "tower", Color(0.75, 0.5, 0.95)],
 	["progress", "Развитие", "star", Color(0.95, 0.75, 0.2)], ["city", "Город", "police", Color(0.35, 0.5, 0.9)],
 	["fun", "Отдых", "ball", Color(0.95, 0.45, 0.65)], ["news", "Новости", "news", Color(0.55, 0.65, 0.7)],
 	["notes", "Уведомления", "bell", Color(0.9, 0.35, 0.45)], ["snake", "Змейка", "snake", Color(0.35, 0.75, 0.3)],
@@ -442,6 +442,11 @@ static func draw_app_symbol(ci: CanvasItem, kind: String, p: Vector2, s: float, 
 				ci.draw_line(p, p + Vector2(cos(a2), sin(a2)) * s, c, 0.34 * s)
 			ci.draw_circle(p, 0.68 * s, c)
 			ci.draw_circle(p, 0.3 * s, bg)
+		"badge":
+			ci.draw_colored_polygon(PackedVector2Array([p + Vector2(-0.8, -0.85) * s, p + Vector2(0.8, -0.85) * s, p + Vector2(0.8, 0.15) * s, p + Vector2(0, 1.0) * s, p + Vector2(-0.8, 0.15) * s]), c)
+			ci.draw_circle(p + Vector2(0, -0.16) * s, 0.5 * s, bg)
+			ci.draw_circle(p + Vector2(0, -0.16) * s, 0.3 * s, c)
+			ci.draw_circle(p + Vector2(0, -0.16) * s, 0.12 * s, bg)
 		"save":
 			ci.draw_rect(Rect2(p + Vector2(-0.85, -0.85) * s, Vector2(1.7, 1.7) * s), c)
 			ci.draw_rect(Rect2(p + Vector2(-0.45, -0.85) * s, Vector2(0.9, 0.6) * s), bg)

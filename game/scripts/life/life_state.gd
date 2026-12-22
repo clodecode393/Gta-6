@@ -17,6 +17,7 @@ static func defaults() -> Dictionary:
 		"prog": {"xp": 0, "skills": {}, "ach": {}, "path": "", "path_step": 0, "rep": 0, "brands": [], "counters": {}, "rewards": []},
 		"season": {"mode": "auto", "offset": 0},
 		"city": {"events": 0, "helped": 0},
+		"empire": {"brand": {}, "models": [], "drafts": [], "next": 1, "salons": [], "factory": {}, "stock": [], "parkings": [], "log": [], "sold": 0, "income": 0, "spent": 0, "uid": 1},
 	}
 
 ## adds what an older save does not have; keys that are there stay as they are

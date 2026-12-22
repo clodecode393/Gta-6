@@ -116,6 +116,17 @@ static func spec(id: String) -> Dictionary:
 static func ids() -> Array:
 	return all().keys()
 
+## the player's own models live in the same catalogue (AutoBrand)
+static func put(id: String, s: Dictionary) -> void:
+	all()[id] = s
+	_cache.erase("m_" + id)
+
+static func drop_own() -> void:
+	for id in all().keys():
+		if (_all[id] as Dictionary).has("own"):
+			_all.erase(id)
+			_cache.erase("m_" + String(id))
+
 ## signature colours of the brand most of the time, otherwise the general palette
 static func pick_color(id: String, rng: RandomNumberGenerator) -> Color:
 	var s := spec(id)
@@ -141,7 +152,7 @@ static func paint_mat_inside() -> ShaderMaterial:
 		var code: String = (load("res://shaders/vehicle_paint.gdshader") as Shader).code
 		code = code.replace("render_mode diffuse_lambert, specular_schlick_ggx;", "render_mode diffuse_lambert, specular_schlick_ggx, cull_disabled;")
 		code = code.replace("\tALBEDO = c;", "\tif (!FRONT_FACING) { c = vec3(0.07, 0.065, 0.06); rough = 0.85; metal = 0.0; NORMAL = -NORMAL; }\n\tALBEDO = c;")
-		code = code.replace("CLEARCOAT = part == 0 ?", "CLEARCOAT = (part == 0 && FRONT_FACING) ?")
+		code = code.replace("CLEARCOAT = part == 0 &&", "CLEARCOAT = part == 0 && FRONT_FACING &&")
 		var sh := Shader.new()
 		sh.code = code
 		var m := ShaderMaterial.new()
@@ -193,7 +204,7 @@ static func build(id: String) -> Dictionary:
 	var s := spec(id)
 	var res := {}
 	match String(s["kind"]):
-		"car": res = _car(s)
+		"car": res = CustomCar.build(s) if s.has("own") else _car(s)
 		"bike": res = _bike(s)
 		"boat": res = _boat(s)
 		"heli": res = _heli(s)
@@ -862,6 +873,7 @@ const BODY := {
 	"mid": {"hood": 0.25, "rf": 0.37, "rr": 0.55, "nose": 0.34, "belt": 0.54, "tail": "mid", "tx": 0.72, "deck": 0.50},
 	"wedge": {"hood": 0.22, "rf": 0.38, "rr": 0.55, "nose": 0.28, "belt": 0.52, "tail": "mid", "tx": 0.74, "deck": 0.50},
 	"hyper": {"hood": 0.26, "rf": 0.38, "rr": 0.56, "nose": 0.33, "belt": 0.54, "tail": "mid", "tx": 0.75, "deck": 0.52},
+	"proto": {"hood": 0.31, "rf": 0.42, "rr": 0.52, "nose": 0.32, "belt": 0.58, "tail": "mid", "tx": 0.80, "deck": 0.52},
 	"suv": {"hood": 0.28, "rf": 0.38, "rr": 0.92, "nose": 0.62, "belt": 0.60, "tail": "box", "deck": 0.62},
 	"suv_coupe": {"hood": 0.29, "rf": 0.40, "rr": 0.74, "nose": 0.58, "belt": 0.58, "tail": "fast", "tx": 0.96, "deck": 0.62},
 	"boxy": {"hood": 0.26, "rf": 0.32, "rr": 0.97, "nose": 0.67, "belt": 0.60, "tail": "box", "deck": 0.64},
@@ -879,6 +891,9 @@ static func _body_profile(s: Dictionary, L: float, H: float, c: float) -> Dictio
 		var cab := PackedVector2Array([Vector2(X.call(0.2), yl.call(0.2)), Vector2(X.call(0.45), H), Vector2(X.call(0.48), H), Vector2(X.call(0.8), yl.call(0.8))])
 		return {"lower": low, "cabin": cab, "belt": yl.call(0.5), "nose_y": yl.call(0.0), "tail_y": yl.call(1.0), "deck_y": yl.call(1.0), "rr_x": X.call(0.48), "hood_x": X.call(0.2)}
 	var b: Dictionary = BODY.get(body, BODY["sedan"])
+	if s.has("shape"):       # the player's own proportions
+		b = b.duplicate()
+		b.merge(s["shape"], true)
 	var hn: float = maxf(float(b["nose"]) * H, c + 0.28)
 	var hb: float = maxf(float(b["belt"]) * H, hn + 0.04)
 	var hd: float = maxf(float(b["deck"]) * H, c + 0.3)
@@ -1019,6 +1034,8 @@ static func _real_details(paint: MeshBuilder, lights: MeshBuilder, s: Dictionary
 			"strip":
 				if sx > 0.0:
 					lights.add_box(Vector3(-W * 0.47, ny - 0.05, fz - 0.03), Vector3(W * 0.47, ny - 0.02, fz + 0.02))
+			"none":
+				pass
 			_:
 				var lh := 0.05 if body in ["mid", "wedge", "hyper", "coupe", "rear911"] else 0.075
 				lights.add_box(Vector3(sx * W * 0.36 - 0.19, hl - lh, fz - 0.01), Vector3(sx * W * 0.36 + 0.19, hl + lh, fz + 0.05))
@@ -1037,6 +1054,8 @@ static func _real_details(paint: MeshBuilder, lights: MeshBuilder, s: Dictionary
 		"vertical":
 			for sx3: float in [-1.0, 1.0]:
 				lights.add_box(Vector3(sx3 * W * 0.45 - 0.05, tl - 0.25, rz - 0.06), Vector3(sx3 * W * 0.45 + 0.05, tl + 0.06, rz))
+		"none":
+			pass
 		_:
 			for sx4: float in [-1.0, 1.0]:
 				lights.add_box(Vector3(sx4 * W * 0.37 - 0.17, tl - 0.05, rz - 0.06), Vector3(sx4 * W * 0.37 + 0.17, tl + 0.05, rz))

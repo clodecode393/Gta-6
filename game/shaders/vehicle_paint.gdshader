@@ -17,12 +17,21 @@ void fragment() {
 	int part = int(COLOR.r * 10.0 + 0.5);   // 0 paint, 1 trim (dark plastic), 2 chrome, 3 tyre, 4 rim, 5 interior
 	vec3 c = mix(paint1.rgb, paint2.rgb, step(0.5, COLOR.g));
 	float rough = 0.32;
-	float metal = metallic_paint;
+	// own cars: below zero the paint is matte, above 0.9 it is chrome
+	bool matte = metallic_paint < 0.0;
+	float metal = max(metallic_paint, 0.0);
+	if (matte) rough = 0.72;
+	else if (metal > 0.9) { rough = 0.07; c = mix(c, vec3(0.92), 0.25); }
 	if (part == 1) { c = vec3(0.05); rough = 0.7; metal = 0.0; }
 	else if (part == 2) { c = vec3(0.8); rough = 0.12; metal = 1.0; }
 	else if (part == 3) { c = vec3(0.04); rough = 0.9; metal = 0.0; }
 	else if (part == 4) { c = rim_col.rgb; rough = 0.25; metal = 0.75; }
 	else if (part == 5) { c = vec3(0.12, 0.1, 0.09); rough = 0.8; metal = 0.0; }
+	else if (part == 6) {   // free colour: hue in b, saturation in a (marks on racing tyres, brake calipers)
+		c = mix(vec3(1.0), clamp(abs(fract(vec3(COLOR.b) + vec3(1.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0), COLOR.a);
+		c *= c;
+		rough = 0.6; metal = 0.0;
+	}
 	float n = gfx_quality < 0.5 ? 0.5 : texture(noise_tex, lp.xz * 0.6 + lp.y * 0.3).g;
 	float d = dirt * smoothstep(0.9, 0.0, lp.y) * (0.5 + n);
 	c = mix(c, vec3(0.3, 0.26, 0.2), clamp(d, 0.0, 0.8));
@@ -32,6 +41,6 @@ void fragment() {
 	ALBEDO = c;
 	ROUGHNESS = rough;
 	METALLIC = metal * (1.0 - burnt);
-	CLEARCOAT = part == 0 ? 0.8 * (1.0 - burnt) : 0.0;
+	CLEARCOAT = part == 0 && !matte ? 0.8 * (1.0 - burnt) : 0.0;
 	CLEARCOAT_ROUGHNESS = 0.1;
 }

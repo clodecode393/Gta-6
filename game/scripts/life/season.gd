@@ -15,7 +15,8 @@ const CHANCE := {
 	"winter": [0.26, 0.24, 0.04, 0.0, 0.0, 0.08, 0.28, 0.1],
 	"spring": [0.42, 0.26, 0.17, 0.05, 0.04, 0.06, 0.0, 0.0],
 }
-const TYRES := {"road": "дорожные", "sport": "спортивные", "winter": "зимние"}
+const TYRES := {"road": "дорожные", "sport": "спортивные", "winter": "зимние", "allsport": "универсальные спортивные", "semi": "полуслики", "slick": "гоночные слики",
+	"inter": "для мокрой трассы", "rain": "дождевые гоночные", "wsport": "зимние спортивные", "snow": "снежные с шипами", "offroad": "внедорожные"}
 
 static func st() -> Dictionary:
 	return Game.life["season"]
@@ -55,6 +56,9 @@ static func roll(r: float) -> String:
 
 ## tyre grip on the road: rain, standing water and snow take it away; the right tyres give most of it back
 static func grip(wetness: float, snow: float, tyre: String) -> float:
+	return Tyres.grip(tyre, wetness, snow)
+
+static func old_grip(wetness: float, snow: float, tyre: String) -> float:
 	var g := 1.0
 	g -= wetness * (0.3 if tyre == "sport" else 0.17)
 	match tyre:

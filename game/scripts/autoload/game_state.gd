@@ -119,6 +119,7 @@ func reset_new_game(app: Dictionary, outf: Dictionary) -> void:
 	job_stats = {}
 	transactions = []
 	life = LifeState.defaults()
+	VehicleCatalog.drop_own()
 	_life_h = 0.0
 	_reset_stats()
 	player_pos = Vector3.INF  # let the world choose the start point
@@ -386,6 +387,7 @@ func load_game(slot: int) -> bool:
 		stats[k] = int(st[k]) if stats.get(k, 0) is int else st[k]
 	transactions = d.get("transactions", [])
 	life = LifeState.fix(d.get("life", {}))
+	AutoBrand.register_all()
 	_life_h = 0.0
 	var pp: Array = d.get("player_pos", [])
 	player_pos = Vector3(float(pp[0]), float(pp[1]), float(pp[2])) if pp.size() == 3 else Vector3.INF

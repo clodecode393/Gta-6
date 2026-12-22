@@ -157,7 +157,7 @@ func start_drag() -> void:
 	# somebody of the same class
 	var pool := VehicleCatalog.ids().filter(func(id: Variant) -> bool:
 		var q := VehicleCatalog.spec(String(id))
-		return String(q["kind"]) == "car" and not q.has("siren") and absf(float(q["top"]) - float(mine["top"])) < 35.0 and String(id) != v.model_id)
+		return String(q["kind"]) == "car" and not q.has("siren") and not q.has("own") and absf(float(q["top"]) - float(mine["top"])) < 35.0 and String(id) != v.model_id)
 	var rm := String(pool[randi() % pool.size()]) if not pool.is_empty() else "mirado"
 	_place(v, strip, -PI * 0.5)
 	on = "drag"
@@ -355,7 +355,7 @@ func start_show() -> void:
 	world.spawner.save_owned_state()
 	var rec := Game.get_owned_vehicle(v.owned_id)
 	var list := [[show_score(rec), CarMarket.title(rec) + " (вы)", true]]
-	var ids := VehicleCatalog.ids().filter(func(id: Variant) -> bool: return String(VehicleCatalog.spec(String(id))["kind"]) == "car" and not VehicleCatalog.spec(String(id)).has("siren"))
+	var ids := VehicleCatalog.ids().filter(func(id: Variant) -> bool: return String(VehicleCatalog.spec(String(id))["kind"]) == "car" and not VehicleCatalog.spec(String(id)).has("siren") and not VehicleCatalog.spec(String(id)).has("own"))
 	for k in 5:
 		list.append([randi_range(22, 82), String(VehicleCatalog.spec(String(ids[randi() % ids.size()]))["name"]), false])
 	list.sort_custom(func(a: Array, b: Array) -> bool: return int(a[0]) > int(b[0]))

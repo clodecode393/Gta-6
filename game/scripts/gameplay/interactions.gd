@@ -716,7 +716,7 @@ func _dealer_stock(poi_id: String) -> Array:
 	var out := []
 	for id in VehicleCatalog.ids():
 		var sp := VehicleCatalog.spec(id)
-		if int(sp.get("price", 0)) <= 0 or String(sp["kind"]) not in ["car", "bike"] or sp.has("livery") or sp.has("siren"):
+		if sp.has("own") or int(sp.get("price", 0)) <= 0 or String(sp["kind"]) not in ["car", "bike"] or sp.has("livery") or sp.has("siren"):
 			continue
 		if String(sp.get("cls", "")) in ["truck", "bus"] or id in ["courier", "taxi", "tow", "garbage"]:
 			continue
@@ -914,6 +914,8 @@ func _tuning_menu(poi: Dictionary) -> void:
 	var nc := String(v.upgrades.get("neon", ""))
 	items.append({"text": "Неоновая подсветка: " + (_neon_name(nc) if nc != "" else "нет") + "  ▸", "act": func() -> void: _neon_menu(poi)})
 	items.append({"text": "Шины: %s  ▸" % Season.TYRES[String(v.upgrades.get("tyres", "road"))], "act": func() -> void: _tyres_menu(poi)})
+	if v.owned_id >= 0 and RaceSetup.can_tune(v.spec):
+		items.append({"text": "Гоночные настройки и наборы  ▸", "act": func() -> void: SetupPanel.open(world(), Game.get_owned_vehicle(v.owned_id), v)})
 	items.append({"text": "Диски  ▸", "act": func() -> void: _rims_menu(poi)})
 	if v.kind == "car":
 		items.append({"text": "Тонировка: %s  ▸" % TINTS[clampi(int(v.upgrades.get("tint", 0)), 0, 3)][0], "act": func() -> void: _tint_menu(poi)})
@@ -936,7 +938,6 @@ func _neon_name(hex: String) -> String:
 
 ## underglow colours: hovering a colour lights it up on the car, closing the menu without buying puts it back
 const TINTS := [["нет", 0], ["лёгкая", 300], ["глухая", 700], ["зеркальная", 1500]]
-const TYRE_INFO := {"road": [250, "средние в любую погоду"], "sport": [1800, "цепкие на сухом, плохи в дождь и снег"], "winter": [900, "держат на снегу и в холод"]}
 const RIMS := [["Серебристые", "d1d1d6"], ["Чёрные", "101014"], ["Золотые", "d9a62a"], ["Бронзовые", "8a5a2b"], ["Белые", "f4f4f4"], ["Красные", "c0201c"], ["Синие", "1d4fc4"], ["Зелёные", "2fae3f"]]
 
 ## puts one part on the car and remembers it in the car's papers
@@ -957,12 +958,23 @@ func _tyres_menu(poi: Dictionary) -> void:
 		return
 	var items := []
 	var cur := String(v.upgrades.get("tyres", "road"))
-	for t: String in TYRE_INFO.keys():
-		var price := int(TYRE_INFO[t][0])
+	for t: String in Tyres.ORDER:
+		if v.kind != "car" and not t in ["road", "sport", "winter"]:
+			continue
+		var x: Dictionary = Tyres.DATA[t]
+		var have := t in (v.upgrades.get("tyre_sets", []) as Array)
+		var price := 0 if have else int(x["price"])
 		var hold := int(world().sky.grip_for(t) * 100.0)
-		items.append({"text": "%s — %s. Сейчас держат на %d%%" % [String(Season.TYRES[t]).capitalize(), TYRE_INFO[t][1], hold], "price": 0 if t == cur else price, "disabled": t == cur,
+		items.append({"text": "%s — %s. Сейчас держат на %d%%" % [String(x["name"]).capitalize(), "ваш комплект" if have else String(x["mix"]), hold], "price": 0 if t == cur else price, "disabled": t == cur,
 			"act": func() -> void:
-				if _fit(v, "tyres", t, price, "Шины " + String(Season.TYRES[t])):
+				var sets: Array = (v.upgrades.get("tyre_sets", []) as Array).duplicate()
+				for q in [cur, t]:
+					if not q in sets:
+						sets.append(q)
+				if _fit(v, "tyres", t, price, "Шины " + String(x["name"])):
+					v.upgrades["tyre_sets"] = sets
+					v.upgrades["tyre_wear"] = 0.0 if not have else v.upgrades.get("tyre_wear", 0.0)
+					_persist(v)
 					_tuning_menu(poi)})
 	items.append({"text": "◂ Назад", "act": func() -> void: _tuning_menu(poi)})
 	world().hud.open_menu("Шины", items)
