@@ -2057,8 +2057,10 @@ func _orient() -> void:
 		states[p.state] = int(states.get(p.state, 0)) + 1
 	for rep in 6:
 		var samples := {}
+		var was := {}
 		for p in w.peds.peds:
 			samples[p] = p.global_position
+			was[p] = "state %d '%s' yaw %.0f°" % [p.state, p.mission_tag, rad_to_deg(p.rotation.y)]
 		await _secs(0.25)
 		for p in samples.keys():
 			if not is_instance_valid(p) or not (p as Ped).visible:
@@ -2067,9 +2069,15 @@ func _orient() -> void:
 			mv2.y = 0.0
 			if mv2.length() < 0.2:
 				continue
+			if mv2.length() > 20.0:
+				continue      # nobody runs like that: taken away far off and used again as somebody coming out of a door
 			total += 1
 			if _face_dir((p as Ped).body).dot(mv2.normalized()) > 0.7:
 				good += 1
+			else:
+				var pd := p as Ped
+				print("    wrong way: %s -> state %d yaw %.0f°, moved (%.2f, %.2f) towards %.0f°, off %.2f, %.1f m from the player, corner %d, target %.1f m" % [was[p], pd.state, rad_to_deg(pd.rotation.y), mv2.x, mv2.z,
+					rad_to_deg(atan2(-mv2.x, -mv2.z)), pd._off.length(), pd.global_position.distance_to(pl.global_position), pd.near_corner() if pd.rect.size.x > 0.0 else -9, pd.target.distance_to(pd.global_position)])
 	_check("peds_face_movement", total > 5 and good >= total * 0.95, "%d / %d moving-ped samples face where they go (states %s)" % [good, total, str(states)])
 	# a freshly spawned unoccupied car must stay still
 	# vehicle checks on the open airport runway (no obstacles)
