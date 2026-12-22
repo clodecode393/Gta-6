@@ -1101,6 +1101,7 @@ func _fun_inside() -> void:
 	await _secs(0.2)
 	await _play_game("darts", 40.0, func(ph: String) -> bool: return (ph == "x" and _mark_near("v", 0.5, 0.03)) or (ph == "y" and _mark_near("y", 0.5, 0.03)))
 	_check("darts_played", f.game == "" and Progress.best("darts") > 30, "%d points" % Progress.best("darts"))
+	await _secs(1.5)        # (a prize for a new level or an achievement comes a moment later)
 	var m0 := Game.funds()
 	f.start_arcade()
 	await _secs(1.0)
@@ -1613,9 +1614,11 @@ func _city_people() -> void:
 		for bi in city.by_cell.get(Vector2i(floori(last.x / WorldGen.GRID), floori(last.z / WorldGen.GRID)), []):
 			if (w.gen.buildings[bi]["rect"] as Rect2).grow(-0.4).has_point(Vector2(last.x, last.z)):
 				inside_house += 1
-		if i == 12:
+		if i >= 12 and not said and i % 4 == 0 and i < 80:
 			pl.global_position = last + Vector3(1.0, 0.1, 0.3)
 			await _secs(0.3)
+			if i < 76 and w.interactions.current.get("ped") != ped:
+				continue        # a passer-by is nearer just now: a little later
 			_check("resident_prompt", _prompt_text() == "Поговорить", _prompt_text())
 			await _key_use()
 			await _secs(0.3)

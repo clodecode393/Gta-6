@@ -667,7 +667,7 @@ func gym(what: String) -> void:
 	g["what"] = what
 	g["n"] = 0
 	g["ok"] = 0
-	pl.work_anim = "hammer" if what == "strength" else "run"
+	pl.work_anim = "lift" if what == "strength" else "run"
 
 func _tick_lift(delta: float) -> void:
 	var run := String(g["what"]) == "stamina"

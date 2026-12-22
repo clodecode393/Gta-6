@@ -402,6 +402,12 @@ static func library() -> AnimationLibrary:
 			"head": Vector3(-25, 0, 0)})))
 	L.add_animation("hands_up", _anim(1.0, true, 4, func(t: float) -> Dictionary:
 		return _rest({"upperarm_r": Vector3(0, 0, 160), "upperarm_l": Vector3(0, 0, -160), "forearm_r": Vector3(10, 0, 0), "forearm_l": Vector3(10, 0, 0)})))
+	# squats with a barbell over the head
+	L.add_animation("lift", _anim(2.2, true, 12, func(t: float) -> Dictionary:
+		var q := 0.5 - 0.5 * cos(TAU * t)
+		return _rest({"hips_pos": Vector3(0, 0.95 - 0.3 * q, 0), "thigh_r": Vector3(72 * q, 0, 8), "thigh_l": Vector3(72 * q, 0, -8), "shin_r": Vector3(-105 * q, 0, 0), "shin_l": Vector3(-105 * q, 0, 0),
+			"foot_r": Vector3(28 * q, 0, 0), "foot_l": Vector3(28 * q, 0, 0), "spine": Vector3(-14 * q, 0, 0), "upperarm_r": Vector3(8, 0, 120 + 45 * (1.0 - q)), "upperarm_l": Vector3(8, 0, -120 - 45 * (1.0 - q)),
+			"forearm_r": Vector3(70 * q, 0, 0), "forearm_l": Vector3(70 * q, 0, 0)})))
 	L.add_animation("punch", _anim(0.45, false, 9, func(t: float) -> Dictionary:
 		var e := sin(clampf(t / 0.35, 0.0, 1.0) * PI)
 		return _rest({"upperarm_r": Vector3(20 + 65 * e, 0, 10 - 8 * e), "forearm_r": Vector3(100 - 90 * e, 0, 0), "upperarm_l": Vector3(50, 0, -15),

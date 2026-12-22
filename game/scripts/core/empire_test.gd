@@ -578,13 +578,15 @@ func _shot_inside() -> void:
 	for b in ["hatch", "mid", "suv", "hyper"]:
 		if not b in AutoBrand.BODY_ORDER:
 			continue
-		var id := _model("И%d" % i, b, {"dash": i % 3} if false else {})
+		var id := _model("И%d" % i, b, {})
 		var v := w.spawner.spawn(id, RUNWAY + Vector3(i * 9.0, 0, 0), 0.0, Vehicle.Mode.PARKED)
 		await _secs(0.5)
-		pl.enter_vehicle(v, true)
-		pl.vehicle_cam_mode = 2
+		pl.enter_vehicle(v)
+		pl._cam_mode = 2
+		pl.yaw = v.global_rotation.y
 		await _secs(1.2)
 		await _shot("in_%s" % b)
+		pl._cam_mode = 0
 		pl.exit_vehicle(true)
 		await _secs(0.3)
 		i += 1

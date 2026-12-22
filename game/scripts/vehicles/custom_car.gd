@@ -77,9 +77,9 @@ static func build(s: Dictionary) -> Dictionary:
 	var glass := MeshBuilder.new()
 	var lights := MeshBuilder.new()
 	var salon := MeshBuilder.new()
-	_shell(paint, fr, d, false)
-	_arches(paint, fr, d)
 	var cab := _cabin(paint, glass, fr, d, pr, String(s["body"]))
+	_shell(paint, fr, d, false, cab)
+	_arches(paint, fr, d)
 	_seams(paint, fr, d, pr)
 	# grille, lamps and simple wings are the same modules the other cars have
 	var s2 := s.duplicate()
@@ -138,7 +138,8 @@ static func _second(d: Dictionary, f: float, j: int, i: int, x: float) -> bool:
 		"check": return f > 0.5 and (i + j) % 2 == 0
 	return false
 
-static func _shell(mb: MeshBuilder, fr: Frame, d: Dictionary, low: bool) -> void:
+## cab: the cabin; the body is open under it, so that the driver sees the dashboard and not the paint
+static func _shell(mb: MeshBuilder, fr: Frame, d: Dictionary, low: bool, cab := {}) -> void:
 	var fs: Array[float] = [0.0, 0.015, 0.045, 0.1, 0.3, 0.42, 0.5, 0.58, 0.68, 0.9, 0.955, 0.985, 1.0]
 	if not low:
 		fs.append_array([0.07, 0.35, 0.93] as Array[float])
@@ -150,6 +151,12 @@ static func _shell(mb: MeshBuilder, fr: Frame, d: Dictionary, low: bool) -> void
 				fs.append(a - cos(PI * k / 10.0) * R * 0.9999)
 	else:
 		fs.append_array([0.19, 0.81, 0.14, 0.24, 0.76, 0.86] as Array[float])
+	var o0 := 2.0
+	var o1 := -2.0
+	if not cab.is_empty():
+		o0 = float(cab["fa"]) + 0.012
+		o1 = float(cab["rr"]) + (0.0 if bool(cab["open"]) else 0.12 / fr.L)
+		fs.append_array([o0, o1] as Array[float])
 	fs.sort()
 	var st: Array[float] = []
 	for f in fs:
@@ -157,7 +164,10 @@ static func _shell(mb: MeshBuilder, fr: Frame, d: Dictionary, low: bool) -> void
 			st.append(f)
 	var rows := []
 	for f2 in st:
-		rows.append(fr.section(f2))
+		var row := fr.section(f2)
+		if f2 > o0 - 0.004 and f2 < o1 + 0.004:
+			row[4] = Vector2(maxf((row[4] as Vector2).x, float(cab["gb0"]) - 0.035), lerpf((row[4] as Vector2).y, (row[3] as Vector2).y, 0.5))
+		rows.append(row)
 	var n := st.size()
 	var m := 8
 	for sd: float in [1.0, -1.0]:
@@ -187,8 +197,8 @@ static func _shell(mb: MeshBuilder, fr: Frame, d: Dictionary, low: bool) -> void
 		for i in n - 1:
 			var fm := (st[i] + st[i + 1]) * 0.5
 			for j in m - 1:
-				if low and j in [1, 4, 5]:
-					pass
+				if j >= 4 and fm > o0 and fm < o1:
+					continue
 				VehicleCatalog._part(mb, 0, _second(d, fm, j, i, sd))
 				if String(d["doors"]) == "carbon" and not low and j < 2 and fm > 0.37 and fm < 0.6:
 					VehicleCatalog._part(mb, 1)
@@ -642,7 +652,11 @@ static func _salon(mb: MeshBuilder, fr: Frame, d: Dictionary, pr: Dictionary, o:
 	var dy := minf(belt - 0.02, eye - 0.2)
 	var dz := seat.z - 0.62
 	mb.add_box(Vector3(-bw, dy - 0.24, dz - 0.32), Vector3(bw, dy - 0.03, dz), true)
-	mb.add_quad(Vector3(-bw, dy - 0.03, dz), Vector3(bw, dy - 0.03, dz), Vector3(bw, dy, dz - 0.45), Vector3(-bw, dy, dz - 0.45), Vector3(0, 1, 0.1).normalized())
+	# (its top runs on to the foot of the windscreen)
+	var zw := _z(float(o["fa"]), fr.L) - 0.02
+	mb.add_quad(Vector3(-bw, dy - 0.03, dz), Vector3(bw, dy - 0.03, dz), Vector3(bw, dy, minf(dz - 0.2, zw)), Vector3(-bw, dy, minf(dz - 0.2, zw)), Vector3(0, 1, 0.1).normalized())
+	if zw > dz - 0.2:
+		mb.add_quad(Vector3(-bw, dy, dz - 0.2), Vector3(bw, dy, dz - 0.2), Vector3(bw, dy, zw), Vector3(-bw, dy, zw), Vector3.UP)
 	mb.col = ins
 	mb.add_box(Vector3(-bw + 0.02, dy - 0.12, dz), Vector3(bw - 0.02, dy - 0.08, dz + 0.012))
 	# instruments and screen

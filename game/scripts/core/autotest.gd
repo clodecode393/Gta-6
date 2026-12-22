@@ -5277,6 +5277,8 @@ func _news() -> void:
 	var low := 0.0
 	var found: Button = null
 	for b in main.menu.find_children("*", "Button", true, false):
+		if not b.get_parent() is VBoxContainer:      # (the language button in the corner)
+			continue
 		low = maxf(low, (b as Button).get_global_rect().end.y)
 		if (b as Button).text == "Обновления":
 			found = b
