@@ -20,6 +20,11 @@ static func mat(name: String) -> Material:
 	var k := "kit_" + name
 	if Mats._cache.has(k):
 		return Mats._cache[k]
+	if name == "hall":
+		var h := ShaderMaterial.new()
+		h.shader = load("res://shaders/hall.gdshader")
+		Mats._cache[k] = h
+		return h
 	var m := StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
 	match name:
@@ -215,7 +220,7 @@ func finish(far := 0.0) -> Node3D:
 		var mi := MeshInstance3D.new()
 		mi.mesh = b.commit(null, mat(k))
 		mi.set_meta("kit", k)
-		if k in ["glass", "glow"]:
+		if k in ["glass", "glow", "hall"]:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if far > 0.0:
 			mi.visibility_range_end = far

@@ -253,7 +253,7 @@ func _full() -> void:
 	_check("exit_vehicle", pl.vehicle == null, "")
 	Game.set_health(100.0, 0.0)
 	# --- helicopter
-	var hp := Vector3(-1700.0, WorldGen.CITY_Y + 0.6, 1930.0)
+	var hp := Vector3(-1614.0, WorldGen.CITY_Y + 0.6, 1960.0)
 	w.teleport(hp + Vector3(5, 1, 0), 0.0)
 	w.spawner.clear_spot(hp, 8.0)   # the helipad's own parked helicopter (the test's landed inside it)
 	var heli := w.spawner.spawn("kolibri", hp, 0.0, Vehicle.Mode.PARKED)

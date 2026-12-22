@@ -3,7 +3,7 @@ extends Node3D
 ## Doors, markers, interiors, shops and services.
 
 const DOOR_TYPES := ["food", "store", "bar", "club", "clothes", "guns", "dealer", "hotel", "hospital", "police", "bank", "mall", "tower",
-	"property", "airport", "marina", "hangar", "carwash", "taxi_co", "autoshop", "gas", "jobcenter", "metro",
+	"property", "marina", "hangar", "carwash", "taxi_co", "autoshop", "gas", "jobcenter", "metro",
 	"atm", "office", "garage", "biz", "fun"]
 const DEALER_STOCK := {
 	"dealer_midtown": ["kronos", "bison", "strela", "vesper", "volt", "phantom", "grizzly", "skat", "chopper"],

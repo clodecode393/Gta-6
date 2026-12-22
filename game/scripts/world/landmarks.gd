@@ -261,41 +261,65 @@ func _flat_road(r: Rect2, type: int, along_x: bool, y: float) -> void:
 	else:
 		roadmb.add_quad(p[0], p[1], p[2], p[3], Vector3.UP, Vector2(0, 0), Vector2(w, 0), Vector2(w, r.size.y), Vector2(0, r.size.y))
 
+## the airfield: runway, two taxiways, the apron with its lines, the tower, hangars. The terminal is built by AirWorld.
+## Everything lies in the frame of the airport (see Isles.airport), five airports have the same order of things.
 func _airport(s: Dictionary) -> void:
-	var y: float = s["y"] + 0.05
-	var rw: Rect2 = s["runway"]
-	_flat_road(rw, 6, true, y)
-	_flat_road(s["taxi"], 7, true, y - 0.01)
-	_flat_road(s["apron"], 4, true, y - 0.02)
-	# taxiway connectors
-	for k in 4:
-		var x := -2700.0 + k * 420.0
-		_flat_road(Rect2(x, 2040, 22, 95), 7, false, y - 0.015)
-	_flat_road(Rect2(-2000, 1950, 22, 80), 7, false, y - 0.015)
-	# runway edge lights
-	glow.col = Color(1, 1, 0.8)
-	var x2 := rw.position.x
-	while x2 < rw.end.x:
-		for zz in [rw.position.y - 1.0, rw.end.y + 1.0]:
-			glow.add_box(Vector3(x2 - 0.2, y, zz - 0.2), Vector3(x2 + 0.2, y + 0.35, zz + 0.2))
+	var a := {}
+	for q: Dictionary in gen.airports:
+		if String(q["id"]) == String(s.get("id", "")):
+			a = q
+	var o: Vector3 = (a["frame"] as Transform3D).origin
+	var id := String(a["id"])
+	var hw := float(a["w"]) * 0.5
+	var r0 := float(a["run"][0])
+	var r1 := float(a["run"][1])
+	var y: float = o.y + 0.05
+	var put := func(x0: float, x1: float, z0: float, z1: float, type: int, along: bool, dy: float) -> void:
+		_flat_road(Rect2(o.x + x0, o.z + z0, x1 - x0, z1 - z0), type, along, y + dy)
+	put.call(r0, r1, 370.0, 430.0, 6, true, 0.0)
+	put.call(r0 + 28.0, r1 - 28.0, 242.0, 268.0, 7, true, -0.01)
+	put.call(r0 + 28.0, r1 - 28.0, 309.0, 335.0, 7, true, -0.01)
+	for x: float in [r0 + 28.0, r1 - 80.0]:
+		put.call(x + 13.0, x + 39.0, 268.0, 309.0, 7, false, -0.015)
+		put.call(x + 13.0, x + 39.0, 335.0, 370.0, 7, false, -0.015)
+	put.call(-hw - 70.0, hw + 70.0, 90.0, 335.0, 4, true, -0.03)
+	# a line to every gate, a red one before the runway
+	for g: Array in Air.gates(id):
+		var gx := float(g[0])
+		vcol.col = Color(0.95, 0.78, 0.15)
+		vcol.add_box(o + Vector3(gx - 0.2, 0.0, 104.0), o + Vector3(gx + 0.2, 0.07, 242.0))
+		vcol.add_box(o + Vector3(gx - 2.0, 0.0, 110.0), o + Vector3(gx + 2.0, 0.07, 110.5))
+		vcol.col = Color(0.85, 0.2, 0.15)
+		var sp := 38.0 if String(g[1]) == "N" else (68.0 if String(g[1]) == "W" else 82.0)
+		for sd: float in [-1.0, 1.0]:
+			vcol.add_box(o + Vector3(gx + sd * sp * 0.5 - 0.15, 0.0, 106.0), o + Vector3(gx + sd * sp * 0.5 + 0.15, 0.065, 190.0))
+	# lights at the edges
+	var x2 := r0
+	while x2 < r1 + 1.0:
+		glow.col = Color(1, 1, 0.8)
+		for zz: float in [369.0, 431.0]:
+			glow.add_box(o + Vector3(x2 - 0.2, 0.0, zz - 0.2), o + Vector3(x2 + 0.2, 0.4, zz + 0.2))
+		glow.col = Color(0.2, 0.45, 1.0)
+		for zz2: float in [241.0, 336.0]:
+			if absf(x2) > hw + 60.0 and x2 > r0 + 30.0 and x2 < r1 - 30.0:
+				glow.add_box(o + Vector3(x2 - 0.15, 0.0, zz2 - 0.15), o + Vector3(x2 + 0.15, 0.35, zz2 + 0.15))
 		x2 += 60.0
-	# terminal
-	var t: Rect2 = s["terminal"]
-	bldmb.col = Color(0.45, 0.55, 0.62)
-	bldmb.uv2 = Vector2(0.3, WorldGen.BS.GLASS)
-	bldmb.add_box(Vector3(t.position.x, y, t.position.y), Vector3(t.end.x, y + 22.0, t.end.y), false, true, y)
-	col.add_aabb(Vector3(t.position.x, y, t.position.y), Vector3(t.end.x, y + 22.0, t.end.y))
-	concrete.add_box(Vector3(t.position.x - 6, y + 22.0, t.position.y - 8), Vector3(t.end.x + 6, y + 23.5, t.end.y + 8))
+	for k in 12:
+		glow.col = Color(0.2, 1.0, 0.4)
+		glow.add_box(o + Vector3(r0 - 0.3, 0.0, 372.0 + k * 5.1), o + Vector3(r0 + 0.1, 0.35, 372.6 + k * 5.1))
+		glow.col = Color(1.0, 0.2, 0.15)
+		glow.add_box(o + Vector3(r1 - 0.1, 0.0, 372.0 + k * 5.1), o + Vector3(r1 + 0.3, 0.35, 372.6 + k * 5.1))
 	# control tower
-	var tw: Vector2 = s["tower"]
-	concrete.add_cylinder(Vector3(tw.x, y, tw.y), Vector3(tw.x, y + 44.0, tw.y), 4.0, 3.0, 12)
+	var tw := o + Vector3(300.0 if id == "" else hw + 62.0, 0.05, 60.0)
+	concrete.add_cylinder(tw, tw + Vector3(0, 44, 0), 4.0, 3.0, 12)
 	bldmb.col = Color(0.3, 0.4, 0.45)
 	bldmb.uv2 = Vector2(0.7, WorldGen.BS.GLASS)
-	bldmb.add_box(Vector3(tw.x - 7, y + 44.0, tw.y - 7), Vector3(tw.x + 7, y + 50.0, tw.y + 7), false, true, y + 44.0)
-	concrete.add_box(Vector3(tw.x - 8, y + 50.0, tw.y - 8), Vector3(tw.x + 8, y + 51.0, tw.y + 8))
-	col.add_cyl(Vector3(tw.x, y, tw.y), 4.0, 51.0)
-	# hangars (open front facing the apron, +z)
-	for h in s["hangars"]:
+	bldmb.add_box(tw + Vector3(-7, 44, -7), tw + Vector3(7, 50, 7), false, true, y + 44.0)
+	concrete.add_box(tw + Vector3(-8, 50, -8), tw + Vector3(8, 51, 8))
+	col.add_cyl(tw, 4.0, 51.0)
+	# hangars (open towards the apron)
+	var list: Array = s.get("hangars", [Rect2(o.x - hw - 175.0, o.z + 40.0, 90.0, 70.0)])
+	for h in list:
 		var r: Rect2 = h
 		var hy := y + 16.0
 		vcol.col = Color(0.62, 0.64, 0.66)
@@ -310,12 +334,23 @@ func _airport(s: Dictionary) -> void:
 		col.add_aabb(Vector3(r.position.x, y, r.position.y), Vector3(r.position.x + 1.0, hy, r.end.y))
 		col.add_aabb(Vector3(r.end.x - 1.0, y, r.position.y), Vector3(r.end.x, hy, r.end.y))
 		col.add_aabb(Vector3(r.position.x - 1, hy, r.position.y - 1), Vector3(r.end.x + 1, hy + 1.5, r.end.y + 1))
-	plane_spawns.append([Vector3(-2475.0, y + 0.5, 1840.0), PI])
-	plane_spawns.append([Vector3(-2100.0, y + 0.5, 1900.0), PI * 0.5])
-	heli_spawns.append([Vector3(-1700.0, y + 0.5, 1930.0), 0.0])
-	# helipad markings
+	# the car park and the drive in front of the terminal
+	put.call(-hw + 6.0, hw - 6.0, -32.0, -11.0, 5, true, -0.02)
+	for x3: float in [-60.0, 60.0]:
+		put.call(x3 - 4.0, x3 + 4.0, -37.0, -30.0, 4, false, -0.025)
+	# the helipad
+	var hp := o + Vector3(hw + 26.0, 0.05, 200.0)
 	vcol.col = Color(0.95, 0.85, 0.2)
-	vcol.add_cylinder(Vector3(-1700, y, 1930), Vector3(-1700, y + 0.06, 1930), 9.0, 9.0, 20)
+	vcol.add_cylinder(hp, hp + Vector3(0, 0.06, 0), 9.0, 9.0, 20)
+	vcol.col = Color(0.95, 0.95, 0.95)
+	for b: Array in [[-3.0, -4.0, -1.8, 4.0], [1.8, -4.0, 3.0, 4.0], [-1.8, -0.6, 1.8, 0.6]]:
+		vcol.add_box(hp + Vector3(b[0], 0.0, b[1]), hp + Vector3(b[2], 0.09, b[3]))
+	if id == "":
+		# the open ground between the hangars and the terminal
+		put.call(-690.0, -hw - 70.0, 112.0, 225.0, 4, true, -0.03)
+		plane_spawns.append([Vector3(-2475.0, y + 0.5, 1840.0), PI])
+		plane_spawns.append([Vector3(-2100.0, y + 0.5, 1900.0), PI * 0.5])
+		heli_spawns.append([hp + Vector3(0, 0.5, 0), 0.0])
 
 # ------------------------------------------------------------------ port
 func _port(s: Dictionary) -> void:

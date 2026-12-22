@@ -102,6 +102,7 @@ static func build(gen: WorldGen, isles: Isles) -> void:
 		if s.has("air"):
 			var a := Isles.airport(s)
 			gen.airports.append(a)
+			(gen.isle_specials[id] as Array).append({"type": "airport", "id": id})
 			gen.add_poi("airport_" + id, "airport", "Аэропорт «%s»" % String(s["town_name"]), a["frame"] * Vector3(0, 0, -30), PI, {"isle": id, "face": Vector2(0, -1)})
 		if s.has("port"):
 			var pr := IsleBuild.pier(gen, id)

@@ -1524,8 +1524,8 @@ func _hub_tow_yard(cell: Dictionary, cc: Dictionary) -> void:
 
 func _define_outdoor_landmarks() -> void:
 	# airport
-	specials.append({"type": "airport", "runway": Rect2(-2900, 2130, 1600, 60), "taxi": Rect2(-2800, 2020, 1400, 26),
-		"apron": Rect2(-2300, 1780, 700, 230), "terminal": Rect2(-2000, 1760, 360, 90), "tower": Vector2(-1520, 1820),
+	specials.append({"type": "airport", "runway": Rect2(-2900, 2130, 1600, 60), "taxi": Rect2(-2872, 2002, 1544, 26),
+		"apron": Rect2(-2400, 1872, 700, 144), "terminal": Rect2(-2000, 1760, 360, 90), "tower": Vector2(-1520, 1820),
 		"hangars": [Rect2(-2760, 1800, 90, 70), Rect2(-2640, 1800, 90, 70), Rect2(-2520, 1800, 90, 70)], "y": CITY_Y})
 	add_poi("airport", "airport", "Международный аэропорт Сан-Мирадо", Vector3(-1820, CITY_Y, 1730), PI)
 	add_poi("hangar", "hangar", "Ангар №3", Vector3(-2475, CITY_Y, 1870), 0.0)
