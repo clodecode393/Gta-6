@@ -11,6 +11,7 @@ var candidates: Array = []   # edges near player
 var _cand_timer := 0.0
 var center := Vector3.ZERO
 var dyn_obstacles: Array = [] # [pos, width, stands still?, speed] of player & dynamic vehicles
+var walkers: Array = []          # those of them on foot
 var blocks: Array = []       # [pos, width] of closed lanes (road works), kept by CityLife
 var sirens: Array = []       # [pos, forward] of ambulances and patrols on a call: the others make way
 var passing: Array = []      # cars that go round an obstacle on the wrong side of the road
@@ -92,6 +93,7 @@ func _physics_process(delta: float) -> void:
 
 func _collect_obstacles() -> void:
 	dyn_obstacles.clear()
+	walkers.clear()
 	sirens.clear()
 	passing = passing.filter(func(c: Dictionary) -> bool: return float(c.get("pass", 0.0)) > 0.0 and is_instance_valid(c["v"]))
 	var p := get_tree().get_first_node_in_group("player") as Player
@@ -108,8 +110,10 @@ func _collect_obstacles() -> void:
 	# people who are crossing the street
 	if GameWorld.instance != null and GameWorld.instance.peds != null:
 		for q in GameWorld.instance.peds.peds:
-			if (q.state == Ped.S.CROSS or (q.state == Ped.S.GOTO and q.mission_tag == "resident")) and q.crossing():
-				dyn_obstacles.append([q.global_position, 0.6, false, 1.0])
+			if (q.state in [Ped.S.CROSS, Ped.S.FLEE, Ped.S.COWER, Ped.S.KNOCKED] or (q.state == Ped.S.GOTO and q.mission_tag != "")) \
+					and q.global_position.distance_squared_to(center) < 160.0 * 160.0 and q.crossing():
+				dyn_obstacles.append([q.global_position, 0.6, false, 1.0, q.street_vel()])
+				walkers.append(dyn_obstacles.back())
 	for n in get_tree().get_nodes_in_group("vehicles"):
 		var v := n as Vehicle
 		if v.siren_on and v.driver == null and v.speed > 3.0:
@@ -356,13 +360,20 @@ func _update_car(c: Dictionary, dt: float) -> void:
 		var rel: Vector3 = (ob[0] as Vector3) - v.global_position
 		var ahead := rel.dot(fwd)
 		if ahead > 0.0 and ahead < 30.0:
-			var lat := absf(rel.dot(v.global_basis.x))
+			var side_at := rel.dot(v.global_basis.x)
+			var lat := absf(side_at)
+			if ob.size() > 4:
+				# somebody on foot who will be in front of us by the time we get there
+				var then := side_at + (ob[4] as Vector3).dot(v.global_basis.x) * clampf(ahead / maxf(spd, 3.0), 0.0, 3.0)
+				lat = 0.0 if side_at * then < 0.0 else minf(lat, absf(then))
 			if lat < 1.6 + float(ob[1]) * 0.5:
 				var og := ahead - float(c["len"]) * 0.5 - float(ob[1]) * 0.5 - 1.5
 				gap = minf(gap, og)
 				if ahead < block_at:
 					block_at = ahead
 					block = ob
+	if c["near"] and not walkers.is_empty():
+		gap = minf(gap, _walker_gap(c, spd))
 	var sliding := absf(float(c["off"]) - float(c["off_t"])) > 0.15
 	if not block.is_empty() and not c["turn"] and not sliding and float(c["pass"]) <= 0.0 and c["near"]:
 		# a wreck, a broken-down car, road works: change lanes or go round it; a car that merely stands (the
@@ -410,6 +421,60 @@ func _update_car(c: Dictionary, dt: float) -> void:
 		c["stuck"] = 0.0
 		c["honked"] = false
 	_advance(c, spd * dt, dt)
+
+## people crossing at the junction: a car that turns (or is about to) looks along its curve, not straight ahead
+func _walker_gap(c: Dictionary, spd: float) -> float:
+	var v: Vehicle = c["v"]
+	var at := v.global_position
+	var p0: Vector3
+	var p1: Vector3
+	var p2: Vector3
+	var t0 := 0.0
+	var before := 0.0          # still to go to the start of the curve
+	if c["turn"]:
+		p0 = c["p0"]
+		p1 = c["p1"]
+		p2 = c["p2"]
+		t0 = float(c["t"])
+	else:
+		if not c.has("next"):
+			return 1e6
+		var e: int = c["e"]
+		var ed: Dictionary = gen.edges[e]
+		var node := gen.edge_other(e, int(c["from"]))
+		before = float(ed["len"]) - gen.node_radius(node) - 0.5 - float(c["s"])
+		if before > 14.0:
+			return 1e6
+		var nxt: int = c["next"]
+		var ned: Dictionary = gen.edges[nxt]
+		p0 = _pos_on(e, int(c["from"]), int(c["lane"]), float(c["s"]) + before)
+		p2 = _pos_on(nxt, node, mini(int(c["lane"]), int(ned["lanes"]) - 1), gen.node_radius(node) + 0.5)
+		var d1 := gen.edge_dir(e, int(c["from"]))
+		p1 = p0 + d1 * maxf((p2 - p0).dot(d1), 0.0)
+	var L := maxf(p0.distance_to(p1) + p1.distance_to(p2), 1.0)
+	var out := (p2 - p1).normalized()
+	var best := 1e6
+	for w in walkers:
+		var wp: Vector3 = w[0]
+		if wp.distance_squared_to(at) > 32.0 * 32.0:
+			continue
+		var wv: Vector3 = w[4]
+		for k in 9:
+			# along the curve and 8 m beyond it (there is the crossing)
+			var d := k * (L + 8.0) / 8.0
+			var ahead := before + d - t0 * L
+			if ahead < 0.0:
+				continue
+			var u := minf(d / L, 1.0)
+			var q := p0.lerp(p1, u).lerp(p1.lerp(p2, u), u) + out * maxf(d - L, 0.0)
+			var then := wp + wv * clampf(ahead / maxf(spd, 3.0), 0.0, 3.0)
+			if _flat2(q, wp) < 4.8 or _flat2(q, then) < 4.8:
+				best = minf(best, ahead - float(c["len"]) * 0.5 - 1.8)
+				break
+	return best
+
+func _flat2(a: Vector3, b: Vector3) -> float:
+	return (a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z)
 
 ## something stands in our lane: into the next lane when it is free there, else past it on the other side of
 ## the road when nobody comes

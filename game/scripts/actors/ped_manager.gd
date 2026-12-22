@@ -242,6 +242,8 @@ func _despawn_far() -> void:
 		if p.global_position.distance_to(center) > R:
 			recycle(p)
 
+var traffic_hits: Array = []      # who was run over by the traffic (the tests look at it)
+
 func _vehicle_hits() -> void:
 	for n in get_tree().get_nodes_in_group("vehicles"):
 		var v := n as Vehicle
@@ -258,6 +260,8 @@ func _vehicle_hits() -> void:
 			var lp := v.to_local(p.global_position + Vector3(0, 0.9, 0))
 			if absf(lp.x) < sz.x * 0.5 + 0.3 and absf(lp.z) < sz.z * 0.5 + 0.3 and lp.y < sz.y + 1.2:
 				var by_player := v.driver != null
+				if v.mode == Vehicle.Mode.TRAFFIC:
+					traffic_hits.append([p.state, p.mission_tag, sp, p.global_position, v.model_id])
 				p.knock(vel, by_player)
 				if by_player:
 					GameWorld.instance.report_crime("hit_pedestrian", p.global_position, 0.5)

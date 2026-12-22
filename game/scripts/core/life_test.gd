@@ -1470,9 +1470,45 @@ func _life_city() -> void:
 	var only := OS.get_environment("CITY")
 	var city: CityLife = w.life.city
 	city.events.paused = true
-	for g in ["people", "pass", "traffic", "events", "help"]:
+	for g in ["people", "pass", "traffic", "safety", "events", "help"]:
 		if only == "" or g in only.split(","):
 			await call("_city_" + g)
+
+## how often the traffic runs people over: at busy corners in the rush hour
+func _city_safety() -> void:
+	var secs := 40.0 if OS.get_environment("SAFE_SECS") == "" else float(OS.get_environment("SAFE_SECS"))
+	var crossings := 0
+	Game.wanted = 0
+	w.peds.traffic_hits.clear()
+	for d: int in [WorldGen.D.MIDTOWN, WorldGen.D.DOWNTOWN, WorldGen.D.SOUTHSIDE, WorldGen.D.RUSTSIDE, WorldGen.D.ISLE_TOWN, WorldGen.D.TOWN]:
+		Game.time_hours = 8.0
+		var c: Dictionary = {}
+		var n := 0
+		for k in w.gen.cells:
+			var q: Dictionary = w.gen.cells[k]
+			if int(q["district"]) == d and String(q["kind"]) == "block" and not (q["roads"] as Array).has(-1):
+				n += 1
+				if n == 4:
+					c = q
+		if c.is_empty():
+			continue
+		var r := (c["slab"] as Rect2).grow(-5.0)
+		_tp(Vector3(r.position.x, float(c["y"]) + 0.2, r.position.y))
+		var t := 0.0
+		var on := {}
+		while t < secs:
+			await _secs(0.5)
+			t += 0.5
+			for p in w.peds.peds:
+				if p.state == Ped.S.CROSS or (p.state == Ped.S.GOTO and p.mission_tag == "resident" and p.crossing()):
+					if not on.has(p):
+						crossings += 1
+					on[p] = true
+				elif p.state != Ped.S.WAIT_CROSS:
+					on.erase(p)
+	for h in w.peds.traffic_hits:
+		print("    run over: state %d '%s' by %s at %.1f m/s, %s" % [h[0], h[1], h[4], h[2], str((h[3] as Vector3).round())])
+	_check("traffic_minds_people", w.peds.traffic_hits.size() * 40 <= crossings, "%d run over, %d crossings" % [w.peds.traffic_hits.size(), crossings])
 
 func _downtown_cell(d := WorldGen.D.MIDTOWN) -> Vector3:
 	for k in w.gen.cells:

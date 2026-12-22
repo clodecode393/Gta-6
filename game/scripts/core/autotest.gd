@@ -3462,7 +3462,10 @@ func _ch2_test() -> void:
 	var over := hv.global_position.y - w.gen.height_at(hv.global_position.x, hv.global_position.z)
 	var fell := y_hit - hv.global_position.y if y_hit != INF else 0.0
 	print("CH2 heli: down %s after %d rockets (locked %s), fell %.1f m, now %.1f m over the ground" % [not hh.alive(), tries2, locked, fell, over])
-	_check("ch2_heli_shot_down", not hh.alive() and (over < 6.0 or fell > 12.0), "%d rockets, lock %s, fell %.1f m, wreck %.1f m over the ground" % [tries2, locked, fell, over])
+	# it may come down on a roof: what counts is that it lies on something
+	var hr := PhysicsRayQueryParameters3D.create(hv.global_position + Vector3.UP, hv.global_position + Vector3.DOWN * 5.0, Layers.WORLD | Layers.VEHICLE | Layers.PROP, [hv.get_rid()])
+	var lies := hv.linear_velocity.length() < 1.5 and not w.get_world_3d().direct_space_state.intersect_ray(hr).is_empty()
+	_check("ch2_heli_shot_down", not hh.alive() and (over < 6.0 or fell > 12.0 or (fell > 2.0 and lies)), "%d rockets, lock %s, fell %.1f m, wreck %.1f m over the ground, lies on something %s, speed %.1f" % [tries2, locked, fell, over, lies, hv.linear_velocity.length()])
 	# 4) the bank vault
 	var bank: Dictionary = w.gen.poi_by_id["bank"]
 	w.teleport((bank["pos"] as Vector3) + Vector3(0, 0.5, 0), 0.0)

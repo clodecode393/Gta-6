@@ -23,5 +23,11 @@ static func axis_of(dir: Vector3) -> int:
 	return 1 if absf(dir.x) > absf(dir.z) else 0
 
 ## pedestrians may cross a street running along `street_axis` when that street's traffic is red
-static func ped_can_cross(node_id: int, street_axis: int) -> bool:
-	return state(node_id, street_axis) == 0.0
+## and stays red long enough to get over (`secs`): nobody steps out just before the cars start
+static func ped_can_cross(node_id: int, street_axis: int, secs := 0.0) -> bool:
+	if state(node_id, street_axis) != 0.0:
+		return false
+	var p := phase(node_id)
+	if street_axis == 1:
+		p = fposmod(p - 18.5, CYCLE)
+	return CYCLE - p >= minf(secs, 15.0)

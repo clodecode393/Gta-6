@@ -135,6 +135,22 @@ func crossing() -> bool:
 	var k := Vector2i(floori(global_position.x / WorldGen.GRID), floori(global_position.z / WorldGen.GRID))
 	return gen.cells.has(k) and not (gen.cells[k]["slab"] as Rect2).has_point(Vector2(global_position.x, global_position.z))
 
+## where he is heading in the street, m/s (the cars look ahead)
+func street_vel() -> Vector3:
+	var to := Vector3.ZERO
+	var k := speed
+	match state:
+		S.CROSS:
+			to = (cross_to["pos"] as Vector3) - global_position
+			k = speed * 1.15
+		S.GOTO, S.VANISH:
+			to = target - global_position
+		S.FLEE:
+			to = global_position - threat
+			k = 5.0
+	to.y = 0.0
+	return to.normalized() * k
+
 func ground_y(x: float, z: float) -> float:
 	if not cell.is_empty() and not bool(cell.get("sloped", false)):
 		return float(cell["y"]) + y_off
@@ -442,7 +458,8 @@ func tick(dt: float, player: Player) -> void:
 			play("idle")
 			var ok := true
 			if int(cross_to["node"]) >= 0 and gen.node_signal[int(cross_to["node"])] == 1:
-				ok = Signals.ped_can_cross(int(cross_to["node"]), int(cross_to["axis"]))
+				ok = Signals.ped_can_cross(int(cross_to["node"]), int(cross_to["axis"]),
+					global_position.distance_to(cross_to["pos"]) / maxf(speed * 1.15, 0.5))
 			elif timer > 0.0:
 				ok = false
 			if ok:
@@ -565,7 +582,8 @@ func tick(dt: float, player: Player) -> void:
 				mgr.recycle(self)
 		S.GOTO:
 			if not _light.is_empty():
-				if gen.node_signal[int(_light[0])] == 1 and not Signals.ped_can_cross(int(_light[0]), int(_light[1])):
+				if gen.node_signal[int(_light[0])] == 1 and not Signals.ped_can_cross(int(_light[0]), int(_light[1]),
+						global_position.distance_to(target) / maxf(speed, 0.5)):
 					play("idle")
 					return
 				_light = []

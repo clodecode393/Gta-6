@@ -169,7 +169,7 @@ func _leftovers(m: Mission) -> String:
 		out.append("time scale %.2f" % Engine.time_scale)
 	if w.hud.fade_rect.visible and w.hud.fade_rect.color.a > 0.05:
 		out.append("black screen")
-	if w.hud.objective_l.text != "":
+	if w.hud.objective_l.text != "" and not Law.jailed():      # (in the cell it says how long is left)
 		out.append("objective '%s'" % w.hud.objective_l.text)
 	if w.hud.timer_l.text != "":
 		out.append("timer " + w.hud.timer_l.text)
@@ -185,8 +185,8 @@ func _leftovers(m: Mission) -> String:
 		out.append("%d mission people" % peds)
 	var cars := 0
 	for n in get_tree().get_nodes_in_group("vehicles"):
-		if (n as Vehicle).has_meta("mission") and not n.is_queued_for_deletion():
-			cars += 1
+		if (n as Vehicle).has_meta("mission") and str(n.get_meta("mission")) != "city" and not n.is_queued_for_deletion():
+			cars += 1      # ("city": an accident in the street, not the mission's)
 	if cars > 0:
 		out.append("%d mission cars" % cars)
 	if not m.checks.is_empty() and w.missions.active == m:
