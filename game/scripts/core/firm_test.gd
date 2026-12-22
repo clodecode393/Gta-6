@@ -23,8 +23,8 @@ func plot_for(k: String) -> String:
 			return i
 	return ""
 
-func have(k: String, parts := {}) -> String:
-	var id := plot_for(k)
+func have(k: String, parts := {}, where := "") -> String:
+	var id := where if where != "" else plot_for(k)
 	if PrivateIsles.is_site(id) and not PrivateIsles.owned(PrivateIsles.isle_of(id)):
 		PrivateIsles.hand_over(PrivateIsles.isle_of(id), 0)
 	if not Land.owned(id):
@@ -82,6 +82,8 @@ func _firm_shots() -> void:
 		await _ui_shots()
 	if "ride" in only:
 		await _ride_shots()
+	if "town" in only:
+		await _town_shots()
 	if only.is_empty() or "isle" in only:
 		for i2: String in PrivateIsles.ORDER:
 			var c: Vector2 = Isles.by_id(i2)["c"]
@@ -94,6 +96,34 @@ func _firm_shots() -> void:
 			_cam(Vector3(c.x + 20, 8, c.y + 40), Vector3(c.x - 100, 3, c.y - 60), 70.0)
 			await _secs(1.0)
 			await _shot("isle_%s_g" % i2)
+
+## a whole island built up, from the air and on the map
+func _town_shots() -> void:
+	Game.money = 2000000000
+	PrivateIsles.buy("heron")
+	var want := ["hotel", "park", "museum", "hotel", "spa", "cafe", "villas", "beach", "villas", "power", "cafe", "pad", "pad", "strip", "marina"]
+	var ids := PrivateIsles.sites("heron")
+	for i in ids.size():
+		have(want[i], FULL[want[i]], String(ids[i]))
+	var c: Vector2 = Isles.by_id("heron")["c"]
+	w.teleport(Vector3(c.x, 6, c.y), 0.0)
+	await _secs(14.0)
+	pl.visible = false
+	var i2 := 0
+	for v: Array in [[Vector3(160, 190, 330), Vector3(-40, 0, 0)], [Vector3(-60, 26, 20), Vector3(-330, 6, -40)], [Vector3(60, 14, 10), Vector3(260, 5, -30)], [Vector3(-300, 90, -300), Vector3(0, 0, 60)]]:
+		_cam(Vector3(c.x, 0, c.y) + (v[0] as Vector3), Vector3(c.x, 0, c.y) + (v[1] as Vector3), 62.0)
+		await _secs(1.5)
+		await _shot("town_%d" % i2)
+		i2 += 1
+	w.hud.visible = true
+	w.hud.open_map()
+	await _frames(20)
+	for q in w.hud.overlay.get_children():
+		if q is Minimap:
+			q.zoom = 560.0 / (float(Isles.by_id("heron")["half"]) * 2.0 / MapRenderer.M_PER_PX)
+			q.pan = MapRenderer.world_to_map(Vector3(c.x, 0, c.y))
+	await _secs(0.5)
+	await _shot("town_map")
 
 # ------------------------------------------------------------------ the money
 func _firm_money() -> void:

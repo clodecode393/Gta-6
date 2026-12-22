@@ -22,6 +22,9 @@ const ICONS := {
 	"plot": ["tower", Color(0.95, 0.85, 0.3), "Участки и здания"], "race": ["flag", Color(1.0, 0.5, 0.35), "Автодром"],
 }
 const LEGEND := ["hospital", "autoshop", "police", "gas", "store", "food", "jobcenter", "parking", "clothes", "guns", "dealer", "bank", "hotel", "property", "station", "metro", "atm", "office", "garage", "biz", "fun", "plot", "race"]
+## what stands on the player's plots
+const PLOT_ICONS := {"dealer": "car", "factory": "wrench", "parking": "P", "hotel": "bed", "mall": "shop", "museum": "car", "park": "wheel", "cafe": "food", "spa": "drop",
+	"villas": "house", "beach": "glass", "power": "bolt", "pad": "heli", "strip": "plane", "marina": "boat"}
 var full_map := false
 var world: GameWorld
 var tex: Texture2D
@@ -163,7 +166,7 @@ func _draw() -> void:
 			col = Color(0.3, 1.0, 0.4)
 		if t == "plot":
 			var pk := String(Land.building(String(poi["plot"])).get("kind", ""))
-			sym = {"dealer": "car", "factory": "wrench", "parking": "P"}.get(pk, sym)
+			sym = PLOT_ICONS.get(pk, sym)
 			if Land.owned(String(poi["plot"])):
 				col = Color(0.3, 1.0, 0.4)
 		_icon(s, sym, col, (10.0 if t in ["hospital", "autoshop", "police", "gas", "job", "jobcenter"] else 8.5) if full_map else 8.0)
@@ -171,6 +174,23 @@ func _draw() -> void:
 			_hits.append([s, _route_point(poi), String(poi["name"])])
 			if s.distance_to(mouse) < 11.0:
 				hover_text = String(poi["name"]) + "  — клик: проложить маршрут"
+	# the player's enterprises on the private islands
+	for id: String in Firm.owned():
+		var lot := Land.place(id)
+		if not lot.has("isle") or (full_map and zoom < 0.24):
+			continue
+		var at: Vector3 = lot["pos"]
+		if not full_map and at.distance_to(ppos) > vis_r:
+			continue
+		var s1 := _to_screen(at, center, rot)
+		if not Rect2(Vector2.ZERO, size).grow(10).has_point(s1):
+			continue
+		_icon(s1, String(PLOT_ICONS.get(Land.kind_of(id), "tower")), Color(0.3, 1.0, 0.4), 8.5 if full_map else 8.0)
+		if full_map:
+			var nm := String(Firm.rec(id)["name"])
+			_hits.append([s1, at, nm])
+			if s1.distance_to(mouse) < 11.0:
+				hover_text = nm + "  — клик: проложить маршрут"
 	# activity & mission markers
 	for m in world.hud.markers():
 		var s2 := _to_screen(m[0], center, rot)
@@ -328,6 +348,16 @@ static func draw_symbol(ci: CanvasItem, kind: String, p: Vector2, s: float, c: C
 			ci.draw_colored_polygon(_pts(p, s, [Vector2(-0.6, -0.45), Vector2(0.6, -0.45), Vector2(0.45, 0.85), Vector2(-0.45, 0.85)]), c)
 			ci.draw_rect(Rect2(p + Vector2(-0.75, -0.7) * s, Vector2(1.5, 0.18) * s), c)
 			ci.draw_rect(Rect2(p + Vector2(-0.2, -0.9) * s, Vector2(0.4, 0.18) * s), c)
+		"wheel":
+			ci.draw_arc(p, 0.72 * s, 0.0, TAU, 20, c, maxf(0.16 * s, 1.0))
+			for i in 4:
+				var d := Vector2.from_angle(PI * 0.25 * i) * 0.72 * s
+				ci.draw_line(p - d, p + d, c, maxf(0.1 * s, 0.8))
+			ci.draw_line(p, p + Vector2(-0.45, 0.95) * s, c, maxf(0.14 * s, 1.0))
+			ci.draw_line(p, p + Vector2(0.45, 0.95) * s, c, maxf(0.14 * s, 1.0))
+		"bolt":
+			ci.draw_colored_polygon(_pts(p, s, [Vector2(0.25, -0.95), Vector2(-0.55, 0.15), Vector2(-0.05, 0.15)]), c)
+			ci.draw_colored_polygon(_pts(p, s, [Vector2(-0.25, 0.95), Vector2(0.55, -0.15), Vector2(0.05, -0.15)]), c)
 		"heli":
 			ci.draw_line(p + Vector2(-0.95, -0.6) * s, p + Vector2(0.95, -0.6) * s, c, maxf(0.14 * s, 1.0))
 			ci.draw_circle(p + Vector2(-0.15, 0.0) * s, 0.45 * s, c)

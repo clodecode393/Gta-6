@@ -142,6 +142,13 @@ static func defs() -> Array:
 		["cup_6", "Легенда автоспорта", "Выиграйте все шесть кубков", 6, _cups, 1000000, 5000],
 		["medals_6", "Золотой круг", "6 золотых медалей в гонках на время", 6, _golds, 30000, 1000],
 		["tester", "Испытатель", "Испытайте на полигоне 5 машин или настроек", 5, func() -> int: return (Game.life["race"]["tests"] as Array).size(), 5000, 300],
+		["firm_1", "Открытие", "Постройте отель, торговый центр, музей или парк", 1, func() -> int: return Firm.owned().size(), 5000, 300],
+		["firm_10", "Строитель империи", "Управляйте 10 крупными предприятиями", 10, func() -> int: return Firm.owned().size(), 250000, 3000],
+		["isle_1", "Свой остров", "Купите частный остров", 1, func() -> int: return PrivateIsles.st().size(), 50000, 800],
+		["isle_4", "Архипелаг", "Купите все четыре частных острова", 4, func() -> int: return PrivateIsles.st().size(), 500000, 4000],
+		["museum_20", "Хранитель", "20 машин в залах вашего музея", 20, _exhibits, 40000, 900],
+		["rides_6", "Без страха", "Прокатитесь на аттракционах 6 раз", 6, func() -> int: return counter("rides"), 600, 150],
+		["top_1", "Номер один", "Обгоните все компании города", 1, func() -> int: return int(bool(Firm.ranking()[0][2])), 1000000, 5000],
 		["hoops", "Снайпер под кольцом", "15 очков в баскетболе", 15, func() -> int: return best("basket"), 500, 120],
 		["goals", "Бомбардир", "5 голов из 5 пенальти", 5, func() -> int: return best("penalty"), 500, 120],
 		["fish", "Рыбак", "Поймайте 10 рыб", 10, func() -> int: return counter("fish"), 800, 150],
@@ -155,6 +162,13 @@ static func defs() -> Array:
 		["season", "Круглый год", "Застаньте все 4 времени года", 4, func() -> int: return places("season"), 1000, 250],
 		["skill_10", "Предел", "Доведите навык до 10", 10, _best_skill, 5000, 600],
 	]
+
+static func _exhibits() -> int:
+	var n := 0
+	for id: String in Firm.owned():
+		if Land.kind_of(id) == "museum":
+			n = maxi(n, Firm.shown(Firm.rec(id)).size())
+	return n
 
 static func _cups() -> int:
 	var n := 0

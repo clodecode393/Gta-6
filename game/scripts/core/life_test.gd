@@ -1846,9 +1846,11 @@ func _city_events() -> void:
 	var ev := city.events
 	Game.time_hours = 12.0
 	Game.wanted = 0
+	w.activities._event_t = 99999.0      # (a thief of the random events must not answer the calls to the police)
+	if not w.activities.event.is_empty():
+		w.activities._end_event("")
 	_tp(_downtown_cell())
 	await _secs(2.0)
-	w.activities._event_t = 99999.0      # (a thief of the random events must not answer the calls to the police)
 	# accident: police, tow truck, cleared
 	Game.life["city"]["log"] = []
 	var x: Dictionary = await _city_event("crash")

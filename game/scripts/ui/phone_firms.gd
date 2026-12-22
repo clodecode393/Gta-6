@@ -164,7 +164,7 @@ func _firm(id: String) -> void:
 	if (b["log"] as Array).is_empty():
 		ui.info("Первый итог будет в полночь.")
 	for d: Dictionary in b["log"]:
-		ui.info("День %d: %s %d, выручка %s − зарплаты %s − содержание %s − налог %s = %s" % [int(d["d"]), String(k["who"]).to_lower(), int(d["vis"]), m(int(d["rev"])), m(int(d["wage"])), m(int(d["up"])), m(int(d["tax"])), m(int(d["profit"]))], 14,
+		ui.info("День %d: %s %d, выручка %s − зарплаты %s − содержание %s − налог %s, итог %s" % [int(d["d"]), String(k["who"]).to_lower(), int(d["vis"]), m(int(d["rev"])), m(int(d["wage"])), m(int(d["up"])), m(int(d["tax"])), m(int(d["profit"]))], 14,
 			Color(0.7, 0.95, 0.7) if int(d["profit"]) >= 0 else Color(1.0, 0.6, 0.55))
 	ui.section("Здание")
 	ui.button("Перестроить и украсить", func() -> void: BuildPanel.open(world, id, String(b["kind"])))
