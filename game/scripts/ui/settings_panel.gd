@@ -184,6 +184,7 @@ func _controls_tab() -> Control:
 func _game_tab() -> Control:
 	var r := _scroll_tab("Игра")
 	var g: GridContainer = r[1]
+	_row(g, "Язык / Language", UIStyle.button(Lang.name_of(), func() -> void: LanguagePanel.open(self), 19))
 	_row(g, "Чувствительность мыши", _slider(float(Settings.g("mouse_sens")), 0.05, 1.0, 0.01, func(x: float) -> void: Settings.set_value("mouse_sens", x, false)))
 	_row(g, "Инверсия оси Y", _option(["Нет", "Да"], 1 if Settings.g("invert_y") else 0, func(i: int) -> void: Settings.set_value("invert_y", i == 1, false)))
 	_row(g, "Яркость ночи", _option(["Тёмная ночь", "Светлее", "Очень светло"], int(Settings.g("night_brightness")),

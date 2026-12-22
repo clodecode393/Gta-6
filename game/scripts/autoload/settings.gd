@@ -36,6 +36,7 @@ var _dyn_hold := 0.0
 
 func _defaults() -> Dictionary:
 	return {
+		"language": "ru",
 		"seen_version": "",            # the update whose news the player has seen
 		"preset": "medium",
 		"fullscreen": 1,
@@ -110,6 +111,7 @@ func _ready() -> void:
 	current_renderer = RenderingServer.get_current_rendering_method()
 	data = _defaults()
 	load_config()
+	Lang.use(String(g("language")))
 	_setup_input_map()
 	_setup_audio_buses()
 	apply()

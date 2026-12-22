@@ -26,6 +26,8 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--autotest="):
 			autotest = a.split("=")[1]
+		elif a.begins_with("--lang="):
+			Lang.use(a.split("=")[1])
 		elif a == "--lowend":
 			lowend_arg = true
 	if lowend_arg:
@@ -148,6 +150,10 @@ void fragment() {
 	info.offset_top = -36
 	info.offset_left = 20
 	menu.add_child(info)
+	var lang := UIStyle.button("Язык / Language: %s" % Lang.name_of(), func() -> void: LanguagePanel.open(menu), 20)
+	lang.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 24)
+	lang.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	menu.add_child(lang)
 
 func _clear_menu() -> void:
 	if is_instance_valid(menu):

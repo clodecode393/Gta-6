@@ -573,6 +573,7 @@ func phone_banner(kind: String, who: String, text: String, _urgent: bool) -> voi
 	if overlay != null and overlay.visible and overlay.has_meta("phone"):
 		return
 	var title := PhoneData.name_of(who) if kind == "msg" else String({"bank": "Банк", "progress": "Развитие", "jobs": "Работа", "calls": "Звонки", "cars": "Авто", "city": "Город", "fun": "Отдых", "biz": "Бизнес", "estate": "Жильё"}.get(who, "Телефон"))
+	text = Lang.t(text)      # (before it is cut: half a sentence cannot be translated)
 	_banner(title, text if text.length() < 110 else text.substr(0, 107) + "…", PhoneData.color_of(who) if kind == "msg" else UIStyle.ACCENT2, 4.5)
 	Audio.play("notify", -12.0)
 

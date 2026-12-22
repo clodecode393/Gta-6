@@ -1,0 +1,91 @@
+|Продолжить|Новая игра|Загрузить|Сохранить|Обновления|Настройки|Управление|Об игре|Выход|Закрыть|Назад|Вкл|Выкл|ПАУЗА
+uk|Продовжити|Нова гра|Завантажити|Зберегти|Оновлення|Налаштування|Керування|Про гру|Вихід|Закрити|Назад|Увімк.|Вимк.|ПАУЗА
+be|Працягнуць|Новая гульня|Загрузіць|Захаваць|Абнаўленні|Налады|Кіраванне|Пра гульню|Выхад|Закрыць|Назад|Укл.|Выкл.|ПАЎЗА
+bg|Продължи|Нова игра|Зареди|Запази|Актуализации|Настройки|Управление|За играта|Изход|Затвори|Назад|Вкл.|Изкл.|ПАУЗА
+sr|Настави|Нова игра|Учитај|Сачувај|Ажурирања|Подешавања|Контроле|О игри|Излаз|Затвори|Назад|Укљ.|Искљ.|ПАУЗА
+pl|Kontynuuj|Nowa gra|Wczytaj|Zapisz|Aktualizacje|Ustawienia|Sterowanie|O grze|Wyjście|Zamknij|Wstecz|Wł.|Wył.|PAUZA
+cs|Pokračovat|Nová hra|Načíst|Uložit|Aktualizace|Nastavení|Ovládání|O hře|Konec|Zavřít|Zpět|Zap.|Vyp.|PAUZA
+sk|Pokračovať|Nová hra|Načítať|Uložiť|Aktualizácie|Nastavenia|Ovládanie|O hre|Koniec|Zavrieť|Späť|Zap.|Vyp.|PAUZA
+sl|Nadaljuj|Nova igra|Naloži|Shrani|Posodobitve|Nastavitve|Upravljanje|O igri|Izhod|Zapri|Nazaj|Vklop|Izklop|PREMOR
+hr|Nastavi|Nova igra|Učitaj|Spremi|Ažuriranja|Postavke|Upravljanje|O igri|Izlaz|Zatvori|Natrag|Uklj.|Isklj.|PAUZA
+bs|Nastavi|Nova igra|Učitaj|Sačuvaj|Ažuriranja|Postavke|Kontrole|O igri|Izlaz|Zatvori|Nazad|Uklj.|Isklj.|PAUZA
+de|Fortsetzen|Neues Spiel|Laden|Speichern|Updates|Einstellungen|Steuerung|Über das Spiel|Beenden|Schließen|Zurück|Ein|Aus|PAUSE
+nl|Doorgaan|Nieuw spel|Laden|Opslaan|Updates|Instellingen|Besturing|Over het spel|Afsluiten|Sluiten|Terug|Aan|Uit|PAUZE
+af|Gaan voort|Nuwe spel|Laai|Stoor|Opdaterings|Instellings|Kontroles|Oor die spel|Verlaat|Maak toe|Terug|Aan|Af|POUSE
+fr|Continuer|Nouvelle partie|Charger|Sauvegarder|Mises à jour|Paramètres|Commandes|À propos|Quitter|Fermer|Retour|Activé|Désactivé|PAUSE
+es|Continuar|Nueva partida|Cargar|Guardar|Actualizaciones|Ajustes|Controles|Acerca del juego|Salir|Cerrar|Atrás|Sí|No|PAUSA
+ca|Continua|Partida nova|Carrega|Desa|Actualitzacions|Configuració|Controls|Quant al joc|Surt|Tanca|Enrere|Activat|Desactivat|PAUSA
+gl|Continuar|Nova partida|Cargar|Gardar|Actualizacións|Axustes|Controis|Sobre o xogo|Saír|Pechar|Atrás|Activado|Desactivado|PAUSA
+pt|Continuar|Novo jogo|Carregar|Salvar|Atualizações|Configurações|Controles|Sobre o jogo|Sair|Fechar|Voltar|Ligado|Desligado|PAUSA
+it|Continua|Nuova partita|Carica|Salva|Aggiornamenti|Impostazioni|Comandi|Informazioni|Esci|Chiudi|Indietro|Sì|No|PAUSA
+ro|Continuă|Joc nou|Încarcă|Salvează|Actualizări|Setări|Comenzi|Despre joc|Ieșire|Închide|Înapoi|Pornit|Oprit|PAUZĂ
+eu|Jarraitu|Joko berria|Kargatu|Gorde|Eguneraketak|Ezarpenak|Kontrolak|Jokoari buruz|Irten|Itxi|Atzera|Bai|Ez|PAUSA
+sq|Vazhdo|Lojë e re|Ngarko|Ruaj|Përditësime|Cilësimet|Kontrollet|Rreth lojës|Dil|Mbyll|Prapa|Aktiv|Joaktiv|PAUZË
+el|Συνέχεια|Νέο παιχνίδι|Φόρτωση|Αποθήκευση|Ενημερώσεις|Ρυθμίσεις|Χειρισμός|Σχετικά|Έξοδος|Κλείσιμο|Πίσω|Ναι|Όχι|ΠΑΥΣΗ
+sv|Fortsätt|Nytt spel|Ladda|Spara|Uppdateringar|Inställningar|Kontroller|Om spelet|Avsluta|Stäng|Tillbaka|På|Av|PAUS
+nb|Fortsett|Nytt spill|Last inn|Lagre|Oppdateringer|Innstillinger|Kontroller|Om spillet|Avslutt|Lukk|Tilbake|På|Av|PAUSE
+da|Fortsæt|Nyt spil|Indlæs|Gem|Opdateringer|Indstillinger|Styring|Om spillet|Afslut|Luk|Tilbage|Til|Fra|PAUSE
+is|Halda áfram|Nýr leikur|Hlaða|Vista|Uppfærslur|Stillingar|Stjórntæki|Um leikinn|Hætta|Loka|Til baka|Á|Af|HLÉ
+fi|Jatka|Uusi peli|Lataa|Tallenna|Päivitykset|Asetukset|Ohjaimet|Tietoja pelistä|Lopeta|Sulje|Takaisin|Päällä|Pois|TAUKO
+et|Jätka|Uus mäng|Laadi|Salvesta|Uuendused|Seaded|Juhtimine|Mängust|Välju|Sulge|Tagasi|Sees|Väljas|PAUS
+lv|Turpināt|Jauna spēle|Ielādēt|Saglabāt|Atjauninājumi|Iestatījumi|Vadība|Par spēli|Iziet|Aizvērt|Atpakaļ|Iesl.|Izsl.|PAUZE
+lt|Tęsti|Naujas žaidimas|Įkelti|Išsaugoti|Atnaujinimai|Nustatymai|Valdymas|Apie žaidimą|Išeiti|Uždaryti|Atgal|Įj.|Išj.|PAUZĖ
+hu|Folytatás|Új játék|Betöltés|Mentés|Frissítések|Beállítások|Irányítás|A játékról|Kilépés|Bezárás|Vissza|Be|Ki|SZÜNET
+tr|Devam et|Yeni oyun|Yükle|Kaydet|Güncellemeler|Ayarlar|Kontroller|Oyun hakkında|Çıkış|Kapat|Geri|Açık|Kapalı|DURAKLATILDI
+az|Davam et|Yeni oyun|Yüklə|Saxla|Yeniləmələr|Parametrlər|İdarəetmə|Oyun haqqında|Çıxış|Bağla|Geri|Açıq|Bağlı|FASİLƏ
+ar|متابعة|لعبة جديدة|تحميل|حفظ|التحديثات|الإعدادات|التحكم|حول اللعبة|خروج|إغلاق|رجوع|تشغيل|إيقاف|إيقاف مؤقت
+fa|ادامه|بازی جدید|بارگذاری|ذخیره|به‌روزرسانی‌ها|تنظیمات|کنترل‌ها|درباره بازی|خروج|بستن|بازگشت|روشن|خاموش|توقف
+ur|جاری رکھیں|نیا کھیل|لوڈ کریں|محفوظ کریں|اپ ڈیٹس|ترتیبات|کنٹرولز|کھیل کے بارے میں|باہر نکلیں|بند کریں|واپس|آن|آف|وقفہ
+ug|داۋاملاشتۇرۇش|يېڭى ئويۇن|يۈكلەش|ساقلاش|يېڭىلانمىلار|تەڭشەكلەر|كونترول|ئويۇن ھەققىدە|چېكىنىش|تاقاش|قايتىش|ئوچۇق|تاقاق|توختىتىلدى
+he|המשך|משחק חדש|טעינה|שמירה|עדכונים|הגדרות|פקדים|אודות המשחק|יציאה|סגירה|חזרה|פועל|כבוי|השהיה
+hi|जारी रखें|नया खेल|लोड करें|सहेजें|अपडेट|सेटिंग्स|नियंत्रण|खेल के बारे में|बाहर निकलें|बंद करें|वापस|चालू|बंद|विराम
+mr|सुरू ठेवा|नवीन खेळ|लोड करा|जतन करा|अपडेट्स|सेटिंग्ज|नियंत्रणे|खेळाविषयी|बाहेर पडा|बंद करा|मागे|चालू|बंद|विराम
+bn|চালিয়ে যান|নতুন খেলা|লোড করুন|সংরক্ষণ করুন|আপডেট|সেটিংস|নিয়ন্ত্রণ|খেলা সম্পর্কে|প্রস্থান|বন্ধ করুন|পিছনে|চালু|বন্ধ|বিরতি
+gu|ચાલુ રાખો|નવી રમત|લોડ કરો|સાચવો|અપડેટ્સ|સેટિંગ્સ|નિયંત્રણો|રમત વિશે|બહાર નીકળો|બંધ કરો|પાછળ|ચાલુ|બંધ|વિરામ
+ta|தொடரவும்|புதிய விளையாட்டு|ஏற்று|சேமி|புதுப்பிப்புகள்|அமைப்புகள்|கட்டுப்பாடுகள்|விளையாட்டு பற்றி|வெளியேறு|மூடு|பின்செல்|இயக்கம்|முடக்கம்|இடைநிறுத்தம்
+te|కొనసాగించు|కొత్త ఆట|లోడ్ చేయి|సేవ్ చేయి|నవీకరణలు|సెట్టింగ్‌లు|నియంత్రణలు|ఆట గురించి|నిష్క్రమించు|మూసివేయి|వెనుకకు|ఆన్|ఆఫ్|విరామం
+kn|ಮುಂದುವರಿಸಿ|ಹೊಸ ಆಟ|ಲೋಡ್ ಮಾಡಿ|ಉಳಿಸಿ|ನವೀಕರಣಗಳು|ಸೆಟ್ಟಿಂಗ್‌ಗಳು|ನಿಯಂತ್ರಣಗಳು|ಆಟದ ಬಗ್ಗೆ|ನಿರ್ಗಮಿಸಿ|ಮುಚ್ಚಿ|ಹಿಂದೆ|ಆನ್|ಆಫ್|ವಿರಾಮ
+ml|തുടരുക|പുതിയ ഗെയിം|ലോഡ് ചെയ്യുക|സംരക്ഷിക്കുക|അപ്ഡേറ്റുകൾ|ക്രമീകരണങ്ങൾ|നിയന്ത്രണങ്ങൾ|ഗെയിമിനെക്കുറിച്ച്|പുറത്തുകടക്കുക|അടയ്ക്കുക|പിന്നോട്ട്|ഓൺ|ഓഫ്|ഇടവേള
+th|เล่นต่อ|เกมใหม่|โหลด|บันทึก|อัปเดต|การตั้งค่า|การควบคุม|เกี่ยวกับเกม|ออก|ปิด|กลับ|เปิด|ปิด|หยุดชั่วคราว
+vi|Tiếp tục|Trò chơi mới|Tải|Lưu|Cập nhật|Cài đặt|Điều khiển|Giới thiệu|Thoát|Đóng|Quay lại|Bật|Tắt|TẠM DỪNG
+id|Lanjutkan|Permainan baru|Muat|Simpan|Pembaruan|Pengaturan|Kontrol|Tentang game|Keluar|Tutup|Kembali|Aktif|Nonaktif|JEDA
+ms|Teruskan|Permainan baharu|Muatkan|Simpan|Kemas kini|Tetapan|Kawalan|Tentang permainan|Keluar|Tutup|Kembali|Hidup|Mati|JEDA
+tl|Magpatuloy|Bagong laro|I-load|I-save|Mga update|Mga setting|Mga kontrol|Tungkol sa laro|Lumabas|Isara|Bumalik|Bukas|Patay|NAKA-PAUSE
+ja|つづける|ニューゲーム|ロード|セーブ|アップデート|設定|操作方法|ゲームについて|終了|閉じる|戻る|オン|オフ|一時停止
+ko|계속하기|새 게임|불러오기|저장|업데이트|설정|조작법|게임 정보|종료|닫기|뒤로|켜짐|꺼짐|일시정지
+zh|继续|新游戏|读取存档|保存|更新|设置|操作|关于游戏|退出|关闭|返回|开|关|暂停
+zh_hant|繼續|新遊戲|讀取存檔|儲存|更新|設定|操作|關於遊戲|離開|關閉|返回|開|關|暫停
+|Карта|Звонки|Сообщения|Банк|Работа|Авто|Жильё|Бизнес|Отдых|Город|Развитие|Войти:|Подвеска|МИССИЯ ВЫПОЛНЕНА|Окно|Графика|Звук|Игра|Да|Уведомления|Домой|Капот|Двигатель|Здоровье
+uk|Карта|Дзвінки|Повідомлення|Банк|Робота|Авто|Житло|Бізнес|Дозвілля|Місто|Розвиток|Увійти:|Підвіска|Місію виконано|Вікно|Графіка|Звук|Гра|Так|Сповіщення|Додому|Капот|Двигун|Здоров'я
+be|Карта|Званкі|Паведамленні|Банк|Праца|Аўто|Жыллё|Бізнес|Адпачынак|Горад|Развіццё|Увайсці:|Падвеска|Місія выканана|Акно|Графіка|Гук|Гульня|Так|Апавяшчэнні|Дадому|Капот|Рухавік|Здароўе
+pl|Mapa|Połączenia|Wiadomości|Bank|Praca|Auta|Mieszkania|Biznes|Rozrywka|Miasto|Rozwój|Wejdź:|Zawieszenie|Misja wykonana|Okno|Grafika|Dźwięk|Gra|Tak|Powiadomienia|Ekran główny|Maska|Silnik|Zdrowie
+cs|Mapa|Hovory|Zprávy|Banka|Práce|Auta|Bydlení|Podnikání|Zábava|Město|Rozvoj|Vstoupit:|Podvozek|Mise splněna|Okno|Grafika|Zvuk|Hra|Ano|Oznámení|Domů|Kapota|Motor|Zdraví
+de|Karte|Anrufe|Nachrichten|Bank|Arbeit|Autos|Wohnen|Geschäft|Freizeit|Stadt|Fortschritt|Betreten:|Federung|Mission erfüllt|Fenster|Grafik|Ton|Spiel|Ja|Mitteilungen|Startseite|Motorhaube|Motor|Gesundheit
+nl|Kaart|Oproepen|Berichten|Bank|Werk|Auto's|Wonen|Zaken|Vrije tijd|Stad|Voortgang|Naar binnen:|Vering|Missie voltooid|Venster|Beeld|Geluid|Spel|Ja|Meldingen|Start|Motorkap|Motor|Gezondheid
+fr|Carte|Appels|Messages|Banque|Travail|Voitures|Logement|Affaires|Loisirs|Ville|Progression|Entrer :|Suspension|Mission accomplie|Fenêtre|Graphismes|Son|Jeu|Oui|Notifications|Accueil|Capot|Moteur|Santé
+es|Mapa|Llamadas|Mensajes|Banco|Trabajo|Coches|Vivienda|Negocios|Ocio|Ciudad|Progreso|Entrar:|Suspensión|Misión cumplida|Ventana|Gráficos|Sonido|Juego|Sí|Notificaciones|Inicio|Capó|Motor|Salud
+pt|Mapa|Chamadas|Mensagens|Banco|Trabalho|Carros|Moradia|Negócios|Lazer|Cidade|Progresso|Entrar:|Suspensão|Missão concluída|Janela|Gráficos|Som|Jogo|Sim|Notificações|Início|Capô|Motor|Saúde
+it|Mappa|Chiamate|Messaggi|Banca|Lavoro|Auto|Casa|Affari|Svago|Città|Progressi|Entra:|Sospensioni|Missione compiuta|Finestra|Grafica|Audio|Gioco|Sì|Notifiche|Home|Cofano|Motore|Salute
+ro|Hartă|Apeluri|Mesaje|Bancă|Muncă|Mașini|Locuințe|Afaceri|Timp liber|Oraș|Progres|Intră:|Suspensie|Misiune îndeplinită|Fereastră|Grafică|Sunet|Joc|Da|Notificări|Acasă|Capotă|Motor|Sănătate
+tr|Harita|Aramalar|Mesajlar|Banka|İş|Arabalar|Konut|İşletme|Eğlence|Şehir|Gelişim|Gir:|Süspansiyon|Görev tamamlandı|Pencere|Grafik|Ses|Oyun|Evet|Bildirimler|Ana ekran|Kaput|Motor|Sağlık
+ja|マップ|通話|メッセージ|銀行|仕事|車|住まい|ビジネス|レジャー|街|成長|入る:|サスペンション|ミッション完了|ウィンドウ|グラフィック|サウンド|ゲーム|はい|通知|ホーム|ボンネット|エンジン|体力
+ko|지도|통화|메시지|은행|일자리|자동차|주택|사업|여가|도시|성장|들어가기:|서스펜션|임무 완료|창|그래픽|소리|게임|예|알림|홈|보닛|엔진|체력
+zh|地图|通话|短信|银行|工作|汽车|住房|生意|休闲|城市|成长|进入:|悬挂|任务完成|窗口|画面|声音|游戏|是|通知|主屏幕|引擎盖|发动机|生命值
+zh_hant|地圖|通話|簡訊|銀行|工作|汽車|住房|生意|休閒|城市|成長|進入:|懸吊|任務完成|視窗|畫面|聲音|遊戲|是|通知|主畫面|引擎蓋|引擎|生命值
+|Автоимперия|КОНСТРУКТОР|Перед|Зад|Кузов|Салон|В черновики|Сохранить модель|Прижим|Сцепление|Мощность|Средние|Низкие|Высокие|Очень низкие|Ультра|Колёса и шины|Гоночные настройки|Перевод
+uk|Автоімперія|КОНСТРУКТОР|Перед|Зад|Кузов|Салон|До чернеток|Зберегти модель|Притиск|Зчеплення|Потужність|Середні|Низькі|Високі|Дуже низькі|Ультра|Колеса та шини|Гоночні налаштування|Переказ
+be|Аўтаімперыя|КАНСТРУКТАР|Перад|Зад|Кузаў|Салон|У чарнавікі|Захаваць мадэль|Прыціск|Счапленне|Магутнасць|Сярэднія|Нізкія|Высокія|Вельмі нізкія|Ультра|Колы і шыны|Гоначныя налады|Пераклад грошай
+pl|Autoimperium|KONSTRUKTOR|Przód|Tył|Nadwozie|Wnętrze|Do szkiców|Zapisz model|Docisk|Przyczepność|Moc|Średnie|Niskie|Wysokie|Bardzo niskie|Ultra|Koła i opony|Ustawienia wyścigowe|Przelew
+cs|Autoimpérium|KONSTRUKTÉR|Předek|Záď|Karoserie|Interiér|Do konceptů|Uložit model|Přítlak|Přilnavost|Výkon|Střední|Nízké|Vysoké|Velmi nízké|Ultra|Kola a pneumatiky|Závodní nastavení|Převod
+de|Autoimperium|KONSTRUKTEUR|Front|Heck|Karosserie|Innenraum|Als Entwurf|Modell speichern|Abtrieb|Haftung|Leistung|Mittel|Niedrig|Hoch|Sehr niedrig|Ultra|Räder und Reifen|Rennabstimmung|Überweisung
+nl|Auto-imperium|ONTWERPER|Voorkant|Achterkant|Carrosserie|Interieur|Als concept|Model opslaan|Neerdruk|Grip|Vermogen|Gemiddeld|Laag|Hoog|Zeer laag|Ultra|Wielen en banden|Race-afstelling|Overboeking
+fr|Empire auto|CONCEPTEUR|Avant|Arrière|Carrosserie|Habitacle|En brouillon|Enregistrer le modèle|Appui|Adhérence|Puissance|Moyen|Bas|Élevé|Très bas|Ultra|Roues et pneus|Réglages de course|Virement
+es|Imperio del motor|DISEÑADOR|Frontal|Trasera|Carrocería|Interior|A borradores|Guardar modelo|Carga aerodinámica|Agarre|Potencia|Medio|Bajo|Alto|Muy bajo|Ultra|Ruedas y neumáticos|Ajustes de carreras|Transferencia
+pt|Império automotivo|PROJETISTA|Frente|Traseira|Carroceria|Interior|Em rascunhos|Salvar modelo|Pressão aerodinâmica|Aderência|Potência|Médio|Baixo|Alto|Muito baixo|Ultra|Rodas e pneus|Ajustes de corrida|Transferência
+it|Impero dell'auto|PROGETTISTA|Anteriore|Posteriore|Carrozzeria|Interni|Tra le bozze|Salva modello|Carico aerodinamico|Aderenza|Potenza|Medio|Basso|Alto|Molto basso|Ultra|Ruote e pneumatici|Assetto da gara|Bonifico
+ro|Imperiu auto|PROIECTANT|Față|Spate|Caroserie|Interior|În schițe|Salvează modelul|Apăsare|Aderență|Putere|Mediu|Scăzut|Ridicat|Foarte scăzut|Ultra|Roți și anvelope|Reglaje de curse|Transfer
+tr|Oto imparatorluğu|TASARIMCI|Ön|Arka|Kaporta|İç mekân|Taslaklara|Modeli kaydet|Yere basma|Yol tutuş|Güç|Orta|Düşük|Yüksek|Çok düşük|Ultra|Tekerlek ve lastik|Yarış ayarları|Havale
+ja|自動車帝国|設計室|フロント|リア|ボディ|内装|下書きへ|モデルを保存|ダウンフォース|グリップ|出力|中|低|高|最低|ウルトラ|ホイールとタイヤ|レース設定|送金
+ko|자동차 제국|설계실|앞부분|뒷부분|차체|실내|초안으로|모델 저장|다운포스|접지력|출력|보통|낮음|높음|매우 낮음|울트라|휠과 타이어|레이싱 설정|이체
+zh|汽车帝国|设计室|车头|车尾|车身|内饰|存为草稿|保存车型|下压力|抓地力|功率|中|低|高|极低|超高|车轮和轮胎|赛车调校|转账
+zh_hant|汽車帝國|設計室|車頭|車尾|車身|內裝|存為草稿|儲存車型|下壓力|抓地力|馬力|中|低|高|極低|超高|車輪和輪胎|賽車調校|轉帳

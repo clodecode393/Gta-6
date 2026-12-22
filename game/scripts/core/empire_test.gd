@@ -2,7 +2,7 @@ extends "res://scripts/core/life_test.gd"
 ## Tests of the big updates (own cars, dealerships, factory, parking, racing, islands, air travel, own companies),
 ## by groups that can run side by side: --autotest=emp_design | emp_drive | … | emp_all; emp_shots takes pictures
 
-const EMP := ["emp_design", "emp_drive", "emp_studio"]
+const EMP := ["emp_design", "emp_drive", "emp_studio", "emp_lang"]
 const RUNWAY := Vector3(-2850, WorldGen.CITY_Y + 0.7, 2160)
 
 func _ready() -> void:
@@ -442,4 +442,149 @@ func _shot_cars() -> void:
 		_cam(p + Vector3(4.2, 1.5, 5.0), p, 38.0)
 		await _pic("%s_b" % b)
 		v.queue_free()
+		i += 1
+
+# ------------------------------------------------------------------ languages
+func _emp_lang() -> void:
+	var was := Lang.code
+	var keys: Array = JSON.parse_string(FileAccess.get_file_as_string("res://lang/keys.json"))
+	var ph := RegEx.create_from_string("%[-+0-9.]*[sdf]")
+	var many := keys.filter(func(k: String) -> bool: return ph.search(k) != null)
+	var broken := []
+	var slow := 0.0
+	for x: Array in Lang.built_in():
+		var c := String(x[0])
+		if c == "ru":
+			continue
+		var d: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://lang/%s.json" % c))
+		if not d is Dictionary or (d["t"] as Array).size() != keys.size():
+			broken.append(c)
+			continue
+		# every number and name of a sentence has its place in the translation
+		for i in keys.size():
+			var n := ph.search_all(String(keys[i])).size()
+			for q in n:
+				if not String(d["t"][i]).contains("{%d}" % (q + 1)):
+					broken.append("%s: %s" % [c, keys[i]])
+			if String(d["t"][i]).strip_edges() == "" and String(keys[i]) != "а":
+				broken.append("%s empty: %s" % [c, keys[i]])
+		var t0 := Time.get_ticks_msec()
+		Lang.use(c)
+		slow = maxf(slow, Time.get_ticks_msec() - t0)
+		if Lang.t("Настройки") == "Настройки" and c != "bg":
+			broken.append(c + " no settings")
+	_check("every language loads, nothing is lost in %d texts with numbers" % many.size(), broken.is_empty(), "%d languages, slowest %d ms  %s" % [Lang.built_in().size(), slow, broken.slice(0, 5)])
+	Lang.use("en")
+	for q in [["Продолжить", "Continue"], ["НАСТРОЙКИ", "SETTINGS"], ["Гонка: Береговой спринт ($1500)", "$1500"], ["Скорость: 90 км/ч", "90 km/h"], ["[E] Войти: Кафе «Луна»", "Cafe \"Luna\""], ["Мощность: 550 л.с.", "550 hp"]]:
+		_check("«%s» in English" % q[0], Lang.t(q[0]).contains(q[1]) and RegEx.create_from_string("[А-Яа-я]").search(Lang.t(q[0])) == null, Lang.t(q[0]))
+	_check("names of the player are left alone", Lang.t("Zorro 77") == "Zorro 77")
+	# the texts on the screen change at once, without a restart
+	var p := LanguagePanel.open(w)
+	await _frames(3)
+	var shown := func(text: String) -> bool:
+		for b in p.find_children("*", "Button", true, false):
+			if (b as Button).atr((b as Button).text) == text and (b as Button).is_visible_in_tree():
+				return true
+		return false
+	_check("the window is in English", shown.call("Close"))
+	p.choose("pl")
+	await _frames(2)
+	_check("a click on Polski: everything is in Polish", shown.call("Zamknij") or not shown.call("Close"), Lang.t("Закрыть"))
+	var cf := ConfigFile.new()
+	cf.load(Settings.config_dir.path_join("settings.cfg"))
+	_check("the choice is saved", str(Settings.g("language")) == "pl" and FileAccess.get_file_as_string(Settings.config_dir.path_join("settings.cfg")).contains("\"pl\""))
+	p._find.text = "ukr"
+	p._fill()
+	await _frames(2)
+	_check("search finds Ukrainian", p._list.get_child_count() == 1 and p._list.get_child(0).get_meta("code") == "uk", str(p._list.get_child_count()))
+	# a language of one's own
+	var file := Lang.dir().path_join("Клингонский.csv")
+	if FileAccess.file_exists(file):
+		DirAccess.remove_absolute(file)
+	p._find.text = ""
+	p._name.text = "Клингонский"
+	p._make()
+	_check("a table for a new language is made", FileAccess.file_exists(file) and FileAccess.get_file_as_string(file).count("\n") > keys.size())
+	_check("the same language twice: refused", Lang.make_template("Клингонский") != "")
+	var tab := FileAccess.get_file_as_string(file).replace("Настройки;Settings;", "Настройки;Settings;SeH 100%")
+	var f := FileAccess.open(file, FileAccess.WRITE)
+	f.store_string(tab)
+	f.close()
+	p.choose("own_Клингонский")
+	_check("the own language works, the rest is English", Lang.t("Настройки") == "SeH 100%" and Lang.t("Продолжить") == "Continue", Lang.t("Настройки"))
+	DirAccess.remove_absolute(file)
+	Lang.use("own_Клингонский")
+	_check("the file is gone: back to Russian", Lang.code == "ru" and Lang.t("Настройки") == "Настройки")
+	# reading from right to left does not turn the screen round
+	Lang.use("ar")
+	await _frames(2)
+	_check("Arabic keeps the layout", not p.is_layout_rtl() and Lang.t("Настройки") != "Настройки")
+	p.close()
+	await _frames(2)
+	# what it costs: the texts of a drive
+	Lang.use("en")
+	var t1 := Time.get_ticks_usec()
+	for i in 500:
+		Lang.t("GPS → Больница Святой Марии: %.1f км" % (i * 0.1))
+	var us := (Time.get_ticks_usec() - t1) / 500.0
+	_check("a new text costs less than a millisecond", us < 1000.0, "%.0f us" % us)
+	Settings.set_value("language", was, false)
+	Settings.save_config()
+	Lang.use(was)
+	_check("back in Russian nothing is translated", Lang.t("Гонка: x") == "Гонка: x" or was != "ru")
+
+## LANGS=pl,de: the main screens in several languages
+func _shot_lang() -> void:
+	w.teleport(Vector3(-150, 5, 410), 0.0)
+	await _secs(1.5)
+	for l in OS.get_environment("LANGS").split(",", false):
+		Lang.use(l)
+		w.hud.objective("Гонка: Береговой спринт ($1500)") if w.hud.has_method("objective") else null
+		w.hud.open_phone()
+		await _secs(0.8)
+		await _shot("phone_" + l)
+		w.hud.open_phone("bank")
+		await _secs(0.8)
+		await _shot("bank_" + l)
+		w.hud.close_all()
+		CarStudio.open(w, "", "engine")
+		await _secs(0.8)
+		await _shot("studio_" + l)
+		w.hud.close_all()
+		var sp := SettingsPanel.new()
+		var cl := CanvasLayer.new()
+		cl.layer = 80
+		add_child(cl)
+		cl.add_child(sp)
+		await _secs(0.4)
+		await _shot("settings_" + l)
+		cl.queue_free()
+		var p := LanguagePanel.open(w)
+		await _secs(0.4)
+		await _shot("lang_" + l)
+		p.close()
+		await _secs(0.3)
+	main.show_menu()
+	for l in OS.get_environment("LANGS").split(",", false):
+		Lang.use(l)
+		main.show_menu()
+		await _secs(0.5)
+		await _shot("menu_" + l)
+
+## own cars from the driver's seat
+func _shot_inside() -> void:
+	_brand()
+	var i := 0
+	for b in ["hatch", "mid", "suv", "hyper"]:
+		if not b in AutoBrand.BODY_ORDER:
+			continue
+		var id := _model("И%d" % i, b, {"dash": i % 3} if false else {})
+		var v := w.spawner.spawn(id, RUNWAY + Vector3(i * 9.0, 0, 0), 0.0, Vehicle.Mode.PARKED)
+		await _secs(0.5)
+		pl.enter_vehicle(v, true)
+		pl.vehicle_cam_mode = 2
+		await _secs(1.2)
+		await _shot("in_%s" % b)
+		pl.exit_vehicle(true)
+		await _secs(0.3)
 		i += 1

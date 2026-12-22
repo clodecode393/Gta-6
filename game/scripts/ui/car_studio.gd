@@ -70,20 +70,31 @@ func _ready() -> void:
 	left.custom_minimum_size = Vector2(212, 0)
 	left.add_theme_constant_override("separation", 3)
 	row.add_child(left)
-	left.add_child(UIStyle.label("КОНСТРУКТОР", 24, UIStyle.ACCENT, true))
-	_side = left
+	var head := UIStyle.label("КОНСТРУКТОР", 24, UIStyle.ACCENT, true)
+	head.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	left.add_child(head)
+	# (the pages scroll on a low screen, the buttons below them always stay in sight)
+	var ps := ScrollContainer.new()
+	ps.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	ps.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left.add_child(ps)
+	_side = VBoxContainer.new()
+	_side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_side.add_theme_constant_override("separation", 3)
+	ps.add_child(_side)
 	for p in PAGES:
 		var id: String = p[0]
 		var pb := UIStyle.button(String(p[1]), func() -> void: _go(id), 16)
+		pb.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		pb.set_meta("page", id)
-		left.add_child(pb)
-	var sp := Control.new()
-	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	left.add_child(sp)
+		_side.add_child(pb)
 	_save_b = UIStyle.button("Сохранить модель", _save, 17)
 	left.add_child(_save_b)
 	left.add_child(UIStyle.button("В черновики", func() -> void: _tell(AutoBrand.save_draft(d), "Черновик сохранён"), 16))
 	left.add_child(UIStyle.button("Закрыть", close, 17))
+	for b0 in left.get_children():
+		if b0 is Button:
+			(b0 as Button).text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	# preview
 	var mid := VBoxContainer.new()
 	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL

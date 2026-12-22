@@ -91,5 +91,5 @@ func _draw() -> void:
 	for i in cells.size():
 		draw_rect(Rect2(o + Vector2(cells[i]) * s + Vector2(1, 1), Vector2(s - 2, s - 2)), Color(0.55, 1.0, 0.5) if i == 0 else Color(0.3, 0.8, 0.35))
 	var f: Font = UIStyle.body_font if UIStyle.body_font else get_theme_default_font()
-	draw_string(f, Vector2(4, s * N + 26), "Очки: %d     Рекорд: %d" % [score, Progress.best("snake")], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)
-	draw_string(f, Vector2(4, s * N + 50), "Enter — заново" if over else "Стрелки или WASD", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.7, 0.75, 0.7))
+	draw_string(f, Vector2(4, s * N + 26), Lang.t("Очки: %d     Рекорд: %d" % [score, Progress.best("snake")]), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)
+	draw_string(f, Vector2(4, s * N + 50), Lang.t("Enter — заново" if over else "Стрелки или WASD"), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.7, 0.75, 0.7))

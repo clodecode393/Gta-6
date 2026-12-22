@@ -705,9 +705,9 @@ func _tow_me() -> Dictionary:
 	if v == null or not v.kind in ["car", "bike"]:
 		return {"text": "А где машина? Вставайте рядом со своей или садитесь в неё.", "opts": [["Понял", "bye"]]}
 	if v.has_meta("mission") or world.missions.active != null:
-		return {"text": "На это дело мы не выезжаем.", "opts": [["Ясно", "bye"]]}
+		return {"text": "На это дело мы не выезжаем.", "opts": [["Понятно", "bye"]]}
 	if not Game.spend(120, "Эвакуатор"):
-		return {"text": "Сначала деньги, потом трос.", "opts": [["Ясно", "bye"]]}
+		return {"text": "Сначала деньги, потом трос.", "opts": [["Понятно", "bye"]]}
 	_tow_out.call_deferred(v)
 	return {"text": "Уже цепляем!", "opts": [["Спасибо", "bye"]]}
 

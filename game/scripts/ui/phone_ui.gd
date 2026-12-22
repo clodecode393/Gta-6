@@ -609,7 +609,7 @@ func _messages() -> void:
 		var who := String(k)
 		var last: Dictionary = (th[k] as Array).back()
 		var n := PhoneData.unread(who)
-		var t := String(last["t"])
+		var t := Lang.t(String(last["t"]))      # (before it is cut: half a sentence cannot be translated)
 		row(PhoneData.name_of(who), ("Вы: " if bool(last["me"]) else "") + (t if t.length() < 62 else t.substr(0, 60) + "…"), func() -> void: open_thread(who),
 			"● %d" % n if n > 0 else PhoneData.when_text(int(last["d"]), float(last["h"])), Color(0.14, 0.2, 0.32) if n > 0 else Color(0.12, 0.13, 0.18))
 

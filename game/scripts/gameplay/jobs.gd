@@ -116,7 +116,7 @@ static func level(id: String) -> int:
 	return l
 
 static func level_name(id: String) -> String:
-	return "%s (ур. %d)" % [LEVELS[level(id)], level(id) + 1]
+	return "%s (уровень %d)" % [LEVELS[level(id)], level(id) + 1]
 
 func start_poi(id: String) -> Dictionary:
 	return world.gen.poi_by_id.get("job_" + id, {})
