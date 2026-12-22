@@ -49,6 +49,8 @@ func _ready() -> void:
 			script = "res://scripts/core/life_test.gd"
 		elif autotest == "monkey":
 			script = "res://scripts/core/monkey_test.gd"
+		elif autotest == "geom":
+			script = "res://scripts/core/geom_test.gd"
 		var t: Node = load(script).new()
 		add_child(t)
 		return

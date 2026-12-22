@@ -499,6 +499,8 @@ func _economy() -> void:
 	await _menu_activate(0)    # first brand
 	await _secs(0.2)
 	await _menu_activate(1)    # first model (0 = back)
+	if is_instance_valid(w.hud.menu):
+		await _menu_activate(0)    # who owns a car is asked: full price or trade-in
 	await _secs(3.0)
 	_check("dealer_real_brands", brand_menu and n_brands >= 14 and n_popular >= 60, "premium dealer: %d brands, everyday dealer: %d models" % [n_brands, n_popular])
 	var bought := String(Game.owned_vehicles[Game.owned_vehicles.size() - 1]["model"]) if Game.owned_vehicles.size() > nveh else ""

@@ -412,10 +412,25 @@ func _pier(s: Dictionary) -> void:
 	var z: float = s["z"]
 	var w: float = s["w"]
 	var y := 5.2
+	# the deck lay a metre thick across the beach promenade: a step nobody could walk up, and people waded through
+	# it. It begins behind the pavement now, with a ramp
+	var x_end := x0 + len
+	for k in 200:
+		var c0: Dictionary = gen.cells.get(Vector2i(floori(x0 / WorldGen.GRID), floori((z - 4.0) / WorldGen.GRID)), {})
+		if not c0.has("slab") or not (c0["slab"] as Rect2).has_point(Vector2(x0, z - 4.0)):
+			break
+		x0 += 0.25
+	var y1 := WorldGen.CITY_Y + 0.15
+	var up := atan2(y - y1, 8.0)
+	var ramp := Transform3D(Basis(Vector3(0, 0, 1), up), Vector3(x0 + 4.0, (y + y1) * 0.5, z) - Vector3(-sin(up), cos(up), 0) * 0.25)
+	vcol.col = Color(0.55, 0.4, 0.28)
+	vcol.add_box_t(ramp, Vector3(8.0 / cos(up) + 0.1, 0.5, w))
+	col.add_box(ramp, Vector3(8.0 / cos(up) + 0.1, 0.5, w))
+	x0 += 8.0
+	len = x_end - x0
 	vcol.col = Color(0.55, 0.4, 0.28)
 	vcol.add_box(Vector3(x0, y - 0.5, z - w * 0.5), Vector3(x0 + len, y, z + w * 0.5))
 	col.add_aabb(Vector3(x0, y - 0.5, z - w * 0.5), Vector3(x0 + len, y, z + w * 0.5))
-	# ramp from the beach
 	vcol.col = Color(0.5, 0.36, 0.25)
 	var x := x0 + 6.0
 	while x < x0 + len:
@@ -465,8 +480,9 @@ func _marina(s: Dictionary) -> void:
 		vcol.add_box(Vector3(fx - 1.5, y - 0.4, z - 30), Vector3(fx + 1.5, y, z - 3))
 		col.add_aabb(Vector3(fx - 1.5, y - 0.4, z + 3), Vector3(fx + 1.5, y, z + 30))
 		col.add_aabb(Vector3(fx - 1.5, y - 0.4, z - 30), Vector3(fx + 1.5, y, z - 3))
-		boat_spawns.append([Vector3(fx + 12.0, 0.4, z + 16.0), PI * 0.5])
-		boat_spawns.append([Vector3(fx + 12.0, 0.4, z - 16.0), PI * 0.5])
+		for dz: float in [16.0, -16.0]:
+			if gen.height_at(fx + 12.0, z + dz) < -0.9:      # (at the first jetty the boats sat on the sand)
+				boat_spawns.append([Vector3(fx + 12.0, 0.4, z + dz), PI * 0.5])
 	# ramp from shore down to the floating dock
 	vcol.add_box(Vector3(x - 90, 0.0, z - 3), Vector3(x - 60, y, z + 3))
 

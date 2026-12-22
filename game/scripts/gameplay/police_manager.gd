@@ -343,6 +343,8 @@ func _tick_cops(delta: float) -> void:
 				_shoot_at_player(c.global_position + Vector3(0, 1.5, 0), d)
 			if d > 14.0:
 				c.move_to(player.global_position, 2.0, delta)
+		elif stars() <= 2 and GameWorld.instance.missions.active == null and _pull_over(c, d, delta):   # (missions have waits with a star)
+			pass
 		elif d > 2.2:
 			c.play("run")
 			c.move_to(player.global_position, c.speed, delta)
@@ -359,6 +361,37 @@ func _tick_cops(delta: float) -> void:
 			var txt := c.bark("police")
 			if txt != "":
 				peds.show_bubble(c, txt)
+
+## the player sits in a standing car: an officer comes to the door, orders him out and takes him out.
+## Driving away in time breaks the arrest off.
+func _pull_over(c: Ped, d: float, delta: float) -> bool:
+	var v := player.vehicle
+	if v == null or not v.kind in ["car", "bike"] or absf(v.speed) > 1.6 or d > 26.0:
+		return false
+	# whichever side is nearer: nobody runs round the car
+	var door := v.exit_position()
+	var ex: Vector3 = v.data["exit"]
+	var other := v.global_transform * Vector3(-ex.x, ex.y, ex.z)
+	if other.distance_squared_to(c.global_position) < door.distance_squared_to(c.global_position):
+		door = other
+	var dd := Vector2(door.x - c.global_position.x, door.z - c.global_position.z).length()
+	if dd > 1.5 and d > 3.0:
+		c.play("run")
+		c.move_to(door, c.speed, delta)
+		c.bust_t = maxf(0.0, c.bust_t - delta)
+		return true
+	c._face(player.global_position - c.global_position)
+	c.play("aim")
+	var before := c.bust_t
+	c.bust_t += delta
+	if before < 0.4 and c.bust_t >= 0.4:
+		peds.show_bubble(c, "Полиция! Выйти из машины!")
+		Game.notify.emit("Вас задерживают. Уезжайте или сдавайтесь", 3.0)
+	if c.bust_t > 4.5:
+		c.bust_t = 0.0
+		player.exit_vehicle(true)
+		GameWorld.instance.busted()
+	return true
 
 func _shoot_at_player(from: Vector3, d: float) -> void:
 	_ray.from = from

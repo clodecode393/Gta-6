@@ -277,6 +277,23 @@ func height_at(x: float, z: float) -> float:
 	var h11 := height[k + HM_N + 1]
 	return lerpf(lerpf(h00, h10, tx), lerpf(h01, h11, tx), tz)
 
+## the height of the drawn and solid ground: two triangles in every square of the height map, where height_at rounds
+## the square off (up to a metre of difference where a road bed meets a steep bank)
+func surface_at(x: float, z: float) -> float:
+	var fx := (x + HALF) / HM_STEP
+	var fz := (z + HALF) / HM_STEP
+	if fx < 0.0 or fz < 0.0 or fx >= HM_N - 1 or fz >= HM_N - 1:
+		return -16.0
+	var i := int(fx)
+	var j := int(fz)
+	var tx := fx - i
+	var tz := fz - j
+	var k := j * HM_N + i
+	if tx + tz <= 1.0:
+		return height[k] + (height[k + 1] - height[k]) * tx + (height[k + HM_N] - height[k]) * tz
+	var h11 := height[k + HM_N + 1]
+	return h11 + (height[k + HM_N] - h11) * (1.0 - tx) + (height[k + 1] - h11) * (1.0 - tz)
+
 func normal_at(x: float, z: float) -> Vector3:
 	var e := 4.0
 	return Vector3(height_at(x - e, z) - height_at(x + e, z), 2.0 * e, height_at(x, z - e) - height_at(x, z + e)).normalized()
@@ -399,7 +416,15 @@ func _grid_node(i: int, j: int) -> int:
 		return node_grid[key]
 	var x := i * GRID
 	var z := j * GRID
-	var id := _add_node(Vector3(x, height_at(x, z), z))
+	var y := height_at(x, z)
+	if y > CITY_Y and y < CITY_Y + 2.0:
+		# a junction at the foot of the hill belongs to the level town: the street climbs behind it
+		for o: Vector2 in [Vector2(-60, -60), Vector2(60, -60), Vector2(-60, 60), Vector2(60, 60)]:
+			var d := district_at(x + o.x, z + o.y)
+			if is_city(d) and d != D.HILLS:
+				y = CITY_Y
+				break
+	var id := _add_node(Vector3(x, y, z))
 	node_grid[key] = id
 	return id
 
@@ -1312,7 +1337,7 @@ func _hub_hospital(cell: Dictionary) -> void:
 	hub["npcs"].append([Vector3(door.x - 2.2, y, door.y + 6.0), PI * 0.5, "sit", "patient"])
 	hub["npcs"].append([Vector3(door.x - 2.2, y, door.y + 7.2), PI * 0.5, "phone", "patient"])
 	hub["npcs"].append([Vector3(er.x + 3.0, y, er.y - 3.0), PI, "idle", "paramedic"])
-	hub["lots"].append({"kind": "benches", "pos": Vector3(door.x - 1.6, y, door.y + 6.6), "face": face})
+	hub["lots"].append({"kind": "benches", "pos": Vector3(door.x - 0.7, y, door.y + 6.6), "face": face})
 
 func _hub_police(cell: Dictionary) -> void:
 	cell["kind"] = "special"
@@ -1484,7 +1509,7 @@ func _define_outdoor_landmarks() -> void:
 	# beach pier with ferris wheel, marina
 	specials.append({"type": "pier", "x0": coast_x(-240.0) - 120.0, "len": 260.0, "z": -240.0, "w": 22.0})
 	specials.append({"type": "marina", "x": coast_x(1300.0) - 20.0, "z": 1300.0})
-	add_poi("marina", "marina", "Яхт-клуб «Марина»", Vector3(coast_x(1300.0) - 60.0, CITY_Y, 1300.0), PI * 0.5)
+	add_poi("marina", "marina", "Яхт-клуб «Марина»", Vector3(coast_x(1300.0) - 60.0, height_at(coast_x(1300.0) - 60.0, 1300.0), 1300.0), PI * 0.5)
 	add_poi("beach_hideout", "hideout", "Убежище Нины (пляж)", Vector3(coast_x(700.0) - 175.0, CITY_Y + 0.2, 700.0), PI * 0.5)
 	# hills sign
 	specials.append({"type": "sign", "text": "SAN MIRADO", "pos": Vector3(1250.0, 0.0, -2650.0), "yaw": 0.0})
@@ -1874,6 +1899,85 @@ func _level_pads() -> void:
 			b2["plinth"] = lo - 0.4
 	print("[world] %d houses on slopes stand on levelled pads" % n)
 
+## a level block whose streets climb the hill next to it follows the ground like the blocks of the hills: its
+## pavement lay up to 1.3 m under the bank of the street
+func _slope_edge_blocks() -> void:
+	var taken := {}
+	for b in buildings:
+		if String(b["poi"]) != "":
+			taken[b["cell"]] = true
+	for ck: Vector2i in cells:
+		var cell: Dictionary = cells[ck]
+		if bool(cell["sloped"]) or not cell.has("slab") or String(cell["kind"]) != "block" or taken.has(ck):
+			continue
+		for o: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+			var n: int = node_grid.get(ck + o, -1)
+			if n >= 0 and absf(nodes[n].y - float(cell["y"])) > 0.25:
+				cell["sloped"] = true
+				break
+
+## on a side of a block without a road the houses stood right on the path that runs round the block, and people
+## walked into their walls. A strip is left free there (the houses keep their number, place and door)
+const BACK_PATH := 2.7
+
+func _clear_back_paths() -> void:
+	var n := 0
+	for b in buildings:
+		var cell: Dictionary = cells.get(b["cell"], {})
+		if cell.is_empty() or String(b["poi"]) != "":
+			continue
+		var room := (cell["slab"] as Rect2).grow(-BACK_PATH)
+		var r: Rect2 = b["rect"]
+		if room.encloses(r):
+			continue
+		var c := r.intersection(room)
+		if c.size.x < 5.0 or c.size.y < 5.0:
+			continue
+		b["rect"] = c
+		var tiers: Array = b.get("tiers", [])
+		for t in tiers:
+			t[0] = (t[0] as Rect2).intersection(c)
+		n += 1
+	print("[world] %d houses moved off the paths behind the blocks" % n)
+
+## the hillside next to a level block does not stick out of its pavement or car park
+func _flatten_flat_blocks() -> void:
+	for ck: Vector2i in cells:
+		var cell: Dictionary = cells[ck]
+		if bool(cell["sloped"]) or not cell.has("slab"):
+			continue
+		var s := (cell["slab"] as Rect2).grow(HM_STEP)
+		var y := float(cell["y"])
+		for j in range(ceili((s.position.y + HALF) / HM_STEP), floori((s.end.y + HALF) / HM_STEP) + 1):
+			for i in range(ceili((s.position.x + HALF) / HM_STEP), floori((s.end.x + HALF) / HM_STEP) + 1):
+				var k := j * HM_N + i
+				if height[k] > y and _bed[k] == 0:
+					height[k] = y
+
+## a golden shell inside a house or on a cliff could never be picked up: it moves to the nearest open, level place
+func _free_shells() -> void:
+	for i in collectibles.size():
+		var p: Vector3 = collectibles[i]
+		if _open_ground(p.x, p.z):
+			continue
+		for k in range(1, 400):
+			var r := 1.5 * sqrt(k) * 1.6
+			var q := Vector2(p.x, p.z) + Vector2.from_angle(k * 2.39996) * r
+			if _open_ground(q.x, q.y):
+				collectibles[i] = Vector3(q.x, surface_at(q.x, q.y) + 1.0, q.y)
+				break
+
+func _open_ground(x: float, z: float) -> bool:
+	if height_at(x, z) < 0.5 or normal_at(x, z).y < 0.8:
+		return false
+	for o: Vector2 in [Vector2(2.5, 0), Vector2(-2.5, 0), Vector2(0, 2.5), Vector2(0, -2.5)]:
+		if absf(height_at(x + o.x, z + o.y) - height_at(x, z)) > 1.3:
+			return false
+	for b in buildings:
+		if (b["rect"] as Rect2).grow(2.0).has_point(Vector2(x, z)):
+			return false
+	return true
+
 func chunk_of(x: float, z: float) -> Vector2i:
 	return Vector2i(floori(x / CHUNK), floori(z / CHUNK))
 
@@ -1882,8 +1986,12 @@ func generate(cache_path: String) -> void:
 	build_roads()
 	_level_roadbeds()
 	build_blocks()
+	_slope_edge_blocks()
+	_clear_back_paths()
 	_level_pads()
+	_flatten_flat_blocks()
 	build_gameplay_points()
+	_free_shells()
 	_define_railway()
 	_define_metro()
 	LifePlaces.define(self)

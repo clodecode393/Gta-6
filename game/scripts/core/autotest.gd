@@ -2206,13 +2206,45 @@ func _perfgpu() -> void:
 		var dd := hd + Vector3(30, 0, 30) - rp
 		views.append(["castillo_district", rp + Vector3(0, 0.8, 0), atan2(-dd.x, -dd.z), -0.05])
 	print("PERFGPU preset=%s renderer=%s res=%s" % [Settings.g("preset"), Settings.current_renderer, str(get_viewport().get_visible_rect().size)])
-	for tod in ([] if OS.get_environment("PERF_BREAKDOWN_ONLY") != "" else [[13.0, "day"], [22.5, "night"]]):
+	for tod in ([] if OS.get_environment("PERF_BREAKDOWN_ONLY") != "" else ([[22.5, "night"]] if OS.get_environment("PERF_NIGHT") != "" else [[13.0, "day"], [22.5, "night"]])):
 		Game.time_hours = tod[0]
 		for v in views:
+			var wet: String = OS.get_environment("PERF_WEATHER") if OS.get_environment("PERF_WEATHER") != "" else "clear"
+			w.sky.set_weather(wet, true)          # (chance showers would spoil the comparison)
 			await _view(v[1], v[2], v[3])
+			w.sky.set_weather(wet, true)
 			print("PERFGPU " + _fmt_m(String(v[0]) + "_" + String(tod[1]), await _measure_frames(90)))
 	if OS.get_environment("PERF_VIEWS_ONLY") != "":
 		_check("perfgpu_done", true)
+		return
+	if OS.get_environment("PERF_COUNTS") != "":
+		# what is drawn in the midtown view: triangles by kind of thing
+		await _view(views[1][1], views[1][2], views[1][3])
+		var full := int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
+		print("COUNT all %d tris, peds %d, cars %d" % [full, w.peds.peds.size(), w.traffic.cars.size()])
+		var kinds := {}
+		for c in w.streamer.get_children():
+			if c is GeometryInstance3D and (c as Node3D).visible:
+				var nm := String(c.name).rstrip("0123456789_@")
+				if not kinds.has(nm):
+					kinds[nm] = []
+				(kinds[nm] as Array).append(c)
+		kinds["PEDS"] = [w.peds]
+		kinds["TRAFFIC"] = [w.traffic]
+		kinds["SPAWNED"] = [w.spawner] if w.spawner is Node3D else []
+		kinds["LIFE"] = [w.life]
+		for k in kinds:
+			for c in kinds[k]:
+				(c as Node3D).visible = false
+			await get_tree().process_frame
+			await get_tree().process_frame
+			await get_tree().process_frame
+			var now := int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
+			if absi(full - now) > 400:
+				print("COUNT %s: %d tris" % [k, full - now])
+			for c in kinds[k]:
+				(c as Node3D).visible = true
+		_check("perfgpu_done", true, "")
 		return
 	# feature cost breakdown at the downtown street, day
 	Game.time_hours = 13.0
@@ -3230,6 +3262,10 @@ func _metro_test() -> void:
 			break
 	Input.action_release("move_forward")
 	await _secs(1.2)
+	if w.interactions.inside == null:
+		for pd in w.peds.peds:
+			if pd.global_position.distance_to(pl.global_position) < 2.5:
+				print("METRO in the way: %.2f m, state %d, tag '%s', layer %d" % [pd.global_position.distance_to(pl.global_position), pd.state, pd.mission_tag, pd.collision_layer])
 	_check("metro_walk_down_stairs", w.interactions.inside != null and String(w.interactions.inside.get("type", "")) == "metro",
 		"at %s, door %s, input %s, busy %s, near %d" % [pl.global_position, poi["pos"], pl.input_enabled, w.interactions.busy(), w.metro._near_k if "metro" in w and w.metro else -9])
 	if w.interactions.inside == null:

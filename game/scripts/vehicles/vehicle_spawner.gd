@@ -56,7 +56,9 @@ func _physics_process(delta: float) -> void:
 	var pl := get_tree().get_first_node_in_group("player") as Player
 	if pl == null:
 		return
-	var c := pl.global_position
+	# inside a building it is the door that counts: the rooms are far off the map, and the car left at the kerb
+	# was cleared away as soon as the player went into a shop
+	var c := GameWorld.instance.map_pos() if GameWorld.instance != null else pl.global_position
 	_update_parked(c)
 	_update_specials(c, pl)
 	_cleanup_loose(c, pl)

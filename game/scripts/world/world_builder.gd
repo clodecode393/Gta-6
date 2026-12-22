@@ -651,25 +651,26 @@ func _cell_slab(mb: MeshBuilder, col: StaticCollider, cell: Dictionary) -> void:
 	var curb := 0.15
 	if cell["sloped"]:
 		# terrain-following slab: grid of quads; ring = sidewalk, rest = lawn
-		var step := 10.0
-		var nx := maxi(1, int(ceil(s.size.x / step)))
-		var nz := maxi(1, int(ceil(s.size.y / step)))
-		var start := mb.vcount()
+		# (cut along the lines of the height map and the edge of the lawn: with quads of 10 m the pavement hung
+		# up to a metre above the ground, and people waded through it)
+		var xs := _slab_cuts(s.position.x, s.end.x, b.position.x, b.end.x)
+		var zs := _slab_cuts(s.position.y, s.end.y, b.position.y, b.end.y)
 		var start_idx := mb.idx.size()
-		for j in nz:
-			for i in nx:
-				var x0 := s.position.x + s.size.x * i / nx
-				var x1 := s.position.x + s.size.x * (i + 1) / nx
-				var z0 := s.position.y + s.size.y * j / nz
-				var z1 := s.position.y + s.size.y * (j + 1) / nz
+		for j in zs.size() - 1:
+			for i in xs.size() - 1:
+				var x0 := xs[i]
+				var x1 := xs[i + 1]
+				var z0 := zs[j]
+				var z1 := zs[j + 1]
 				var ctr := Vector2((x0 + x1) * 0.5, (z0 + z1) * 0.5)
 				mb.uv2 = Vector2(inner_kind if b.has_point(ctr) else 0, 0)
-				var p: Array[Vector3] = [Vector3(x0, gen.height_at(x0, z0) + curb, z0), Vector3(x1, gen.height_at(x1, z0) + curb, z0),
-					Vector3(x1, gen.height_at(x1, z1) + curb, z1), Vector3(x0, gen.height_at(x0, z1) + curb, z1)]
+				var p: Array[Vector3] = [Vector3(x0, gen.surface_at(x0, z0) + curb, z0), Vector3(x1, gen.surface_at(x1, z0) + curb, z0),
+					Vector3(x1, gen.surface_at(x1, z1) + curb, z1), Vector3(x0, gen.surface_at(x0, z1) + curb, z1)]
 				var n := ((p[1] - p[0]).cross(p[3] - p[0])).normalized()
 				if n.y < 0:
 					n = -n
-				mb.add_quad(p[0], p[1], p[2], p[3], n, Vector2(x0, z0), Vector2(x1, z0), Vector2(x1, z1), Vector2(x0, z1))
+				# (the same diagonal as the ground below has)
+				mb.add_quad(p[1], p[2], p[3], p[0], n, Vector2(x1, z0), Vector2(x1, z1), Vector2(x0, z1), Vector2(x0, z0))
 		var faces := PackedVector3Array()
 		for k in range(start_idx, mb.idx.size()):
 			faces.append(mb.verts[mb.idx[k]])
@@ -695,6 +696,20 @@ func _cell_slab(mb: MeshBuilder, col: StaticCollider, cell: Dictionary) -> void:
 		var bb: Vector3 = c[(i + 1) % 4]
 		mb.add_quad(Vector3(a.x, y - 0.3, a.z), Vector3(bb.x, y - 0.3, bb.z), Vector3(bb.x, top, bb.z), Vector3(a.x, top, a.z), ns[i])
 	col.add_aabb(Vector3(s.position.x, y - 0.6, s.position.y), Vector3(s.end.x, top, s.end.y))
+
+func _slab_cuts(from: float, to: float, in0: float, in1: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array([from])
+	var all := [in0, in1]
+	var g := ceilf(from / WorldGen.HM_STEP) * WorldGen.HM_STEP
+	while g < to:
+		all.append(g)
+		g += WorldGen.HM_STEP
+	all.sort()
+	for v: float in all:
+		if v > out[out.size() - 1] + 0.4 and v < to - 0.4:
+			out.append(v)
+	out.append(to)
+	return out
 
 func _flat_rect(mb: MeshBuilder, r: Rect2, y: float) -> void:
 	if r.size.x <= 0.01 or r.size.y <= 0.01:
@@ -730,7 +745,11 @@ func building_parts(b: Dictionary) -> Array:
 		var w := Rect2(rect.position.x - rect.size.x * 0.45, rect.position.y + rect.size.y * 0.3, rect.size.x * 0.5, rect.size.y * 0.6)
 		var lot: Rect2 = b.get("lot", rect)
 		if lot.encloses(w):
-			parts.append([w, y0, y0 + 3.5])
+			var cell: Dictionary = gen.cells.get(b["cell"], {})
+			if cell.has("slab"):
+				w = w.intersection((cell["slab"] as Rect2).grow(-WorldGen.BACK_PATH))      # not across the path round the block
+			if w.size.x > 3.0 and w.size.y > 3.0:
+				parts.append([w, y0, y0 + 3.5])
 	return parts
 
 func _building(mb: MeshBuilder, deco: MeshBuilder, pools: MeshBuilder, col: StaticCollider, b: Dictionary,

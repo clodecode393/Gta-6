@@ -133,3 +133,35 @@ jobs:
             Game/settingsall.log
             Game/stream.log
             Game/leak.log
+
+  # runs next to the other self-test: the LIFE & CITY systems do not depend on it
+  lifetest-windows:
+    name: Run life-simulator tests on Windows
+    needs: export
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: SanMirado-Windows-x64
+          path: Game
+
+      - name: Bank, phone, cars, businesses, homes, law, seasons, living city, free time, skills; quitting at any moment; odd player behaviour
+        shell: pwsh
+        timeout-minutes: 90
+        run: |
+          cd Game
+          $failed = @()
+          foreach ($m in @("life_money", "life_phone", "life_cars", "life_biz", "life_estate", "life_rooms", "life_law", "life_weather", "life_skills", "life_city", "life_fun", "suspects", "quitload", "geom")) {
+            ./SanMirado.console.exe --headless --fixed-fps 60 -- --autotest=$m 2>&1 | Tee-Object -FilePath "$m.log"
+            if (-not (Select-String -Path "$m.log" -Pattern "==== \d+ passed, 0 failed ====")) { $failed += $m }
+          }
+          if ($failed.Count -gt 0) {
+            Write-Error "Failed: $($failed -join ', ')"
+            exit 1
+          }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lifetest-log
+          path: Game/*.log

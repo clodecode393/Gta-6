@@ -62,6 +62,7 @@ static func mesh(type: String) -> ArrayMesh:
 			mb.add_box(Vector3(-0.2, 1.0, -0.3), Vector3(0.2, 1.3, 0.3))
 		"bus_stop": _bus_stop(mb)
 		"door", "door_glass": _door(mb, type == "door_glass")
+		"door_lite", "door_glass_lite": _door_lite(mb, type == "door_glass_lite")
 		"power_pole":
 			mb.col = Color(0.4, 0.3, 0.2)
 			mb.add_cylinder(Vector3.ZERO, Vector3(0, 9.0, 0), 0.16, 0.12, 6)
@@ -233,6 +234,17 @@ static func _door(mb: MeshBuilder, glass: bool) -> void:
 		mb.add_box(Vector3(w * 0.72, 1.05, -0.12), Vector3(w * 0.88, 1.15, -0.04))
 		mb.col = Color(1.0, 0.85, 0.55, 0.0)
 		mb.add_box(Vector3(w + 0.22, 1.9, -0.16), Vector3(w + 0.36, 2.12, 0.0))
+
+## the same door for weak computers: three boxes instead of a dozen
+static func _door_lite(mb: MeshBuilder, glass: bool) -> void:
+	var w := 1.0 if glass else 0.62
+	mb.col = Color(0.24, 0.25, 0.28) if glass else Color(0.85, 0.83, 0.78)
+	mb.add_box(Vector3(-w - 0.14, 0.0, -0.06), Vector3(w + 0.14, 2.5, 0.02))
+	mb.col = Color(0.22, 0.33, 0.4) if glass else Color(0.36, 0.2, 0.12)
+	mb.add_box(Vector3(-w, 0.05, -0.09), Vector3(w, 2.3, -0.04))
+	if glass:
+		mb.col = Color(0.3, 0.32, 0.36)
+		mb.add_box(Vector3(-w - 0.5, 2.6, -1.1), Vector3(w + 0.5, 2.72, 0.0))
 
 static func _lifeguard(mb: MeshBuilder) -> void:
 	mb.col = Color(0.95, 0.95, 0.92)

@@ -122,7 +122,7 @@ func _land(v: Vehicle, up: Vector3) -> void:
 		names.append("Поворот %d°" % (halves * 180))
 		reward += 30 * halves
 	var start: Vector3 = a["start"]
-	var dist := Vector2(v.global_position.x - start.x, v.global_position.z - start.z).length()
+	var dist := minf(Vector2(v.global_position.x - start.x, v.global_position.z - start.z).length(), 500.0)   # (a teleport in the air is no jump)
 	var height := float(a["top"]) - minf(start.y, v.global_position.y)
 	if names.is_empty():
 		if t < 1.0 and dist < 18.0:

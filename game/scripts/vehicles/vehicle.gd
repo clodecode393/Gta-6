@@ -1020,6 +1020,9 @@ func damage(amount: float, _source := "") -> void:
 		return
 	if driver is Player:      # a good driver (pilot) saves the machine
 		amount *= 1.0 - (0.04 * Progress.skill_level("drive") if kind in ["car", "bike"] else 0.06 * Progress.skill_level("pilot"))
+	if _source == "crash" and driver == null and String(get_meta("mission", "")) == "city" and Time.get_ticks_msec() / 1000.0 - last_hit_by_player > 4.0:
+		# the car of an accident scene that a patrol car or the traffic brushes against does not blow up
+		amount = clampf(amount, 0.0, maxf(0.0, health - max_health * 0.2))
 	health -= amount
 	if health < max_health * 0.35 and smoke == null:
 		smoke = _particles(Color(0.25, 0.25, 0.25, 0.5), 2.0, 0.6)

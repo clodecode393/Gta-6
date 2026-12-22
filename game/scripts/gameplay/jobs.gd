@@ -218,7 +218,7 @@ func _cleanup_task() -> void:
 			var cv := c as Vehicle
 			if cv.has_meta("towed"):
 				_release_tow(cv, cv.global_position)
-			if cv.driver == null and cv.global_position.distance_to(world.player.global_position) > 60.0:
+			if cv.driver == null and cv.global_position.distance_to(world.map_pos()) > 60.0:
 				cv.queue_free()
 			else:
 				world.spawner.track_loose(cv)
@@ -317,6 +317,13 @@ func _spawn_ped(pos: Vector3, look: Dictionary, anim: String, yaw := 0.0) -> Ped
 	p.play(anim)
 	(task["npcs"] as Array).append(p)
 	return p
+
+## is the client still there and well? (hit by a car, shot, or scared away: the task is over)
+func _client_ok(v: Variant, at: Vector3, far := 14.0) -> bool:
+	if not is_instance_valid(v) or not world.peds.peds.has(v):
+		return false
+	var p := v as Ped
+	return p.mission_tag == "job" and p.is_alive() and _flat_dist(p.global_position, at) < far
 
 func _spawn_car(model: String, rr: Array, mode: int, color := Color(-1, 0, 0)) -> Vehicle:
 	var v := world.spawner.spawn(model, rr[0], float(rr[1]), mode, color)
@@ -508,7 +515,7 @@ func _physics_process(delta: float) -> void:
 			end_job("Рабочий транспорт уничтожен")
 			return
 		if pl.vehicle != veh:
-			var far := veh.global_position.distance_to(pl.global_position)
+			var far := veh.global_position.distance_to(world.map_pos())      # (in a shop: from its door)
 			_away_t += delta
 			# on-foot stages (chasing a thief, carrying parcels, first aid) may take the player further away
 			var on_foot := bool(task.get("on_foot", false))
@@ -628,6 +635,9 @@ func _tick_taxi(_dt: float) -> void:
 	match String(task["stage"]):
 		"pickup":
 			var pick: Vector3 = task["pick"]
+			if not _client_ok(task["npc"], pick):
+				_fail("пассажир не дождался вас")
+				return
 			_objective("Заберите пассажира", pick)
 			_set_beacons([[pick, 2.0, 4.0, DEFS["taxi"]["color"]]])
 			if _stop_at("board", pick, 11.0, 1.2, "Пассажир садится…"):
@@ -1146,6 +1156,9 @@ func _tick_paramedic(dt: float) -> void:
 		_fail("пациента не удалось спасти")
 		return
 	var cond := "  ♥ %d%%" % int(task["cond"])
+	if String(task["stage"]) in ["reach", "aid"] and not _client_ok(task["pat"], task["ppos"]):
+		_fail("пострадавший погиб до приезда врачей")
+		return
 	match String(task["stage"]):
 		"reach":
 			var p: Vector3 = task["ppos"]
@@ -1236,6 +1249,9 @@ func _tick_doctor(dt: float) -> void:
 		return
 	var cond := "  ♥ %d%%" % int(task["cond"])
 	var c: Array = task["case"]
+	if String(task["stage"]) in ["reach", "exam"] and not _client_ok(task["pat"], task["ppos"]):
+		_fail("больного больше нет на месте")
+		return
 	match String(task["stage"]):
 		"reach":
 			var p: Vector3 = task["ppos"]

@@ -713,7 +713,7 @@ func _build_viaduct() -> void:
 	var s := 20.0
 	while s < length - 10.0:
 		if _near_station(s, PLAT_HALF + 6.0) < 0:
-			var p := at(s)
+			var p := _off_the_road(s)
 			var d2 := dir_at(s)
 			var basis2 := Basis(Vector3.UP, atan2(d2.x, d2.y))
 			var g := gen.height_at(p.x, p.y)
@@ -731,6 +731,15 @@ func _build_viaduct() -> void:
 		pc2.add_box_t(Transform3D(basis3, Vector3(p3.x, DECK_Y + 0.7, p3.y)), Vector3(DECK_HW * 2.0, 1.6, 1.2))
 		col.add_box(Transform3D(basis3, Vector3(p3.x, DECK_Y + 0.7, p3.y)), Vector3(DECK_HW * 2.0, 1.6, 1.2))
 	_flush(pc2, conc_mat, 3000.0, true)
+
+## the place of a pier: a few metres up or down the line where it would stand in a carriageway
+func _off_the_road(s: float) -> Vector2:
+	for d: float in [0.0, 4.0, -4.0, 8.0, -8.0, 12.0, -12.0, 16.0, -16.0]:
+		var p := at(clampf(s + d, 0.0, length))
+		var r := gen.nearest_road_point(Vector3(p.x, 0, p.y))
+		if int(r[0]) < 0 or bool(gen.edges[r[0]]["bridge"]) or Vector2((r[2] as Vector3).x, (r[2] as Vector3).z).distance_to(p) > float(gen.edges[r[0]]["width"]) * 0.5 + 2.4:
+			return p
+	return at(s)
 
 func _flush(mb: MeshBuilder, mat: Material, vis: float, shadow: bool) -> void:
 	if mb.vcount() == 0:

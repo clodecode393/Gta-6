@@ -23,6 +23,8 @@ func _ready() -> void:
 			await call("_" + g)
 	if mode == "life_shots":
 		await _shots_all()
+	if mode == "life_perf":
+		await _life_perf()
 	print("==== LIFE RESULTS ====")
 	var fails := 0
 	for r in results:
@@ -285,6 +287,7 @@ func _life_phone() -> void:
 
 # ================================================================== cars
 func _life_cars() -> void:
+	await _left_outside()
 	Bank.st()["balance"] = 9000000
 	_check("lot", CarMarket.lot().size() == CarMarket.LOT_SIZE, "%d cars" % CarMarket.lot().size())
 	_check("ads", CarMarket.ads().size() == CarMarket.ADS, "%d ads" % CarMarket.ads().size())
@@ -471,8 +474,72 @@ func _life_biz() -> void:
 	# professions: all the listed ones exist
 	for j in ["taxi", "mechanic", "courier", "bus", "doctor", "police", "builder"]:
 		_check("profession_" + j, Jobs.DEFS.has(j), "")
+	# a client who dies before the player comes is no client any more
+	for j in [["taxi", "npc"], ["paramedic", "pat"], ["doctor", "pat"]]:
+		_tp((w.jobs.start_poi(j[0])["pos"] as Vector3) + Vector3(0, 0.3, 0))
+		await _secs(0.8)
+		_check("job_start_" + j[0], w.jobs.start(j[0]), "")
+		await _enter(w.jobs.veh)
+		for i in 40:
+			await _secs(0.25)
+			if w.jobs.task.has(j[1]):
+				break
+		var f0 := int(w.jobs.shift["failed"])
+		_check("job_client_" + j[0], w.jobs.task.has(j[1]) and w.jobs._client_ok(w.jobs.task[j[1]], (w.jobs.task[j[1]] as Ped).global_position), "")
+		if w.jobs.task.has(j[1]):
+			(w.jobs.task[j[1]] as Ped).die(false)
+			await _secs(0.4)
+		_check("job_client_dead_" + j[0], int(w.jobs.shift["failed"]) == f0 + 1, "")
+		if pl.vehicle:
+			pl.exit_vehicle(true)
+		w.jobs.end_job("", true)
+		await _secs(0.4)
 	b0 = Bank.balance()
 	_check("biz_sell", Estate.sell(id) == "" and not id in Game.owned_properties and Bank.balance() > b0, "")
+
+## a car that is not the player's own waits at the kerb while he is in a shop, and so does his shift
+func _left_outside() -> void:
+	var shop := _poi("food")
+	_tp((shop["pos"] as Vector3) + Vector3(0, 0.3, 0))
+	await _secs(1.0)
+	var at := w.interactions.car_place(shop, "mirado")
+	var car := w.spawner.spawn("mirado", at[0], at[1], Vehicle.Mode.PARKED)
+	await _enter(car)
+	await _secs(0.5)
+	pl.exit_vehicle(true)
+	await _secs(0.5)
+	var parked := w.spawner.spawn("mirado", (at[0] as Vector3) + Vector3(0, 0.3, 0) + (shop["pos"] as Vector3).direction_to(at[0]) * 7.0, at[1], Vehicle.Mode.PARKED)
+	_tp((shop["pos"] as Vector3) + Vector3(0, 0.3, 0))
+	await w.interactions.enter_interior(shop)
+	await _secs(13.0)
+	var inside := w.interactions.inside != null
+	await w.interactions.leave_interior()
+	await _secs(1.0)
+	_check("car_waits_outside", inside and is_instance_valid(car) and is_instance_valid(parked) and car.global_position.distance_to(at[0]) < 6.0, "driven %s, parked %s" % [is_instance_valid(car), is_instance_valid(parked)])
+	for v: Variant in [car, parked]:
+		if is_instance_valid(v):
+			(v as Vehicle).queue_free()
+	# a taxi driver may go in for a coffee
+	_tp((w.jobs.start_poi("taxi")["pos"] as Vector3) + Vector3(0, 0.3, 0))
+	await _secs(0.8)
+	var on := w.jobs.start("taxi")
+	await _secs(1.0)
+	print("    taxi started %s, cab %s, wanted %d, inside %s" % [on, w.jobs.veh, Game.wanted, w.interactions.inside != null])
+	var near := shop
+	for p in w.gen.pois:
+		if String(p["type"]) in ["food", "store", "bar"] and (p["pos"] as Vector3).distance_to(w.jobs.veh.global_position) < (near["pos"] as Vector3).distance_to(w.jobs.veh.global_position):
+			near = p
+	var stop := w.interactions.car_place(near, "taxi")
+	w.jobs.veh.global_transform = Transform3D(Basis(Vector3.UP, float(stop[1])), stop[0])
+	w.jobs.veh.linear_velocity = Vector3.ZERO
+	_tp((near["pos"] as Vector3) + Vector3(0, 0.3, 0))
+	await w.interactions.enter_interior(near)
+	await _secs(3.0)
+	var d := w.jobs.veh.global_position.distance_to(near["pos"]) if is_instance_valid(w.jobs.veh) else -1.0
+	_check("shift_goes_on_inside", w.jobs.job == "taxi" and w.interactions.inside != null, "job '%s', cab %.0f m from the door" % [w.jobs.job, d])
+	await w.interactions.leave_interior()
+	w.jobs.end_job("", true)
+	await _secs(0.5)
 
 # ================================================================== homes
 func _life_estate() -> void:
@@ -670,6 +737,31 @@ func _life_law() -> void:
 	await w.busted()
 	await _secs(1.0)
 	_check("arrest_2_stars", int(Game.stats["arrests"]) == arr + 1 and not Law.jailed() and w.interactions.inside == null, "")
+	# sitting in a standing car does not save anybody: the officer orders the driver out
+	await _secs(1.0)
+	_tp(_downtown_cell())
+	await _secs(1.0)
+	var car := w.spawner.spawn("mirado", pl.global_position + Vector3(3, 0.6, 0), 0.0, Vehicle.Mode.PARKED)
+	await _secs(0.8)
+	pl.enter_vehicle(car)
+	await _secs(0.3)
+	Game.set_wanted(1)
+	w.police._spawn_cop(car.global_position + Vector3(9, 0, 9), null)
+	arr = int(Game.stats["arrests"])
+	var told := false
+	for i in 60:
+		await _secs(0.25)
+		if i % 4 == 0:
+			for q in w.police.cops:
+				print("arrest %.1f s: officer %.1f m from door, order %.1f s, stars %d, state %d, car speed %.1f" % [i * 0.25, q.global_position.distance_to(car.exit_position()), q.bust_t, w.police.stars(), q.state, car.speed])
+		told = told or w.police.cops.any(func(q: Ped) -> bool: return q.bust_t > 0.4)
+		if int(Game.stats["arrests"]) > arr:
+			break
+	_check("arrest_in_car", told and int(Game.stats["arrests"]) == arr + 1 and pl.vehicle == null, "told %s, arrests +%d" % [told, int(Game.stats["arrests"]) - arr])
+	await _secs(6.0)
+	_check("arrest_in_car_free", not w.respawning and Game.wanted == 0 and pl.input_enabled, "")
+	if is_instance_valid(car):
+		car.queue_free()
 	Game.set_wanted(4)
 	await w.busted()
 	await _secs(1.5)
@@ -1378,7 +1470,7 @@ func _life_city() -> void:
 	var only := OS.get_environment("CITY")
 	var city: CityLife = w.life.city
 	city.events.paused = true
-	for g in ["people", "traffic", "events", "help"]:
+	for g in ["people", "pass", "traffic", "events", "help"]:
 		if only == "" or g in only.split(","):
 			await call("_city_" + g)
 
@@ -1506,6 +1598,63 @@ func _edge_like(type: int, min_len := 95.0) -> int:
 				return e
 	return -1
 
+## people who meet the player on the pavement go round him: they neither push him back nor get stuck
+func _city_pass() -> void:
+	w.life.city.events.paused = true
+	_tp(_downtown_cell())
+	await _secs(1.0)
+	var key := Vector2i(floori(pl.global_position.x / WorldGen.GRID), floori(pl.global_position.z / WorldGen.GRID))
+	var t0: float = w.life.city.ring_t(key, Vector2(pl.global_position.x, pl.global_position.z)) + 6.0
+	for kind in ["walk", "goto", "face"]:
+		var at: Vector3 = w.life.city.ring_pos(key, t0)
+		var from: Vector3 = w.life.city.ring_pos(key, t0 + 7.0)
+		for q in w.peds.peds.duplicate():
+			if q.global_position.distance_to(at) < 14.0:
+				w.peds.recycle(q)
+		_tp(at + Vector3(0, 0.05, 0))
+		await _secs(0.5)
+		var p := w.peds.spawn_npc(from, Humanoid.random_look(RandomNumberGenerator.new()), "city" if kind != "walk" else "")
+		w.peds.adopt_sidewalk(p, from)
+		p.dir = -1.0
+		if kind == "walk":               # on the line of the walkers (it runs a little beside the ring)
+			at = p.walk_point(p.t - 7.0)
+			from = p.walk_point(p.t)
+			_tp(at + Vector3(0, 0.05, 0))
+			await _secs(0.3)
+		p.speed = 1.3
+		p.set_meta("no_cross", true)
+		p.set_meta("amb", true)          # (nobody else takes him over during the test)
+		p.route = []
+		p.goes_in = false
+		p.target = w.life.city.ring_pos(key, t0 - 7.0)
+		p.state = Ped.S.WALK if kind == "walk" else Ped.S.GOTO
+		var p0 := pl.global_position
+		var towards: Vector3 = from - at
+		if kind == "face":
+			pl.yaw = atan2(-towards.x, -towards.z)
+			Input.action_press("move_forward")
+		var pushed := 0.0
+		var passed := false
+		var closest := 9.0
+		for i in 90:
+			await _secs(0.1)
+			if kind == "walk" and p.state in [Ped.S.IDLE, Ped.S.CHAT]:
+				p.state = Ped.S.WALK     # (he took it into his head to stand about)
+				p.play("walk")
+			var dd := pl.global_position - p0
+			pushed = maxf(pushed, -dd.dot(towards.normalized()))
+			var rel := p.global_position - pl.global_position
+			closest = minf(closest, Vector2(rel.x, rel.z).length())
+			if rel.dot(towards.normalized()) < -1.0:
+				passed = true
+				break
+		Input.action_release("move_forward")
+		_check("pass_" + kind, passed and pushed < 0.25, "passed %s, player pushed back %.2f m, closest %.2f m" % [passed, pushed, closest])
+		p.remove_meta("amb")
+		p.remove_meta("no_cross")
+		w.peds.recycle(p)
+		await _secs(0.3)
+
 func _city_traffic() -> void:
 	var city: CityLife = w.life.city
 	Game.day = 2
@@ -1631,6 +1780,7 @@ func _city_events() -> void:
 	Game.wanted = 0
 	_tp(_downtown_cell())
 	await _secs(2.0)
+	w.activities._event_t = 99999.0      # (a thief of the random events must not answer the calls to the police)
 	# accident: police, tow truck, cleared
 	Game.life["city"]["log"] = []
 	var x: Dictionary = await _city_event("crash")
@@ -1640,12 +1790,18 @@ func _city_events() -> void:
 		_tp((x["pos"] as Vector3) + (x["spot"]["right"] as Vector3) * 11.0)
 		await _secs(1.0)
 		_check("crash_scene", cars.size() == 2 and (x["peds"] as Array).size() >= 2 and city.near_events().size() == 1 and city.news().size() >= 2, "%s" % [city.near_events()])
+		for q in cars:
+			(q as Vehicle).damage(900.0, "crash")
+		_check("crash_cars_survive_a_bump", (cars[0] as Vehicle).health > 0.0 and (cars[1] as Vehicle).health > 0.0, "%.0f, %.0f" % [(cars[0] as Vehicle).health, (cars[1] as Vehicle).health])
 		var told := city.report_to_police()
 		_check("crash_reported", "выехал" in told, told)
 		var t := 0.0
 		while ev.list.has(x) and t < 260.0:
 			await _secs(1.0)
 			t += 1.0
+		for q in cars:
+			if not x.has("cleared"):
+				print("    crash car: %s" % ("gone" if not is_instance_valid(q) else "health %.0f driver %s mode %d" % [(q as Vehicle).health, (q as Vehicle).driver, (q as Vehicle).mode]))
 		_check("crash_cleared", not ev.list.has(x) and t < 255.0 and x.has("cleared"), "%.0f s, cleared %s, hook %s" % [t, x.get("cleared"), x.get("hook")])
 		await _secs(30.0)
 		_tp(_downtown_cell(WorldGen.D.SOUTHSIDE))
@@ -1923,3 +2079,55 @@ func _near_boxes(key: Vector2i, from: Vector3, to: Vector3) -> Dictionary:
 			if box.intersects_segment(from, to) != null:
 				(out["hit"] as Array).append(box)
 	return out
+
+## what the living city costs: the same place and hour with the new systems switched off and on (run without --fixed-fps)
+func _life_perf() -> void:
+	Game.day = 2
+	for h in [8.0, 13.0, 17.5, 23.0]:
+		Game.time_hours = h
+		_tp(_downtown_cell())
+		await _real(7.0)
+		var off := []
+		var on := []
+		for round in 3:             # in turns, so that a change in the crowd hits both sides
+			w.life.process_mode = Node.PROCESS_MODE_DISABLED
+			off.append(await _frame_cost(2.0))
+			w.life.process_mode = Node.PROCESS_MODE_INHERIT
+			on.append(await _frame_cost(2.0))
+		var a := _avg3(off)
+		var b := _avg3(on)
+		print("PERF %02d:%02d  without life: %.2f ms (scripts %.2f, physics %.2f) | with: %.2f ms (scripts %.2f, physics %.2f, worst 1%% %.1f) | peds %d, cars %d, incidents %d" % [int(h), int(fmod(h, 1.0) * 60.0),
+			a[0] + a[1], a[0], a[1], b[0] + b[1], b[0], b[1], b[2], w.peds.peds.size(), w.traffic.cars.size(), w.life.city.events.list.size()])
+	_check("life_perf_done", true, "")
+
+func _avg3(l: Array) -> Array:
+	var o := [0.0, 0.0, 0.0]
+	for x in l:
+		for i in 3:
+			o[i] += float(x[i]) / l.size()
+	return o
+
+func _real(sec: float) -> void:
+	var t := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t < sec * 1000.0:
+		await get_tree().process_frame
+
+## average script and physics time of a frame, ms, and the mean of the worst 1 % of the frames
+func _frame_cost(sec: float) -> Array:
+	var t := Time.get_ticks_msec()
+	var pr := 0.0
+	var ph := 0.0
+	var all: Array[float] = []
+	while Time.get_ticks_msec() - t < sec * 1000.0:
+		await get_tree().process_frame
+		var x := Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+		var y := Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+		pr += x
+		ph += y
+		all.append(x + y)
+	all.sort()
+	var k := maxi(1, all.size() / 100)
+	var worst := 0.0
+	for i in k:
+		worst += all[all.size() - 1 - i] / k
+	return [pr / all.size(), ph / all.size(), worst]

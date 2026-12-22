@@ -35,6 +35,9 @@ var crime_reported := false
 var mission_tag := ""
 var face_dir := Vector3.FORWARD
 var route: Array = []            # S.GOTO: what comes after `target`: [pos, crossing node or -1, street axis]
+var door := Vector3.INF        # the doorway he has just come out of
+var _off := Vector3.ZERO         # a step aside from his line, to let the player pass
+var _held := 0.0                 # how long the player has been standing in his way
 var goes_in := false             # at the end of the way he goes through a door (and is gone)
 var _light := []                 # waiting for the green man before the next stretch
 
@@ -71,6 +74,9 @@ func setup(l: Dictionary) -> void:
 	flee_from_player = false
 	route = []
 	goes_in = false
+	door = Vector3.INF
+	_off = Vector3.ZERO
+	_held = 0.0
 	_light = []
 	set_umbrella(false)
 	collision_layer = Layers.PED
@@ -132,7 +138,7 @@ func crossing() -> bool:
 func ground_y(x: float, z: float) -> float:
 	if not cell.is_empty() and not bool(cell.get("sloped", false)):
 		return float(cell["y"]) + y_off
-	return gen.height_at(x, z) + y_off
+	return gen.surface_at(x, z) + y_off
 
 func perimeter() -> float:
 	return 2.0 * (rect.size.x + rect.size.y)
@@ -185,7 +191,7 @@ func move_to(p: Vector3, spd: float, dt: float) -> bool:
 			return false
 		np.y = fy
 	else:
-		np.y = gen.height_at(np.x, np.z) + y_off if cell.is_empty() or bool(cell.get("sloped", true)) else ground_y(np.x, np.z)
+		np.y = gen.surface_at(np.x, np.z) + y_off if cell.is_empty() or bool(cell.get("sloped", true)) else ground_y(np.x, np.z)
 	_face(d, clampf(dt * 10.0, 0.1, 1.0))
 	global_position = np
 	return false
@@ -362,13 +368,69 @@ func on_horn(pos: Vector3) -> void:
 		if randf() < 0.4:
 			bark("driver")
 
+## The player is in the way: step aside for him, and stop rather than push him. True = no step forward now.
+## `rail`: people on their round of the block keep the step in _off and come back to the line afterwards.
+func _make_way(heading: Vector3, dt: float, player: Player, rail := false) -> bool:
+	var rel := (player.global_position - global_position) if player != null else Vector3.INF
+	if player == null or player.vehicle != null or absf(rel.y) > 1.3 or rel.x * rel.x + rel.z * rel.z > 4.0:
+		if _off != Vector3.ZERO:
+			_off = _off.move_toward(Vector3.ZERO, 0.8 * dt)
+		_held = 0.0
+		return false
+	heading.y = 0.0
+	if heading.length_squared() < 0.0004:
+		return false
+	heading = heading.normalized()
+	var side := Vector3(-heading.z, 0.0, heading.x)
+	var ahead := rel.x * heading.x + rel.z * heading.z
+	var lat := rel.x * side.x + rel.z * side.z
+	if ahead < -0.1 or absf(lat) > 0.8:
+		_held = maxf(0.0, _held - dt)
+		return false
+	var away := side * (-1.0 if lat > 0.0 else 1.0)
+	if not _free_side(away):
+		away = -away
+	if _free_side(away):
+		var st := away * 1.5 * dt
+		if rail:
+			if (_off + st).length() < 1.1:
+				_off += st
+		else:
+			global_position += st
+	if ahead < 0.8 and absf(lat) < 0.64:
+		_held += dt
+		return _held < 1.2          # nowhere to step: after a while they squeeze past each other
+	return false
+
+func _free_side(d: Vector3) -> bool:
+	if not is_inside_tree():
+		return false
+	if _wall_q == null:
+		_wall_q = PhysicsRayQueryParameters3D.new()
+		_wall_q.collision_mask = Layers.WORLD | Layers.PROP
+	_wall_q.from = global_position + Vector3(0, 0.95 - y_off, 0)
+	_wall_q.to = _wall_q.from + d * 0.6
+	return get_world_3d().direct_space_state.intersect_ray(_wall_q).is_empty()
+
 ## per-tick behaviour (dt already accumulated for far peds)
 func tick(dt: float, player: Player) -> void:
 	timer -= dt
+	# in a doorway or on the metro steps people squeeze past: nobody bars the player's way in or out
+	var doorway := false
+	if state == S.VANISH or state == S.GOTO:
+		var at := target if state == S.VANISH or (goes_in and route.is_empty()) else door
+		doorway = global_position.distance_squared_to(at) < 5.0
+	if doorway or _held > 1.2:
+		if state != S.DEAD:
+			collision_layer = 0
+	elif collision_layer == 0 and state != S.DEAD:
+		collision_layer = Layers.PED
 	match state:
 		S.WALK:
-			t += dir * speed * dt
-			var p := walk_point(t)
+			var wp := walk_point(t)
+			if not _make_way(walk_point(t + dir * 0.6) - wp, dt, player, true):
+				t += dir * speed * dt
+			var p := walk_point(t) + _off
 			_face(p - global_position, clampf(dt * 10.0, 0.1, 1.0))
 			global_position = p
 			var k := near_corner()
@@ -387,6 +449,8 @@ func tick(dt: float, player: Player) -> void:
 				state = S.CROSS
 				play("walk", speed / 1.3)
 		S.CROSS:
+			if _make_way((cross_to["pos"] as Vector3) - global_position, dt, player):
+				return
 			if move_to(cross_to["pos"], speed * 1.15, dt):
 				cell = cross_to["cell"]
 				rect = (cell["slab"] as Rect2).grow(-1.8)
@@ -509,6 +573,8 @@ func tick(dt: float, player: Player) -> void:
 				play("run", speed / 3.6)
 			else:
 				play("walk", speed / 1.3)
+			if _make_way(target - global_position, dt, player):
+				return
 			if move_to(target, speed, dt):
 				if not route.is_empty():
 					var nx: Array = route.pop_front()
@@ -532,6 +598,8 @@ func tick(dt: float, player: Player) -> void:
 			if absf(t) > 600.0:
 				dir = -dir
 		S.VANISH:
+			if _make_way(target - global_position, dt, player):
+				return
 			if move_to(target, speed, dt):
 				if mgr and mgr.has_method("recycle"):
 					mgr.recycle(self)
@@ -569,13 +637,14 @@ func _try_cross(k: int) -> void:
 		var cp: Vector2 = cs[int(o[1])]
 		var gk: Vector2i = key + (o[4] as Vector2i)
 		var node: int = gen.node_grid.get(gk, -1)
-		var y := float(ncell["y"]) + y_off if not bool(ncell["sloped"]) else gen.height_at(cp.x, cp.y) + y_off
+		var y := float(ncell["y"]) + y_off if not bool(ncell["sloped"]) else gen.surface_at(cp.x, cp.y) + y_off
 		cross_to = {"cell": ncell, "corner": o[1], "pos": Vector3(cp.x, y, cp.y), "node": node, "axis": o[3]}
 		state = S.WAIT_CROSS
 		timer = randf_range(1.0, 3.0)
 		return
 
 func _return_to_sidewalk() -> void:
+	_off = Vector3.ZERO
 	if cell.is_empty():
 		state = S.IDLE
 		timer = 20.0

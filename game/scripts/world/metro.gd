@@ -214,7 +214,7 @@ func _process(delta: float) -> void:
 				best.play("walk", best.speed / 1.3)
 				world.set_meta("metro_in", int(world.get_meta("metro_in", 0)) + 1)
 		# someone comes up and walks off along the street
-		if randf() < 0.35 and world.peds.peds.size() < world.peds.max_peds() + 8:
+		if randf() < 0.35 and world.peds.peds.size() < world.peds.max_peds() + 8 and door.distance_to(pp) > 2.0:
 			var d: Vector2 = e["dir"]
 			var np := world.peds.spawn_npc(door, Humanoid.random_look(RandomNumberGenerator.new(), randf()), "")
 			if np:
@@ -223,6 +223,7 @@ func _process(delta: float) -> void:
 					np.target = np.walk_point(np.t)
 				else:
 					np.target = door + Vector3(d.x, 0, d.y) * randf_range(12.0, 25.0)
+				np.door = door
 				np.state = Ped.S.GOTO
 				np.play("walk", np.speed / 1.3)
 				world.set_meta("metro_out", int(world.get_meta("metro_out", 0)) + 1)

@@ -323,6 +323,11 @@ func _edge_props(e: int, lists: Dictionary, lamps: Array, slots: Array, rng: Ran
 		# so they walked through it), its open side to the road; a narrow suburban pavement has no room for one
 		if not d in [WorldGen.D.SUBURBS, WorldGen.D.HILLS, WorldGen.D.PORT]:
 			var bs := a + dir * len * 0.5 + right * (w * 0.5 + 3.15) * sd4
+			for sh: float in [0.0, 8.0, -8.0, 13.0, -13.0]:      # not in front of a door or over a cash machine
+				var q := a + dir * (len * 0.5 + sh) + right * (w * 0.5 + 3.15) * sd4
+				if not gen.pois.any(func(o: Dictionary) -> bool: return Vector2(o["pos"].x - q.x, o["pos"].z - q.z).length() < 4.0):
+					bs = q
+					break
 			if lists.has("bench"):
 				lists["bench"] = (lists["bench"] as Array).filter(func(x: Transform3D) -> bool:
 					return Vector2(x.origin.x - bs.x, x.origin.z - bs.z).length() > 3.3)
@@ -483,7 +488,7 @@ func _load(key: Vector2i) -> void:
 		var arr: Array = lists[type]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = PropLib.mesh(type)
+		mm.mesh = PropLib.mesh(type + "_lite" if type in DOOR_PROPS and int(Settings.g("effects_quality")) == 0 else type)
 		mm.instance_count = arr.size()
 		for i in arr.size():
 			var xf: Transform3D = arr[i]

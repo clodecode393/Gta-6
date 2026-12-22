@@ -279,7 +279,7 @@ func ring_pos(cell: Vector2i, t: float) -> Vector3:
 	if not gen.metro.is_empty():
 		p = gen.metro_detour(p)
 	var c: Dictionary = gen.cells[cell]
-	return Vector3(p.x, float(c["y"]) + 0.15 if not bool(c["sloped"]) else gen.height_at(p.x, p.y) + 0.15, p.y)
+	return Vector3(p.x, float(c["y"]) + 0.15 if not bool(c["sloped"]) else gen.surface_at(p.x, p.y) + 0.15, p.y)
 
 ## the place on the pavement ring nearest to a point
 func ring_t(cell: Vector2i, p: Vector2) -> float:
@@ -676,6 +676,7 @@ func _door_flow() -> void:
 		q.state = Ped.S.GOTO
 		q.target = ring_pos(key, q.t)
 		q.set_meta("from_door", true)
+		q.door = at
 		if world.peds.raining:
 			q.set_umbrella(_rng.randf() < 0.7)
 	# and somebody who walks past his own door goes in
