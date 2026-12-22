@@ -73,7 +73,11 @@ func _shots() -> void:
 	cam.far = 3000.0
 	w.add_child(cam)
 	var n := 0
-	for t in OS.get_environment("SHOTS_AT").split(";"):
+	var list := OS.get_environment("SHOTS_AT")
+	if list.begins_with("auto"):
+		list = _street_views(int(list.trim_prefix("auto")))
+		print("VIEWS " + list)
+	for t in list.split(";"):
 		var v := t.split(",")
 		var at := Vector3(float(v[0]), 0, float(v[2]))
 		at.y = g.height_at(at.x, at.z) + float(v[1])
@@ -87,6 +91,31 @@ func _shots() -> void:
 		n += 1
 		get_viewport().get_texture().get_image().save_jpg(OS.get_environment("AUTOTEST_SHOTS") + "geom_%d.jpg" % n)
 	get_tree().quit()
+
+## SHOTS_AT=auto3: three streets of every district, seen from the middle of the road
+func _street_views(per: int) -> String:
+	var by := {}
+	for e in g.edges.size():
+		var ed: Dictionary = g.edges[e]
+		if ed["tunnel"] or float(ed["len"]) < 60.0 or not g.live_edge(e):
+			continue
+		var a: Vector3 = g.nodes[ed["a"]]
+		var b: Vector3 = g.nodes[ed["b"]]
+		var m := a.lerp(b, 0.5)
+		var d := WorldGen.district_at(m.x, m.z)
+		if not by.has(d):
+			by[d] = []
+		(by[d] as Array).append([a, b])
+	var out := []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = maxi(1, int(OS.get_environment("SEED")))
+	for d in by:
+		for k in per:
+			var q: Array = by[d][rng.randi() % (by[d] as Array).size()]
+			var at := (q[0] as Vector3).lerp(q[1], 0.12)
+			var to := (q[0] as Vector3).lerp(q[1], 0.6)
+			out.append("%.0f,%.1f,%.0f,%.0f,%.0f" % [at.x, at.y - g.height_at(at.x, at.z) + 5.0, at.z, to.x, to.z])
+	return ";".join(out)
 
 ## what is there: PROBE="x,z;x,z"
 func _probe() -> void:
