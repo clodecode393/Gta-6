@@ -2,7 +2,7 @@ extends "res://scripts/core/life_test.gd"
 ## Tests of the big updates (own cars, dealerships, factory, parking, racing, islands, air travel, own companies),
 ## by groups that can run side by side: --autotest=emp_design | emp_drive | … | emp_all; emp_shots takes pictures
 
-const EMP := ["emp_design", "emp_drive", "emp_studio", "emp_lang", "emp_land", "emp_dealer", "emp_shop", "emp_factory", "emp_park"]
+const EMP := ["emp_design", "emp_drive", "emp_studio", "emp_lang", "emp_land", "emp_dealer", "emp_shop", "emp_factory", "emp_park", "emp_saves"]
 const RUNWAY := Vector3(-2850, WorldGen.CITY_Y + 0.7, 2160)
 
 func _ready() -> void:
@@ -1054,6 +1054,94 @@ func _emp_park() -> void:
 	await _secs(0.4)
 	var e := Land.sell(id)
 	_check("pk_sold", e == "" and Game.owned_vehicles.size() == n0 and String(Game.get_owned_vehicle(int(mine["id"])).get("garage", "")) == "", e)
+
+# ------------------------------------------------------------------ saves between versions of the game
+func _emp_saves() -> void:
+	var root := OS.get_user_data_dir().path_join("versions_test").simplify_path() + "/"
+	_wipe(root)
+	var put := func(dir: String, slot: int, money: int, game: String) -> void:
+		DirAccess.make_dir_recursive_absolute(dir + "saves")
+		var d := Game.to_dict()
+		d["money"] = money
+		d["game"] = game
+		if game == "":
+			d.erase("game")
+		var f := FileAccess.open(dir + "saves/save_%d.json" % slot, FileAccess.WRITE)
+		f.store_string(JSON.stringify(d))
+		f.close()
+	var home0 := SaveTransfer.home
+	SaveTransfer.home = root + "appdata/"
+	var old := root + "Downloads/SanMirado_Windows_x64/Game/"
+	var new_ := root + "Downloads/SanMirado_Windows_x64 (1)/Game/"
+	DirAccess.make_dir_recursive_absolute(new_ + "saves")
+	DirAccess.make_dir_recursive_absolute(new_ + "config")
+	_check("sv_nothing", not SaveTransfer.first_start(new_) and SaveTransfer.find(new_).is_empty())
+	put.call(old, 0, 111, "")
+	put.call(old, 2, 222, "")
+	DirAccess.make_dir_recursive_absolute(old + "config")
+	DirAccess.make_dir_recursive_absolute(old + "lang")
+	for q in [["config/settings.cfg", "[settings]\nlanguage=\"pl\"\n"], ["lang/my.csv", "a,b"]]:
+		var f2 := FileAccess.open(old + String(q[0]), FileAccess.WRITE)
+		f2.store_string(String(q[1]))
+		f2.close()
+	_check("sv_first_start", SaveTransfer.first_start(new_) and SaveTransfer.saves_in(new_ + "saves").size() == 2 and int(SaveTransfer.read(new_ + "saves/save_2.json")["money"]) == 222, str(SaveTransfer.taken))
+	_check("sv_settings_too", FileAccess.get_file_as_string(new_ + "config/settings.cfg").contains("pl") and FileAccess.file_exists(new_ + "lang/my.csv"))
+	_check("sv_source_untouched", SaveTransfer.saves_in(old + "saves").size() == 2)
+	_check("sv_once", not SaveTransfer.first_start(new_))
+	# the mirror: the old folder is deleted, the player's own copy is still there
+	put.call(new_, 3, 333, "3.0")
+	SaveTransfer.mirror(3, new_ + "saves", new_, "3.0")
+	_wipe(old)
+	_wipe(new_)
+	var far := root + "Games/SM3/"
+	DirAccess.make_dir_recursive_absolute(far + "saves")
+	_check("sv_mirror", SaveTransfer.first_start(far) and int(SaveTransfer.read(far + "saves/save_3.json")["money"]) == 333 and bool(SaveTransfer.taken["mirror"]), str(SaveTransfer.taken))
+	# a slot that is taken is kept in backup
+	put.call(old, 3, 444, "2.5")
+	_check("sv_take_over", SaveTransfer.take(old + "saves/save_3.json", far + "saves", 3) and int(SaveTransfer.read(far + "saves/save_3.json")["money"]) == 444 and DirAccess.get_files_at(far + "saves/backup").size() == 1)
+	var r := SaveTransfer.take_all({"saves": SaveTransfer.saves_in(old + "saves")}, far + "saves")
+	_check("sv_same_twice", int(r[0]) == 0 and int(r[1]) == 0)
+	# broken files are not taken for saves
+	var f3 := FileAccess.open(old + "saves/save_4.json", FileAccess.WRITE)
+	f3.store_string("{ \"money\": 5, ")
+	f3.close()
+	_check("sv_broken", not SaveTransfer.take(old + "saves/save_4.json", far + "saves", 4) and not SaveTransfer.saves_in(old + "saves").has(4) and not FileAccess.file_exists(far + "saves/save_4.json"))
+	for k in 16:
+		SaveTransfer.backup(far + "saves", 3)
+	_check("sv_backup_limit", DirAccess.get_files_at(far + "saves/backup").size() == SaveTransfer.KEEP)
+	var out := SaveTransfer.export_to(root + "Documents", far)
+	_check("sv_export", out != "" and SaveTransfer.saves_in(out + "saves").size() == 1, out)
+	# (such a folder beside a game is found)
+	var list := SaveTransfer.find(root + "Documents/x/Game/", PackedStringArray([root + "Documents"]))
+	_check("sv_export_found", list.any(func(s: Dictionary) -> bool: return String(s["base"]) == out), str(list.size()))
+	_wipe(root)
+	SaveTransfer.home = home0
+	# an older save without the empire part loads and gets everything
+	var d2 := Game.to_dict()
+	(d2["life"] as Dictionary).erase("empire")
+	d2.erase("game")
+	var f4 := FileAccess.open(Game.save_path(5), FileAccess.WRITE)
+	f4.store_string(JSON.stringify(d2))
+	f4.close()
+	_check("sv_old_loads", Game.load_game(5) and (Game.life["empire"] as Dictionary).has("land") and Land.all_owned().is_empty())
+	_brand()
+	Game.money = 100000000
+	_check("sv_old_goes_on", Land.buy("mid") == "" and Dealers.st("mid").has("slots"))
+	# the window
+	var tp := TransferPanel.open(w.hud.root)
+	await _secs(0.3)
+	_check("sv_window", tp.is_inside_tree())
+	tp.close()
+
+## empties a folder this test has made
+func _wipe(dir: String) -> void:
+	if not dir.contains("versions_test") or not DirAccess.dir_exists_absolute(dir):
+		return
+	for f in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(dir.path_join(f))
+	for d in DirAccess.get_directories_at(dir):
+		_wipe(dir.path_join(d))
+	DirAccess.remove_absolute(dir)
 
 ## a view of a plot from its own frame
 func _pcam(id: String, from: Vector3, to: Vector3, fov := 50.0) -> void:

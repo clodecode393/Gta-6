@@ -318,6 +318,7 @@ func to_dict() -> Dictionary:
 		"spawn_point": spawn_point, "fuel": fuel,
 		"life": life,
 		"saved_at": Time.get_datetime_string_from_system(false, true),
+		"game": Settings.game_version(),
 	}
 
 func save_game(slot: int) -> bool:
@@ -331,6 +332,8 @@ func save_game(slot: int) -> bool:
 	if not ok or DirAccess.rename_absolute(tmp, save_path(slot)) != OK:
 		notify.emit("Ошибка сохранения!", 3.0)
 		return false
+	if Settings.base_dir != "user://" and not Settings.testing():
+		SaveTransfer.mirror(slot, Settings.saves_dir, Settings.base_dir, Settings.game_version())
 	notify.emit("Игра сохранена (слот %d)" % slot, 3.0)
 	return true
 

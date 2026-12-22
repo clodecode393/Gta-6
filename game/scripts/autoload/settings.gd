@@ -207,6 +207,15 @@ func _setup_paths() -> void:
 	music_dir = base_dir + "assets/music"
 	for d in [saves_dir, config_dir, music_dir]:
 		DirAccess.make_dir_recursive_absolute(d)
+	if base_dir != "user://" and not testing():
+		SaveTransfer.first_start(base_dir, SaveTransfer.usual_places())
+		SaveTransfer.remember(base_dir, game_version())
+
+func testing() -> bool:
+	return Array(OS.get_cmdline_user_args()).any(func(a: String) -> bool: return a.begins_with("--autotest"))
+
+func game_version() -> String:
+	return String(ProjectSettings.get_setting("application/config/version", "")).trim_suffix(".0")
 
 func config_path() -> String:
 	return config_dir + "/settings.cfg"

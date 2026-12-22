@@ -43,6 +43,11 @@ func _ready() -> void:
 			OS.set_restart_on_exit(true, OS.get_cmdline_args())
 			get_tree().quit()
 			return
+	elif not SaveTransfer.taken.is_empty() and autotest == "" and Settings.renderer_restart_needed():
+		# the settings of the older version came along with another renderer: the same once
+		OS.set_restart_on_exit(true, OS.get_cmdline_args())
+		get_tree().quit()
+		return
 	if autotest != "":
 		var script := "res://scripts/core/autotest.gd"
 		if autotest.begins_with("qa_"):
@@ -134,7 +139,7 @@ void fragment() {
 	var btns := [["Новая игра", _new_game]]
 	if has_save:
 		btns.insert(0, ["Продолжить", func() -> void: _continue(Game.latest_slot())])
-		btns.append(["Загрузить", _load_menu])
+	btns.append(["Загрузить", _load_menu])
 	btns.append(["Обновления", _updates])
 	btns.append(["Настройки", _open_settings])
 	btns.append(["Управление", _controls])
@@ -150,6 +155,12 @@ void fragment() {
 	info.offset_top = -36
 	info.offset_left = 20
 	menu.add_child(info)
+	if not SaveTransfer.taken.is_empty():
+		var tk := UIStyle.label("Сохранения прошлой версии перенесены сюда: %d. Настройки тоже." % int(SaveTransfer.taken["n"]), 18, UIStyle.ACCENT2)
+		tk.anchor_top = 1.0
+		tk.offset_top = -66
+		tk.offset_left = 20
+		menu.add_child(tk)
 	var lang := UIStyle.button("Язык / Language: %s" % Lang.name_of(), func() -> void: LanguagePanel.open(menu), 20)
 	lang.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 24)
 	lang.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -255,6 +266,12 @@ func _load_menu() -> void:
 		var s := slot
 		var txt := "%s  —  %s  —  $%d  —  %s" % ["Автосохранение" if slot == 0 else "Слот %d" % slot, String(d.get("saved_at", "")).replace("T", " "), int(d.get("money", 0)), Game.save_progress_text(d)]
 		v.add_child(UIStyle.button(txt, func() -> void: _continue(s), 20))
+	v.add_child(UIStyle.button("Перенос сохранений из другой версии", func() -> void:
+		p.queue_free()
+		# (with new saves the menu gets the button «Продолжить»)
+		TransferPanel.open(menu).closed.connect(func() -> void:
+			_clear_menu()
+			show_menu()), 20))
 	v.add_child(UIStyle.button("Закрыть", p.queue_free))
 
 func _new_game() -> void:
