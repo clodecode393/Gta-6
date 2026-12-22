@@ -48,7 +48,10 @@ func setup(g: WorldGen, s: Streamer, lm: Landmarks) -> void:
 	for hv in gen.hub.get("vehicles", []):
 		special_points.append(hv)
 
+var _clock := 0.0       # seconds of play (the pause menu and a slow or fast computer do not count)
+
 func _physics_process(delta: float) -> void:
+	_clock += delta
 	_t -= delta
 	if _t > 0.0:
 		return
@@ -276,7 +279,7 @@ func _adopt_orphans(c: Vector3) -> void:
 const WRECK_GONE_S := 15.0
 const SMASHED_GONE_S := 60.0
 func _sweep_wrecks(pl: Player) -> void:
-	var now := Time.get_ticks_msec() / 1000.0
+	var now := _clock
 	var cam := get_viewport().get_camera_3d()
 	for n in get_tree().get_nodes_in_group("vehicles"):
 		var v := n as Vehicle
