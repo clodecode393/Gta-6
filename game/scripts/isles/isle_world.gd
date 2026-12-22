@@ -295,7 +295,10 @@ func _paint(s: Dictionary, x: float, z: float, y: float) -> Color:
 	if s.has("air") and Isles.air_rect(s).grow(20.0).has_point(Vector2(x, z)):
 		return Color(0.8, 0, 0, 0.3)
 	match String(s["kind"]):
-		"tropic", "private": return _sandy(Color(1, 0, 0, 0.1), 3.4 - y, 95.0 - d)
+		"private":
+			var rd := PrivateIsles.road_dist(String(s["id"]), x, z)
+			return _sandy(Color(1, 0, 0, 0.1), 3.4 - y, 95.0 - d) if rd > 9.0 else Color(0.35, 0.5, 0, 0.5)
+		"tropic": return _sandy(Color(1, 0, 0, 0.1), 3.4 - y, 95.0 - d)
 		"resort": return _sandy(c, 3.6 - y, 130.0 - d)
 		"city": return _sandy(c, 3.0 - y, 70.0 - d)
 		"wild":

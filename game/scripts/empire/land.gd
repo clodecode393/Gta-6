@@ -43,6 +43,8 @@ static func row(id: String) -> Array:
 	for p in PLOTS:
 		if String(p[0]) == id:
 			return p
+	if PrivateIsles.is_site(id) and not PrivateIsles.row(id).is_empty():
+		return [id, PrivateIsles.site_name(id), null, PrivateIsles.row(id)[2], 0, []]      # (a site on a private island)
 	return []
 
 static func ids() -> Array:
@@ -60,6 +62,9 @@ static func frame(id: String) -> Transform3D:
 	var p := place(id)
 	return Transform3D(Basis(Vector3.UP, float(p["yaw"])), p["pos"]) if not p.is_empty() else Transform3D()
 
+static func kind_name(k: String) -> String:
+	return String(Firm.KINDS[k]["name"]) if Firm.is_kind(k) else String(KINDS.get(k, "Участок земли"))
+
 static func wealth(id: String) -> float:
 	return float((PLACE.get(id, [1.0, 1.0]) as Array)[0])
 
@@ -70,7 +75,7 @@ static func owned(id: String) -> bool:
 	return st().has(id)
 
 static func all_owned() -> Array:
-	return ids().filter(func(i: String) -> bool: return owned(i))
+	return ids().filter(func(i: String) -> bool: return owned(i)) + st().keys().filter(func(i: String) -> bool: return PrivateIsles.is_site(i))
 
 ## what the player has built (or bought) there; {} when the land is not his
 static func site(id: String) -> Dictionary:
@@ -109,6 +114,8 @@ static func buy(id: String) -> String:
 		return "Такого участка нет."
 	if owned(id):
 		return "Этот участок уже ваш."
+	if PrivateIsles.is_site(id):
+		return PrivateIsles.buy(PrivateIsles.isle_of(id))
 	var o := offer(id)
 	if not Game.spend(price(id), "Покупка: " + plot_name(id)):
 		return "Не хватает денег: нужно $%s." % Life.fmt(price(id))
@@ -150,6 +157,9 @@ static func value(id: String) -> int:
 		"dealer": v += Dealers.building_cost(s) * 0.75 + Dealers.goods_value(s)
 		"factory": v += Factory.building_cost(s) * 0.75 + Factory.goods_value(s)
 		"parking": v += Parking.building_cost(s) * 0.75
+		_:
+			if Firm.is_kind(kind_of(id)):
+				v += Firm.cost(s) * 0.75
 	return int(v)
 
 static func total_value() -> int:
@@ -161,6 +171,8 @@ static func total_value() -> int:
 static func sell(id: String) -> String:
 	if not owned(id):
 		return "Это не ваш участок."
+	if PrivateIsles.is_site(id):
+		return "Участки острова продаются только вместе с островом."
 	var e := can_leave(id)
 	if e != "":
 		return e
@@ -182,6 +194,8 @@ static func demolish(id: String) -> String:
 	Dealers.clear_out(id)
 	Parking.clear_out(id)
 	var s := site(id)
+	if Firm.is_kind(kind_of(id)):
+		Bank.credit(int(Firm.cost(s) * 0.4), "Снос, материалы: " + String(s["name"]))
 	st()[id] = {"kind": "", "land_paid": int(s.get("land_paid", 0)), "since": int(s.get("since", Game.day))}
 	changed(id)
 	return ""
@@ -208,4 +222,4 @@ static func changed(id: String) -> void:
 		w.empire.refresh(id)
 
 static func income_estimate() -> int:
-	return Dealers.total_estimate() + Factory.total_estimate() + Parking.total_estimate()
+	return Dealers.total_estimate() + Factory.total_estimate() + Parking.total_estimate() + Firm.total_estimate()

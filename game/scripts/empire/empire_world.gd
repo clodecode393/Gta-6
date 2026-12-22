@@ -11,6 +11,7 @@ var gen: WorldGen
 var sites := {}            # plot id -> {root, col, ccol, kind, sig, info, kit, cars, tags, staff, guests, seen}
 var shoppers: Shoppers
 var garage: ParkWorld
+var guests: FirmGuests
 var _dirty := {}
 var _t := 0.0
 var _slow := 0.0
@@ -19,6 +20,7 @@ func setup(w: GameWorld) -> void:
 	world = w
 	gen = w.gen
 	shoppers = Shoppers.new(self)
+	guests = FirmGuests.new(self)
 	garage = ParkWorld.new()
 	garage.name = "Garage"
 	add_child(garage)
@@ -26,7 +28,7 @@ func setup(w: GameWorld) -> void:
 	Parking.fix_places()
 	for id in gen.plots:
 		var p: Dictionary = gen.plots[id]
-		var at := Land.frame(id) * Vector3(0, 0, float(p["d"]) * 0.5 - 1.5)
+		var at := Land.frame(id) * Vector3(0, 2.2 if String(p.get("size", "")) == "pier" else 0.0, float(p["d"]) * 0.5 - 1.5)
 		w.life.add_point("land_" + id, at, 4.0, _land_text.bind(id), land_menu.bind(id))
 
 func _exit_tree() -> void:
@@ -59,6 +61,14 @@ func player_inside(id: String) -> bool:
 			return true
 	return false
 
+## metres to the nearest side of a plot that is long, to the middle of any other
+func dist(id: String) -> float:
+	var p: Dictionary = gen.plots[id]
+	if float(p["w"]) < 300.0:
+		return _dist(id)
+	var q := Land.frame(id).affine_inverse() * world.player.global_position
+	return Vector2(maxf(absf(q.x) - 60.0, 0.0), q.z).length()
+
 func _dist(id: String) -> float:
 	var p: Vector3 = gen.plots[id]["pos"]
 	var q := world.player.global_position
@@ -70,6 +80,7 @@ func _process(delta: float) -> void:
 	for id in sites:
 		_animate(sites[id], id, delta)
 	shoppers.tick(delta)
+	guests.tick(delta)
 	_t -= delta
 	if _t > 0.0:
 		return
@@ -103,6 +114,8 @@ func _sig(id: String, b: Dictionary) -> String:
 	var k := {"o": Land.owned(id), "k": b.get("kind", ""), "n": b.get("name", ""), "s": b.get("size", ""), "a": b.get("arch", ""), "r": b.get("rooms", []), "l": b.get("look", {}), "g": b.get("gate", "")}
 	if b.get("kind", "") == "factory":
 		k["t"] = (b["lines"] as Array).map(func(l: Dictionary) -> int: return int(l["tech"]))
+	elif Firm.is_kind(String(b.get("kind", ""))):
+		k["t"] = [b["parts"], b["slots"], b["show"]]
 	return JSON.stringify(k)
 
 func _build(id: String) -> void:
@@ -122,13 +135,24 @@ func _build(id: String) -> void:
 		"dealer": info = DealerBuild.build(kit, b, p, own, id)
 		"factory": info = FactoryBuild.build(kit, b, p, own, id)
 		"parking": info = ParkBuild.pavilion(kit, b, p, own, id)
-		_: empty(kit, p, own, id)
-	if not own:
+		_:
+			if b.has("parts"):
+				info = FirmBuild.build(kit, b, p, own, id)
+			elif PrivateIsles.is_site(id):
+				vacant(kit, p, own, id)
+			else:
+				empty(kit, p, own, id)
+	if not own and not PrivateIsles.is_site(id):
 		sale_board(kit, p, id)
 	add_child(kit.finish())
 	for q in kit.points:
 		world.life.add_point("emp_%s_%s" % [id, q["id"]], q["pos"], float(q["r"]), q["text"], q["act"], q["on"])
 	sites[id] = {"root": kit.root, "col": col, "ccol": null, "kind": String(b.get("kind", "")), "sig": sig, "info": info, "kit": kit, "cars": {}, "want": [], "tags": {}, "staff": [], "guests": [], "lamps": false, "seen": -99.0}
+	for e: Dictionary in kit.moving:
+		if e.has("model"):
+			world.spawner.isle_vehicle(id, e)
+		elif e.has("steam"):
+			kit.root.add_child(IsleBuild.puffs("steam", e["steam"]))
 	_sync(id)
 
 func _drop(id: String) -> void:
@@ -136,7 +160,14 @@ func _drop(id: String) -> void:
 		return
 	var s: Dictionary = sites[id]
 	sites.erase(id)
-	shoppers.leave(s)
+	if Firm.is_kind(String(s["kind"])):
+		guests.leave(s)
+		if (s["info"] as Dictionary).has("rides"):
+			(s["info"]["rides"] as FirmRides).leave()
+		if world.spawner != null:
+			world.spawner.isle_clear(id)
+	else:
+		shoppers.leave(s)
 	for q in (s["kit"] as BuildKit).points:
 		if world.life:
 			world.life.remove_point("emp_%s_%s" % [id, q["id"]])
@@ -157,7 +188,7 @@ func _sync(id: String) -> void:
 	match String(s["kind"]):
 		"dealer": s["want"] = DealerBuild.cars(b, gen.plots[id], s["info"])
 		"factory": s["want"] = FactoryBuild.cars(b, gen.plots[id], s["info"])
-		_: s["want"] = []
+		_: s["want"] = s["info"].get("cars", [])
 	var keep := {}
 	for w in s["want"]:
 		keep[String(w["key"])] = JSON.stringify([w["rec"]["model"], w["rec"]["color"], w["rec"].get("color2", ""), w["pos"]])
@@ -304,9 +335,9 @@ func _new_tag(s: Dictionary, sl: Dictionary) -> Dictionary:
 func _people(id: String) -> void:
 	var s: Dictionary = sites[id]
 	var b := Land.building(id)
-	var near := _dist(id) < 75.0
+	var near := dist(id) < 75.0
 	var kit: BuildKit = s["kit"]
-	var lamps := _dist(id) < 95.0
+	var lamps := dist(id) < 95.0
 	if lamps != bool(s["lamps"]):
 		s["lamps"] = lamps
 		for l: OmniLight3D in kit.lamps:
@@ -319,6 +350,7 @@ func _people(id: String) -> void:
 			"dealer": want = DealerBuild.people(b, gen.plots[id], s["info"]) if Dealers.is_open() and Land.owned(id) else []
 			"factory": want = FactoryBuild.people(b, gen.plots[id], s["info"]) if Land.owned(id) and Factory.shift(b, Game.time_hours) else []
 			"parking": want = ParkBuild.people(b, s["info"]) if Land.owned(id) else []
+			_: want = firm_people(id, b, s)
 	var sig := JSON.stringify(want.map(func(q: Dictionary) -> Array: return [q["role"], q["pos"], q["key"]]))
 	(s["staff"] as Array).assign((s["staff"] as Array).filter(func(p: Variant) -> bool: return is_instance_valid(p) and (p as Ped).mission_tag == "staff"))
 	if sig == String(s.get("psig", "")):
@@ -327,8 +359,18 @@ func _people(id: String) -> void:
 	for p in s["staff"]:
 		world.peds.recycle(p)
 	(s["staff"] as Array).clear()
-	for q in want.slice(0, 12 if int(Settings.ped_count()) > 25 else 8):
+	for q in want.slice(0, 14 if int(Settings.ped_count()) > 25 else 8):
 		(s["staff"] as Array).append(put_person(kit.xf, q))
+
+## who is to be seen: the staff at their places, some guests who do not walk about
+func firm_people(id: String, b: Dictionary, s: Dictionary) -> Array:
+	if not Land.owned(id) or not Firm.is_open(b):
+		return []
+	var out: Array = (s["info"]["staff"] as Array).duplicate()
+	var more: Array = (s["kit"] as BuildKit).people
+	out = out.slice(0, 9 if int(Settings.ped_count()) > 25 else 6)
+	out.append_array(more)
+	return out
 
 func put_person(fr: Transform3D, q: Dictionary) -> Ped:
 	var r := RandomNumberGenerator.new()
@@ -372,7 +414,9 @@ func put_person(fr: Transform3D, q: Dictionary) -> Ped:
 # ------------------------------------------------------------------ doors, belts
 func _animate(s: Dictionary, id: String, delta: float) -> void:
 	var kit: BuildKit = s["kit"]
-	if _dist(id) > 90.0:
+	if Firm.is_kind(String(s["kind"])) and Land.kind_of(id) == String(s["kind"]):
+		_firm(s, id, delta)
+	if dist(id) > 90.0:
 		return
 	for d in kit.doors:
 		var open := false
@@ -395,7 +439,52 @@ func _animate(s: Dictionary, id: String, delta: float) -> void:
 	if String(s["kind"]) == "factory" and Land.owned(id):
 		FactoryBuild.animate(s, Land.site(id), id, delta)
 
+## what moves in an enterprise: rides, wind wheels, cars on turning stages, coloured lights
+func _firm(s: Dictionary, id: String, delta: float) -> void:
+	var info: Dictionary = s["info"]
+	if info.has("rides"):
+		var b := Land.site(id)
+		if Firm.is_open(b) or (info["rides"] as FirmRides).list.any(func(r: FirmRides.Ride) -> bool: return r.rider != null):
+			(info["rides"] as FirmRides).tick(delta)
+	for e: Dictionary in info.get("spin", []):
+		(e["node"] as Node3D).rotate_z(delta * float(e["v"]) * (0.4 + world.sky.cur["wind"]))
+	for w: Dictionary in s["want"]:
+		if w.has("turn") and (s["cars"] as Dictionary).has(w["key"]):
+			(s["cars"][w["key"]]["node"] as Node3D).rotate_y(delta * 0.35)
+	for l: Variant in info.get("show", []):
+		(l as OmniLight3D).light_color = Color.from_hsv(fposmod(Time.get_ticks_msec() * 0.00006 + (l as OmniLight3D).position.x * 0.05, 1.0), 0.6, 1.0)
+
 # ------------------------------------------------------------------ an empty plot, the board
+## a building site on a private island: the ground as it is, pegs with a rope, a little board
+static func vacant(kit: BuildKit, p: Dictionary, own: bool, id: String) -> void:
+	var w := float(p["w"]) * 0.5 - 1.0
+	var d := float(p["d"]) * 0.5 - 1.0
+	var sz := String(p["size"])
+	if sz == "pier":
+		var x := 1.7
+		kit.box(Vector3(x - 0.06, 2.2, 8.4), Vector3(x + 0.06, 3.6, 8.52), Color(0.45, 0.33, 0.2))
+		kit.box(Vector3(x - 1.0, 3.3, 8.38), Vector3(x + 0.7, 4.5, 8.46), Color(0.96, 0.8, 0.12), false)
+		for yaw: float in [0.0, PI]:
+			var s := 1.0 if yaw == 0.0 else -1.0
+			var z := 8.42 + s * 0.05
+			kit.text(PrivateIsles.isle_name(PrivateIsles.isle_of(id)), Vector3(x - 0.15, 4.2, z), 0.26, Color(0.08, 0.08, 0.1), yaw, 60.0, false, 1.6)
+			kit.text("Место для марины" if own else "ОСТРОВ ПРОДАЁТСЯ", Vector3(x - 0.15, 3.86, z), 0.2, Color(0.08, 0.08, 0.1), yaw, 60.0, false, 1.6)
+			if not own:
+				kit.text("$" + Life.fmt(PrivateIsles.price(PrivateIsles.isle_of(id))), Vector3(x - 0.15, 3.54, z), 0.26, Color(0.65, 0.08, 0.08), yaw, 80.0, false, 1.6)
+		return
+	var c := Color(0.55, 0.42, 0.28)
+	for sx: float in [-1.0, 1.0]:
+		for sz2: float in [-1.0, 1.0]:
+			kit.box(Vector3(sx * w - 0.07, 0, sz2 * d - 0.07), Vector3(sx * w + 0.07, 1.1, sz2 * d + 0.07), c)
+	if sz != "run":
+		kit.beam(Vector3(-w, 0.9, -d), Vector3(w, 0.9, -d), 0.03, Color(0.9, 0.88, 0.8), "matte")
+		for sx2: float in [-1.0, 1.0]:
+			kit.beam(Vector3(sx2 * w, 0.9, -d), Vector3(sx2 * w, 0.9, d), 0.03, Color(0.9, 0.88, 0.8), "matte")
+	kit.box(Vector3(2.94, 0, d - 0.06), Vector3(3.06, 1.5, d + 0.06), c)
+	kit.box(Vector3(2.0, 1.2, d + 0.06), Vector3(4.0, 2.0, d + 0.12), Color(0.95, 0.95, 0.9), false)
+	kit.text("Участок %d" % (int(id.get_slice(".", 1)) + 1), Vector3(3.0, 1.75, d + 0.13), 0.28, Color(0.1, 0.1, 0.12), 0.0, 50.0, false, 1.9)
+	kit.text(PrivateIsles.SIZE_NAMES[sz], Vector3(3.0, 1.4, d + 0.13), 0.2, Color(0.3, 0.3, 0.34), 0.0, 50.0, false, 1.9)
+
 static func empty(kit: BuildKit, p: Dictionary, own: bool, _id: String) -> void:
 	var w := float(p["w"])
 	var d := float(p["d"])
@@ -435,19 +524,30 @@ static func sale_board(kit: BuildKit, p: Dictionary, id: String) -> void:
 	for yaw: float in [0.0, PI]:
 		var s := 1.0 if yaw == 0.0 else -1.0
 		kit.text("ПРОДАЁТСЯ", Vector3(x, 3.85, z + s * 0.08), 0.62, Color(0.08, 0.08, 0.1), yaw, 200.0, false, 4.7)
-		kit.text(String(Land.KINDS.get(String(made.get("kind", "")), "Участок земли")), Vector3(x, 3.15, z + s * 0.08), 0.42, Color(0.08, 0.08, 0.1), yaw, 130.0, false, 4.7)
+		kit.text(Land.kind_name(String(made.get("kind", ""))), Vector3(x, 3.15, z + s * 0.08), 0.42, Color(0.08, 0.08, 0.1), yaw, 130.0, false, 4.7)
 		kit.text("$" + Life.fmt(Land.price(id)), Vector3(x, 2.35, z + s * 0.08), 0.62, Color(0.65, 0.08, 0.08), yaw, 200.0, false, 4.7)
 
 # ------------------------------------------------------------------ menus on the spot
 func _land_text(id: String) -> String:
 	if not Land.owned(id):
+		if PrivateIsles.is_site(id):
+			return "Купить весь остров: %s" % PrivateIsles.isle_name(PrivateIsles.isle_of(id))
 		var o := Land.offer(id)
 		return "%s: осмотреть и купить" % (String(Land.KINDS[o["kind"]]) if not o.is_empty() else "Участок")
 	return "Построить здание" if Land.kind_of(id) == "" else ""
 
 func land_menu(id: String) -> void:
 	var items := []
-	if not Land.owned(id):
+	if not Land.owned(id) and PrivateIsles.is_site(id):
+		var il := PrivateIsles.isle_of(id)
+		items.append({"text": "Участков для строительства: %d" % PrivateIsles.sites(il).size(), "act": Callable(), "disabled": true})
+		items.append({"text": "Купить остров за $%s" % Life.fmt(PrivateIsles.price(il)), "act": func() -> void:
+			var e := PrivateIsles.buy(il)
+			world.hud.notify(e if e != "" else "Остров ваш: стройте что хотите!", 4.0, Color(1, 0.5, 0.4) if e != "" else Color(0.5, 1, 0.6))
+			if e == "":
+				Audio.play("cash")
+				world.hud.close_menu()})
+	elif not Land.owned(id):
 		var o := Land.offer(id)
 		var p := Land.place(id)
 		items.append({"text": "Участок %d × %d м, земля $%s" % [int(p["w"]), int(p["d"]), Life.fmt(int(Land.row(id)[4]))], "act": Callable(), "disabled": true})
@@ -462,15 +562,16 @@ func land_menu(id: String) -> void:
 				if Land.kind_of(id) == "":
 					land_menu(id)})
 	elif Land.kind_of(id) == "":
-		for k in ["dealer", "factory", "parking"]:
+		for k in ([] if PrivateIsles.is_site(id) else ["dealer", "factory", "parking"]) + Firm.kinds_for(id):
 			var kind: String = k
-			items.append({"text": "Построить: %s" % String(Land.KINDS[kind]).to_lower(), "act": func() -> void:
+			items.append({"text": "Построить: %s" % Land.kind_name(kind).to_lower(), "act": func() -> void:
 				world.hud.close_menu()
 				BuildPanel.open(world, id, kind)})
-		items.append({"text": "Продать участок за $%s" % Life.fmt(Land.value(id)), "act": func() -> void:
-			world.hud.close_menu()
-			var e := Land.sell(id)
-			world.hud.notify(e if e != "" else "Участок продан.", 3.5)})
+		if not PrivateIsles.is_site(id):
+			items.append({"text": "Продать участок за $%s" % Life.fmt(Land.value(id)), "act": func() -> void:
+				world.hud.close_menu()
+				var e := Land.sell(id)
+				world.hud.notify(e if e != "" else "Участок продан.", 3.5)})
 	world.hud.open_menu(Land.plot_name(id), items)
 
 func open_desk(id: String) -> void:

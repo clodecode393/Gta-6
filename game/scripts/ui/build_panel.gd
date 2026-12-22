@@ -37,6 +37,8 @@ var _spin := true
 var _dirty := 0.0
 var _sure := ""
 var _build_b: Button
+var _info := {}
+var _slot := -1
 
 static func open(w: GameWorld, plot: String, what: String) -> BuildPanel:
 	w.hud.close_menu()
@@ -47,6 +49,7 @@ static func open(w: GameWorld, plot: String, what: String) -> BuildPanel:
 	s.id = plot
 	s.kind = what
 	s.fresh = Land.kind_of(plot) == ""
+	s.page = "parts" if Firm.is_kind(what) else "size"
 	s.b = _plan(what) if s.fresh else Land.site(plot)
 	s.set_anchors_preset(Control.PRESET_FULL_RECT)
 	o.add_child(s)
@@ -56,7 +59,16 @@ static func _plan(what: String) -> Dictionary:
 	match what:
 		"dealer": return Dealers.new_building()
 		"factory": return Factory.new_building()
-	return Parking.new_building()
+		"parking": return Parking.new_building()
+	return Firm.new_building(what)
+
+static func pages(k: String) -> Array:
+	if PAGES.has(k):
+		return PAGES[k]
+	var out := [["parts", "Что построить"]]
+	if k == "park":
+		out.append(["slots", "Расстановка"])
+	return out + [["look", "Цвета и свет"], ["name", "Название, продажа"]]
 
 func _ready() -> void:
 	theme = UIStyle.theme()
@@ -74,7 +86,8 @@ func _ready() -> void:
 	left.custom_minimum_size = Vector2(212, 0)
 	left.add_theme_constant_override("separation", 3)
 	row.add_child(left)
-	var head := UIStyle.label(String(Land.KINDS[kind]).to_upper(), 22, UIStyle.ACCENT, true)
+	var ht := Land.kind_name(kind).to_upper()
+	var head := UIStyle.label(ht, 22 if ht.length() < 14 else 16, UIStyle.ACCENT, true)
 	head.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	left.add_child(head)
 	var ps := ScrollContainer.new()
@@ -96,6 +109,7 @@ func _ready() -> void:
 	row.add_child(mid)
 	_title = UIStyle.label("", 26, Color.WHITE, true)
 	_title.clip_text = true
+	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	mid.add_child(_title)
 	var box := SubViewportContainer.new()
 	box.stretch = true
@@ -139,7 +153,7 @@ func _ready() -> void:
 func _pages() -> void:
 	for c in _side.get_children():
 		c.queue_free()
-	for p in PAGES[kind]:
+	for p in pages(kind):
 		var pid: String = p[0]
 		if fresh and pid in ["rooms", "lines"]:
 			continue            # (extensions come when the building stands)
@@ -170,6 +184,8 @@ func _stage() -> void:
 	mb.add_box(Vector3(-260, -1.0, -260), Vector3(260, -0.02, 260), true)
 	mb.col = Color(0.17, 0.175, 0.19)
 	var z := float(p["d"]) * 0.5 + float(p["apron"])
+	if kind == "marina":
+		z = 900.0
 	mb.add_box(Vector3(-260, -0.3, z), Vector3(260, 0.0, z + 14.0), true)
 	mb.col = Color(0.85, 0.85, 0.8)
 	for k in 26:
@@ -192,6 +208,13 @@ func look_from(v: String) -> void:
 			_pitch = 0.3
 			_dist = maxf(float(p["w"]), float(p["d"])) * (1.0 if kind == "factory" else 0.8)
 			_at = Vector3(0, 3.0, float(p["d"]) * 0.12)
+			if kind == "marina":
+				_dist = 105.0
+				_yaw = 2.4
+				_at = Vector3(0, 0, 50)
+			elif kind == "strip":
+				_dist = 130.0
+				_at = Vector3(0, 2, 24)
 		"top":
 			_yaw = 0.0
 			_pitch = 1.3
@@ -213,6 +236,10 @@ func _process(delta: float) -> void:
 	else:
 		_cam.position = _at + dir * _dist
 		_cam.look_at(_at)
+	if _info.has("rides"):
+		(_info["rides"] as FirmRides).tick(delta)
+	for e: Dictionary in _info.get("spin", []):
+		(e["node"] as Node3D).rotate_z(delta)
 	if _dirty > 0.0:
 		_dirty -= delta
 		if _dirty <= 0.0:
@@ -267,6 +294,8 @@ func _rebuild() -> void:
 				ParkBuild.floor_kit(kit, b, 0)
 			else:
 				info = ParkBuild.pavilion(kit, b, p, false, id)
+		_: info = FirmBuild.build(kit, b, p, false, id)
+	_info = info
 	_model = kit.finish()
 	for l: OmniLight3D in kit.lamps:
 		l.visible = true
@@ -292,7 +321,7 @@ func _rebuild() -> void:
 			n.transform = ParkBuild.place_xf(b, int(Parking.size_row(b)[1]) * (k2 % 4) + k2)
 			_model.add_child(n)
 	elif view == "in":
-		var bx: AABB = kit.inside[0]
+		var bx: AABB = kit.inside[0] if not kit.inside.is_empty() else AABB(Vector3(-10, 0, float(p["d"]) * 0.5 - 30.0), Vector3(20, 5, 24))
 		_at = Vector3(bx.get_center().x + bx.size.x * 0.3, 2.4, bx.end.z - 2.5)
 	if kind == "dealer":
 		for w in DealerBuild.cars(b, p, info).slice(0, 14):
@@ -300,6 +329,19 @@ func _rebuild() -> void:
 			n2.position = w["pos"]
 			n2.rotation.y = float(w["yaw"])
 			_model.add_child(n2)
+	if Firm.is_kind(kind):
+		for w3: Dictionary in (info["cars"] as Array).slice(0, 27):
+			if kind == "museum":
+				var n3 := EmpireWorld.car_node(w3["rec"], true)
+				n3.position = w3["pos"]
+				n3.rotation.y = float(w3["yaw"])
+				_model.add_child(n3)
+		for e2: Dictionary in kit.moving:
+			if e2.has("model"):
+				var n4 := EmpireWorld.car_node({"model": e2["model"], "color": "f2f2f2"}, true)
+				n4.position = e2["pos"]
+				n4.rotation.y = float(e2["yaw"]) - float(p["yaw"])
+				_model.add_child(n4)
 	_title.text = "«%s» • %s" % [b["name"], Land.plot_name(id)]
 	_text()
 
@@ -307,6 +349,8 @@ func price() -> int:
 	match kind:
 		"dealer": return Dealers.building_cost(b)
 		"factory": return int(Factory.size_row(b)[3])
+		"parking": pass
+		_: return Firm.cost(b)
 	return Parking.price_new(String(b["size"]), int(b["floors"]), int(b["places"]))
 
 func _text() -> void:
@@ -318,6 +362,9 @@ func _text() -> void:
 			t = "Линий: %d из %d • склад на %d машин • материалов до %d т • содержание $%s в день" % [(b["lines"] as Array).size(), int(Factory.size_row(b)[2]), Factory.store_room(b), int(Factory.size_row(b)[5]), Life.fmt(Factory.costs(b))]
 		"parking":
 			t = "Этажей: %d • мест: %d (на этих этажах поместится %d) • содержание $%s в день" % [int(b["floors"]), int(b["places"]), Parking.max_places(b), Life.fmt(Parking.costs(b))]
+	if Firm.is_kind(kind):
+		var e := int(Firm.gross(id, b) * (1.0 - Firm.TAX)) - Firm.wages(b) - Firm.upkeep(id, b)
+		t = "%s: до %d в день • людей: %d • прогноз %s в день • вложено $%s" % [Firm.KINDS[kind]["who"], Firm.cap(b), Firm.staff_n(b), PhoneApps.m(e), Life.fmt(Firm.cost(b))]
 	_figs.text = "%s\nДеньги: $%s%s" % [t, Life.fmt(Game.funds()), " • строительство $%s" % Life.fmt(price()) if fresh else ""]
 	_build_b.text = "Построить: $%s" % Life.fmt(price())
 	_build_b.disabled = Game.funds() < price()
@@ -337,6 +384,7 @@ func build() -> void:
 		"dealer": e = Dealers.build(id, String(b["size"]), String(b["arch"]), String(b["name"]))
 		"factory": e = Factory.build(id, String(b["size"]), String(b["name"]))
 		"parking": e = Parking.build(id, String(b["size"]), int(b["floors"]), int(b["places"]), String(b["name"]))
+		_: e = Firm.build(id, plan)
 	if e != "":
 		tell(e)
 		return
@@ -349,7 +397,7 @@ func build() -> void:
 	Land.changed(id)
 	tell("", "Построено! Теперь можно пристраивать и менять всё прямо здесь.")
 	_pages()
-	_go("rooms")
+	_go("parts" if Firm.is_kind(kind) else "rooms")
 	_rebuild()
 
 # ------------------------------------------------------------------ building blocks of the pages
@@ -370,6 +418,7 @@ func _go(p: String) -> void:
 		"dealer": _dealer(p)
 		"factory": _factory(p)
 		"parking": _parking(p)
+		_: _firm(p)
 	if p == "name":
 		_name_page()
 
@@ -414,6 +463,7 @@ func _apply(key: String, v: Variant) -> void:
 		"dealer": Dealers.set_look(id, key, v)
 		"factory": Factory.set_look(id, key, v)
 		"parking": Parking.set_look(id, key, v)
+		_: Firm.set_look(id, key, v)
 
 ## a colour out of the list or any other; rows: ["hex", …] or [["hex", name], …]
 func _color(title: String, key: String, rows: Array) -> void:
@@ -612,6 +662,78 @@ func _parking(p: String) -> void:
 	elif p == "pav" and view == "in":
 		look_from.call_deferred("out")
 
+# ------------------------------------------------------------------ enterprises (Firm)
+func _firm(p: String) -> void:
+	match p:
+		"parts": _firm_parts()
+		"slots": _firm_slots()
+		"look":
+			_color("Стены", "wall", Firm.LOOKS["wall"])
+			_color("Второй цвет", "accent", Firm.LOOKS["accent"])
+			_color("Свет", "light", Firm.LOOKS["light"])
+
+func _firm_parts() -> void:
+	_note("Сначала выберите, с чего начать: остальное можно пристроить потом." if fresh else "Каждая часть сразу видна на модели и в городе.")
+	for q: String in Firm.PARTS[kind]:
+		var part := q
+		var r: Array = Firm.PARTS[kind][part]
+		var have := Firm.part(b, part)
+		_head("%s%s" % [r[0], " × %d" % have if have > 0 and int(r[2]) > 1 else (" ✓" if have > 0 else "")])
+		_note(String(r[7]))
+		var h := HBoxContainer.new()
+		_list.add_child(h)
+		var plus := UIStyle.button("+ $%s" % Life.fmt(int(r[1])), func() -> void: _firm_add(part, 1), 16)
+		var minus := UIStyle.button("Убрать", func() -> void: _firm_add(part, -1), 16)
+		plus.disabled = have >= int(r[2]) or kind == "hotel" and part in ["std", "lux", "suite"] and Firm.floors(b) >= Firm.max_floors(id) or kind == "park" and part != "coaster" and not "" in (b["slots"] as Array)
+		minus.disabled = have <= 0
+		for bt: Button in [plus, minus]:
+			bt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			h.add_child(bt)
+
+func _firm_add(part: String, by: int) -> void:
+	if not fresh:
+		var e := Firm.add(id, part) if by > 0 else Firm.remove(id, part)
+		tell(e, "Построено: %s" % Firm.PARTS[kind][part][0] if by > 0 else "Убрано.")
+	else:
+		var have := Firm.part(b, part)
+		if by < 0 and (part in ["std", "lux", "suite"] and Firm.floors(b) <= 1 or part in ["hall", "villa"] and have <= 1):
+			tell("Последнее убрать нельзя.")
+			return
+		b["parts"][part] = have + by
+		if kind == "park" and part != "coaster":
+			var sl: Array = b["slots"]
+			sl[sl.find("" if by > 0 else part)] = part if by > 0 else ""
+		b["staff"] = Firm.need(b)
+	_changed()
+	_go(page)
+
+## where each ride stands: two clicks change places
+func _firm_slots() -> void:
+	_note("Нажмите на площадку, потом на другую: аттракционы поменяются местами. Нижний ряд — у входа.")
+	var g := GridContainer.new()
+	g.columns = 3
+	_list.add_child(g)
+	for i in 6:
+		var s := String((b["slots"] as Array)[i])
+		var k := i
+		var bt := UIStyle.button(("▸ " if _slot == i else "") + (String(Firm.PARTS["park"][s][0]) if s != "" else "сквер"), func() -> void:
+			if _slot < 0:
+				_slot = k
+			else:
+				if _slot != k:
+					if fresh:
+						var t: Variant = b["slots"][_slot]
+						b["slots"][_slot] = b["slots"][k]
+						b["slots"][k] = t
+					else:
+						Firm.swap(id, _slot, k)
+					_changed()
+				_slot = -1
+			_go(page), 14)
+		bt.custom_minimum_size = Vector2(112, 92)
+		bt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		g.add_child(bt)
+
 func _name_page() -> void:
 	_head("Название")
 	var e := LineEdit.new()
@@ -632,6 +754,7 @@ func _name_page() -> void:
 				"dealer": err = Dealers.rename(id, e.text)
 				"factory": err = Factory.rename(id, e.text)
 				"parking": err = Parking.rename(id, e.text)
+				_: err = Firm.rename(id, e.text)
 			tell(err, "Название изменено.")
 		_changed()
 	e.text_submitted.connect(func(_t: String) -> void: put.call())
@@ -640,7 +763,8 @@ func _name_page() -> void:
 		return
 	_head("Продажа")
 	_note("За участок вместе со зданием дадут $%s." % Life.fmt(Land.value(id)))
-	_ask("sell", "Продать участок со зданием", func() -> String: return Land.sell(id))
+	if not PrivateIsles.is_site(id):
+		_ask("sell", "Продать участок со зданием", func() -> String: return Land.sell(id))
 	_ask("demo", "Снести здание, землю оставить", func() -> String: return Land.demolish(id))
 
 ## asks once more before something is gone for good

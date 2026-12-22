@@ -12,6 +12,7 @@ func open(id: String) -> void:
 		"jobs": ui.push("Работа", _jobs)
 		"cars": ui.push("Авто", _cars)
 		"empire": PhoneEmpire.open(ui, world)
+		"firm": PhoneFirms.open(ui, world)
 		"race": PhoneRace.open(ui, world)
 		"air": AirPanel.open(world, Air.nearest(world.map_pos()), "buy" if Air.next_ticket().is_empty() else "mine", {}, true)
 		"estate": ui.push("Жильё", _estate)
@@ -35,6 +36,7 @@ func open_page(app: String, arg: String) -> void:
 			ui.push(nm, _home_page.bind(arg) if Game.has_property(arg) else _estate_offer.bind(arg))
 		"cars": ui.push(CarMarket.title(Game.get_owned_vehicle(int(arg))), _car.bind(int(arg)))
 		"empire": PhoneEmpire.open_page(arg)
+		"firm": PhoneFirms.open_page(arg)
 
 static func m(n: int) -> String:
 	return ("−$" if n < 0 else "$") + Life.fmt(absi(n))

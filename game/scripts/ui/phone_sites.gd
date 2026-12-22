@@ -9,6 +9,9 @@ const RED := PhoneApps.RED
 const GREY := Color(0.7, 0.74, 0.82)
 const ICON := {"dealer": "Автосалон", "factory": "Автозавод", "parking": "Паркинг", "": "Пустой участок"}
 
+static func icon(k: String) -> String:
+	return ICON[k] if ICON.has(k) else Land.kind_name(k)
+
 var ui: PhoneUI
 var world: GameWorld
 
@@ -25,12 +28,13 @@ static func car_name(model: String) -> String:
 # ------------------------------------------------------------------ what the app's first page shows
 func home_part() -> void:
 	ui.section("Мои участки и здания")
-	if Land.all_owned().is_empty():
+	var mine := Land.all_owned().filter(func(i: String) -> bool: return not (PrivateIsles.is_site(i) and Land.kind_of(i) == ""))
+	if mine.is_empty():
 		ui.info("Пока ничего. Купите участок или готовое здание: автосалон, завод, подземный паркинг.")
-	for id: String in Land.all_owned():
+	for id: String in mine:
 		var b := Land.site(id)
 		var k := Land.kind_of(id)
-		ui.row(String(b.get("name", Land.plot_name(id))) if k != "" else Land.plot_name(id), "%s • %s" % [ICON[k], line(id)], func() -> void: open_site(id))
+		ui.row(String(b.get("name", Land.plot_name(id))) if k != "" else Land.plot_name(id), "%s • %s" % [icon(k), line(id)], func() -> void: open_site(id))
 	ui.button("Участки и здания на продажу", func() -> void: ui.push("Участки", _plots))
 	if not Game.owned_vehicles.is_empty():
 		ui.row("Вся моя коллекция", "Осмотреть машины одну за другой: %d" % collection().size(), func() -> void: CollectionView.open(world, collection()))
@@ -44,6 +48,8 @@ func line(id: String) -> String:
 		"dealer": return "машин %d, прогноз %s в день" % [Dealers.count(b), m(Dealers.estimate(id))]
 		"factory": return "собрано %d, на складе %d" % [int(b["made"]), Factory.stored(b)]
 		"parking": return "занято %d из %d мест" % [Parking.cars(id).size(), Parking.capacity(id)]
+		"": pass
+		_: return "прогноз %s в день" % m(Firm.estimate(id))
 	return "можно строить"
 
 func open_site(id: String) -> void:
@@ -57,7 +63,8 @@ func page(id: String) -> void:
 		"dealer": _dealer(id)
 		"factory": _factory(id)
 		"parking": _parking(id)
-		_: _plot(id)
+		"": _plot(id)
+		_: PhoneFirms.site_page(ui, world, id)
 
 func _route(id: String) -> void:
 	var p := Land.place(id)
@@ -84,8 +91,8 @@ func _plot(id: String) -> void:
 	ui.gauge("Достаток жителей", Land.wealth(id), 2.2, Color(0.95, 0.75, 0.3))
 	ui.gauge("Проезжает машин и людей", Land.traffic(id), 1.4, Color(0.4, 0.7, 1.0))
 	if Land.owned(id):
-		for k: String in ["dealer", "factory", "parking"]:
-			ui.button("Построить: %s" % String(Land.KINDS[k]).to_lower(), func() -> void: BuildPanel.open(world, id, k), Color(0.2, 0.45, 0.85), k != "factory" or Factory.fits(id, "s"))
+		for k: String in ["dealer", "factory", "parking"] + Firm.kinds_for(id):
+			ui.button("Построить: %s" % Land.kind_name(k).to_lower(), func() -> void: BuildPanel.open(world, id, k), Color(0.2, 0.45, 0.85), k != "factory" or Factory.fits(id, "s"))
 		ui.button("Продать участок за %s" % m(Land.value(id)), func() -> void:
 			var e := Land.sell(id)
 			if e == "":

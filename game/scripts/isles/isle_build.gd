@@ -18,12 +18,13 @@ static func parts(id: String) -> Array:
 		"palma": return ["port", "temple", "falls", "beach:-11900:2540", "beach:-10700:2500"]
 		"fuego": return ["port", "crater", "springs", "beach:11000:-9010"]
 		"wild": return ["port", "village", "radar", "wreck", "strip", "bunker"]
-	return ["port"]
+	return ["port", "roads"] if PrivateIsles.DATA.has(id) else ["port"]
 
 static func build(isle: String, part: String, gen: WorldGen, world: GameWorld, col: StaticCollider) -> BuildKit:
 	var q := part.split(":")
 	match q[0]:
 		"port": return _port(isle, gen, world, col)
+		"roads": return _roads(isle, gen, col)
 		"tower": return _tower(gen, world, col)
 		"hill": return _hill(gen, col)
 		"lagoon": return _lagoon(gen, world, col)
@@ -39,6 +40,45 @@ static func build(isle: String, part: String, gen: WorldGen, world: GameWorld, c
 		"strip": return _strip(gen, col)
 		"bunker": return _bunker(gen, world, col)
 	return BuildKit.new(Transform3D.IDENTITY, col)
+
+## the roads of an island that can be bought: asphalt over the ground, lines, lamps; the one to the sea ends at the pier
+static func _roads(isle: String, gen: WorldGen, col: StaticCollider) -> BuildKit:
+	var c: Vector2 = Isles.by_id(isle)["c"]
+	var k := BuildKit.new(Transform3D(Basis(), Vector3(c.x, 0, c.y)), col)
+	var end := (pier(gen, isle)["p"] as Vector2) - c
+	var w := PrivateIsles.ROAD_W
+	var seen := {}
+	for pl: Array in PrivateIsles.DATA[isle]["roads"]:
+		for i in pl.size() - 1:
+			var a: Vector2 = pl[i]
+			var b: Vector2 = pl[i + 1]
+			if absf(b.x - end.x) < 1.0 and b.y > end.y - 5.0:
+				b.y = end.y - 5.0
+			var d := (b - a).normalized()
+			var ln := a.distance_to(b)
+			var t := -w * 0.5
+			while t < ln + w * 0.5 - 0.1:
+				var n := minf(t + 8.0, ln + w * 0.5)
+				var p := a + d * t
+				var q := a + d * n
+				var p3 := Vector3(p.x, gen.height_at(c.x + p.x, c.y + p.y), p.y)
+				var q3 := Vector3(q.x, gen.height_at(c.x + q.x, c.y + q.y), q.y)
+				var xf := Transform3D(Basis.looking_at(q3 - p3), (p3 + q3) * 0.5)
+				k.box_t(xf.translated_local(Vector3(0, 0.0, 0)), Vector3(w, 0.13, p3.distance_to(q3) + 0.05), Color(0.2, 0.205, 0.215))
+				if t > 6.0 and n < ln - 6.0:
+					k.box_t(xf.translated_local(Vector3(0, 0.063, 0)), Vector3(0.16, 0.014, 3.6), Color(0.86, 0.86, 0.82))
+				t = n
+			var s := 20.0
+			while s < ln - 8.0:
+				var at := a + d * s + Vector2(-d.y, d.x) * (w * 0.5 + 0.7)
+				var key := Vector2i(at / 14.0)
+				if not seen.has(key):
+					seen[key] = true
+					var y := gen.height_at(c.x + at.x, c.y + at.y)
+					k.cyl(Vector3(at.x, y, at.y), Vector3(at.x, y + 4.6, at.y), 0.07, Color(0.16, 0.17, 0.19), "metal", 6, true)
+					k.ball(Vector3(at.x, y + 4.75, at.y), Vector3(0.26, 0.26, 0.26), Color(1.0, 0.9, 0.7), "glow")
+				s += 44.0
+	return k
 
 static func _kit(gen: WorldGen, p: Vector2, yaw: float, col: StaticCollider, y := NAN) -> BuildKit:
 	return BuildKit.new(Transform3D(Basis(Vector3.UP, yaw), Vector3(p.x, gen.height_at(p.x, p.y) if is_nan(y) else y, p.y)), col)

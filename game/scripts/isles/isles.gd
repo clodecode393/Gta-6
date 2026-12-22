@@ -339,6 +339,8 @@ func _pads(s: Dictionary, a: PackedFloat32Array, m: int) -> void:
 		var c: Vector2 = q[1]
 		var y := maxf(_raw(s, c.x, c.y), WorldGen.CITY_Y)
 		_level(a, m, p, Rect2(c, Vector2.ZERO).grow(float(q[2])), y, 26.0, true)
+	if PrivateIsles.DATA.has(String(s["id"])):
+		_level(a, m, p, PrivateIsles.level_rect(String(s["id"])), PrivateIsles.Y, 70.0, false)
 	if String(s["id"]) == "wild":
 		var c2: Vector2 = STRIP[0]
 		_level(a, m, p, Rect2(c2 - Vector2(STRIP[1], STRIP[2]), Vector2(STRIP[1], STRIP[2]) * 2.0), WorldGen.CITY_Y + 1.0, 60.0, false)
@@ -501,4 +503,4 @@ func _save(path: String) -> void:
 
 ## changes with every change of the table above, so an old file is never taken for a new one
 static func _shape() -> int:
-	return hash(str(LIST) + str(PADS) + str(STRIP)) & 0x7fffffff
+	return hash(str(LIST) + str(PADS) + str(STRIP) + str(PrivateIsles.DATA)) & 0x7fffffff

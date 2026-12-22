@@ -148,7 +148,7 @@ func _guest(id: String, s: Dictionary, b: Dictionary, g: Dictionary, delta: floa
 			return false
 	return true
 
-func _to(ped: Ped, p: Vector3) -> void:
+static func _to(ped: Ped, p: Vector3) -> void:
 	ped.target = p
 	ped.route = []
 	ped.goes_in = false

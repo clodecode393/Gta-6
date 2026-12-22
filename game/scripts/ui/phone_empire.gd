@@ -21,6 +21,9 @@ static func open_page(arg: String) -> void:
 	if _me != null and arg.begins_with("site_"):
 		_me.sites.open_site(arg.substr(5))
 
+static func plots() -> void:
+	_me.ui.push("Участки", _me.sites._plots)
+
 func _studio(id := "", page := "") -> void:
 	var w := world
 	CarStudio.open(w, id, page, func() -> void: w.hud.open_phone("empire"))

@@ -19,6 +19,7 @@ static func defaults() -> Dictionary:
 		"city": {"events": 0, "helped": 0},
 		"empire": {"land": {}, "brand": {}, "models": [], "drafts": [], "next": 1, "salons": [], "factory": {}, "stock": [], "parkings": [], "log": [], "sold": 0, "income": 0, "spent": 0, "uid": 1},
 		"race": {"best": {}, "done": {}, "champ": {}, "cups": {}, "team": {}, "tests": [], "medals": {}, "log": [], "starts": 0, "wins": 0, "podiums": 0, "fans": 0, "level": 1},
+		"firm": {"rivals": {}, "market": {}, "log": []},
 		"isles": {"found": [], "seen": [], "own": {}},
 		"air": {"tix": [], "late": {}, "bags": [], "miles": 0, "n": 0, "types": {}, "ports": {}},
 	}

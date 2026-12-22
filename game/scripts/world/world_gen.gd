@@ -2035,6 +2035,7 @@ func generate(cache_path: String) -> void:
 	home_nodes = nodes.size()
 	home_edges = edges.size()
 	IsleTowns.build(self, isles)
+	PrivateIsles.define(self)
 	for i in range(home_buildings, buildings.size()):
 		var c := (buildings[i]["rect"] as Rect2).get_center()
 		var id := Isles.land(Vector3(c.x, 0, c.y))

@@ -478,7 +478,7 @@ func _press(txt: String) -> bool:
 
 func _emp_land() -> void:
 	var gen := w.gen
-	_check("land_all_placed", gen.plots.size() == Land.PLOTS.size(), "%d of %d" % [gen.plots.size(), Land.PLOTS.size()])
+	_check("land_all_placed", gen.plots.keys().filter(func(q: String) -> bool: return not PrivateIsles.is_site(q)).size() == Land.PLOTS.size(), "%d of %d" % [gen.plots.size(), Land.PLOTS.size()])
 	for id: String in Land.ids():
 		var p := Land.place(id)
 		var fr := Land.frame(id)
