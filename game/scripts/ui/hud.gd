@@ -425,7 +425,8 @@ func _process(delta: float) -> void:
 		var a := clampf(maxf(_trick_t, _trick_live_t * 4.0), 0.0, 1.0)
 		trick_l.modulate.a = a
 		trick_sub_l.modulate.a = a
-	_sub_t -= delta
+	if not get_tree().paused:
+		_sub_t -= delta
 	if _sub_t <= 0.0:
 		subtitle_l.text = ""
 	var mission_timer := world.missions.timer_text() if world.missions else ""
@@ -693,8 +694,19 @@ func close_menu() -> void:
 func _on_menu_closed() -> void:
 	menu = null
 	if overlay == null or not overlay.visible:
-		world.player.input_enabled = true
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		_release_player()
+
+## no menu is open any more: the player moves again, unless a cutscene or an arrest holds him
+func _release_player() -> void:
+	if world and world.player:
+		world.player.input_enabled = not world.player.cutscene and not world.respawning
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+## every menu, the phone and the map away (death, arrest: a menu left open kept the controls blocked)
+func close_all() -> void:
+	close_menu()
+	if overlay:
+		_close_overlay()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if is_instance_valid(menu):
@@ -740,9 +752,7 @@ func _close_overlay() -> void:
 		overlay.queue_free()
 		overlay = null
 	get_tree().paused = false
-	if world and world.player:
-		world.player.input_enabled = true
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_release_player()
 
 func open_map() -> void:
 	var o := _open_overlay(true)
@@ -760,7 +770,7 @@ func open_map() -> void:
 	m.offset_top = 70
 	m.offset_right = -370
 	m.offset_bottom = -40
-	m.pan = MapRenderer.world_to_map(world.player.global_position)
+	m.pan = MapRenderer.world_to_map(world.map_pos())
 	m.zoom = 1.0
 	m.process_mode = Node.PROCESS_MODE_ALWAYS
 	o.add_child(m)
@@ -842,7 +852,7 @@ func _legend_row(v: VBoxContainer, kind: String, col: Color, text: String, cb: C
 func _route_to_nearest(type: String, job_id: String, m: Minimap) -> void:
 	var best: Dictionary = {}
 	var bd := 1e12
-	var pp := world.player.global_position
+	var pp := world.map_pos()
 	for poi in world.gen.pois:
 		if String(poi["type"]) != type or (job_id != "" and String(poi.get("job", "")) != job_id):
 			continue
@@ -904,9 +914,13 @@ func _phone_mechanic() -> void:
 		if kind in ["boat", "heli", "plane"]:
 			continue
 		items.append({"text": "%s (%s)" % [name, ov.get("plate", "")], "price": 50, "act": func() -> void:
+			var pv := world.player.vehicle
+			if pv != null and pv.owned_id == id:
+				notify("Механик: «Так вы же за её рулём!»", 3.0)
+				return
 			if Game.spend(50, "Механик"):
 				close_menu()
-				world.spawner.deliver_owned(id, world.player.global_position)
+				world.spawner.deliver_owned(id, world.map_pos())
 				notify("Механик: «Машина ждёт на ближайшей дороге!»", 4.0)})
 	if items.is_empty():
 		items.append({"text": "У вас пока нет своих машин", "act": func() -> void: close_menu()})
@@ -917,19 +931,33 @@ func _phone_taxi() -> void:
 	if waypoint == Vector3.INF:
 		notify("Сначала поставьте метку на карте (M)", 3.0)
 		return
-	var dist := world.player.global_position.distance_to(waypoint)
+	var dist := world.map_pos().distance_to(waypoint)
 	var cost := 20 + int(dist * 0.03)
 	open_menu("Такси «Жёлтый»", [{"text": "Поехать к метке (%d м)" % int(dist), "price": cost, "act": func() -> void:
 		if Game.wanted > 0:
 			notify("Таксист: «С копами на хвосте не повезу!»", 3.0)
 			return
+		if world.interactions.busy() or waypoint == Vector3.INF:
+			return
+		var pv := world.player.vehicle
+		if pv != null and (pv.kind in ["heli", "plane", "boat"] or absf(pv.speed) > 3.0):
+			notify("Таксист: «Сначала остановитесь и выйдите!»", 3.0)
+			return
 		if Game.spend(cost, "Такси"):
 			close_menu()
+			world.interactions.set_busy(true)
 			await fade(1.0, 0.5)
+			if waypoint == Vector3.INF or world.respawning:
+				await fade(0.0, 0.5)   # arrested or shot while getting in
+				world.interactions.set_busy(false)
+				return
+			if world.player.vehicle:
+				world.player.exit_vehicle(true)   # (still at the wheel, he paid and stayed where he was)
 			var rp := world.gen.nearest_road_point(waypoint)
 			world.teleport((rp[2] as Vector3) + Vector3(5, 0.5, 5), world.player.yaw)
-			Game.time_hours = fmod(Game.time_hours + dist / 8000.0, 24.0)
-			await fade(0.0, 0.5)}])
+			Game.skip_hours(dist / 8000.0)
+			await fade(0.0, 0.5)
+			world.interactions.set_busy(false)}])
 
 func _phone_wallet() -> void:
 	_close_overlay()
@@ -963,11 +991,11 @@ func _phone_stats() -> void:
 	_close_overlay()
 	var s := Game.stats
 	var items := []
-	var lines := [["Сюжетных миссий", "%d / 10" % Game.missions_done.filter(func(m: String) -> bool: return m.begins_with("story_")).size()],
+	var lines := [["Сюжетных миссий", "%d / %d" % [Game.missions_done.filter(func(m: String) -> bool: return m.begins_with("story_")).size(), MissionManager.STORY.size()]],
 		["Ракушек найдено", "%d / %d" % [Game.collectibles.size(), world.gen.collectibles.size()]], ["Трюков выполнено", "%d / %d" % [Game.stunts_done.size(), world.gen.stunt_jumps.size()]],
 		["Выиграно гонок", str(Game.races_won.size())], ["Пройдено пешком, км", "%.1f" % (float(s["distance_walked"]) / 1000.0)],
-		["Проехано, км", "%.1f" % (float(s["distance_driven"]) / 1000.0)], ["Угнано машин", str(s["cars_stolen"])], ["Заработано всего", "$%d" % int(s["money_earned"])],
-		["Макс. розыск", "%d★" % int(s["wanted_max"])], ["Смертей", str(s["deaths"])], ["Арестов", str(s["arrests"])], ["Время в игре", "%d мин" % int(float(s["play_time"]) / 60.0)]]
+		["Проехано, км", "%.1f" % (float(s["distance_driven"]) / 1000.0)], ["Угнано машин", str(int(s["cars_stolen"]))], ["Заработано всего", "$%d" % int(s["money_earned"])],
+		["Макс. розыск", "%d★" % int(s["wanted_max"])], ["Смертей", str(int(s["deaths"]))], ["Арестов", str(int(s["arrests"]))], ["Время в игре", "%d мин" % int(float(s["play_time"]) / 60.0)]]
 	for l in lines:
 		items.append({"text": "%s: %s" % [l[0], l[1]], "act": func() -> void: pass})
 	open_menu("Статистика", items)
@@ -977,7 +1005,7 @@ func open_save_menu() -> void:
 	var items := []
 	for slot in range(1, 6):
 		var d := Game.read_save(slot)
-		var desc := "пусто" if d.is_empty() else "%s, $%d, %s" % [String(d.get("saved_at", "")).replace("T", " "), int(d.get("money", 0)), "миссия %d" % (int(d.get("story_index", 0)) + 1)]
+		var desc := "пусто" if d.is_empty() else "%s, $%d, %s" % [String(d.get("saved_at", "")).replace("T", " "), int(d.get("money", 0)), Game.save_progress_text(d)]
 		var sl := slot
 		items.append({"text": "Слот %d: %s" % [slot, desc], "act": func() -> void:
 			if world.try_save(sl):
@@ -995,7 +1023,7 @@ func open_pause() -> void:
 	v.add_theme_constant_override("separation", 8)
 	o.add_child(v)
 	v.add_child(UIStyle.label("ПАУЗА", 52, UIStyle.ACCENT, true, 8))
-	v.add_child(UIStyle.label(WorldGen.DISTRICT_NAMES[WorldGen.district_at(world.player.global_position.x, world.player.global_position.z)] + "  •  " + Game.time_string(), 22))
+	v.add_child(UIStyle.label(WorldGen.DISTRICT_NAMES[WorldGen.district_at(world.map_pos().x, world.map_pos().z)] + "  •  " + Game.time_string(), 22))
 	for b in [["Продолжить", _close_overlay], ["Карта", func() -> void: open_map()], ["Сохранить игру", func() -> void:
 				get_tree().paused = false
 				open_save_menu()],

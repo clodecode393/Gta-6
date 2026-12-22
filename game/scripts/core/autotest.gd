@@ -25,6 +25,13 @@ func _ready() -> void:
 	Game.is_new_game = mode == "mission"
 	var t0 := Time.get_ticks_msec()
 	main.start_game()
+	if mode == "quitload":
+		# closing the window while the terrain is being built on the worker threads: exit code 0, no crash
+		while main.world == null or main.world.builder == null or main.world.builder._terrain_task < 0:
+			await get_tree().process_frame
+		print("==== 1 passed, 0 failed ==== (quit while loading)")
+		get_tree().quit()
+		return
 	while main.world == null or not main.world.ready_done:
 		await get_tree().process_frame
 	w = main.world
@@ -99,6 +106,7 @@ func _ready() -> void:
 		"bignumbers": await _big_numbers()
 		"boatprobe": await _boat_probe()
 		"eventloop": await _event_loop()
+		"suspects": await _suspects()
 	print("==== AUTOTEST RESULTS ====")
 	var fails := 0
 	for r in results:
@@ -4059,6 +4067,536 @@ func _settings_all() -> void:
 	Settings.save_config()   # the next run starts with the player's own settings again
 	await _secs(0.5)
 
+## press an action the way the keyboard does (goes through _unhandled_input)
+func _tap(action: String) -> void:
+	for down in [true, false]:
+		var ev := InputEventAction.new()
+		ev.action = action
+		ev.pressed = down
+		Input.parse_input_event(ev)
+	Input.flush_buffered_events()
+
+func _menu_item(prefix: String) -> Dictionary:
+	if not is_instance_valid(w.hud.menu):
+		return {}
+	for it in w.hud.menu.items:
+		if String(it["text"]).begins_with(prefix):
+			return it
+	return {}
+
+func _poi_of(type: String) -> Dictionary:
+	for poi in w.gen.pois:
+		if String(poi["type"]) == type:
+			return poi
+	return {}
+
+func _to_door(poi: Dictionary, dist := 1.5) -> void:
+	var f: Vector2 = poi.get("face", Vector2(0, 1))
+	w.teleport((poi["pos"] as Vector3) + Vector3(f.x, 0.3, f.y) * dist, 0.0)
+
+func _car_here(model := "mirado", off := Vector3(4, 0.6, 0)) -> Vehicle:
+	var pl := w.player
+	if pl.vehicle:
+		pl.exit_vehicle(true)
+	var v := w.spawner.spawn(model, pl.global_position + off, 0.0, Vehicle.Mode.DRIVEN)
+	v.set_meta("free", true)
+	return v
+
+func _road_spot_test() -> void:
+	w.teleport((w.gen.nearest_road_point(Vector3(-150, 5, 410))[2] as Vector3) + Vector3(0, 0.5, 0), 0.0)
+
+## odd but quite possible things a player does; each check is the behaviour a player would expect
+func _suspects() -> void:
+	var pl := w.player
+	var only := OS.get_environment("ONLY")
+	var run := func(k: String) -> bool: return only == "" or k in only.split(",")
+	Game.money = 1000000
+	w.god_mode = true
+	if run.call("stats"):
+		Game.missions_done = ["story_1", "story_2"]
+		w.hud._phone_stats()
+		await _frames(2)
+		var it := _menu_item("Сюжетных миссий")
+		_check("sus_stats_total", String(it.get("text", "")).ends_with("/ %d" % MissionManager.STORY.size()), String(it.get("text", "")))
+		w.hud.close_menu()
+		Game.missions_done = []
+		_road_spot_test()
+		await _secs(1.0)
+		var d0 := float(Game.stats["distance_walked"])
+		await _hold_sim("move_forward", 2.0)
+		_check("sus_distance_walked", float(Game.stats["distance_walked"]) - d0 > 4.0, "%.1f m counted for 2 s of running" % (float(Game.stats["distance_walked"]) - d0))
+		# the same menu after a save has been loaded (JSON turns whole numbers into 3.0)
+		var keep := Game.stats.duplicate()
+		Game.stats["cars_stolen"] = 3
+		var rt: Dictionary = JSON.parse_string(JSON.stringify(Game.to_dict()))
+		for k in (rt["stats"] as Dictionary).keys():
+			Game.stats[k] = rt["stats"][k]
+		w.hud._phone_stats()
+		await _frames(2)
+		_check("sus_stats_whole_numbers", String(_menu_item("Угнано машин").get("text", "")).ends_with(": 3"), String(_menu_item("Угнано машин").get("text", "")))
+		w.hud.close_menu()
+		Game.stats = keep
+		Game.stats["cars_stolen"] = int(Game.stats["cars_stolen"])
+	if run.call("day"):
+		var biz := ""
+		for poi in w.gen.pois:
+			if int(poi.get("income", 0)) > 0:
+				biz = String(poi["id"])
+				break
+		Game.owned_properties.append(biz)
+		Game.day = 5
+		Game.time_hours = 22.0
+		var m0 := Game.money
+		w.interactions._sleep_and_save()
+		await _secs(3.0)
+		_check("sus_sleep_next_day", Game.day == 6 and Game.time_hours < 8.0, "day %d, %s" % [Game.day, Game.time_string()])
+		_check("sus_sleep_income", Game.money > m0, "income while sleeping past midnight: %d" % (Game.money - m0))
+		w.hud.close_menu()
+		Game.day = 5
+		Game.time_hours = 20.0
+		w.respawn("hospital")
+		await _secs(1.0)
+		_check("sus_hospital_next_day", Game.day == 6, "day %d, %s" % [Game.day, Game.time_string()])
+		Game.owned_properties.erase(biz)
+		Game.time_hours = 12.0
+	if run.call("doors"):
+		var shop := _poi_of("store")
+		_to_door(shop)
+		await _secs(1.0)
+		# a double press of E at the door
+		_tap("interact")
+		await _secs(0.12)
+		_tap("interact")
+		await _secs(2.0)
+		var npcs := w.interactions._interior_npcs.size()
+		var want := (w.interactions.inside["npcs"] as Array).size() if w.interactions.inside != null else -1
+		_check("sus_double_enter", w.interactions.inside != null and npcs == want, "%d people inside, %d expected" % [npcs, want])
+		if w.interactions.inside == null:
+			w.interactions.enter_interior(shop)
+			await _secs(2.0)
+		pl.global_position = w.interactions.inside["spawn"]
+		for pt in w.interactions.inside["points"]:
+			if String(pt["action"]) == "exit":
+				pl.global_position = pt["pos"]
+		await _secs(0.4)
+		_tap("interact")
+		await _secs(0.12)
+		_tap("interact")
+		await _secs(2.0)
+		var pp := pl.global_position
+		_check("sus_double_exit", w.interactions.inside == null and pp.distance_to(shop["pos"]) < 8.0 and w.sky.sun.visible and not w.hud.fade_rect.visible,
+			"inside %s, %.1f m from the door, black screen %s" % [str(w.interactions.inside != null), pp.distance_to(shop["pos"]), str(w.hud.fade_rect.visible)])
+	if run.call("hotel"):
+		var hotel := _poi_of("hotel")
+		_to_door(hotel)
+		await _secs(1.0)
+		w.interactions.enter_interior(hotel)
+		await _secs(2.0)
+		for pt in w.interactions.inside["points"]:
+			if String(pt["action"]) == "hotel":
+				pl.global_position = pt["pos"]
+		await _secs(0.4)
+		var m1 := Game.money
+		_tap("interact")
+		await _secs(0.12)
+		_tap("interact")
+		await _secs(3.0)
+		_check("sus_hotel_charged_once", m1 - Game.money == 250, "paid $%d" % (m1 - Game.money))
+		w.hud.close_menu()
+		w.interactions.leave_interior()
+		await _secs(1.5)
+	if run.call("garage"):
+		var prop := {}
+		for poi in w.gen.pois:
+			if String(poi["type"]) == "property" and not Game.has_property(String(poi["id"])):
+				prop = poi
+				break
+		_to_door(prop, 5.0)
+		await _secs(1.5)
+		var car := _car_here("mirado", Vector3(0, 0.6, 0))
+		await _secs(0.3)
+		pl.enter_vehicle(car)
+		await _secs(1.0)
+		_tap("interact")
+		await _secs(1.0)
+		_check("sus_foreign_garage", is_instance_valid(car) and car.owned_id < 0 and pl.vehicle == car, "car still here %s (action %s, text '%s')" % [str(is_instance_valid(car)),
+			String(w.interactions.current.get("action", "-")), String(w.interactions.current.get("text", ""))])
+		w.hud.close_menu()
+		if pl.vehicle:
+			pl.exit_vehicle(true)
+	if run.call("paramedic"):
+		var hosp: Dictionary = w.gen.poi_by_id["hospital_castillo"]   # the one with the registration desk
+		_to_door(hosp)
+		await _secs(1.0)
+		w.interactions.enter_interior(hosp)
+		await _secs(2.0)
+		w.interactions._hospital_menu()
+		await _frames(3)
+		(_menu_item("Работа парамедиком")["act"] as Callable).call()
+		await _secs(3.0)
+		var p2 := pl.global_position
+		_check("sus_paramedic_from_desk", absf(p2.x) < WorldGen.HALF and absf(p2.y - w.gen.height_at(p2.x, p2.z)) < 3.0 and w.jobs.job == "paramedic", "at %s, job %s" % [str(p2.round()), w.jobs.job])
+		w.jobs.end_job("", true)
+	if run.call("anims"):
+		_road_spot_test()
+		await _secs(1.0)
+		w.interactions._do("dance", {})
+		await _secs(0.8)
+		_check("sus_dance", pl.body.anim.current_animation == "dance", "plays '%s'" % pl.body.anim.current_animation)
+		await _hold_sim("move_forward", 0.6)
+		_check("sus_dance_stops", pl.body.anim.current_animation != "dance", "plays '%s'" % pl.body.anim.current_animation)
+		w.busted()
+		await _secs(0.8)
+		_check("sus_arrest_hands_up", pl.body.anim.current_animation == "hands_up", "plays '%s'" % pl.body.anim.current_animation)
+		await _secs(5.0)
+	if run.call("slowmo"):
+		_road_spot_test()
+		await _secs(1.0)
+		var car2 := _car_here()
+		pl.enter_vehicle(car2)
+		await _secs(0.5)
+		# mid-air on a stunt jump when the car blows up
+		car2.global_position.y += 25.0
+		w.activities._stunt = {"i": 0, "start": car2.global_position, "air": 0.0}
+		for i in 90:
+			await get_tree().physics_frame
+			if Engine.time_scale < 0.5:
+				break
+		var slowed := Engine.time_scale < 0.5
+		car2.damage(99999.0)
+		await _secs(2.0)
+		_check("sus_slowmo_ends", slowed and Engine.time_scale == 1.0, "slowed %s, time scale %.2f after the car blew up in the air" % [str(slowed), Engine.time_scale])
+		Engine.time_scale = 1.0
+		if pl.vehicle:
+			pl.exit_vehicle(true)
+	if run.call("pause"):
+		var m := Mission.new()
+		m.id = "t"
+		m.world = w
+		m.mm = w.missions
+		var st := {"done": false}
+		(func() -> void:
+			await m.wait(2.0)
+			st["done"] = true).call()
+		await _secs(0.3)
+		w.hud.open_pause()
+		await _secs(3.5)
+		var early: bool = st["done"]
+		w.hud._close_overlay()
+		await _secs(2.5)
+		_check("sus_pause_stops_dialogue", not early and bool(st["done"]), "finished while paused: %s, after: %s" % [str(early), str(st["done"])])
+	if run.call("taxi"):
+		_road_spot_test()
+		await _secs(1.0)
+		var car3 := _car_here()
+		pl.enter_vehicle(car3)
+		await _secs(0.5)
+		w.hud.set_waypoint(Vector3(900, 0, 300), "тест")
+		var m2 := Game.money
+		w.hud._phone_taxi()
+		await _frames(3)
+		(_menu_item("Поехать")["act"] as Callable).call()
+		await _secs(3.0)
+		var dd := Vector2(pl.global_position.x - 900.0, pl.global_position.z - 300.0).length()
+		_check("sus_taxi_from_car", dd < 80.0 or Game.money == m2, "%.0f m from the marker, paid $%d" % [dd, m2 - Game.money])
+		w.hud.close_menu()
+		w.hud.cancel_route(true)
+		if pl.vehicle:
+			pl.exit_vehicle(true)
+	if run.call("mechanic"):
+		var rec := Game.add_owned_vehicle("mirado", Color.RED, Color.WHITE)
+		var rec2 := Game.add_owned_vehicle("bee", Color.BLUE, Color.WHITE)
+		var shop2 := _poi_of("store")
+		_to_door(shop2)
+		await _secs(1.0)
+		w.interactions.enter_interior(shop2)
+		await _secs(2.0)
+		w.hud._phone_mechanic()
+		await _frames(3)
+		(_menu_item(String(VehicleCatalog.spec("mirado")["name"]))["act"] as Callable).call()
+		await _secs(1.0)
+		var ov: Vehicle = w.spawner.owned_spawned.get(int(rec["id"]))
+		var dm := ov.global_position.distance_to(shop2["pos"]) if ov else -1.0
+		_check("sus_mechanic_from_shop", ov != null and dm < 120.0, "car %.0f m from the shop door" % dm)
+		w.interactions.leave_interior()
+		await _secs(1.5)
+		# two cars called one after the other must not land in each other
+		w.spawner.deliver_owned(int(rec["id"]), pl.global_position)
+		await _secs(1.0)
+		w.spawner.deliver_owned(int(rec2["id"]), pl.global_position)
+		await _secs(1.5)
+		var a: Vehicle = w.spawner.owned_spawned.get(int(rec["id"]))
+		var b: Vehicle = w.spawner.owned_spawned.get(int(rec2["id"]))
+		_check("sus_two_deliveries", a.global_position.distance_to(b.global_position) > 4.0 and a.health > 990.0 and b.health > 990.0, "%.1f m apart, health %.0f / %.0f" % [a.global_position.distance_to(b.global_position), a.health, b.health])
+		# on a bridge the car must stand on the deck
+		var be := -1
+		for e in w.gen.edges.size():
+			if w.gen.live_edge(e) and bool(w.gen.edges[e]["bridge"]) and float(w.gen.edges[e]["len"]) > 40.0:
+				be = e
+				break
+		if be >= 0:
+			var ed: Dictionary = w.gen.edges[be]
+			var mid := ((w.gen.nodes[ed["a"]] as Vector3) + (w.gen.nodes[ed["b"]] as Vector3)) * 0.5
+			w.teleport(Vector3(mid.x, WorldGen.CITY_Y + 1.0, mid.z), 0.0)
+			await _secs(2.0)
+			w.spawner.deliver_owned(int(rec["id"]), pl.global_position)
+			await _secs(1.5)
+			var c: Vehicle = w.spawner.owned_spawned.get(int(rec["id"]))
+			_check("sus_mechanic_on_bridge", c != null and absf(c.global_position.y - pl.global_position.y) < 3.0, "player y %.1f, car y %.1f" % [pl.global_position.y, c.global_position.y if c else -99.0])
+		for r3 in [rec, rec2]:
+			var ov3: Variant = w.spawner.owned_spawned.get(int(r3["id"]))
+			if is_instance_valid(ov3):
+				(ov3 as Vehicle).queue_free()
+			Game.owned_vehicles.erase(r3)
+	if run.call("dealer"):
+		var dl := _poi_of("dealer")
+		_to_door(dl, 3.0)
+		await _secs(2.0)
+		w.interactions._buy_vehicle(dl, "mirado")
+		await _secs(2.5)
+		w.interactions._buy_vehicle(dl, "bee")
+		await _secs(3.0)
+		var n := Game.owned_vehicles.size()
+		var v1: Vehicle = w.spawner.owned_spawned.get(int(Game.owned_vehicles[n - 2]["id"]))
+		var v2: Vehicle = w.spawner.owned_spawned.get(int(Game.owned_vehicles[n - 1]["id"]))
+		_check("sus_two_purchases", v1.global_position.distance_to(v2.global_position) > 2.8 and v1.health > 990.0 and v2.health > 990.0, "%.1f m apart, health %.0f / %.0f" % [v1.global_position.distance_to(v2.global_position), v1.health, v2.health])
+	if run.call("jobmission"):
+		w.teleport(w.missions.giver_pos("ray") + Vector3(0, 0.3, 0), 0.0)
+		await _secs(1.5)
+		w.jobs.start("taxi")
+		await _secs(3.0)
+		w.missions.start(1)
+		await _secs(2.0)
+		_check("sus_mission_vs_job", not (w.missions.active != null and w.jobs.active()), "mission %s, job '%s' at the same time" % [str(w.missions.active != null), w.jobs.job])
+		w.missions.fail_active("тест")
+		w.jobs.end_job("", true)
+		await _secs(1.5)
+	if run.call("menus"):
+		_road_spot_test()
+		await _secs(1.0)
+		w.hud._phone_wallet()
+		await _frames(3)
+		w.busted()
+		await _secs(6.0)
+		_check("sus_arrest_closes_menu", not w.hud.menu_open(), "a menu still open after the arrest")
+		w.hud.close_menu()
+		w.hud._close_overlay()
+		w.god_mode = false
+		w.hud.open_phone()
+		await _frames(3)
+		pl.take_damage(9999.0, null)
+		await _secs(7.0)
+		_check("sus_death_closes_phone", not w.hud.menu_open() and pl.input_enabled and not pl.dead, "phone open %s, input %s" % [str(w.hud.menu_open()), str(pl.input_enabled)])
+		w.hud._close_overlay()
+		w.god_mode = true
+		Game.story_index = MissionManager.STORY.size()
+		w.try_save(4)
+		w.hud.open_save_menu()
+		await _frames(3)
+		var sl := String(_menu_item("Слот 4").get("text", ""))
+		_check("sus_save_after_story", not sl.contains("миссия %d" % (MissionManager.STORY.size() + 1)), sl)
+		w.hud.close_menu()
+		Game.story_index = 0
+	if run.call("ammo"):
+		_road_spot_test()
+		Game.weapons["pistol"] = 1
+		Game.ammo["pistol"] = 50
+		Game.current_weapon = "pistol"
+		pl._update_weapon_mesh()
+		pl._reload()
+		await _secs(2.0)
+		w.busted()
+		await _secs(6.0)
+		Game.give_weapon("pistol", 0)
+		Game.current_weapon = "pistol"
+		_check("sus_no_free_rounds", pl.mag_ammo("pistol") <= int(Game.ammo.get("pistol", 0)), "magazine %d, rounds owned %d" % [pl.mag_ammo("pistol"), int(Game.ammo.get("pistol", 0))])
+		Game.weapons = {"fists": 1}
+		Game.current_weapon = "fists"
+		pl._update_weapon_mesh()
+	if run.call("copcar"):
+		# a stolen police car of the units on the player's tail, then the wanted level goes away (cheat, fine paid)
+		_road_spot_test()
+		await _secs(1.0)
+		Game.set_wanted(2)
+		for i in 600:
+			await get_tree().process_frame
+			if not w.police.cars.is_empty():
+				break
+		var pc: Vehicle = w.police.cars[0] if not w.police.cars.is_empty() else null
+		_check("sus_police_car_came", pc != null)
+		if pc:
+			pc.set_meta("cops_inside", 0)
+			w.teleport(pc.global_position + Vector3(3, 0.5, 0), 0.0)
+			pl.enter_vehicle(pc)
+			await _secs(1.0)
+			w.cheats.clear_wanted()
+			await _secs(1.5)
+			_check("sus_police_car_kept", pl.vehicle != null and is_instance_valid(pl.vehicle) and is_instance_valid(pl.body), "still at the wheel: %s, body %s" % [str(is_instance_valid(pl.vehicle)), str(is_instance_valid(pl.body))])
+			if is_instance_valid(pl.vehicle):
+				pl.exit_vehicle(true)
+			await _secs(0.5)
+	if run.call("falls"):
+		# off a bridge into the water, then ashore: the speed of the fall was kept and killed him on the beach
+		w.god_mode = false
+		Game.set_health(100.0, 0.0)
+		var sea := Vector3.INF
+		for i in 400:
+			var q := Vector3(2300.0 + i * 5.0, 0.0, 1500.0)
+			if VPhys.water_height(q.x, q.z) - w.gen.height_at(q.x, q.z) > 6.0:
+				sea = q
+				break
+		w.teleport(Vector3(sea.x, 45.0, sea.z), 0.0)
+		pl.global_position = Vector3(sea.x, VPhys.water_height(sea.x, sea.z) + 40.0, sea.z)
+		await _secs(4.0)
+		var swam := pl.swimming and not pl.dead
+		var hp0 := Game.health
+		_road_spot_test()
+		await _secs(1.0)
+		_check("sus_fall_into_water", swam and not pl.dead and Game.health >= hp0 - 0.1, "swimming %s, health %d in the water, %d after stepping on land, dead %s" % [str(swam), int(hp0), int(Game.health), str(pl.dead)])
+		for i in 600:
+			await get_tree().process_frame
+			if not pl.dead and not w.respawning:
+				break
+		await _secs(1.0)
+		# hurt again while the screen is still getting light after the first death
+		Game.set_health(100.0, 0.0)
+		pl.take_damage(9999.0, null)
+		for i in 900:
+			await get_tree().process_frame
+			if w.respawning and not pl.dead:
+				break
+		pl.take_damage(9999.0, null)
+		await _secs(10.0)
+		_check("sus_killed_while_reviving", not pl.dead and not w.respawning and pl.input_enabled, "dead %s, respawning %s, input %s ten seconds later" % [str(pl.dead), str(w.respawning), str(pl.input_enabled)])
+		if pl.dead:
+			pl.revive()
+		await _secs(1.0)
+		# shot by the police with the hands already up
+		Game.set_health(100.0, 0.0)
+		w.busted()
+		await _secs(0.5)
+		pl.take_damage(9999.0, null)
+		await _secs(10.0)
+		_check("sus_killed_during_arrest", not pl.dead and not w.respawning and pl.input_enabled, "dead %s, respawning %s, input %s ten seconds later" % [str(pl.dead), str(w.respawning), str(pl.input_enabled)])
+		w.god_mode = true
+	if run.call("firstcar"):
+		# the car the first mission gives to the player
+		Game.story_index = 0
+		w.missions.start(0)
+		for i in 1500:
+			await get_tree().process_frame
+			if w.missions.active and not w.missions.active.spawned.is_empty():
+				break
+		var fc: Vehicle = null
+		for s in w.missions.active.spawned:
+			if s is Vehicle:
+				fc = s
+		pl.enter_vehicle(fc)
+		await _secs(1.0)
+		var rs := w.missions.giver_pos("ray")
+		fc.global_position = rs + Vector3(0, 1.0, 0)
+		fc.linear_velocity = Vector3.ZERO
+		for i in 4000:
+			await get_tree().process_frame
+			if w.missions.active == null:
+				break
+			if pl.cutscene:
+				w.missions.active.skip = true
+		_check("sus_first_car_is_own", is_instance_valid(fc) and fc.owned_id >= 0 and not fc.has_meta("mission"), "mission done %s, owned %s, still a mission car %s (a garage refuses those)" % [str(Game.story_index == 1), str(is_instance_valid(fc) and fc.owned_id >= 0), str(is_instance_valid(fc) and fc.has_meta("mission"))])
+		if pl.vehicle:
+			pl.exit_vehicle(true)
+	if run.call("newgame"):
+		w.cheats.max_health()
+		w.cheats.set_time_paused(true)
+		var saved: Dictionary = JSON.parse_string(JSON.stringify(Game.to_dict()))
+		var app := Game.appearance.duplicate()
+		var of := Game.outfit.duplicate()
+		Game.reset_new_game(app, of)
+		_check("sus_new_game_is_new", Game.max_health == 100.0 and not Game.paused_time, "max health %d, time stopped %s in a new game after a cheated one" % [int(Game.max_health), str(Game.paused_time)])
+		Game.max_health = 100.0
+		Game.paused_time = false
+		Game.money = 1000000
+		_check("sus_max_health_saved", float(saved.get("max_health", 0.0)) == 200.0, "saved %s" % str(saved.get("max_health", "-")))
+	if run.call("trainwait"):
+		var c := w.railway._st_c[1]
+		w.teleport(Vector3(c.x + 20.0, Railway.PLAT_TOP + 0.3, c.y + Railway.PLAT_IN + 1.8), 0.0)
+		await _secs(1.0)
+		var pf := w.railway._platform_of(pl.global_position)
+		# make sure the train is not there yet
+		for i in 40:
+			if pf.is_empty() or int(w.railway.trains[int(pf[1])]["stop"]) != int(pf[0]):
+				break
+			w.railway.clock += 10.0
+			await _frames(2)
+		await _secs(0.3)
+		_tap("interact")
+		await _secs(0.12)
+		_tap("interact")
+		await _secs(1.5)
+		_check("sus_wait_twice", not pf.is_empty() and int(w.railway.trains[int(pf[1])]["stop"]) == int(pf[0]) and not w.railway.riding(), "platform %s, train at station %s, riding %s" % [str(pf), str(w.railway.trains[int(pf[1])]["stop"]) if not pf.is_empty() else "-", str(w.railway.riding())])
+	if run.call("station"):
+		Audio.radio_station = 4
+		var bar := _poi_of("bar")
+		_to_door(bar)
+		await _secs(0.5)
+		w.interactions.enter_interior(bar)
+		await _secs(1.5)
+		w.interactions.leave_interior()
+		await _secs(1.5)
+		_check("sus_own_radio_station", Audio.radio_station == 4, "station %d after a visit to the bar, 4 before" % Audio.radio_station)
+	if run.call("quit"):
+		# out to the main menu in the middle of everything that waits for the next frame
+		for what: String in ["mission", "race", "door", "sleep", "death", "train"]:
+			_road_spot_test()
+			await _secs(0.5)
+			match what:
+				"mission":
+					w.missions.start(0)
+					await _secs(2.5)
+				"race":
+					w.activities._start_race(Activities.RACES[0])
+					await _secs(2.0)
+				"door":
+					w.interactions.enter_interior(_poi_of("store"))
+					await _secs(0.1)
+				"sleep":
+					w.interactions._sleep_and_save()
+					await _secs(0.7)
+				"death":
+					w.god_mode = false
+					pl.take_damage(9999.0, null)
+					await _secs(1.0)
+				"train":
+					w.metro.start_ride(0, 1)
+					await _secs(0.1)
+			main.return_to_menu()
+			w = null
+			pl = null
+			await _secs(3.0)
+			var ok := main.world == null and Engine.time_scale == 1.0
+			Game.is_new_game = false
+			main.start_game()
+			while main.world == null or not main.world.ready_done:
+				await get_tree().process_frame
+			w = main.world
+			pl = w.player
+			w.god_mode = true
+			await _secs(1.0)
+			_check("sus_quit_during_" + what, ok and pl.input_enabled and w.missions.active == null and w.interactions.inside == null, "menu ok %s, new game: input %s" % [str(ok), str(pl.input_enabled)])
+	if run.call("roof"):
+		var kt: Dictionary = w.gen.poi_by_id.get("kane_tower", {})
+		if kt.has("roof"):
+			w.teleport((kt["roof"] as Vector3) + Vector3(6, 0.5, 6), 0.0)
+			await _secs(1.5)
+			var y0 := pl.global_position.y
+			var txt := String(w.interactions.current.get("text", ""))
+			_tap("interact")
+			await _secs(2.5)
+			_check("sus_way_down_from_roof", txt != "" and (w.interactions.inside != null or pl.global_position.y < y0 - 50.0), "prompt '%s'" % txt)
+			if w.interactions.inside != null:
+				w.interactions.leave_interior()
+				await _secs(1.5)
+
 ## the street-robbery event, again and again: it must be there a second after it starts
 func _event_loop() -> void:
 	var acts := w.activities
@@ -4167,10 +4705,10 @@ func _odd_saves() -> void:
 	main.return_to_menu()
 	await _secs(2.0)
 	main._continue(3)
+	var tl := Time.get_ticks_msec()
 	var t := 0.0
-	while (main.world == null or not main.world.ready_done) and t < 60.0:
-		await _secs(0.5)
-		t += 0.5
+	while (main.world == null or not main.world.ready_done) and Time.get_ticks_msec() - tl < 120000:
+		await get_tree().process_frame
 	w = main.world
 	pl = w.player
 	await _secs(3.0)

@@ -148,7 +148,11 @@ func _try_spawn() -> void:
 			if to.dot(-cam.global_basis.z) > 0.3:
 				continue
 		var key := _key(e, from)
-		var blocked := false
+		var blocked := pos.distance_squared_to(center) < 40.0 * 40.0
+		for ob in dyn_obstacles:
+			if (ob[0] as Vector3).distance_squared_to(pos) < 64.0:
+				blocked = true   # somebody's parked or wrecked car stands there
+				break
 		for o in lanes.get(key, []):
 			if int(o["lane"]) == lane and absf(float(o["s"]) - s) < 14.0:
 				blocked = true

@@ -503,9 +503,16 @@ func ride_time(a: int, b: int) -> float:
 	return clampf(pa.distance_to(pb) / SPEED + transfer, 10.0, 75.0)
 
 func start_ride(a: int, b: int) -> void:
+	if world.interactions.inside == null or world.interactions.busy() or riding_metro():
+		return
 	var it: Dictionary = world.interactions.inside
 	var pl := world.player
+	world.interactions.set_busy(true)   # E at the token machine again would sell a second ride
 	await world.hud.fade(1.0, 0.35)
+	world.interactions.set_busy(false)
+	if world.interactions.inside == null:
+		await world.hud.fade(0.0, 0.35)
+		return   # taken away meanwhile
 	pl.global_position = it["car"]
 	pl.velocity = Vector3.ZERO
 	pl.yaw = PI * 0.5
@@ -524,10 +531,13 @@ func skip() -> void:
 		ride["t"] = float(ride["dur"])
 
 func _ride_update(delta: float) -> void:
+	if world.interactions.inside == null:
+		# teleported out of the train (cheats, a taxi): the ride is over, not still shaking the camera
+		ride = {}
+		world.hud.set_objective("")
+		return
 	ride["t"] = float(ride["t"]) + delta
-	var car_x := 0.0
-	if world.interactions.inside != null:
-		car_x = (world.interactions.inside["car"] as Vector3).x
+	var car_x := (world.interactions.inside["car"] as Vector3).x
 	for lmi in ride["lights"]:
 		var n := lmi as Node3D
 		if not is_instance_valid(n):

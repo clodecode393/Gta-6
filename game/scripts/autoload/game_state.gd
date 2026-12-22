@@ -56,8 +56,13 @@ func _process(delta: float) -> void:
 	stats["play_time"] = float(stats["play_time"]) + delta
 	if paused_time:
 		return
-	time_hours += delta * 24.0 / DAY_LENGTH_SEC * time_scale
-	if time_hours >= 24.0:
+	skip_hours(delta * 24.0 / DAY_LENGTH_SEC * time_scale)
+
+## `hours` pass (every frame, but also at once: sleep, hospital, taxi, waiting for a train). Midnight on the way
+## is a new day with its income; sleeping past midnight used to lose both.
+func skip_hours(hours: float) -> void:
+	time_hours += hours
+	while time_hours >= 24.0:
 		time_hours -= 24.0
 		day += 1
 		_daily_income()
@@ -65,6 +70,8 @@ func _process(delta: float) -> void:
 
 func reset_new_game(app: Dictionary, outf: Dictionary) -> void:
 	money = 1500
+	max_health = 100.0   # (200 and a stopped clock from the cheat window went on into the next new game)
+	paused_time = false
 	health = 100.0
 	armor = 0.0
 	wanted = 0
@@ -86,13 +93,17 @@ func reset_new_game(app: Dictionary, outf: Dictionary) -> void:
 	races_won = []
 	job_stats = {}
 	transactions = []
-	for k in stats.keys():
-		stats[k] = 0 if stats[k] is int else 0.0
+	_reset_stats()
 	player_pos = Vector3.INF  # let the world choose the start point
 	player_yaw = 0.0
 	spawn_point = "safehouse_rustside"
 	fuel = 1.0
 	is_new_game = true
+
+## all counters back to zero (keys that only one session added go away)
+func _reset_stats() -> void:
+	stats = {"distance_walked": 0.0, "distance_driven": 0.0, "cars_stolen": 0, "money_earned": 0, "wanted_max": 0,
+		"missions": 0, "deaths": 0, "arrests": 0, "jobs": 0, "play_time": 0.0}
 
 # ----------------------------------------------------------- money
 func add_money(amount: int, reason := "") -> void:
@@ -179,7 +190,7 @@ func save_path(slot: int) -> String:
 
 func to_dict() -> Dictionary:
 	return {
-		"version": SAVE_VERSION, "money": money, "health": health, "armor": armor, "time": time_hours, "day": day,
+		"version": SAVE_VERSION, "money": money, "health": health, "max_health": max_health, "armor": armor, "time": time_hours, "day": day,
 		"weather": weather, "appearance": appearance, "outfit": outfit, "owned_clothes": owned_clothes,
 		"owned_vehicles": owned_vehicles, "owned_properties": owned_properties, "weapons": weapons, "ammo": ammo,
 		"current_weapon": current_weapon, "story_index": story_index, "missions_done": missions_done,
@@ -190,12 +201,16 @@ func to_dict() -> Dictionary:
 	}
 
 func save_game(slot: int) -> bool:
-	var f := FileAccess.open(save_path(slot), FileAccess.WRITE)
-	if f == null:
+	# into a new file first, which then takes the place of the old one: a power cut or a full disk in the middle
+	# of writing must not cost the save that was there
+	var tmp := save_path(slot) + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	var ok := f != null and f.store_string(JSON.stringify(to_dict(), "\t"))
+	if f != null:
+		f.close()
+	if not ok or DirAccess.rename_absolute(tmp, save_path(slot)) != OK:
 		notify.emit("Ошибка сохранения!", 3.0)
 		return false
-	f.store_string(JSON.stringify(to_dict(), "\t"))
-	f.close()
 	notify.emit("Игра сохранена (слот %d)" % slot, 3.0)
 	return true
 
@@ -207,6 +222,11 @@ func read_save(slot: int) -> Dictionary:
 	if d is Dictionary:
 		return d
 	return {}
+
+## "миссия 5" / "сюжет пройден" for the lists of saves
+func save_progress_text(d: Dictionary) -> String:
+	var i := int(d.get("story_index", 0))
+	return "миссия %d" % (i + 1) if i < MissionManager.STORY.size() else "сюжет пройден"
 
 func latest_slot() -> int:
 	var best := -1
@@ -225,7 +245,9 @@ func load_game(slot: int) -> bool:
 	if d.is_empty():
 		return false
 	money = int(d.get("money", 0))
-	health = float(d.get("health", 100.0))
+	max_health = clampf(float(d.get("max_health", 100.0)), 100.0, 200.0)
+	paused_time = false
+	health = clampf(float(d.get("health", 100.0)), 1.0, max_health)
 	armor = float(d.get("armor", 0.0))
 	time_hours = float(d.get("time", 12.0))
 	day = int(d.get("day", 1))
@@ -245,8 +267,10 @@ func load_game(slot: int) -> bool:
 	races_won = d.get("races_won", [])
 	job_stats = d.get("job_stats", {})
 	var st: Dictionary = d.get("stats", {})
+	_reset_stats()   # (what an old save does not have was kept from the game played before it)
 	for k in st.keys():
-		stats[k] = st[k]
+		# JSON knows no whole numbers: the statistics showed "3.0 cars stolen"
+		stats[k] = int(st[k]) if stats.get(k, 0) is int else st[k]
 	transactions = d.get("transactions", [])
 	var pp: Array = d.get("player_pos", [])
 	player_pos = Vector3(float(pp[0]), float(pp[1]), float(pp[2])) if pp.size() == 3 else Vector3.INF

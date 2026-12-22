@@ -52,6 +52,10 @@ func _enter_tree() -> void:
 	instance = self
 
 func _exit_tree() -> void:
+	if missions and missions.active:
+		# its script waits for the next frame, which comes after this world is gone: it has to stop there and not
+		# reach for the player and the cars that no longer exist
+		missions.active.failed = true
 	if instance == self:
 		instance = null
 
@@ -288,6 +292,8 @@ func _put_on_ground(b: Node3D, p: Vector3, why: String) -> void:
 func _process(delta: float) -> void:
 	if not ready_done or player == null:
 		return
+	if player.dead and not respawning:
+		_on_player_died()   # whatever killed him, he never stays lying there for good
 	var cam := get_viewport().get_camera_3d()
 	var focus := player.global_position
 	if cam:
@@ -485,6 +491,7 @@ func _on_player_died() -> void:
 	if respawning:
 		return
 	respawning = true
+	hud.close_all()
 	Game.stats["deaths"] = int(Game.stats["deaths"]) + 1
 	hud.big_message("ВЫ ПОГИБЛИ", Color(0.85, 0.1, 0.1), 4.0)
 	Engine.time_scale = 0.4
@@ -498,6 +505,7 @@ func _on_player_died() -> void:
 	respawn("hospital")
 	Game.set_health(Game.max_health, 0.0)
 	player.revive()
+	player.input_enabled = true
 	Audio.play_voice("gen_wasted")
 	await hud.fade(0.0, 0.8)
 	respawning = false
@@ -506,9 +514,10 @@ func busted() -> void:
 	if respawning or player.dead:
 		return
 	respawning = true
+	hud.close_all()
 	Game.stats["arrests"] = int(Game.stats["arrests"]) + 1
 	player.input_enabled = false
-	player.body.play("hands_up", 0.2)
+	player.play_emote("hands_up")
 	hud.big_message("АРЕСТОВАН", Color(0.2, 0.5, 1.0), 4.0)
 	missions.fail_active("Вас арестовали")
 	await get_tree().create_timer(2.0).timeout
@@ -518,6 +527,8 @@ func busted() -> void:
 	var keep := {"fists": 1}
 	Game.weapons = keep
 	Game.ammo = {}
+	player.ammo_in_mag.clear()   # (the rounds in the magazines stayed)
+	player.emote = ""
 	Game.current_weapon = "fists"
 	player._update_weapon_mesh()
 	police.reset_all()
@@ -547,7 +558,12 @@ func respawn(kind: String) -> void:
 	var pos: Vector3 = best.get("pos", Vector3(-1500, 5, 300))
 	var f: Vector2 = best.get("face", Vector2(0, 1))
 	teleport(pos + Vector3(f.x, 0.3, f.y) * 4.0, atan2(f.x, f.y))
-	Game.time_hours = fmod(Game.time_hours + 6.0, 24.0)
+	Game.skip_hours(6.0)
+
+## where the player is on the map: rooms are built far outside it, there the door counts (the mechanic called from
+## a shop brought the car to the far corner of the map)
+func map_pos() -> Vector3:
+	return interactions._return_pos if interactions and interactions.inside != null else player.global_position
 
 func teleport(pos: Vector3, yaw: float) -> void:
 	if player.train_car != null:
@@ -567,12 +583,16 @@ func teleport(pos: Vector3, yaw: float) -> void:
 		pos.y = maxf(pos.y, g + 0.1)
 	player.global_position = pos
 	player.velocity = Vector3.ZERO
+	player._land_v = 0.0
 	player.yaw = yaw
 	player.rotation.y = yaw
 	player.cam_pivot.global_position = pos + Vector3(0, 1.6, 0)
 
 ## save helper (refuses while wanted / on mission)
 func try_save(slot: int) -> bool:
+	if respawning or player.dead:
+		Game.notify.emit("Сейчас сохраниться нельзя!", 3.0)
+		return false
 	if Game.wanted > 0:
 		Game.notify.emit("Нельзя сохраниться в розыске!", 3.0)
 		return false

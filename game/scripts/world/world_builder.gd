@@ -31,7 +31,14 @@ var _epoch := 0
 var _stream_t := 0.0
 var stats := {"built": 0, "unloaded": 0, "max_build_ms": 0.0, "total_build_ms": 0.0}
 
+var _terrain_task := -1     # the worker threads are building the terrain
+
 func _exit_tree() -> void:
+	if _terrain_task >= 0:
+		# the window was closed during loading: the threads still read the world, which must not go away under them
+		# (the game used to end with a crash message)
+		WorkerThreadPool.wait_for_group_task_completion(_terrain_task)
+		_terrain_task = -1
 	for c in colliders:
 		c.free_all()
 	colliders.clear()
@@ -222,9 +229,11 @@ func _build_terrain() -> void:
 	for k in keys:
 		results.append([])
 	var task := WorkerThreadPool.add_group_task(_terrain_chunk_job.bind(keys, results, per), keys.size(), -1, true, "terrain")
+	_terrain_task = task
 	while not WorkerThreadPool.is_group_task_completed(task):
 		progress.emit(0.30 + 0.2 * float(WorkerThreadPool.get_group_processed_element_count(task)) / maxf(keys.size(), 1.0), "Рельеф острова...")
 		await get_tree().process_frame
+	_terrain_task = -1
 	WorkerThreadPool.wait_for_group_task_completion(task)
 	for idx in keys.size():
 		var res: Array = results[idx]

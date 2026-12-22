@@ -282,8 +282,8 @@ func _passengers_change(k: int, track: int) -> void:
 # ------------------------------------------------------------------ player: wait, board, ride, get off
 ## the platform the player stands on: [station index, track index] or []
 func _platform_of(p: Vector3) -> Array:
-	if p.y < PLAT_TOP - 1.2 or p.y > PLAT_TOP + 3.0:
-		return []
+	if p.y < PLAT_TOP - 1.2 or p.y > PLAT_TOP + 3.0 or world.player.vehicle != null:
+		return []   # (a helicopter landed on the platform: E took him into the train and left him in its seat as well)
 	for i in _st_c.size():
 		var c := _st_c[i]
 		var dz := p.z - c.y
@@ -368,12 +368,16 @@ func interact() -> void:
 		pl.board_train(best)
 		world.hud.notify("Вы в скоростном поезде (до 350 км/ч). На вокзалах: [%s] — выйти" % Settings.binding_text("interact"), 3.5)
 		return
-	var wt := wait_for(int(pf[1]), int(pf[0]))
+	if world.interactions.busy():
+		return
+	world.interactions.set_busy(true)   # E pressed twice waited twice: past the train
 	await world.hud.fade(1.0, 0.35)
+	var wt := wait_for(int(pf[1]), int(pf[0]))
 	clock += wt + 1.0
-	Game.time_hours = fmod(Game.time_hours + wt * 24.0 / Game.DAY_LENGTH_SEC, 24.0)
+	Game.skip_hours(wt * 24.0 / Game.DAY_LENGTH_SEC)
 	_physics_process(0.0)
 	await world.hud.fade(0.0, 0.35)
+	world.interactions.set_busy(false)
 
 # ------------------------------------------------------------------ train surfing
 ## a train car whose side the player is standing right next to (or on top of): [train, car, local point]

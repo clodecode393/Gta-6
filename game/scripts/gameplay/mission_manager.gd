@@ -94,8 +94,9 @@ func _process(delta: float) -> void:
 				active.fail(r)
 				break
 		return
+	near_giver = false
 	var n := next_story()
-	if n.is_empty() or world.player == null or world.player.dead:
+	if n.is_empty() or world.player == null or world.player.dead or world.respawning:
 		return
 	var gp := giver_pos(String(n["giver"]))
 	var d := world.player.global_position.distance_to(gp)
@@ -108,7 +109,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		active.skip = true
 		return
-	if active == null and near_giver and event.is_action_pressed("interact") and world.interactions.current.is_empty() and not world.hud.menu_open():
+	if active == null and near_giver and event.is_action_pressed("interact") and world.player.input_enabled and world.interactions.current.is_empty() and not world.hud.menu_open():
 		get_viewport().set_input_as_handled()
 		near_giver = false
 		start(Game.story_index)
@@ -126,6 +127,9 @@ func start(index: int) -> void:
 	if s.has("chapter"):
 		world.hud.big_message(String(s["chapter"]), Color(0.95, 0.7, 0.35), 3.0)
 		await get_tree().create_timer(3.2).timeout
+		if m.failed:
+			_failed(m)   # arrested or shot under the chapter's title
+			return
 	world.hud.big_message(String(s["title"]).to_upper(), Color(1.0, 0.85, 0.4), 3.0)
 	Audio.play("notify", -4.0)
 	var ok: bool = await call("_m%d" % (index + 1), m)
@@ -229,6 +233,7 @@ func _m1(m: Mission) -> bool:
 	car.owned_id = int(rec["id"])
 	world.spawner.owned_spawned[car.owned_id] = car
 	m.spawned.erase(car)
+	car.remove_meta("mission")   # his own car from now on (garages refuse mission cars)
 	Game.notify.emit("Машина «Мирадо Седан» теперь ваша. Квартира рядом — точка сохранения.", 5.0)
 	return true
 
@@ -427,8 +432,7 @@ func run_race(m: Mission, start: Vector3, yaw: float, cps: Array, rivals: Array,
 		var nxt: Vector3 = cps[mini(idx + 1, cps.size() - 1)]
 		m.markers = [[cp, Color(1.0, 0.85, 0.2), str(idx + 1), "Чекпоинт"], [nxt, Color(1.0, 0.85, 0.2, 0.5), "", ""]]
 		world.hud.set_objective("Гонка: чекпоинт %d / %d" % [idx + 1, cps.size()], cp)
-		await m.tree().process_frame
-		if m.failed:
+		if not await m.frame():
 			return 0
 		if pl.vehicle == null:
 			m.fail("Вы покинули машину")

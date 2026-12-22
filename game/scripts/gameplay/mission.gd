@@ -33,13 +33,20 @@ func fail(reason: String) -> void:
 	fail_reason = reason
 
 func frame() -> bool:
-	await tree().process_frame
+	await _next()
 	return not failed
+
+## the next frame of play. While the game is paused (Esc, the map) nothing goes on: dialogue used to run on behind
+## the menu, and the target of a chase was "lost" while the player looked at the map
+func _next() -> void:
+	await tree().process_frame
+	while not failed and tree().paused:
+		await tree().process_frame
 
 func wait(sec: float, skippable := false) -> bool:
 	var t := 0.0
 	while t < sec:
-		await tree().process_frame
+		await _next()
 		if failed:
 			return false
 		if skippable and skip:
@@ -54,7 +61,7 @@ func wait_until(cond: Callable, text := "", target := Vector3.INF, timeout := -1
 		world.hud.set_objective(text, target)
 	var t := 0.0
 	while not cond.call():
-		await tree().process_frame
+		await _next()
 		if failed:
 			return false
 		t += world.get_process_delta_time()
@@ -100,12 +107,14 @@ func cutscene(ids: Array, from: Vector3, look: Vector3) -> bool:
 	return ok
 
 func end_cutscene() -> void:
+	if not is_instance_valid(world):
+		return   # the player left for the main menu during the scene: nothing to give back
 	var pl := player()
 	if is_instance_valid(cam):
 		cam.queue_free()
 	pl.camera.make_current()
 	pl.cutscene = false
-	pl.input_enabled = true
+	pl.input_enabled = not world.hud.menu_open() and not world.respawning
 	world.hud.letterbox_on(false)
 	world.hud.subtitle("", "", Color.WHITE, 0.0)
 
@@ -159,7 +168,7 @@ func road_near(p: Vector3, offset := 0.0) -> Array:
 		var dir := world.gen.edge_dir(e, ed["a"])
 		pos += Vector3(-dir.z, 0, dir.x) * (float(ed["width"]) * 0.25 + offset)
 		yaw = atan2(-dir.x, -dir.z)
-	pos.y = world.gen.height_at(pos.x, pos.z) + 0.7
+	pos.y = (world.builder.road_y(world.gen.edges[e], pos) if e >= 0 else world.gen.height_at(pos.x, pos.z)) + 0.7
 	return [pos, yaw]
 
 ## like road_near, but on the lane and facing the direction of the route to `dest`,
@@ -182,7 +191,7 @@ func road_toward(p: Vector3, dest: Vector3) -> Array:
 			break
 	# back from the junction ahead so the car has room to turn there
 	pos += Vector3(-dir.z, 0, dir.x) * float(ed["width"]) * 0.25
-	pos.y = world.gen.height_at(pos.x, pos.z) + 0.7
+	pos.y = world.builder.road_y(ed, pos) + 0.7
 	return [pos, atan2(-dir.x, -dir.z)]
 
 func poi_pos(id: String) -> Vector3:

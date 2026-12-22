@@ -1212,7 +1212,7 @@ func _place_island() -> void:
 			{"rect": gb, "face": face, "shop": gas_shop_door(gb, face, float(gc["y"]) + 0.15)})
 	var defs := [
 		["hotel_lagoon", "hotel", "Отель «Лагуна Палас»", 46.0, BS.GLASS, Color(0.92, 0.96, 0.98), {"width": 44.0, "depth": 28.0}],
-		["club_surf", "club", "Клуб «Прибой»", 10.0, BS.SHOP, Color(0.2, 0.6, 0.7), {"width": 36.0, "depth": 26.0}],
+		["club_surf", "club", "Клуб «Прибой»", 10.0, BS.SHOP, Color(0.2, 0.6, 0.7), {"width": 36.0, "depth": 26.0, "price": 210000, "income": 2900}],
 		["food_island", "food", "Кафе «Кокос»", 6.0, BS.SHOP, Color(0.98, 0.9, 0.7), {"width": 24.0, "depth": 16.0}],
 		["store_island", "store", "Маркет «Риф»", 6.0, BS.SHOP, Color(0.8, 0.95, 0.9), {"width": 24.0, "depth": 16.0}],
 		["clothes_island", "clothes", "Пляжная лавка «Бриз»", 7.0, BS.SHOP, Color(0.98, 0.8, 0.85), {"width": 24.0, "depth": 16.0}],

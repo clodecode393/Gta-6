@@ -169,6 +169,7 @@ func _process(delta: float) -> void:
 				p.play(randf() * maxf(p.stream.get_length() - 1.0, 0.0))
 			p.volume_db = linear_to_db(cur)
 	_radio_clock += delta
+	voice_player.stream_paused = get_tree().paused   # nobody goes on talking behind the pause menu
 
 # ---------------------------------------------------------------- music
 func play_music(name: String, vol_db := -4.0) -> void:

@@ -42,7 +42,12 @@ func _ready() -> void:
 			get_tree().quit()
 			return
 	if autotest != "":
-		var t: Node = load("res://scripts/core/qa_test.gd" if autotest.begins_with("qa_") else "res://scripts/core/autotest.gd").new()
+		var script := "res://scripts/core/autotest.gd"
+		if autotest.begins_with("qa_"):
+			script = "res://scripts/core/qa_test.gd"
+		elif autotest == "monkey":
+			script = "res://scripts/core/monkey_test.gd"
+		var t: Node = load(script).new()
 		add_child(t)
 		return
 	var cw := CrashWatch.new()
@@ -141,6 +146,8 @@ func _clear_menu() -> void:
 	menu = null
 
 func _open_settings() -> void:
+	if is_instance_valid(_window):
+		_window.queue_free()
 	var sp := SettingsPanel.new()
 	sp.position = Vector2(440, 60)
 	# only the background stays behind the settings window (the title and the buttons showed through it)
@@ -155,6 +162,15 @@ func _open_settings() -> void:
 				c.visible = true)
 	menu.add_child(sp)
 
+var _window: Control
+
+## a window over the main menu takes the place of the one that is open ("Загрузить" clicked five times gave five)
+func _show_window(p: Control) -> void:
+	if is_instance_valid(_window):
+		_window.queue_free()
+	_window = p
+	menu.add_child(p)
+
 ## text panel centred on the screen, lines wrapped to the window width (fixed x = 460 ran off a 1280 px screen)
 func _text_panel(title: String, lines: Array) -> PanelContainer:
 	var p := PanelContainer.new()
@@ -165,7 +181,7 @@ func _text_panel(title: String, lines: Array) -> PanelContainer:
 	sb.border_color = Color(1.0, 0.35, 0.55, 0.6)
 	sb.set_border_width_all(2)
 	p.add_theme_stylebox_override("panel", sb)
-	menu.add_child(p)
+	_show_window(p)
 	var v := VBoxContainer.new()
 	p.add_child(v)
 	v.add_child(UIStyle.label(title, 30, UIStyle.ACCENT, true))
@@ -207,7 +223,7 @@ func _about() -> void:
 func _load_menu() -> void:
 	var p := PanelContainer.new()
 	p.position = Vector2(460, 200)
-	menu.add_child(p)
+	_show_window(p)
 	var v := VBoxContainer.new()
 	p.add_child(v)
 	v.add_child(UIStyle.label("ЗАГРУЗКА", 30, UIStyle.ACCENT, true))
@@ -216,7 +232,7 @@ func _load_menu() -> void:
 		if d.is_empty():
 			continue
 		var s := slot
-		var txt := "%s  —  %s  —  $%d  —  миссия %d" % ["Автосохранение" if slot == 0 else "Слот %d" % slot, String(d.get("saved_at", "")).replace("T", " "), int(d.get("money", 0)), int(d.get("story_index", 0)) + 1]
+		var txt := "%s  —  %s  —  $%d  —  %s" % ["Автосохранение" if slot == 0 else "Слот %d" % slot, String(d.get("saved_at", "")).replace("T", " "), int(d.get("money", 0)), Game.save_progress_text(d)]
 		v.add_child(UIStyle.button(txt, func() -> void: _continue(s), 20))
 	v.add_child(UIStyle.button("Закрыть", p.queue_free))
 
@@ -293,6 +309,7 @@ func _on_loading(f: float, text: String) -> void:
 func return_to_menu() -> void:
 	Game.playing = false
 	Engine.time_scale = 1.0
+	get_tree().paused = false
 	if is_instance_valid(world):
 		world.queue_free()
 		world = null

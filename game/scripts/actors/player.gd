@@ -19,6 +19,8 @@ var cam_pivot: Node3D
 var cam_pitch: Node3D
 var spring: SpringArm3D
 var camera: Camera3D
+var emote := ""           # dancing, talking, hands up: goes on until the player moves or the time is up
+var _emote_t := 0.0
 var work_anim := ""        # set by jobs while the player holds E (repairs, first aid, site work)
 var yaw := 0.0
 var pitch := -0.15
@@ -279,6 +281,7 @@ func _on_foot(delta: float) -> void:
 	swimming = (water_y - ground_y) > 1.3 and global_position.y < water_y - 0.9 and not indoor
 	if swimming:
 		crouching = false
+		_land_v = 0.0   # the water broke the fall (its speed was kept and killed him on the first step ashore)
 	var dir2 := _input_dir()
 	var basis_yaw := Basis(Vector3.UP, yaw)
 	var move := basis_yaw * Vector3(dir2.x, 0, dir2.y)
@@ -329,6 +332,7 @@ func _on_foot(delta: float) -> void:
 		Audio.play_at("jump_land", global_position)
 	if is_on_floor():
 		_land_v = 0.0
+	Game.stats["distance_walked"] = float(Game.stats["distance_walked"]) + Vector2(velocity.x, velocity.z).length() * delta
 	# face the aim direction while aiming or shooting (strafing, stepping back), or standing with a gun
 	# in hand; otherwise face where the character goes: running towards the camera with a gun is not
 	# walking backwards
@@ -346,6 +350,11 @@ func _on_foot(delta: float) -> void:
 		_combat(delta)
 	if global_position.y < -40.0:
 		GameWorld.instance.respawn("hospital")
+
+func play_emote(name: String, secs := 9999.0) -> void:
+	emote = name
+	_emote_t = secs
+	body.play(name, 0.2)
 
 func _animate(hspeed: float, delta: float) -> void:
 	if body.anim.current_animation == "punch" and body.anim.is_playing():
@@ -372,6 +381,13 @@ func _animate(hspeed: float, delta: float) -> void:
 	if work_anim != "" and hspeed < 0.6:
 		body.play(work_anim, 0.2)
 		return
+	if emote != "":
+		_emote_t -= delta
+		if _emote_t <= 0.0 or _input_dir() != Vector2.ZERO or aiming or crouching or (input_enabled and Input.is_action_pressed("attack")):
+			emote = ""
+		else:
+			body.play(emote, 0.2)
+			return
 	var armed := is_armed()
 	# firing from the hip raises the gun too (it used to shoot with the arm hanging down)
 	var gun_up := aiming or (armed and input_enabled and not cutscene and Input.is_action_pressed("attack"))
@@ -494,8 +510,8 @@ func nearest_vehicle(radius := 4.0) -> Vehicle:
 	var bd := radius
 	for v in get_tree().get_nodes_in_group("vehicles"):
 		var vv := v as Vehicle
-		if vv.health <= 0.0 and vv.kind != "boat":
-			continue
+		if vv.health <= 0.0:
+			continue   # (a wrecked boat was "nearest" and kept the player out of the good one beside it)
 		var d := global_position.distance_to(vv.global_position)
 		var sz: Vector3 = vv.data["size"]
 		d -= maxf(sz.x, sz.z) * 0.35
@@ -525,6 +541,7 @@ func board_train(car: Node3D, local := Vector3(0, 1.2, 0)) -> void:
 	collision_layer = 0
 	collision_mask = 0
 	velocity = Vector3.ZERO
+	_land_v = 0.0
 	aiming = false
 	crouching = false
 	body.visible = false
@@ -544,7 +561,10 @@ func leave_train(pos: Vector3, face_yaw: float) -> void:
 	cam_pivot.global_position = pos + Vector3(0, 1.55, 0)
 
 func enter_vehicle(v: Vehicle) -> void:
+	if train_car != null:
+		leave_train(v.global_position, yaw)   # (a car from the cheat window during a train ride)
 	vehicle = v
+	emote = ""
 	# driving: only walls stop the camera (traffic passing behind would make it jump in and out)
 	spring.collision_mask = Layers.WORLD | Layers.PROP
 	v.driver = self
@@ -555,6 +575,7 @@ func enter_vehicle(v: Vehicle) -> void:
 	collision_layer = 0
 	collision_mask = 0
 	velocity = Vector3.ZERO
+	_land_v = 0.0
 	crouching = false
 	aiming = false
 	body.reparent(v.seat_node, false)
@@ -733,7 +754,7 @@ func mag_ammo(w: String) -> int:
 		return -1
 	if not ammo_in_mag.has(w):
 		ammo_in_mag[w] = mini(int(d["mag"]), int(Game.ammo.get(w, 0)))
-	return int(ammo_in_mag[w])
+	return mini(int(ammo_in_mag[w]), int(Game.ammo.get(w, 0)))   # never more than there is in all
 
 func _combat(delta: float) -> void:
 	if not input_enabled or cutscene or swimming:
@@ -845,8 +866,8 @@ func _crosshair_point(dist: float) -> Vector3:
 func take_damage(amount: float, _from: Variant) -> void:
 	if dead or amount <= 0.0:
 		return
-	if GameWorld.instance and GameWorld.instance.god_mode:
-		return
+	if GameWorld.instance and (GameWorld.instance.god_mode or GameWorld.instance.respawning):
+		return   # (being taken to the hospital or arrested: a hit then left him lying dead for good)
 	_last_hit = Time.get_ticks_msec() / 1000.0
 	Blood.player_hit(get_tree(), global_position, amount)
 	var arm := Game.armor
@@ -875,6 +896,8 @@ func _die() -> void:
 
 func revive() -> void:
 	dead = false
+	_land_v = 0.0
+	emote = ""
 	body.rotation = Vector3.ZERO
 	body.position = Vector3.ZERO
 	body.play("idle", 0.0)

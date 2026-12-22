@@ -17,6 +17,7 @@ var job_data := {}
 var _event_t := 120.0
 var event: Dictionary = {}
 var _stunt := {}
+var _slowmo := false      # the slow motion of a stunt jump is on
 var _t := 0.0
 var _race_running := false
 var shell_mat: StandardMaterial3D
@@ -143,7 +144,7 @@ func _physics_process(delta: float) -> void:
 
 func _unhandled_input(event_in: InputEvent) -> void:
 	var pl := world.player
-	if pl == null or world.hud.menu_open():
+	if pl == null or not pl.input_enabled or pl.dead or world.hud.menu_open():
 		return
 	# jobs (taxi, delivery…) live in Jobs; J is handled there
 	if event_in.is_action_pressed("interact") and world.missions.active == null and job == "" and not _race_running and not world.jobs.active():
@@ -187,7 +188,12 @@ func _collect(pl: Player) -> void:
 # ----------------------------------------------------------------- stunt jumps
 func _stunts(pl: Player, delta: float) -> void:
 	var v := pl.vehicle
-	if v == null or not v.kind in ["car", "bike"]:
+	if v == null or not v.kind in ["car", "bike"] or v.health <= 0.0:
+		if _slowmo:
+			# the car blew up or the driver was thrown out in mid-air: the slow motion of the jump ends here
+			# (it stayed for the rest of the game)
+			_slowmo = false
+			Engine.time_scale = 1.0
 		_stunt = {}
 		return
 	if _stunt.is_empty():
@@ -204,8 +210,10 @@ func _stunts(pl: Player, delta: float) -> void:
 	if not grounded:
 		_stunt["air"] = float(_stunt["air"]) + delta
 		if float(_stunt["air"]) > 0.4 and Engine.time_scale > 0.5:
+			_slowmo = true
 			Engine.time_scale = 0.45
 	elif float(_stunt["air"]) > 0.25:
+		_slowmo = false
 		Engine.time_scale = 1.0
 		var dist := Vector2(v.global_position.x - (_stunt["start"] as Vector3).x, v.global_position.z - (_stunt["start"] as Vector3).z).length()
 		var id := "stunt_%d" % int(_stunt["i"])
@@ -220,7 +228,8 @@ func _stunts(pl: Player, delta: float) -> void:
 		else:
 			world.hud.notify("Недостаточно далеко: %d м" % int(dist), 2.0)
 		_stunt = {}
-	elif v.global_position.distance_to(_stunt["start"]) > 60.0:
+	if not _stunt.is_empty() and (v.flooded or (grounded and v.global_position.distance_to(_stunt["start"]) > 60.0) or float(_stunt["air"]) > 8.0):
+		_slowmo = false   # drove past the ramp, came down in the sea, fell off a cliff
 		Engine.time_scale = 1.0
 		_stunt = {}
 

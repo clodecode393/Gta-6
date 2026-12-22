@@ -23,6 +23,8 @@ func _ready() -> void:
 	Game.money = 3000000
 	if mode in ["qa_missions", "qa_all"]:
 		await _missions()
+	if mode == "qa_abuse":
+		await _abuse()
 	if mode in ["qa_activities", "qa_all"]:
 		await _activities()
 	if mode in ["qa_economy", "qa_all"]:
@@ -94,11 +96,113 @@ func _missions() -> void:
 			pl.exit_vehicle(true)
 		await _secs(1.0)
 
-func _play_mission(idx: int) -> void:
+var _objectives := 0
+
+## what players do to missions: die, get arrested, run away or leave to the main menu at any moment. After it the
+## world must be clean and the same mission must start again. QA_MISSIONS=1,2 HOW=die,arrest,leave,quit SEED=n
+func _abuse() -> void:
+	var only := OS.get_environment("QA_MISSIONS")
+	var hows := OS.get_environment("HOW") if OS.get_environment("HOW") != "" else "die,arrest,leave,quit"
+	var rng := RandomNumberGenerator.new()
+	rng.seed = maxi(1, int(OS.get_environment("SEED")))
+	for idx in MissionManager.STORY.size():
+		if only != "" and not str(idx + 1) in only.split(","):
+			continue
+		for how in hows.split(","):
+			var stop := rng.randi_range(0, 7)
+			await _play_mission(idx, stop)
+			await _secs(rng.randf_range(0.0, 1.5))
+			var m := w.missions.active
+			var name := "abuse_%d_%s_after_%d" % [idx + 1, how, _objectives]
+			if m == null:
+				print("    (mission over before the stop: nothing to break)")
+				Game.set_health(100.0, 100.0)
+				w.police.reset_all()
+				continue
+			var stage := "cutscene" if pl.cutscene else w.hud.objective_l.text.left(60)
+			match how:
+				"die": pl.take_damage(9999.0, null)
+				"arrest": w.busted()
+				"leave":
+					if pl.vehicle:
+						pl.exit_vehicle(true)
+					w.teleport(Vector3(-150, 5, 410), 0.0)
+				"quit":
+					await _quit_and_restart()
+					_check(name, w != null and w.missions.active == null and pl.input_enabled and Engine.time_scale == 1.0, "at «%s»" % stage)
+					continue
+			await _secs(9.0 if how != "leave" else 4.0)
+			if how == "leave" and w.missions.active != null:
+				w.missions.fail_active("бросили")   # leaving does not fail every mission: the player gives up later
+				await _secs(1.5)
+			var left := _leftovers(m)
+			_check(name, left == "", "at «%s»: %s" % [stage, left if left != "" else "clean"])
+			Game.set_health(100.0, 100.0)
+			w.police.reset_all()
+			if pl.vehicle:
+				pl.exit_vehicle(true)
+
+func _quit_and_restart() -> void:
+	main.return_to_menu()
+	w = null
+	pl = null
+	await _secs(2.5)   # the scripts of the old world get their chance to misbehave
+	Game.is_new_game = false
+	Game.playing = false
+	main.start_game()
+	while main.world == null or not main.world.ready_done:
+		await get_tree().process_frame
+	w = main.world
+	pl = w.player
+	await _secs(1.5)
+
+## what a failed mission left behind ("" = nothing)
+func _leftovers(m: Mission) -> String:
+	var out := []
+	if w.missions.active != null:
+		out.append("still active")
+	if pl.cutscene or not pl.input_enabled:
+		out.append("controls blocked (cutscene %s, input %s)" % [str(pl.cutscene), str(pl.input_enabled)])
+	if pl.dead or w.respawning:
+		out.append("not back on his feet (dead %s, respawning %s, black %.2f)" % [str(pl.dead), str(w.respawning), w.hud.fade_rect.color.a])
+	if Engine.time_scale != 1.0:
+		out.append("time scale %.2f" % Engine.time_scale)
+	if w.hud.fade_rect.visible and w.hud.fade_rect.color.a > 0.05:
+		out.append("black screen")
+	if w.hud.objective_l.text != "":
+		out.append("objective '%s'" % w.hud.objective_l.text)
+	if w.hud.timer_l.text != "":
+		out.append("timer " + w.hud.timer_l.text)
+	if w.missions.suppress_police or w.police.disabled:
+		out.append("police switched off")
+	if w.interactions.inside != null and pl.global_position.y < 200.0:
+		out.append("the street thinks it is indoors")
+	var peds := 0
+	for p in w.peds.peds:
+		if p.mission_tag == "mission":
+			peds += 1
+	if peds > 0:
+		out.append("%d mission people" % peds)
+	var cars := 0
+	for n in get_tree().get_nodes_in_group("vehicles"):
+		if (n as Vehicle).has_meta("mission") and not n.is_queued_for_deletion():
+			cars += 1
+	if cars > 0:
+		out.append("%d mission cars" % cars)
+	if not m.checks.is_empty() and w.missions.active == m:
+		out.append("checks")
+	var pp := pl.global_position
+	if pl.vehicle == null and w.interactions.inside == null and pl.train_car == null and pp.y < w.gen.height_at(pp.x, pp.z) - 1.5:
+		out.append("under the ground (%s)" % str(pp.round()))
+	return ", ".join(out)
+
+## plays mission idx; with stop >= 0 it returns, the mission still running, after that many objectives
+func _play_mission(idx: int, stop := -1) -> void:
 	Game.story_index = idx
 	var name := String(MissionManager.STORY[idx]["title"])
 	print("--- mission %d: %s (inside: %s)" % [idx + 1, name, "-" if w.interactions.inside == null else String(w.interactions.inside.get("type", "?"))])
 	w.missions.start(idx)
+	_objectives = 0
 	await _secs(0.5)
 	var t := 0.0
 	var act_t := 0.0
@@ -111,6 +215,8 @@ func _play_mission(idx: int) -> void:
 		var m := w.missions.active
 		if m == null:
 			break
+		if stop == 0 or (stop > 0 and _objectives >= stop):
+			return
 		if pl.cutscene:
 			m.skip = true
 			continue
@@ -125,6 +231,7 @@ func _play_mission(idx: int) -> void:
 		if obj != last_obj:
 			print("    objective: ", obj, "   [inside: %s]" % ("-" if w.interactions.inside == null else String(w.interactions.inside.get("type", "?"))))
 			last_obj = obj
+			_objectives += 1
 			stuck = 0.0
 		stuck += 0.4
 		if Game.wanted > 0 and (obj.contains("Оторвитесь") or obj.contains("Уйдите") or stuck > 6.0):
@@ -242,6 +349,8 @@ func _play_mission(idx: int) -> void:
 			continue
 		if tgt != Vector3.INF and pl.global_position.distance_to(tgt) > 3.0:
 			_tp(tgt)
+	if stop >= 0:
+		return   # over before the stop
 	var ok := Game.story_index > idx
 	_check("mission_%d %s" % [idx + 1, name], ok, "time %.0fs, last objective: %s, fail: %s" % [t, last_obj,
 		w.missions.active.fail_reason if w.missions.active else ""])
@@ -588,14 +697,13 @@ func _flows() -> void:
 	await _secs(2.0)
 	_check("back_to_menu", main.world == null and is_instance_valid(main.menu), "")
 	main._continue(5)
-	var t := 0.0
-	while (main.world == null or not main.world.ready_done) and t < 60.0:
-		await _secs(0.5)
-		t += 0.5
+	var t0 := Time.get_ticks_msec()   # (real time: loading takes as long as it takes, however fast the test runs)
+	while (main.world == null or not main.world.ready_done) and Time.get_ticks_msec() - t0 < 120000:
+		await get_tree().process_frame
 	w = main.world
 	pl = w.player
 	await _secs(2.0)
-	_check("continue_from_menu", w != null and Game.money == 777777, "money %d" % Game.money)
+	_check("continue_from_menu", w != null and w.ready_done and Game.money == 777777, "money %d" % Game.money)
 
 # =============================================================== stress
 func _stress() -> void:

@@ -186,6 +186,46 @@ func free_spot(spots: Array, near: Vector3, r := 6.0) -> Array:
 	clear_spot(order[0][0], r)
 	return order[0]
 
+## a place for a car on the road nearest to `near`: in the right-hand lane, on the deck of a bridge (not in the
+## river under it), clear of other vehicles and of the player -> [pos, yaw]
+func road_spot(near: Vector3) -> Array:
+	var rp := gen.nearest_road_point(near)
+	var e: int = rp[0]
+	var base: Vector3 = rp[2]
+	if e < 0:
+		return [base + Vector3(0, 0.6, 0), 0.0]
+	var ed: Dictionary = gen.edges[e]
+	var dir := gen.edge_dir(e, ed["a"])
+	var side := Vector3(-dir.z, 0, dir.x) * 4.0
+	var a: Vector3 = gen.nodes[ed["a"]]
+	var len := (gen.nodes[ed["b"]] as Vector3).distance_to(a)
+	var t0 := a.distance_to(base)
+	var pl := get_tree().get_first_node_in_group("player") as Node3D
+	var first := []
+	for k in 11:
+		var t := t0 + ((k + 1) / 2) * 8.0 * (1.0 if k % 2 == 1 else -1.0)   # here, 8 m on, 8 m back, 16 m on…
+		if k > 0 and (t < 6.0 or t > len - 6.0):
+			continue
+		var p := a + dir * t + side
+		p.y = (WorldGen.CITY_Y if ed["bridge"] or ed["tunnel"] else gen.height_at(p.x, p.z)) + 0.6
+		var sp := [p, atan2(-dir.x, -dir.z)]
+		if first.is_empty():
+			first = sp
+		if spot_clear(p, 6.5) and (pl == null or pl.global_position.distance_to(p) > 4.0):
+			return sp
+	return first
+
+## is there room for this vehicle (its box, a little above the ground) between walls, props and other vehicles?
+func fits(model: String, pos: Vector3, yaw: float) -> bool:
+	var sz: Vector3 = VehicleCatalog.build(model)["size"]
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(sz.x + 0.3, maxf(sz.y - 0.3, 0.6), sz.z + 0.3)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = bs
+	q.transform = Transform3D(Basis(Vector3.UP, yaw), pos + Vector3(0, 0.5 + bs.size.y * 0.5, 0))
+	q.collision_mask = Layers.WORLD | Layers.VEHICLE | Layers.PROP
+	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
 ## low presets keep one service vehicle of each kind in the Castillo district (fewer draw calls)
 func _hub_skip(key: String) -> bool:
 	if int(Settings.g("traffic_density")) >= 2:
@@ -335,14 +375,5 @@ func save_owned_state() -> void:
 
 ## Mechanic delivers an owned car to the nearest road near the player
 func deliver_owned(id: int, near: Vector3) -> Vehicle:
-	var rp := gen.nearest_road_point(near + Vector3(15, 0, 15))
-	var pos: Vector3 = rp[2]
-	var e: int = rp[0]
-	var yaw := 0.0
-	if e >= 0:
-		var ed: Dictionary = gen.edges[e]
-		var dir := gen.edge_dir(e, ed["a"])
-		pos += Vector3(-dir.z, 0, dir.x) * 4.0
-		yaw = atan2(-dir.x, -dir.z)
-	pos.y = gen.height_at(pos.x, pos.z) + 0.6
-	return spawn_owned(id, pos, yaw)
+	var sp := road_spot(near + Vector3(15, 0, 15))
+	return spawn_owned(id, sp[0], sp[1])

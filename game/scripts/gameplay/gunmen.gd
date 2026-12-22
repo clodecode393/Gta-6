@@ -147,6 +147,9 @@ func _physics_process(dt: float) -> void:
 			p.play("idle")
 			continue
 		var d := p.global_position.distance_to(pl.global_position)
+		if d > 1000.0 and world.interactions.inside != null:
+			p.play("idle")       # the player has gone indoors: they wait here for him
+			continue
 		if not alerted:
 			if d < notice or p.health < 100.0:
 				alert()

@@ -26,6 +26,17 @@ var current: Dictionary = {}  # current interactable {text, action, poi}
 var _return_pos := Vector3.ZERO
 var _return_yaw := 0.0
 var _marker_mat: StandardMaterial3D
+var _busy_since := -1
+var _own_station := -1       # the player's radio station while the music of a bar or shop plays
+
+## A transition is running (a door, going to sleep, a taxi, boarding the metro): pressing E again must not
+## start another one. Two quick presses at an exit ran it twice, the second time on a room that was already
+## gone, and the release build closed without a word.
+func busy() -> bool:
+	return _busy_since >= 0 and Time.get_ticks_msec() - _busy_since < 8000   # (never locked for good)
+
+func set_busy(on: bool) -> void:
+	_busy_since = Time.get_ticks_msec() if on else -1
 
 func setup(g: WorldGen) -> void:
 	gen = g
@@ -92,12 +103,16 @@ func _process(delta: float) -> void:
 					var dd := d
 					if t == "gas":
 						dd = _nearest_pump(p)
-					if dd < (9.0 if t != "gas" else 5.0) and dd < best:
+					var vt := _vehicle_text(t, poi)
+					# (a house that is not yours has no prompt here, yet E still put the car into its garage: gone)
+					if vt != "" and dd < (9.0 if t != "gas" else 5.0) and dd < best:
 						best = dd
-						current = {"text": _vehicle_text(t, poi), "action": "veh_" + t, "poi": poi}
+						current = {"text": vt, "action": "veh_" + t, "poi": poi}
 			elif d < 2.2 and d < best:
 				best = d
 				current = {"text": _door_text(t, poi), "action": "door", "poi": poi}
+		if current.is_empty() and pl.vehicle == null and _roof_lift().distance_to(p) < 2.5:
+			current = {"text": "Спуститься на лифте", "action": "roof_down", "poi": gen.poi_by_id["kane_tower"]}
 		# talk to pedestrians
 		if current.is_empty() and pl.vehicle == null and not pl.aiming:
 			var ped := world().peds.nearest_ped(p, 2.0)
@@ -111,6 +126,11 @@ func _process(delta: float) -> void:
 			elif not world().railway._surf_target().is_empty():
 				current = {"text": "Зацепиться за поезд снаружи (опасно!)", "action": "", "key": "enter_vehicle"}
 	world().hud.set_prompt(current.get("text", ""), String(current.get("key", "interact")))
+
+## the lift on the roof of the Kane tower (without the helicopter the only other way down was to jump)
+func _roof_lift() -> Vector3:
+	var kt: Dictionary = gen.poi_by_id.get("kane_tower", {})
+	return (kt["roof"] as Vector3) + Vector3(6, 0, 6) if kt.has("roof") else Vector3.INF
 
 func _nearest_pump(p: Vector3) -> float:
 	var best := 999.0
@@ -162,6 +182,9 @@ func _place_markers(p: Vector3, pl: Player) -> void:
 		var d := (poi.get("shop", poi["pos"]) as Vector3).distance_to(p)
 		if d < 70.0:
 			list.append([d, poi])
+	var lift := _roof_lift()
+	if lift.distance_to(p) < 70.0:
+		list.append([lift.distance_to(p), {"pos": lift, "type": "tower", "id": "roof_lift"}])
 	list.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	for i in _markers.size():
 		var m := _markers[i]
@@ -190,7 +213,7 @@ func _place_markers_interior() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	var pl := world().player
-	if pl == null or not pl.input_enabled or world().hud.menu_open():
+	if pl == null or not pl.input_enabled or pl.dead or world().respawning or busy() or world().hud.menu_open():
 		return
 	if event.is_action_pressed("interact") and not current.is_empty() and String(current.get("action", "")) != "":
 		get_viewport().set_input_as_handled()
@@ -202,6 +225,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # =============================================================== actions
 func _do(action: String, poi: Dictionary) -> void:
+	if busy():
+		return
 	var hud := world().hud
 	if action == "rail":
 		world().railway.interact()
@@ -216,7 +241,7 @@ func _do(action: String, poi: Dictionary) -> void:
 		var ped: Ped = current.get("ped")
 		if is_instance_valid(ped):
 			var txt := world().peds.talk_to(ped)
-			world().player.body.play("talk", 0.2)
+			world().player.play_emote("talk", 2.5)
 			hud.subtitle("Прохожий" if not ped.female else "Прохожая", txt, Color(0.85, 0.85, 0.9), 3.0)
 		return
 	match action:
@@ -246,7 +271,7 @@ func _do(action: String, poi: Dictionary) -> void:
 		"pay_fuel": world().fuel.pay_debt()
 		"shop_bar": _food_menu("Бар", BAR)
 		"dance":
-			world().player.body.play("dance", 0.2)
+			world().player.play_emote("dance")
 			Game.notify.emit("Вы танцуете! (двигайтесь, чтобы остановиться)", 3.0)
 		"shop_clothes": _clothes_menu(poi)
 		"shop_hair": _hair_menu()
@@ -307,7 +332,8 @@ func _do(action: String, poi: Dictionary) -> void:
 			var kt: Dictionary = gen.poi_by_id.get("kane_tower", {})
 			if kt.has("roof"):
 				leave_interior(true)
-				world().teleport((kt["roof"] as Vector3) + Vector3(6, 0.5, 6), 0.0)
+				world().teleport(_roof_lift() + Vector3(0, 0.5, 0), 0.0)
+		"roof_down": enter_interior(poi)
 		"veh_autoshop", "veh_dealer": _tuning_menu(poi)
 		"veh_gas": _refuel()
 		"veh_property": _store_in_garage(poi)
@@ -333,6 +359,11 @@ func _income_total() -> int:
 
 # =============================================================== interiors
 func enter_interior(poi: Dictionary) -> void:
+	if busy():
+		return
+	set_busy(true)
+	if inside != null:
+		leave_interior(true)
 	var t := String(poi["type"])
 	var itype := t
 	if t == "gas":
@@ -342,6 +373,10 @@ func enter_interior(poi: Dictionary) -> void:
 	_return_pos = door_p + Vector3((poi.get("face", Vector2(0, 1)) as Vector2).x, 0.3, (poi.get("face", Vector2(0, 1)) as Vector2).y) * 2.0
 	_return_yaw = float(poi["yaw"]) + PI
 	await world().hud.fade(1.0, 0.35)
+	if pl.dead or world().respawning:
+		set_busy(false)   # shot down at the door: off to the hospital, not inside
+		await world().hud.fade(0.0, 0.2)
+		return
 	var key := String(poi["id"])
 	var it: Dictionary
 	if _interior_cache.has(key):
@@ -368,6 +403,7 @@ func enter_interior(poi: Dictionary) -> void:
 	world().sky.sun.visible = false
 	world().traffic.process_mode = Node.PROCESS_MODE_DISABLED
 	world().peds.process_mode = Node.PROCESS_MODE_DISABLED
+	_own_station = Audio.radio_station
 	if itype in ["club", "bar"]:
 		Audio.radio_station = 0
 		Audio.radio_enable(true)
@@ -375,6 +411,7 @@ func enter_interior(poi: Dictionary) -> void:
 		Audio.radio_station = 3
 		Audio.radio_enable(true)
 	await world().hud.fade(0.0, 0.35)
+	set_busy(false)
 
 func _spawn_interior_npcs(it: Dictionary) -> void:
 	var rng := RandomNumberGenerator.new()
@@ -394,10 +431,16 @@ func _spawn_interior_npcs(it: Dictionary) -> void:
 		_interior_npcs.append(p)
 
 func leave_interior(silent := false) -> void:
-	if inside == null:
+	if inside == null or (not silent and busy()):
 		return
 	if not silent:
+		set_busy(true)
 		await world().hud.fade(1.0, 0.3)
+		if inside == null:
+			# closed meanwhile (taken to the hospital, a cheat teleport): nothing left to leave
+			await world().hud.fade(0.0, 0.3)
+			set_busy(false)
+			return
 	for p in _interior_npcs:
 		if is_instance_valid(p):
 			world().peds.recycle(p)
@@ -413,18 +456,24 @@ func leave_interior(silent := false) -> void:
 	world().traffic.process_mode = Node.PROCESS_MODE_INHERIT
 	world().peds.process_mode = Node.PROCESS_MODE_INHERIT
 	Audio.radio_enable(false)
+	Audio.radio_station = _own_station   # the car radio was on the bar's station afterwards
 	if not silent:
 		world().teleport(_return_pos, _return_yaw)
 		Audio.play("door_open", -6.0)
 		await world().hud.fade(0.0, 0.3)
+		set_busy(false)
 
 func _sleep_and_save() -> void:
+	if busy():
+		return
+	set_busy(true)
 	var hud := world().hud
 	await hud.fade(1.0, 0.6)
-	Game.time_hours = fmod(Game.time_hours + 8.0, 24.0)
+	Game.skip_hours(8.0)
 	Game.set_health(Game.max_health, Game.armor)
 	await get_tree().create_timer(0.5).timeout
 	await hud.fade(0.0, 0.6)
+	set_busy(false)
 	hud.open_save_menu()
 
 # =============================================================== shops
@@ -631,9 +680,31 @@ func _buy_vehicle(poi: Dictionary, model: String) -> void:
 	world().hud.close_menu()
 	leave_interior()
 	await get_tree().create_timer(1.0).timeout
-	var pos: Vector3 = (poi["pos"] as Vector3) + Vector3((poi.get("face", Vector2(0, 1)) as Vector2).x, 0.6, (poi.get("face", Vector2(0, 1)) as Vector2).y) * 9.0
+	var f: Vector2 = poi.get("face", Vector2(0, 1))
+	var pos: Vector3 = (poi["pos"] as Vector3) + Vector3(f.x, 0.6, f.y) * 9.0
 	var yaw := 0.0
-	if s["kind"] in ["boat", "heli", "plane"]:
+	if not s["kind"] in ["boat", "heli", "plane"]:
+		# in front of the door, or next to what already stands there (a second car used to be put into the first)
+		var sp := world().spawner
+		var found := false
+		for k in 9:
+			var off := ((k + 1) / 2) * 3.4 * (1.0 if k % 2 == 1 else -1.0)
+			var q := pos + Vector3(-f.y, 0, f.x) * off
+			q.y = world().ground_at(q + Vector3(0, 2, 0))
+			if is_nan(q.y) or absf(q.y - (poi["pos"] as Vector3).y) > 1.5:
+				continue
+			for yw: float in ([0.0] if k == 0 else [atan2(-f.x, -f.y)]):
+				if sp.fits(model, q, yw):
+					pos = q + Vector3(0, 0.4, 0)
+					yaw = yw
+					found = true
+			if found:
+				break
+		if not found:
+			var rs := sp.road_spot(pos)
+			pos = rs[0]
+			yaw = rs[1]
+	else:
 		# a free berth / stand / helipad (it was always the first one, with a moored boat already on it)
 		var lm: Landmarks = world().builder.landmarks
 		var spots: Array = lm.boat_spawns if s["kind"] == "boat" else (lm.plane_spawns if s["kind"] == "plane" else lm.heli_spawns)
@@ -653,7 +724,7 @@ const TUNE_INFO := {
 	"engine": ["Двигатель", [2500, 6000, 11000], ["+12% мощности", "+24% мощности", "+36% мощности"]],
 	"turbo": ["Турбина", [6000, 12000, 20000], ["+25% мощности, огонь из выхлопа", "+45% мощности, свист турбины", "+70% мощности, макс. скорость +22%"]],
 	"brakes": ["Тормоза", [1200, 3000, 6000], ["тормозят в 1,6 раза сильнее", "в 2,3 раза сильнее", "в 3,2 раза сильнее, спорт-шины"]],
-	"suspension": ["Подвеска", [1500, 3500, 7000], ["ниже на 3 см, пружины на колёсах", "ниже на 6 см, жёстче", "ниже на 9 см, гоночная"]],
+	"suspension": ["Подвеска", [1500, 3500, 7000], ["ниже на 3 см, меньше кренится", "ниже на 6 см, жёстче", "ниже на 9 см, гоночная"]],
 	"armor": ["Броня", [3000, 7000, 12000], ["+30% прочности", "+60% прочности", "+90% прочности"]],
 }
 
@@ -674,7 +745,10 @@ func _tuning_menu(poi: Dictionary) -> void:
 		if lvl < prices.size():
 			var pr: int = prices[lvl]
 			var k2 := key
-			items.append({"text": "%s: уровень %d — %s" % [info[0], lvl + 1, (info[2] as Array)[lvl]], "price": pr,
+			var what := String((info[2] as Array)[lvl])
+			if key == "suspension" and v.kind == "bike":
+				what = ["+7% сцепления", "+14% сцепления", "+21% сцепления"][lvl]   # (bikes are not lowered)
+			items.append({"text": "%s: уровень %d — %s" % [info[0], lvl + 1, what], "price": pr,
 				"hover": (func() -> void: v.bounce()) if key == "suspension" else (func() -> void: pass),
 				"act": func() -> void:
 				if Game.spend(pr, String(info[0])):
@@ -804,14 +878,14 @@ func _buy_business(poi: Dictionary) -> void:
 
 func _store_in_garage(poi: Dictionary) -> void:
 	var v := world().player.vehicle
-	if v == null:
+	if v == null or not Game.has_property(String(poi["id"])):
+		return
+	if v.has_meta("mission") or v.has_meta("job"):
+		Game.notify.emit("Эта машина нужна для дела — в гараж её не поставить.", 3.0)
 		return
 	if v.owned_id < 0:
 		if v.kind != "car" and v.kind != "bike":
 			return
-		var garage_count := 0
-		for ov in Game.owned_vehicles:
-			garage_count += 1
 		var rec := Game.add_owned_vehicle(v.model_id, v.color1, v.color2)
 		rec["upgrades"] = v.upgrades.duplicate()
 		v.owned_id = int(rec["id"])
@@ -838,6 +912,12 @@ func _jobcenter_menu() -> void:
 					world().hud.set_waypoint(p["pos"], "Работа: " + String(Jobs.DEFS[jid]["name"]))})
 	world().hud.open_menu("Биржа труда — выберите работу (GPS проложит маршрут)", items)
 
+## from the desk out of the door and into the shift (the player used to be left where the rooms had been: in
+## the void beyond the map)
+func _paramedic_shift() -> void:
+	await leave_interior()
+	world().jobs.start("paramedic")
+
 func _hospital_menu() -> void:
 	var hud := world().hud
 	hud.open_menu("Регистратура больницы Святой Марии", [
@@ -852,7 +932,6 @@ func _hospital_menu() -> void:
 				Game.set_health(minf(Game.max_health, Game.health + 100.0), Game.armor)},
 		{"text": "Работа парамедиком: начать смену (скорая у приёмного отделения)", "act": func() -> void:
 			hud.close_menu()
-			leave_interior(true)
-			world().jobs.start("paramedic")},
+			_paramedic_shift()},
 		{"text": "Справка: после тяжёлых травм вас привозят сюда (счёт $200+)", "act": func() -> void: pass},
 	])

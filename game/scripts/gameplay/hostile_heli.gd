@@ -48,7 +48,7 @@ func _physics_process(dt: float) -> void:
 	if heli.mode != Vehicle.Mode.TRAFFIC:
 		heli.set_mode(Vehicle.Mode.TRAFFIC)   # a blast that did not finish it knocked it loose: it flies on
 	_ang += dt * 0.22
-	var c := pl.global_position
+	var c := world.map_pos()   # (it flew off to the rooms, which are built far outside the map)
 	var goal := c + Vector3(cos(_ang) * radius, 0, sin(_ang) * radius)
 	goal.y = maxf(maxf(world.gen.height_at(c.x, c.z), c.y), world.gen.height_at(goal.x, goal.z)) + height
 	var want := (goal - heli.global_position).limit_length(30.0)
@@ -62,7 +62,7 @@ func _physics_process(dt: float) -> void:
 	if pos.y < floor_y:
 		pos.y = maxf(lerpf(pos.y, floor_y, clampf(dt * 3.0, 0.0, 1.0)), floor_y - 10.0)
 		_vel.y = maxf(_vel.y, 0.0)
-	var look := pl.global_position - pos
+	var look := c - pos
 	var yaw := lerp_angle(heli.global_rotation.y, atan2(-look.x, -look.z), clampf(dt * 1.5, 0.0, 1.0))
 	var tilt := -clampf(_vel.length() / 30.0, 0.0, 1.0) * 0.16
 	heli.global_transform = Transform3D(Basis.from_euler(Vector3(tilt, yaw, 0.0)), pos)
@@ -71,7 +71,7 @@ func _physics_process(dt: float) -> void:
 	if heli.tail_rotor:
 		heli.tail_rotor.rotate_object_local(Vector3.RIGHT, 70.0 * dt)
 	_shoot -= dt
-	if _shoot <= 0.0 and not pl.dead and not pl.cutscene:
+	if _shoot <= 0.0 and not pl.dead and not pl.cutscene and world.interactions.inside == null:
 		_shoot = _rng.randf_range(1.0, 1.6)
 		_fire(pl)
 

@@ -60,7 +60,7 @@ func _process(delta: float) -> void:
 	if _route_t <= 0.0:
 		_route_t = 1.5
 		_route_target = tgt
-		route = world.gen.route(world.player.global_position, tgt) if tgt != Vector3.INF else PackedVector3Array()
+		route = world.gen.route(world.map_pos(), tgt) if tgt != Vector3.INF else PackedVector3Array()
 		if tgt != Vector3.INF and not route.is_empty():
 			route.append(tgt)
 		_redraw_t = 0.0
@@ -77,7 +77,7 @@ func _draw() -> void:
 	if world == null or tex == null or world.player == null:
 		return
 	var pl := world.player
-	var ppos := pl.vehicle.global_position if pl.vehicle else pl.global_position
+	var ppos := pl.vehicle.global_position if pl.vehicle else world.map_pos()
 	var rot := 0.0
 	var center := MapRenderer.world_to_map(ppos)
 	if full_map:

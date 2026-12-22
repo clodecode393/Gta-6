@@ -120,8 +120,12 @@ func _physics_process(delta: float) -> void:
 		_cleanup_far()
 		return
 	_los(delta)
+	var indoors := GameWorld.instance != null and GameWorld.instance.interactions.inside != null
+	if indoors and heli != null:
+		heli.queue_free()   # it hovered over the shop's room, far off the map, and fired into it
+		heli = null
 	_dispatch_t -= delta
-	if _dispatch_t <= 0.0:
+	if _dispatch_t <= 0.0 and not indoors:
 		_dispatch_t = 2.0
 		_dispatch()
 	_roadblock_t -= delta
@@ -188,7 +192,7 @@ func _node_spawn_point(min_d: float, max_d: float, prefer_dir := Vector3.ZERO) -
 			continue
 		var a := gen.nodes[ed["a"]]
 		var d := a.distance_to(player.global_position)
-		if d < min_d or d > max_d:
+		if d < min_d or d > max_d or not GameWorld.instance.spawner.spot_clear(a, 8.0):
 			continue
 		var score := -absf(d - (min_d + max_d) * 0.5)
 		if prefer_dir.length() > 0.1:
@@ -465,19 +469,29 @@ func _stand_down() -> void:
 			v.ai.goal = VehicleAI.Goal.WANDER
 			v.ai.desired = 14.0
 
+## a unit car goes away - unless the player has stolen it and sits in it: it was deleted together with him (his
+## body hangs on the seat) when the wanted level was cleared, and the game closed
+func _dismiss(v: Variant) -> void:
+	if not is_instance_valid(v):
+		return
+	var car := v as Vehicle
+	if car.driver == null:
+		car.queue_free()
+	else:
+		car.siren_on = false
+		GameWorld.instance.spawner.track_loose(car)
+
 ## Wipe all units (on bust/death/mission reset)
 func reset_all() -> void:
 	for v in cars:
-		if is_instance_valid(v):
-			v.queue_free()
+		_dismiss(v)
 	cars.clear()
 	for c in cops:
 		if is_instance_valid(c):
 			peds.recycle(c)
 	cops.clear()
 	for v in roadblock:
-		if is_instance_valid(v):
-			v.queue_free()
+		_dismiss(v)
 	roadblock.clear()
 	if heli:
 		heli.queue_free()
