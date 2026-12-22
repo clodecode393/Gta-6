@@ -1478,7 +1478,7 @@ func _cheats() -> void:
 		first.pressed.emit()
 	await _secs(0.2)
 	var focused := cw.get_viewport().gui_get_focus_owner()
-	_check("cheat_search", found >= 3 and cw.tabs.current_tab == 7 and focused is Button and (focused as Button).text == "3★", "%d results for «розыск»; «розыск 3» opens the Police tab and focuses 3★" % found)
+	_check("cheat_search", found >= 3 and cw.tabs.current_tab == cw.ORDER.find(7) and focused is Button and (focused as Button).text == "3★", "%d results for «розыск»; «розыск 3» opens the Police tab and focuses 3★" % found)
 	cw.search.text = ""
 	cw._on_search("")
 	# --- money

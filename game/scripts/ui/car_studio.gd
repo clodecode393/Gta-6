@@ -91,6 +91,9 @@ func _ready() -> void:
 	_save_b = UIStyle.button("Сохранить модель", _save, 17)
 	left.add_child(_save_b)
 	left.add_child(UIStyle.button("В черновики", func() -> void: _tell(AutoBrand.save_draft(d), "Черновик сохранён"), 16))
+	_del_b = UIStyle.button("Удалить…", _ask_delete, 16)
+	_del_b.add_theme_color_override("font_color", Color(1.0, 0.55, 0.5))
+	left.add_child(_del_b)
 	left.add_child(UIStyle.button("Закрыть", close, 17))
 	for b0 in left.get_children():
 		if b0 is Button:
@@ -212,6 +215,7 @@ func _rebuild() -> void:
 	s["brand"] = _bname if _bname != "" else "МАРКА"
 	_model = CustomCar.statue(s, Color(String(d["c1"])), Color(String(d["c2"])))
 	_turn.add_child(_model)
+	_del_b.visible = not AutoBrand.model(String(d["id"])).is_empty() or not AutoBrand.draft(String(d["id"])).is_empty()
 	_title.text = "%s %s" % [_bname if _bname != "" else "Новая марка", d["name"]]
 	for c in _figs.get_children():
 		c.queue_free()
@@ -257,6 +261,40 @@ func _save() -> void:
 	if e == "":
 		hud.notify("Новая модель: %s %s" % [_bname, d["name"]], 4.0, UIStyle.ACCENT2)
 	_rebuild()
+
+var _del_b: Button
+var _ask: Control
+
+## a saved model or draft goes only after a second question
+func _ask_delete() -> void:
+	if is_instance_valid(_ask):
+		return
+	_ask = ColorRect.new()
+	(_ask as ColorRect).color = Color(0, 0, 0, 0.6)
+	add_child(_ask)
+	_ask.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var cc := CenterContainer.new()
+	_ask.add_child(cc)
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var pn := PanelContainer.new()
+	cc.add_child(pn)
+	var v := VBoxContainer.new()
+	v.custom_minimum_size = Vector2(460, 0)
+	v.add_theme_constant_override("separation", 10)
+	pn.add_child(v)
+	v.add_child(UIStyle.label("Удалить «%s»?" % String(d["name"]), 24, UIStyle.ACCENT, true))
+	var t := UIStyle.label("Чертежи вернуть нельзя. Уже выпущенные машины останутся у владельцев.", 17)
+	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(t)
+	v.add_child(UIStyle.button("Да, удалить", func() -> void:
+		var id := String(d["id"])
+		if id.begins_with("draft_"):
+			AutoBrand.drop_draft(id)
+		else:
+			AutoBrand.delete_model(id)
+		hud.notify("Удалено из конструктора: %s" % d["name"], 3.0, UIStyle.ACCENT2)
+		close(), 18))
+	v.add_child(UIStyle.button("Нет, оставить", func() -> void: _ask.queue_free(), 18))
 
 # ------------------------------------------------------------------ pages
 func _go(id: String) -> void:

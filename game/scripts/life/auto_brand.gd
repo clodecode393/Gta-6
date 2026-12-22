@@ -14,11 +14,19 @@ static func brand() -> Dictionary:
 static func has_brand() -> bool:
 	return String(brand().get("name", "")) != ""
 
-static func models() -> Array:
+## goes up with every change of the make or its models (lists on the screen look at it)
+static var rev := 0
+
+## everything on file; models that were deleted stay here as long as a car of them exists somewhere
+static func filed() -> Array:
 	return st()["models"]
 
+## the range as the player sees it
+static func models() -> Array:
+	return filed().filter(func(m: Dictionary) -> bool: return not bool(m.get("gone", false)))
+
 static func model(id: String) -> Dictionary:
-	for m in models():
+	for m in filed():
 		if String(m["id"]) == id:
 			return m
 	return {}
@@ -423,16 +431,16 @@ static func save_model(d: Dictionary) -> String:
 		d["id"] = "own_%d" % int(st()["next"])
 		st()["next"] = int(st()["next"]) + 1
 		d["day"] = Game.day
-		models().append(d.duplicate(true))
+		filed().append(d.duplicate(true))
 		Progress.count("own_models")
 	else:
-		var i := models().find(model(String(d["id"])))
-		if i < 0:
+		var i := filed().find(model(String(d["id"])))
+		if i < 0 or bool(filed()[i].get("gone", false)):
 			return "Этой модели больше нет."
-		d["made"] = models()[i]["made"]
-		d["sold"] = models()[i]["sold"]
-		models()[i] = d.duplicate(true)
-	register(models().back() if String(d["id"]) == String(models().back()["id"]) else model(String(d["id"])))
+		d["made"] = filed()[i]["made"]
+		d["sold"] = filed()[i]["sold"]
+		filed()[i] = d.duplicate(true)
+	register(model(String(d["id"])))
 	return ""
 
 ## unfinished projects: free, any number up to 40
@@ -482,14 +490,55 @@ static func build_prototype(id: String) -> String:
 static func retire(id: String, on := true) -> void:
 	model(id)["retired"] = on
 
+## a car of this model stands somewhere: bought, in a showroom, on the assembly line, in a race team…
+static func in_use(id: String) -> bool:
+	var all := {"cars": Game.owned_vehicles, "life": Game.life.duplicate(false)}
+	var e := st().duplicate(false)
+	for k in ["models", "drafts", "favs", "last_call"]:
+		e.erase(k)
+	(all["life"] as Dictionary)["empire"] = e
+	return JSON.stringify(all).contains("\"%s\"" % id)
+
+## takes a model out of the constructor for good. Cars that were built already keep their papers and looks.
+static func delete_model(id: String) -> bool:
+	var m := model(id)
+	if m.is_empty() or bool(m.get("gone", false)):
+		return false
+	favs().erase(id)
+	if String(st().get("last_call", "")) == id:
+		st()["last_call"] = ""
+	# the drawings stay on file while a car of it is about (one may be driving in the street right now);
+	# register_all clears them away when the game is loaded the next time
+	m["gone"] = true
+	m["retired"] = true
+	rev += 1
+	return true
+
+# ------------------------------------------------------------------ favourites (the cheat window)
+static func favs() -> Array:
+	if not st().get("favs") is Array:
+		st()["favs"] = []
+	return st()["favs"]
+
+static func set_fav(id: String, on: bool) -> void:
+	favs().erase(id)
+	if on:
+		favs().append(id)
+	rev += 1
+
 static func register(d: Dictionary) -> void:
 	VehicleCatalog.put(String(d["id"]), spec(d))
+	rev += 1
 
 ## after loading a save, for a new game and when the brand changes
 static func register_all() -> void:
 	VehicleCatalog.drop_own()
-	for m in models():
-		register(m)
+	for m: Dictionary in filed().duplicate():
+		if bool(m.get("gone", false)) and not in_use(String(m["id"])):
+			filed().erase(m)          # the last car of a deleted model is gone too
+		else:
+			register(m)
+	rev += 1
 
 static func can_make(id: String) -> bool:
 	var m := model(id)

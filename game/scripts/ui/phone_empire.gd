@@ -71,7 +71,7 @@ func _draft(id: String) -> void:
 
 func _model(id: String) -> void:
 	var m := AutoBrand.model(id)
-	if m.is_empty():
+	if m.is_empty() or bool(m.get("gone", false)):
 		ui.info("Этой модели больше нет.")
 		return
 	var s := VehicleCatalog.spec(id)
@@ -85,3 +85,17 @@ func _model(id: String) -> void:
 	ui.button("Вернуть в производство" if off else "Снять с производства", func() -> void:
 		AutoBrand.retire(id, not off)
 		ui.refresh(), PhoneApps.DARK if off else PhoneApps.RED)
+	ui.button("Удалить модель…", func() -> void: ui.push("Удалить?", _delete.bind(id)), PhoneApps.RED)
+
+func _delete(id: String) -> void:
+	var m := AutoBrand.model(id)
+	if m.is_empty() or bool(m.get("gone", false)):
+		ui.info("Эта модель удалена.")
+		return
+	ui.info("Удалить «%s» из конструктора навсегда? Чертежи вернуть нельзя.\nУже выпущенные машины останутся у владельцев." % m["name"])
+	ui.button("Да, удалить", func() -> void:
+		AutoBrand.delete_model(id)
+		ui.back()
+		ui.back()
+		ui.toast("Модель удалена"), PhoneApps.RED)
+	ui.button("Нет, оставить", func() -> void: ui.back(), PhoneApps.DARK)

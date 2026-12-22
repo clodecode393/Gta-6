@@ -5,7 +5,9 @@ extends Control
 ## Ctrl+F — function search. Every button calls Cheats and shows the result in the status line.
 
 const MIN_SIZE := Vector2(330, 230)
-const TABS := ["Главная", "Деньги", "NPC", "Транспорт", "Персонаж", "Телепортация", "Мир", "Полиция", "Боеприпасы"]
+const TABS := ["Главная", "Деньги", "NPC", "Транспорт", "Персонаж", "Телепортация", "Мир", "Полиция", "Боеприпасы", "Мои машины"]
+## how the tabs stand side by side: the player's own cars right after the other vehicles
+const ORDER := [0, 1, 2, 3, 9, 4, 5, 6, 7, 8]
 
 var world: GameWorld
 var cheats: Cheats
@@ -107,7 +109,7 @@ func _build() -> void:
 	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	tabs.add_theme_font_size_override("font_size", 14)
 	body.add_child(tabs)
-	for i in TABS.size():
+	for i: int in ORDER:
 		var sc := ScrollContainer.new()
 		sc.name = TABS[i]
 		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -117,6 +119,7 @@ func _build() -> void:
 		sc.add_child(col)
 		tabs.add_child(sc)
 		call("_tab_%d" % i, col)
+	tabs.tab_changed.connect(_fit_tab)
 	status_l = UIStyle.label("Готово. F9 — курсор для работы с окном, F8 — скрыть.", 14, Color(0.75, 0.8, 0.9))
 	status_l.clip_text = true
 	status_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -203,11 +206,43 @@ func _option(items: Array, sel := 0) -> OptionButton:
 	o.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return o
 
+## the cards of the cars need more height than buttons do: the window grows for this tab and shrinks again after it
+var _short := Rect2()
+func _fit_tab(at: int) -> void:
+	if collapsed or not is_inside_tree():
+		return
+	if ORDER[at] == 9:
+		if size.y < 480.0:
+			_short = Rect2(position, size)
+			size.y = minf(480.0, get_viewport_rect().size.y - 20.0)
+			position.y = clampf(position.y, 0.0, maxf(0.0, get_viewport_rect().size.y - size.y - 10.0))
+			_short.size.x = size.y          # (what it was made; a height the player drags stays)
+	elif _short.size.y > 0.0:
+		if absf(size.y - _short.size.x) < 1.0:
+			size.y = _short.size.y
+			position.y = _short.position.y
+		_short = Rect2()
+
+func show_tab(tab: int) -> void:
+	tabs.current_tab = ORDER.find(tab)
+
+# ---------------------------------------------------------------- the player's own make
+var mine: MyCars
+
+func _tab_9(col: VBoxContainer) -> void:
+	mine = MyCars.new()
+	mine.setup(cheats, col.get_parent() as ScrollContainer)
+	col.add_child(mine)
+	entries.append(["Мои машины: поиск", 9, mine.find])
+	entries.append(["Мои машины: вызвать снова", 9, mine.again])
+	entries.append(["Мои машины: сортировка", 9, mine.sort])
+
 # ---------------------------------------------------------------- tabs
 func _tab_0(col: VBoxContainer) -> void:
 	results = VBoxContainer.new()
 	results.visible = false
 	col.add_child(results)
+	_accent(_btn(col, 0, "🚗 Мои машины", func() -> void: show_tab(9), "Мои машины: машины своей марки"))
 	_section(col, "Быстрые действия")
 	_toggle(col, 0, "Бессмертие", "god", func(on: bool) -> void: cheats.set_god(on))
 	_toggle(col, 0, "Отключить полицию", "police_off", func(on: bool) -> void: cheats.set_police_off(on))
@@ -354,11 +389,14 @@ func _tab_3(col: VBoxContainer) -> void:
 	_car_list.add_theme_font_size_override("font_size", 14)
 	_car_list.item_activated.connect(func(_i: int) -> void: spawn_selected_car())
 	col.add_child(_car_list)
+	_btn(col, 3, "Машины своей марки → «Мои машины»", func() -> void: show_tab(9), "Транспорт: своя марка")
 	var kinds := {"car": "авто", "bike": "мото/вело", "boat": "лодка", "heli": "вертолёт", "plane": "самолёт"}
 	var fill := func(q: String) -> void:
 		_car_list.clear()
 		_car_ids.clear()
 		for e in cheats.vehicle_list():
+			if VehicleCatalog.spec(e[0]).has("own"):
+				continue          # (those have their own tab)
 			if q == "" or String(e[1]).to_lower().contains(q.to_lower()) or String(e[0]).contains(q.to_lower()):
 				_car_list.add_item("%s  (%s)" % [e[1], kinds.get(e[2], e[2])])
 				_car_ids.append(e[0])
@@ -518,7 +556,7 @@ func _on_search(q: String) -> void:
 	results.visible = q != ""
 	if q == "":
 		return
-	tabs.current_tab = 0
+	show_tab(0)
 	var n := 0
 	for e in entries:
 		if String(e[0]).to_lower().contains(q) or TABS[int(e[1])].to_lower().contains(q):
@@ -533,16 +571,29 @@ func _on_search(q: String) -> void:
 			n += 1
 			if n >= 12:
 				break
+	for m: Dictionary in AutoBrand.models():
+		if n < 16 and String(m["name"]).to_lower().contains(q):
+			var id := String(m["id"])
+			var b2 := Button.new()
+			b2.text = "🚗 %s   [Мои машины]" % VehicleCatalog.spec(id)["name"]
+			b2.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b2.clip_text = true
+			b2.add_theme_font_size_override("font_size", 14)
+			b2.pressed.connect(func() -> void:
+				show_tab(9)
+				mine.look_for(String(AutoBrand.model(id).get("name", ""))))
+			results.add_child(b2)
+			n += 1
 	if n == 0:
 		results.add_child(UIStyle.label("Ничего не найдено", 14, Color(1, 0.6, 0.5)))
 
 ## jump to a function found by the search: open its tab, focus and highlight it
 func goto_entry(tab: int, ctl: Control) -> void:
-	tabs.current_tab = tab
+	show_tab(tab)
 	await get_tree().process_frame
 	if is_instance_valid(ctl):
 		ctl.grab_focus()
-		var sc := tabs.get_child(tab) as ScrollContainer
+		var sc := tabs.get_child(ORDER.find(tab)) as ScrollContainer
 		if sc:
 			sc.ensure_control_visible(ctl)
 		var tw := ctl.create_tween()
@@ -568,6 +619,7 @@ func open_window() -> void:
 	visible = true
 	reopen_btn.visible = false
 	_ammo_refresh()
+	mine.tick()
 
 func close_window() -> void:
 	set_meta("closed", true)
@@ -716,6 +768,7 @@ func _process(delta: float) -> void:
 	if _t > 0.0 or not visible:
 		return
 	_t = 0.25
+	mine.tick()
 	_money_l.text = "Баланс: $%s" % Cheats._fmt(Game.money)
 	_npc_info.text = "Создано NPC: %d / %d" % [cheats.peds.size(), Cheats.MAX_PEDS]
 	_car_info.text = "Создано транспорта: %d / %d" % [cheats.cars.size(), Cheats.MAX_CARS]

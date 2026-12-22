@@ -2,7 +2,7 @@ extends "res://scripts/core/life_test.gd"
 ## Tests of the big updates (own cars, dealerships, factory, parking, racing, islands, air travel, own companies),
 ## by groups that can run side by side: --autotest=emp_design | emp_drive | … | emp_all; emp_shots takes pictures
 
-const EMP := ["emp_design", "emp_drive", "emp_studio", "emp_lang", "emp_land", "emp_dealer", "emp_shop", "emp_factory", "emp_park", "emp_saves"]
+const EMP := ["emp_design", "emp_drive", "emp_studio", "emp_lang", "emp_land", "emp_dealer", "emp_shop", "emp_factory", "emp_park", "emp_saves", "emp_mycars"]
 const RUNWAY := Vector3(-2850, WorldGen.CITY_Y + 0.7, 2160)
 
 func _ready() -> void:
@@ -1506,3 +1506,218 @@ func _shot_inside() -> void:
 		pl.exit_vehicle(true)
 		await _secs(0.3)
 		i += 1
+
+# ------------------------------------------------------------------ «Мои машины» in the cheat window
+func _find_btn(n: Node, text: String) -> Button:
+	if n is Button and (n as Button).is_visible_in_tree():
+		if (n as Button).text == text or n.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text == text):
+			return n
+	for c in n.get_children():
+		var r := _find_btn(c, text)
+		if r != null:
+			return r
+	return null
+
+func _emp_mycars() -> void:
+	Settings.set_value("cheat_window", true, false)
+	Settings.changed.emit()
+	var cw := w.hud.cheat_window
+	cw.open_window()
+	cw.show_tab(9)
+	await _secs(0.5)
+	var my: MyCars = cw.mine
+	_check("mc_tab", cw.tabs.get_current_tab_control().name == "Мои машины" and w.hud.find_children("*", "CheatWindow", true, false).size() == 1, "")
+	_check("mc_empty", my.cards.is_empty() and my._none.visible, my._none.text)
+	_brand()
+	var a := _model("Стрела", "coupe", {"hp": 400, "engine": "v8", "rimd": 21, "tyres": "slick", "rimm": "carbon", "c1": "ff0000", "c2": "00ff00"})
+	var b := _model("Буйвол", "suv", {"hp": 300, "engine": "v6"})
+	var c := _model("Молния", "proto", {})
+	var dr := AutoBrand.new_design("sedan")
+	dr["name"] = "Черновик"
+	AutoBrand.save_draft(dr)
+	await _secs(0.6)
+	_check("mc_listed", my.cards.size() == 3 and my.cards.has(a) and my.cards.has(b) and my.cards.has(c), "%d" % my.cards.size())
+	var all := ""
+	for l in (my.cards[a]["root"] as Control).find_children("*", "Label", true, false):
+		all += (l as Label).text + "|"
+	var f := AutoBrand.figures(VehicleCatalog.spec(a))
+	_check("mc_facts", all.contains("Вектор Стрела") and all.contains("Купе") and all.contains("400 л.с.") and all.contains("%d км/ч" % int(f["top"])) and all.contains("0–100") and all.contains("R21") and all.contains("Карбон".to_lower())
+		and all.contains(String(Tyres.DATA["slick"]["name"])) and (my.cards[a]["root"] as Control).find_children("*", "BrandLogo", true, false).size() == 1, all)
+	# order, search, favourites
+	_check("mc_sort_hp", MyCars.pick("", "hp") == [c, a, b], str(MyCars.pick("", "hp")))
+	var tops := MyCars.pick("", "top").map(func(i: String) -> float: return float(MyCars.figures(i)["top"]))
+	_check("mc_sort_top", tops[0] >= tops[1] and tops[1] >= tops[2], str(tops))
+	_check("mc_sort_type", MyCars.pick("", "type") == [b, c, a], "")
+	_check("mc_sort_new", MyCars.pick("", "new") == [c, b, a] and MyCars.pick("", "name") == [b, c, a], "")
+	my.find.text = "буй"
+	my.find.text_changed.emit("буй")
+	_check("mc_search", my.cards.keys() == [b], str(my.cards.keys()))
+	my.find.text = ""
+	my.rebuild()
+	_find_btn(my.cards[b]["root"], "★").pressed.emit()
+	await _secs(0.5)
+	_check("mc_fav", MyCars.pick("", "hp") == [b, c, a] and MyCars.pick("", "hp", true) == [b], "")
+	# into the world: in the street, on a slope, beside a wall, between cars, from a driver's seat
+	var rd: Vector3 = w.gen.nearest_road_point(Vector3(-150, 5, 410))[2]
+	var spots := {"street": rd + Vector3(0, 0.6, 0), "beach": Vector3(2150, 5, -300), "suburb": Vector3(-2450, 5, 650), "home": w.player.global_position, "isle": Vector3(-2400, 6, 12240)}
+	var bad := []
+	for k: String in spots:
+		w.teleport(spots[k], 0.7)
+		await _secs(1.2)
+		var from := w.player.global_position
+		_find_btn(my.cards[a]["root"], (my.cards[a]["call"] as Button).text).pressed.emit()
+		var v := w.cheats.called(a)
+		if v == null:
+			bad.append("%s: none (%s)" % [k, w.cheats.last_text])
+			continue
+		var p0 := v.global_position
+		var d0 := p0.distance_to(from)
+		await _secs(1.5)
+		var rest := v.global_position
+		var g := GameWorld.ground_at(rest + Vector3(0, 2, 0))
+		var tilt := v.global_basis.y.y
+		if d0 > 40.0 or absf(rest.y - p0.y) > 0.6 or Vector2(rest.x - p0.x, rest.z - p0.z).length() > 0.7 or absf(rest.y - g) > 0.7 or tilt < 0.9 or v.health < v.max_health * 0.98:
+			bad.append("%s: %.1f m, sank %.2f, moved %.2f, over ground %.2f, up %.2f, health %.0f" % [k, d0, p0.y - rest.y, Vector2(rest.x - p0.x, rest.z - p0.z).length(), rest.y - g, tilt, v.health])
+		# one of each only
+		var n := 0
+		for q in w.cheats.cars:
+			if is_instance_valid(q) and not (q as Node).is_queued_for_deletion() and (q as Vehicle).model_id == a:
+				n += 1
+		if n != 1:
+			bad.append("%s: %d copies" % [k, n])
+	_check("mc_spawn_places", bad.is_empty(), str(bad))
+	# everything the constructor saved is on it, and it drives
+	w.teleport(RUNWAY, -PI * 0.5)
+	await _secs(1.0)
+	my.drive.button_pressed = true
+	w.cheats.call_own(a, my.drive.button_pressed)
+	await _secs(1.0)
+	var car := w.player.vehicle
+	_check("mc_at_wheel", car != null and car == w.cheats.called(a) and car.model_id == a, "")
+	var m := AutoBrand.model(a)
+	_check("mc_parts", car.color1.is_equal_approx(Color(String(m["c1"]))) and car.color2.is_equal_approx(Color(String(m["c2"]))) and String(RaceSetup.of(VehicleCatalog.spec(a), car.upgrades)["tyre"]) == "slick"
+		and is_equal_approx(car.mass, float(VehicleCatalog.spec(a)["mass"])), "%s mass %.0f / %.0f" % [car.color1, car.mass, VehicleCatalog.spec(a)["mass"]])
+	var start := car.global_position
+	Input.action_press("move_forward")
+	await _secs(6.0)
+	Input.action_release("move_forward")
+	_check("mc_drives", car.global_position.distance_to(start) > 80.0, "%.0f m, %.0f km/h" % [car.global_position.distance_to(start), car.linear_velocity.length() * 3.6])
+	# called again while driving it: a fresh one, still at the wheel
+	car.health = 300.0
+	w.cheats.call_own(a, false)
+	await _secs(0.5)
+	_check("mc_again_driving", w.player.vehicle != null and w.player.vehicle != car and w.player.vehicle.model_id == a and w.player.vehicle.health > 300.0, "")
+	my.tick()
+	_check("mc_again_button", my.again.visible and my.again.text.contains("Стрела"), my.again.text)
+	# edited in the constructor: the card follows, the next call is the new car
+	var e := AutoBrand.model(a).duplicate(true)
+	e["hp"] = 520
+	e["name"] = "Стрела II"
+	_check("mc_edit", AutoBrand.save_model(e) == "", "")
+	await _secs(0.6)
+	all = ""
+	for l2 in (my.cards[a]["root"] as Control).find_children("*", "Label", true, false):
+		all += (l2 as Label).text + "|"
+	_check("mc_follows", all.contains("Стрела II") and all.contains("520 л.с.") and my.cards.size() == 3, all)
+	_find_btn(my.cards[a]["root"], "Убрать").pressed.emit()
+	await _secs(0.5)
+	_check("mc_removed", w.cheats.called(a) == null and w.player.vehicle == null and not (my.cards[a]["off"] as Button).visible, "")
+	w.cheats.call_own(b)
+	w.cheats.call_own(c)
+	await _secs(0.3)
+	_check("mc_two", w.cheats.called_count() == 2 and w.cheats.called(b).global_position.distance_to(w.cheats.called(c).global_position) > 2.0, "%d, %s" % [w.cheats.called_count(), w.cheats.last_text])
+	_find_btn(my, "Убрать все").pressed.emit()
+	await _secs(0.3)
+	_check("mc_all_gone", w.cheats.called_count() == 0, "")
+	# refused politely where there is no room
+	w.cheats.call_own("own_999")
+	_check("mc_unknown", not w.cheats.last_ok, w.cheats.last_text)
+	# deleting asks first; a car that was built keeps its papers, the list forgets the model
+	Game.add_owned_vehicle(b, Color.RED, Color.WHITE)
+	w.cheats.call_own(b)
+	_find_btn(my.cards[b]["root"], "Изменить").pressed.emit()
+	await _secs(0.3)
+	var st := w.hud.find_children("*", "CarStudio", true, false)[0] as CarStudio
+	st._ask_delete()
+	await _secs(0.1)
+	_check("mc_asks", is_instance_valid(st._ask) and AutoBrand.models().size() == 3, "")
+	_find_btn(st._ask, "Нет, оставить").pressed.emit()
+	await _secs(0.2)
+	_check("mc_kept", AutoBrand.models().size() == 3 and not is_instance_valid(st._ask), "")
+	st._ask_delete()
+	await _secs(0.1)
+	_find_btn(st._ask, "Да, удалить").pressed.emit()
+	await _secs(0.7)
+	_check("mc_deleted", AutoBrand.models().size() == 2 and not my.cards.has(b) and not AutoBrand.favs().has(b) and w.cheats.called(b) == null and VehicleCatalog.all().has(b) and not AutoBrand.can_make(b), "a built one keeps the drawings on file")
+	w.hud.open_phone("empire")
+	await _secs(0.2)
+	PhoneEmpire._me.ui.push("x", PhoneEmpire._me._model.bind(c))
+	await _secs(0.2)
+	_find_btn(w.hud, "Удалить модель…").pressed.emit()
+	await _secs(0.2)
+	_check("mc_phone_asks", AutoBrand.models().size() == 2 and _find_btn(w.hud, "Да, удалить") != null, "")
+	_find_btn(w.hud, "Да, удалить").pressed.emit()
+	await _secs(0.6)
+	_check("mc_phone_deleted", AutoBrand.models().size() == 1 and not my.cards.has(c), "")
+	w.hud.close_all()
+	# after a restart
+	AutoBrand.set_fav(a, true)
+	w.cheats.call_own(a)
+	_check("mc_save", w.try_save(3), w.cheats.last_text)
+	Game.life = LifeState.defaults()
+	AutoBrand.register_all()
+	await _secs(0.5)
+	_check("mc_new_game", my.cards.is_empty(), "")
+	Game.load_game(3)
+	await _secs(0.6)
+	_check("mc_loaded", my.cards.keys() == [a] and AutoBrand.favs() == [a] and VehicleCatalog.all().has(b) and not VehicleCatalog.all().has(c) and String(AutoBrand.st()["last_call"]) == a, "%s last %s" % [my.cards.keys(), AutoBrand.st().get("last_call")])
+	Game.owned_vehicles = Game.owned_vehicles.filter(func(r: Dictionary) -> bool: return String(r["model"]) != b)
+	AutoBrand.register_all()
+	_check("mc_last_gone", not VehicleCatalog.all().has(b), "")
+	# very many
+	for i in 150:
+		var d := AutoBrand.new_design(AutoBrand.BODY_ORDER[i % AutoBrand.BODY_ORDER.size()])
+		d["name"] = "Серия %d" % i
+		Game.money = 100000000
+		AutoBrand.save_model(d)
+	var t0 := Time.get_ticks_usec()
+	my.rebuild()
+	var t1 := Time.get_ticks_usec()
+	await _secs(1.0)
+	var t2 := Time.get_ticks_usec()
+	my.tick()
+	_check("mc_many", my._ids.size() == 151 and my.cards.size() < 60, "%d in the list, %d cards, first %.1f ms, tick %.2f ms" % [my._ids.size(), my.cards.size(), (t1 - t0) / 1000.0, (Time.get_ticks_usec() - t2) / 1000.0])
+	for i2 in 60:
+		my._scroll.scroll_vertical = 1000000
+		await _secs(0.3)
+	_check("mc_scrolls_to_end", my.cards.size() == 151, "%d" % my.cards.size())
+
+func _shot_mycars() -> void:
+	Settings.set_value("cheat_window", true, false)
+	Settings.changed.emit()
+	_brand()
+	_model("Стрела", "coupe", {"hp": 400, "engine": "v8", "rimd": 21, "tyres": "slick", "rimm": "carbon", "c1": "b01418"})
+	var b := _model("Буйвол", "suv", {"hp": 300, "engine": "v6", "c1": "0f5c3a"})
+	_model("Молния", "proto", {"c1": "f0b414"})
+	var h := _model("Империал Гранд Лимузин", "luxury", {"c1": "0c0c0e"})
+	AutoBrand.set_fav(b, true)
+	w.teleport((w.gen.nearest_road_point(Vector3(-150, 5, 410))[2] as Vector3) + Vector3(0, 0.6, 0), 0.7)
+	var cw := w.hud.cheat_window
+	cw.open_window()
+	cw.show_tab(9)
+	await _secs(1.0)
+	w.cheats.call_own(h)
+	await _secs(6.0)
+	await _pic("mycars")
+	cw.size = Vector2(420, 640)
+	cw.position = Vector2(850, 40)
+	await _secs(2.0)
+	await _pic("mycars_tall")
+	(cw.mine._scroll).scroll_vertical = 100000
+	await _secs(1.5)
+	await _pic("mycars_end")
+	CarStudio.open(w, b)
+	await _secs(1.5)
+	(w.hud.find_children("*", "CarStudio", true, false)[0] as CarStudio)._ask_delete()
+	await _secs(0.5)
+	await _pic("mycars_studio")

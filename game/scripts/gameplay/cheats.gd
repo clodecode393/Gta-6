@@ -377,6 +377,160 @@ func _row_free(base: Vector3, yaw: float, right: Vector3, width: float, count: i
 			return false
 	return true
 
+# ================================================================ the player's own make («Мои машины»)
+## the called car of a model (there is only one of each: a new call brings it again)
+func called(id: String) -> Vehicle:
+	for v in cars:
+		if is_instance_valid(v) and not (v as Vehicle).is_queued_for_deletion() and String((v as Vehicle).get_meta("mine", "")) == id:
+			return v
+	return null
+
+func called_count() -> int:
+	return cars.filter(func(v: Variant) -> bool: return is_instance_valid(v) and not (v as Vehicle).is_queued_for_deletion() and (v as Vehicle).has_meta("mine")).size()
+
+## puts a car of the player's own make beside the player, ready to drive, with everything the constructor saved
+func call_own(id: String, enter := false) -> bool:
+	var d := AutoBrand.model(id)
+	if d.is_empty() or bool(d.get("gone", false)):
+		return msg("Этой машины больше нет в конструкторе", false)
+	var pl := world.player
+	if pl.dead:
+		return msg("Сначала придите в себя", false)
+	if world.interactions.inside != null:
+		return msg("Выйдите на улицу: в помещении машине нет места", false)
+	if pl.train_car != null:
+		return msg("Сначала сойдите: на ходу машину не поставить", false)
+	_prune()
+	var old := called(id)
+	if old == null and cars.size() >= MAX_CARS:
+		return msg("Слишком много созданного транспорта (максимум %d). Удалите часть." % MAX_CARS, false)
+	var size: Vector3 = VehicleCatalog.build(id)["size"]
+	var at := _place_near(size, old)
+	if at.is_empty():
+		return msg("Рядом нет ровного свободного места для машины — отойдите немного", false)
+	var drives := old != null and pl.vehicle == old
+	if old != null:
+		if drives:
+			pl.exit_vehicle(true)
+		old.collision_layer = 0
+		old.collision_mask = 0
+		cars.erase(old)
+		old.queue_free()
+	var xf: Transform3D = at["xf"]
+	var v := world.spawner.spawn(id, xf.origin, xf.basis.get_euler().y, Vehicle.Mode.DRIVEN, Color(String(d["c1"])), Color(String(d["c2"])))
+	v.global_transform = xf
+	v.linear_velocity = Vector3.ZERO
+	v.angular_velocity = Vector3.ZERO
+	v.throttle = 0.0
+	v.brake = 1.0
+	v.handbrake = true
+	v.refuel_full()
+	v.set_meta("free", true)
+	v.set_meta("mission", "cheat")
+	v.set_meta("mine", id)
+	v.set_meta("born", Engine.get_physics_frames())
+	cars.append(v)
+	AutoBrand.st()["last_call"] = id
+	if enter or drives:
+		if pl.vehicle:
+			pl.exit_vehicle(true)
+		pl.enter_vehicle(v)
+	var far := int(xf.origin.distance_to(pl.global_position))
+	return msg("%s %s%s" % [VehicleCatalog.spec(id)["name"], "снова рядом" if old != null else "ждёт вас", " — вы за рулём" if enter or drives else " (%d м)" % far])
+
+## called cars whose model was deleted in the constructor go with it (not from under the driver)
+func drop_deleted() -> void:
+	for v: Variant in cars.duplicate():
+		if is_instance_valid(v) and (v as Vehicle).has_meta("mine") and v != world.player.vehicle:
+			var m := AutoBrand.model(String((v as Vehicle).get_meta("mine")))
+			if m.is_empty() or bool(m.get("gone", false)):
+				cars.erase(v)
+				(v as Vehicle).queue_free()
+
+## takes the called car of a model away ("" = all of them)
+func remove_own(id := "") -> bool:
+	_prune()
+	var n := 0
+	for v: Vehicle in cars.duplicate():
+		if v.has_meta("mine") and (id == "" or String(v.get_meta("mine")) == id):
+			if v == world.player.vehicle:
+				world.player.exit_vehicle(true)
+			cars.erase(v)
+			v.queue_free()
+			n += 1
+	if n == 0:
+		return msg("Эта машина сейчас не вызвана" if id != "" else "Вызванных машин нет", false)
+	return msg("Машина убрана: %s" % VehicleCatalog.spec(id)["name"] if id != "" else "Убрано машин: %d" % n)
+
+## a free level place near the player, in sight, not in a wall, a car, a person or the water: {xf}
+func _place_near(size: Vector3, old: Vehicle) -> Dictionary:
+	var pl := world.player
+	var me := pl.vehicle.global_position if pl.vehicle else pl.global_position
+	var yaw := pl.vehicle.global_rotation.y if pl.vehicle else pl.yaw
+	var gap := size.z * 0.5 + 1.8 + (float((pl.vehicle.data["size"] as Vector3).z) * 0.5 if pl.vehicle and pl.vehicle != old else 0.0)
+	for more: float in [0.0, 2.0, 5.0, 9.0, 14.0, 20.0, 28.0]:
+		for a: float in [0.0, -0.6, 0.6, -1.2, 1.2, -1.9, 1.9, -2.6, 2.6, PI]:
+			var dir := Vector3(-sin(yaw + a), 0, -cos(yaw + a))
+			for turn: float in [0.0, PI * 0.5]:
+				var got := _stand(me + dir * (gap + more), yaw + turn, size, me, old)
+				if not got.is_empty():
+					return got
+	# nothing here (a roof, a jetty, a dense yard): the nearest road
+	var rp := world.gen.nearest_road_point(me)
+	if int(rp[0]) >= 0 and (rp[2] as Vector3).distance_to(me) < 150.0:
+		var e: Dictionary = world.gen.edges[int(rp[0])]
+		var way := world.gen.edge_dir(int(rp[0]), e["a"])
+		for k in 9:
+			var got2 := _stand((rp[2] as Vector3) + way * ((k + 1) / 2 * 8.0 * (1.0 if k % 2 == 0 else -1.0)), atan2(-way.x, -way.z), size, Vector3.INF, old)
+			if not got2.is_empty():
+				return got2
+	return {}
+
+func _stand(p: Vector3, yaw: float, size: Vector3, from: Vector3, old: Vehicle) -> Dictionary:
+	var space := world.get_world_3d().direct_space_state
+	var bs := Basis(Vector3.UP, yaw)
+	var h: Array[Vector3] = []
+	for c: Vector3 in [Vector3(0, 0, -size.z * 0.46), Vector3(0, 0, size.z * 0.46), Vector3(-size.x * 0.46, 0, 0), Vector3(size.x * 0.46, 0, 0), Vector3.ZERO]:
+		var q := p + bs * c
+		var ray := PhysicsRayQueryParameters3D.create(q + Vector3(0, 3.0, 0), q - Vector3(0, 6.0, 0), Layers.WORLD | Layers.PROP)
+		var hit := space.intersect_ray(ray)
+		if hit.is_empty() or (hit["normal"] as Vector3).y < 0.85 or (hit["position"] as Vector3).y < WorldGen.SEA + 0.15:
+			return {}
+		h.append(hit["position"])
+	var mid := (h[0] + h[1] + h[2] + h[3]) * 0.25
+	if absf(h[4].y - mid.y) > 0.22 or absf((h[0].y + h[1].y) - (h[2].y + h[3].y)) > 0.4:
+		return {}          # (an edge, a kerb under one side, a step)
+	var z := (h[1] - h[0]).normalized()
+	var x := (h[3] - h[2]).normalized()
+	var up := z.cross(x).normalized()
+	if up.y < 0.94:
+		return {}          # too steep
+	var tilt := Basis(up.cross(z).normalized(), up, z).orthonormalized()
+	for v in cars:
+		# (a car called a moment ago: the physics does not know it before its next step)
+		if is_instance_valid(v) and v != old and Engine.get_physics_frames() - int((v as Vehicle).get_meta("born", -9)) < 3 \
+				and (v as Vehicle).global_position.distance_to(h[4]) < (size.z + float(((v as Vehicle).data["size"] as Vector3).z)) * 0.5 + 0.3:
+			return {}
+	var box := BoxShape3D.new()
+	box.size = Vector3(size.x + 0.3, maxf(size.y - 0.25, 0.7), size.z + 0.3)
+	var s := PhysicsShapeQueryParameters3D.new()
+	s.shape = box
+	s.transform = Transform3D(tilt, h[4] + up * (0.35 + box.size.y * 0.5))
+	s.collision_mask = Layers.WORLD | Layers.PROP | Layers.VEHICLE | Layers.PED | Layers.PLAYER
+	if old != null:
+		s.exclude = [old.get_rid()]
+	if not space.intersect_shape(s, 1).is_empty():
+		return {}
+	if from != Vector3.INF:
+		# nothing solid between the player and the car: not behind a wall or a fence
+		var see := PhysicsRayQueryParameters3D.create(from + Vector3(0, 1.1, 0), h[4] + up * 1.1, Layers.WORLD | Layers.PROP)
+		if not space.intersect_ray(see).is_empty():
+			return {}
+	return {"xf": Transform3D(tilt, maxf_pos(h[4], mid) + up * 0.12)}
+
+static func maxf_pos(a: Vector3, b: Vector3) -> Vector3:
+	return Vector3(a.x, maxf(a.y, b.y), a.z)
+
 func delete_cars() -> bool:
 	_prune()
 	var n := 0

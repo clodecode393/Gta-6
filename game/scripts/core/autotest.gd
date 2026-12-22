@@ -3898,7 +3898,7 @@ func _ammo_shot() -> void:
 	Game.give_weapon("rpg", 3)
 	var cw := w.hud.cheat_window
 	cw.open_window()
-	cw.tabs.current_tab = 8
+	cw.show_tab(8)
 	cw._ammo_refresh()
 	await _secs(1.0)
 	await _shot("cheat_ammo_tab")
