@@ -84,7 +84,7 @@ func setup(w: GameWorld) -> void:
 	Game.notify.connect(notify)
 	Game.money_changed.connect(func(_m: int, d: int) -> void:
 		if d != 0:
-			notify(("+$%d" % d) if d > 0 else ("-$%d" % -d), 2.0, UIStyle.MONEY if d > 0 else Color(1, 0.4, 0.4)))
+			notify(("+$" if d > 0 else "-$") + Life.fmt(absi(d)), 2.0, UIStyle.MONEY if d > 0 else Color(1, 0.4, 0.4)))
 	_money_shown = Game.money
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -363,7 +363,10 @@ func _process(delta: float) -> void:
 	_money_shown = lerpf(_money_shown, float(Game.money), clampf(delta * 6.0, 0.0, 1.0))
 	if absf(_money_shown - Game.money) < 1.0:
 		_money_shown = Game.money
-	money_l.text = "$" + world.interactions._fmt(int(round(_money_shown)))
+	var mt: String = "$" + world.interactions._fmt(int(round(_money_shown)))
+	if mt.length() != money_l.text.length():      # trillions: smaller, or they reach under the messages
+		money_l.add_theme_font_size_override("font_size", 40 if mt.length() <= 15 else 29)
+	money_l.text = mt
 	bank_l.text = "счёт $" + Life.fmt(Bank.balance())
 	_update_call()
 	time_l.text = "%s  •  день %d" % [Game.time_string(), Game.day]

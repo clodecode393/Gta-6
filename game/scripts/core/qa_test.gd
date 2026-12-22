@@ -1498,6 +1498,42 @@ func _cheats() -> void:
 	var a5 := Game.money == 777 and not C.last_ok
 	_press("Обнулить деньги")
 	_check("cheat_money", a1 and a2 and a3 and a4 and a5 and Game.money == 0, "add 1k/1M, custom 250 000, set 777, bad input rejected, zero")
+	# more than two billion, exact after two saves and loads, cash as well as the account
+	Game.money = 3
+	cw._amount.text = "50 000 000 000"
+	_press("Выдать")
+	var big1 := Game.money == 50000000003
+	_press("+1 миллиард")
+	_press("+1 триллион")
+	var big2 := Game.money == 1051000000003
+	_press("Максимум денег")
+	var big3 := Game.money == Game.MAX_MONEY and not C.add_money(1) and Game.money == Game.MAX_MONEY
+	Game.money = Game.MAX_MONEY - 7
+	var acc0: Variant = Bank.st()["balance"]
+	Bank.st()["balance"] = Game.MAX_MONEY - 1234567891
+	var file := ""
+	var exact := true
+	for i in 3:
+		var d2: Dictionary = JSON.parse_string(JSON.stringify(Game.to_dict(), "\t"))
+		exact = exact and int(d2["money"]) == Game.MAX_MONEY - 7 and int(d2["life"]["bank"]["balance"]) == Game.MAX_MONEY - 1234567891
+		Bank.st()["balance"] = d2["life"]["bank"]["balance"]      # (a float after loading)
+		file = "%s / %s" % [str(d2["money"]), str(d2["life"]["bank"]["balance"])]
+	await _secs(3.0)
+	var vr := get_viewport().get_visible_rect()
+	var on_screen: bool = vr.encloses(w.hud.money_l.get_global_rect()) and vr.encloses(w.hud.bank_l.get_global_rect())
+	cw.tabs.current_tab = 1
+	await _secs(0.3)
+	var wr := cw.get_global_rect()
+	var inside := true
+	for b in cw.find_children("*", "Button", true, false):
+		var br := (b as Button).get_global_rect()
+		if (b as Button).is_visible_in_tree() and (br.end.x > wr.end.x + 1.0 or br.position.x < wr.position.x - 1.0):
+			inside = false
+			print("[cheats] outside the window: '%s' %s of %s" % [(b as Button).text, str(br), str(wr)])
+	_check("cheat_money_big", big1 and big2 and big3 and exact, "50 billion %s, +1 billion +1 trillion %s, limit %s, saved exactly %s (%s)" % [str(big1), str(big2), str(big3), str(exact), file])
+	_check("cheat_money_fits", on_screen and inside and w.hud.money_l.get_global_rect().position.x > 850.0, "label at %s, buttons inside the cheat window %s" % [str(w.hud.money_l.get_global_rect()), str(inside)])
+	await _shot("cheat_big_money")
+	Bank.st()["balance"] = acc0
 	Game.money = 100000
 	# --- NPC
 	var npc_search := cw._npc_list.get_parent().get_child(0) as LineEdit

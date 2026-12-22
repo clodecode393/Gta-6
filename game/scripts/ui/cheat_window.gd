@@ -229,7 +229,8 @@ func _tab_0(col: VBoxContainer) -> void:
 	col.add_child(help)
 
 func _tab_1(col: VBoxContainer) -> void:
-	_money_l = UIStyle.label("Баланс: $0", 18, UIStyle.MONEY, true)
+	_money_l = UIStyle.label("Баланс: $0", 15, UIStyle.MONEY, true)
+	_money_l.clip_text = true      # quadrillions must not make the window wider
 	col.add_child(_money_l)
 	_section(col, "Добавить")
 	var r := _row(col)
@@ -240,6 +241,10 @@ func _tab_1(col: VBoxContainer) -> void:
 	for a in [100000, 1000000]:
 		var aa: int = a
 		_btn(r2, 1, "+" + Cheats._fmt(a), func() -> void: cheats.add_money(aa), "Добавить %s" % Cheats._fmt(a))
+	var r4 := _row(col)
+	_btn(r4, 1, "+1 миллиард", func() -> void: cheats.add_money(1_000_000_000), "Добавить 1 миллиард")
+	_btn(r4, 1, "+1 триллион", func() -> void: cheats.add_money(1_000_000_000_000), "Добавить 1 триллион")
+	_btn(col, 1, "Максимум денег", func() -> void: cheats.set_money(Game.MAX_MONEY), "Максимум денег")
 	_section(col, "Своя сумма")
 	_amount = LineEdit.new()
 	_amount.placeholder_text = "Например: 250000"

@@ -40,7 +40,7 @@ static func score_text() -> String:
 
 # ------------------------------------------------------------------ movements
 static func _move(amount: int, reason: String) -> void:
-	st()["balance"] = balance() + amount
+	st()["balance"] = mini(balance() + amount, Game.MAX_MONEY)
 	Game.log_transaction(amount, reason, "b")
 	Game.bank_changed.emit(balance(), amount)
 
@@ -50,7 +50,7 @@ static func credit(amount: int, reason := "", earned := true) -> void:
 	if amount <= 0:
 		return
 	if earned:
-		Game.stats["money_earned"] = int(Game.stats["money_earned"]) + amount
+		Game.stats["money_earned"] = mini(int(Game.stats["money_earned"]) + amount, Game.MAX_MONEY)
 	_move(amount, reason)
 	if earned:
 		for l in loans():
@@ -95,6 +95,8 @@ static func withdraw(amount: int, counter := false) -> String:
 	var fee := 0 if counter else atm_fee(amount)
 	if balance() < amount + fee:
 		return "На счёте недостаточно денег (нужно $%d с комиссией)." % (amount + fee)
+	if Game.money + amount > Game.MAX_MONEY:
+		return "Столько наличных вам не унести."
 	_move(-amount, "Снятие наличных")
 	if fee > 0:
 		_move(-fee, "Комиссия банкомата")
@@ -112,6 +114,8 @@ static func deposit_cash(amount: int) -> String:
 		return "Введите сумму."
 	if Game.money < amount:
 		return "Столько наличных у вас нет."
+	if balance() + amount > Game.MAX_MONEY:
+		return "Банк не может принять такую сумму."
 	Game.move_cash(-amount, "Внесено на счёт")
 	_move(amount, "Взнос наличными")
 	Audio.play("cash", -4.0)

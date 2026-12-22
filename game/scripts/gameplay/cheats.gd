@@ -55,16 +55,16 @@ func msg(text: String, ok := true) -> bool:
 func add_money(amount: int) -> bool:
 	if amount <= 0:
 		return msg("Введите сумму больше нуля", false)
-	if Game.money + amount > 2000000000:
-		return msg("Слишком большая сумма", false)
+	amount = mini(amount, Game.MAX_MONEY - Game.money)      # the last sum fills up to the limit
+	if amount <= 0:
+		return msg("Это максимум: $%s" % _fmt(Game.MAX_MONEY), false)
 	Game.add_money(amount, "Чит: деньги")
 	return msg("Выдано $%s" % _fmt(amount))
 
 func set_money(amount: int) -> bool:
 	if amount < 0:
 		return msg("Сумма не может быть отрицательной", false)
-	if amount > 2000000000:
-		return msg("Слишком большая сумма", false)
+	amount = mini(amount, Game.MAX_MONEY)
 	var delta := amount - Game.money
 	Game.money = amount
 	Game.money_changed.emit(Game.money, 0)
@@ -78,9 +78,9 @@ static func parse_amount(t: String) -> int:
 	for ch in t.strip_edges():
 		if ch >= "0" and ch <= "9":
 			clean += ch
-	if clean.is_empty() or clean.length() > 10:
+	if clean.is_empty():
 		return -1
-	return int(clean)
+	return mini(int(clean), Game.MAX_MONEY) if clean.length() <= 18 else Game.MAX_MONEY
 
 static func _fmt(n: int) -> String:
 	var s := str(absi(n))

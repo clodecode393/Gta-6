@@ -133,14 +133,17 @@ func _reset_stats() -> void:
 		"missions": 0, "deaths": 0, "arrests": 0, "jobs": 0, "play_time": 0.0}
 
 # ----------------------------------------------------------- money
+## 9 quadrillion: the save file (JSON) keeps whole numbers exactly up to about this size
+const MAX_MONEY := 9_000_000_000_000_000
+
 ## `money` is the cash in the pocket; the account is in Bank. Purchases go through spend(): cash, or the card when
 ## the cash is not enough (or the other way round, as chosen in the bank app).
 func add_money(amount: int, reason := "") -> void:
 	if amount == 0:
 		return
-	money += amount
+	money = mini(money + amount, MAX_MONEY)
 	if amount > 0:
-		stats["money_earned"] = int(stats["money_earned"]) + amount
+		stats["money_earned"] = mini(int(stats["money_earned"]) + amount, MAX_MONEY)
 	log_transaction(amount, reason, "c")
 	money_changed.emit(money, amount)
 
