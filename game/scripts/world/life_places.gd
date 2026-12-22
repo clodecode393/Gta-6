@@ -40,7 +40,35 @@ const KINDS := {"apt_downtown": "flat", "condo_beach": "flat", "safehouse_rustsi
 	"house_palm": "house", "mansion_hills": "mansion", "villa_hills": "mansion"}
 const ATMS := 34
 
+## sports grounds: [cell of the park, what, name]. One quarter of the park, clear of trees and metro stairs
+const COURTS := [
+	[Vector2i(-2, 1), "basket", "Баскетбол в Центральном парке"], [Vector2i(-1, 2), "football", "Пенальти в Центральном парке"],
+	[Vector2i(8, -4), "basket", "Площадка «Восточная»"], [Vector2i(-4, 7), "football", "Поле «Южное»"],
+	[Vector2i(-14, 3), "basket", "Площадка в Палм-Вэлли"], [Vector2i(10, 9), "football", "Поле «Набережное»"]]
+
+static func _courts(gen: WorldGen) -> void:
+	for k in COURTS:
+		var cell: Dictionary = gen.cells.get(k[0], {})
+		if cell.is_empty() or String(cell["kind"]) != "park":
+			continue
+		var b: Rect2 = cell["build"]
+		var size := Vector2(16, 15) if String(k[1]) == "basket" else Vector2(20, 18)
+		for q: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+			var c := b.get_center() + q * (b.size * 0.25 + Vector2(1.5, 1.5))
+			var r := Rect2(c - size * 0.5, size)
+			if not b.encloses(r):
+				continue
+			var free := true
+			for p in gen.pois:
+				free = free and not r.grow(6.0).has_point(Vector2(p["pos"].x, p["pos"].z))
+			for e in gen.metro:
+				free = free and not r.grow(7.0).has_point(Vector2(e["center"].x, e["center"].z))
+			if free:
+				cell["court"] = r
+				break
+
 static func define(gen: WorldGen) -> void:
+	_courts(gen)
 	var r := RandomNumberGenerator.new()
 	r.seed = 20261
 	for id in KINDS.keys():

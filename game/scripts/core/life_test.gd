@@ -3,7 +3,7 @@ extends "res://scripts/core/qa_test.gd"
 ## --autotest=life_money | life_phone | life_cars | life_biz | life_estate | life_rooms | life_law | life_weather
 ##            | life_city | life_fun | life_all
 
-const GROUPS := ["life_money", "life_phone", "life_cars", "life_biz", "life_estate", "life_rooms", "life_law", "life_weather", "life_city", "life_fun"]
+const GROUPS := ["life_money", "life_phone", "life_cars", "life_biz", "life_estate", "life_rooms", "life_law", "life_weather", "life_city", "life_fun", "life_skills"]
 
 func _ready() -> void:
 	main = get_parent()
@@ -18,9 +18,11 @@ func _ready() -> void:
 	pl = w.player
 	await _secs(1.0)
 	for g in GROUPS:
-		if (mode == g or mode == "life_all") and has_method("_" + g):
+		if (mode == g or mode == "life_all") and has_method("_" + g) and g != "life_shots":
 			Game.money = 100000
 			await call("_" + g)
+	if mode == "life_shots":
+		await _shots_all()
 	print("==== LIFE RESULTS ====")
 	var fails := 0
 	for r in results:
@@ -217,6 +219,8 @@ func _life_phone() -> void:
 	_check("phone_opens", ph != null, "")
 	if ph == null:
 		return
+	var fr := ph.frame.get_global_rect()
+	_check("phone_on_screen", fr.size.x > 300.0 and get_viewport().get_visible_rect().encloses(fr), str(fr))
 	_check("phone_home", _buttons(ph).size() >= PhoneUI.APPS.size(), "%d buttons" % _buttons(ph).size())
 	# keyboard: Escape and Backspace go back, Tab closes
 	ph.open_app("bank")
@@ -348,6 +352,38 @@ func _life_cars() -> void:
 	# trade-in and exchange
 	var mine: Dictionary = Game.owned_vehicles.back()
 	_check("tradein", CarMarket.tradein_offer(mine) > CarMarket.dealer_offer(mine) * 0.9 and CarMarket.tradein_offer(mine) < CarMarket.list_price(String(mine["model"])), "$%d" % CarMarket.tradein_offer(mine))
+	# a new car for the old one plus money
+	var dl := _poi("dealer")
+	var n1 := Game.owned_vehicles.size()
+	var f1 := Game.funds()
+	var worth := CarMarket.tradein_offer(mine)
+	var new_price := int(VehicleCatalog.spec("vesper")["price"])
+	w.interactions._deal_menu(dl, "vesper")
+	await _secs(0.2)
+	var offers := w.hud.menu.items.size() if is_instance_valid(w.hud.menu) else 0
+	w.interactions._trade(dl, "vesper", int(mine["id"]))
+	await _secs(1.6)
+	_check("trade_done", offers >= 3 and Game.owned_vehicles.size() == n1 and Game.get_owned_vehicle(int(mine["id"])).is_empty() and String(Game.owned_vehicles.back()["model"]) == "vesper" and absi(Game.funds() - f1 - (worth - new_price)) <= 1000,      # (an achievement may add its reward)
+		"%d lines, paid %d of %d, old car %d; %s" % [offers, f1 - Game.funds(), new_price, worth, Bank.st()["log"].slice(0, 4) if Bank.st().has("log") else ""])
+	# parts that show: tyres, rims, tint; the mileage goes into the papers
+	var id2 := int(Game.owned_vehicles.back()["id"])
+	var v2: Vehicle = w.spawner.owned_spawned.get(id2)
+	await _enter(v2)
+	for q in [["tyres", "winter"], ["rims", "d9a62a"], ["tint", 2]]:
+		w.interactions._fit(v2, String(q[0]), q[1], 100, String(q[0]))
+	var up: Dictionary = Game.get_owned_vehicle(id2)["upgrades"]
+	var glass := 0
+	for i in v2.body_mi.mesh.get_surface_count():
+		glass += int(v2.body_mi.get_surface_override_material(i) == VehicleCatalog.glass_mat_tint(2))
+	_check("fit_parts", String(up.get("tyres", "")) == "winter" and String(up.get("rims", "")) == "d9a62a" and int(up.get("tint", 0)) == 2 and glass > 0, str(up))
+	for fn in ["_tyres_menu", "_rims_menu", "_tint_menu", "_tuning_menu"]:
+		w.interactions.call(fn, dl)
+		await get_tree().process_frame
+		_check("menu" + fn, is_instance_valid(w.hud.menu) and w.hud.menu.items.size() >= 4, "")
+	w.hud.close_all()
+	v2.trip_km += 12.5
+	w.spawner.save_owned_state()
+	_check("mileage", absf(float(Game.get_owned_vehicle(id2)["km"]) - 12.5) < 0.3 and v2.trip_km == 0.0, "%.2f km" % float(Game.get_owned_vehicle(id2)["km"]))
 	_check("collection", CarMarket.models_owned() >= 1 and not CarMarket.brands_owned().is_empty() and CarMarket.collection_value() > 0, "$%d" % CarMarket.collection_value())
 
 # ================================================================== business
@@ -708,6 +744,34 @@ func _life_weather() -> void:
 	for t in Season.TYRES.keys():
 		(g[t] as Array).append(w.sky.grip_for(String(t)))
 	_check("grip", float(g["winter"][0]) > float(g["road"][0]) and float(g["road"][0]) < float(g["road"][1]) and float(g["sport"][1]) > float(g["road"][1]), str(g))
+	# the car really needs more road to stop on snow, and winter tyres help
+	var c := w.life.fun.contests
+	var car := w.spawner.spawn("mirado", c.strip + Vector3(-30, 1.0, 0), -PI * 0.5, Vehicle.Mode.PARKED)
+	await _enter(car)
+	var stop := {}
+	for q in [["dry", 0.0, 0.0, "road"], ["rain", 1.0, 0.0, "road"], ["snow", 0.0, 1.0, "road"], ["snow_winter", 0.0, 1.0, "winter"]]:
+		car.upgrades["tyres"] = q[3]
+		c._place(car, c.strip, -PI * 0.5)
+		await _secs(0.4)
+		w.sky.wetness = float(q[1])
+		w.sky.snow_cover = float(q[2])
+		w.sky.set_process(false)
+		car._road_t = 0.0
+		car.linear_velocity = Vector3(25, 0, 0)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		var x0 := car.global_position.x
+		Input.action_press("move_back")
+		var tt := 0.0
+		while car.linear_velocity.x > 1.5 and tt < 15.0:
+			await get_tree().physics_frame
+			tt += get_physics_process_delta_time()
+		Input.action_release("move_back")
+		stop[q[0]] = snappedf(car.global_position.x - x0, 0.1)
+		w.sky.set_process(true)
+	_check("braking_by_weather", float(stop["dry"]) < float(stop["rain"]) and float(stop["rain"]) < float(stop["snow"]) and float(stop["snow_winter"]) < float(stop["snow"]) and float(stop["snow"]) < float(stop["dry"]) * 3.5, "90 km/h to 5: " + str(stop))
+	w.sky.wetness = 0.0
+	w.sky.snow_cover = 0.0
 	for s in Season.ORDER:
 		Season.set_mode(String(s))
 		await _secs(0.3)
@@ -717,3 +781,534 @@ func _life_weather() -> void:
 			rolls[x] = int(rolls.get(x, 0)) + 1
 		_check("season_" + String(s), Season.now() == s and (rolls.has("snow") == (s == "winter") or s in ["autumn", "spring"]), str(rolls))
 	Season.set_mode("auto")
+
+# ================================================================== what the skills are good for
+func _life_skills() -> void:
+	var sk: Dictionary = Progress.st()["skills"]
+	var res := {}
+	var car := w.spawner.spawn("mirado", pl.global_position + Vector3(4, 1, 0), 0.0, Vehicle.Mode.PARKED)
+	await _enter(car)
+	var plane := w.spawner.spawn("heli", pl.global_position + Vector3(25, 2, 0), 0.0, Vehicle.Mode.PARKED) if VehicleCatalog.ids().has("heli") else null
+	for lvl in [0, 10]:
+		for k in Progress.SKILL_ORDER:
+			sk[k] = float(lvl)
+		await _enter(car)
+		car.repair()
+		car.damage(200.0)
+		var r := {"car_damage": car.max_health - car.health}
+		car.repair()
+		car._road_t = 0.0
+		car._update_road(0.1, 0.0)
+		r["grip"] = car.road_k
+		pl.exit_vehicle(true)
+		await _secs(0.5)
+		pl.stamina = 1.0
+		Input.action_press("move_forward")
+		Input.action_press("sprint")
+		await _secs(2.0)
+		Input.action_release("move_forward")
+		Input.action_release("sprint")
+		r["tired"] = 1.0 - pl.stamina
+		r["price"] = Prices.discount()
+		res[lvl] = r
+		await _enter(car)
+		await _secs(0.3)
+	var a: Dictionary = res[0]
+	var b: Dictionary = res[10]
+	_check("skill_drive", float(b["car_damage"]) < float(a["car_damage"]) * 0.7 and float(b["grip"]) > float(a["grip"]) + 0.05, "%s / %s" % [a, b])
+	_check("skill_stamina", float(a["tired"]) > 0.1 and float(b["tired"]) < float(a["tired"]) * 0.6, "%.3f / %.3f" % [a["tired"], b["tired"]])
+	_check("skill_trade", float(b["price"]) < float(a["price"]), "")
+	# practice counts: a kilometre at the wheel, a sprint, a shot
+	for k in Progress.SKILL_ORDER:
+		sk[k] = 1.0
+	var km0 := Progress.counter("km")
+	for i in 60:
+		car._update_road(1.0, 25.0)
+	_check("practice", Progress.counter("km") > km0 and Progress.skill("drive") > 1.0, "%d km, drive %.3f" % [Progress.counter("km") - km0, Progress.skill("drive")])
+
+# ================================================================== free time: every game is really played
+func _mark_near(key: String, target: float, tol: float) -> bool:
+	return absf(float(w.life.fun.g.get(key, 9.0)) - target) < tol
+
+## plays the running game until it is over; think(phase) says when to press
+func _play_game(id: String, limit: float, think: Callable) -> void:
+	var f := w.life.fun
+	var t := 0.0
+	while f.game == id and t < limit:
+		if bool(think.call(String(f.g.get("phase", "")))):
+			var e := InputEventAction.new()
+			e.action = "interact"
+			e.pressed = true
+			Input.parse_input_event(e)
+			await get_tree().process_frame
+			var e2 := InputEventAction.new()
+			e2.action = "interact"
+			Input.parse_input_event(e2)
+		await get_tree().process_frame
+		t += get_process_delta_time()
+
+func _go_point(p: Vector3) -> void:
+	_tp(p)
+	pl.velocity = Vector3.ZERO
+	await _secs(0.8)
+
+func _life_fun() -> void:
+	var part := OS.get_environment("FUN")
+	Bank.st()["balance"] = 50000
+	Game.time_hours = 13.0
+	if part in ["", "sport"]:
+		await _fun_sport()
+	if part in ["", "inside"]:
+		await _fun_inside()
+	if part in ["", "cars"]:
+		await _fun_cars()
+	if part.begins_with("drag_"):
+		await _drag_time(part.substr(5))
+
+## how long a real car of the game needs for the 402 m (to keep the simulated rivals honest)
+func _drag_time(model: String) -> void:
+	var c := w.life.fun.contests
+	var v := w.spawner.spawn(model, c.strip + Vector3(-30, 1.0, 0), -PI * 0.5, Vehicle.Mode.PARKED)
+	await _enter(v)
+	c._place(v, c.strip, -PI * 0.5)
+	await _secs(1.0)
+	Input.action_press("move_forward")
+	var x0 := v.global_position.x
+	var t := 0.0
+	while v.global_position.x - x0 < Contests.DRAG_LEN and t < 40.0:
+		await get_tree().physics_frame
+		if OS.has_environment("TRACE") and int(t) != int(t + get_physics_process_delta_time()):
+			print("DRAG t %.1f x %.0f v %.0f km/h y %.2f z %.2f roll %.2f slip %s" % [t, v.global_position.x - x0, v.speed * 3.6, v.global_position.y, v.global_position.z - c.strip.z, v.global_rotation.z, v.wheels.map(func(q: Dictionary) -> String: return "%.1f/%s" % [float(q["slip"]), str(q["ground"])[0]])])
+		t += get_physics_process_delta_time()
+	Input.action_release("move_forward")
+	var vv := 0.0
+	var x := 0.0
+	var tt := 0.0
+	while x < Contests.DRAG_LEN and tt < 60.0:
+		vv = Contests.drag_step(VehicleCatalog.spec(model), vv, 0.016)
+		x += vv * 0.016
+		tt += 0.016
+	_check("drag_fair_" + model, absf(tt - t) < maxf(1.0, t * 0.1), "real %.2f s (%.0f km/h), rival %.2f s" % [t, v.speed * 3.6, tt])
+
+func _fun_sport() -> void:
+	var f := w.life.fun
+	# the arithmetic
+	var perfect := []
+	for i in 12:
+		perfect.append(10)
+	_check("bowling_300", Fun.bowl_total(perfect) == 300, "%d" % Fun.bowl_total(perfect))
+	var spares := []
+	for i in 21:
+		spares.append(5)
+	_check("bowling_150", Fun.bowl_total(spares) == 150, "%d" % Fun.bowl_total(spares))
+	_check("bowling_open", Fun.bowl_total([3, 4, 2, 2]) == 11 and Fun.bowl_total([10, 3, 4]) == 24, "")
+	_check("darts_score", Fun.dart_score(Vector2.ZERO) == 50 and Fun.dart_score(Vector2(0, -0.6)) == 60 and Fun.dart_score(Vector2(0, -0.97)) == 40 and Fun.dart_score(Vector2(0.8, 0)) == 6 and Fun.dart_score(Vector2(0, 1.2)) == 0, "")
+	var all := 0
+	var bad := []
+	for sec in f.phone_list():
+		for e in sec[1]:
+			all += 1
+			if not e.has("pos") or String(e["name"]) == "":
+				bad.append(e)
+	_check("fun_list", all >= 15 and bad.is_empty(), "%d places, bad %s" % [all, bad])
+	_check("courts", f.courts.size() == LifePlaces.COURTS.size(), "%d" % f.courts.size())
+	for kind in ["basket", "football"]:
+		var c := {}
+		for q in f.courts:
+			if String(q["kind"]) == kind:
+				c = q
+				break
+		await _go_point(c["pos"])
+		var pr := _prompt_text()
+		await _key_use()
+		await _secs(0.2)
+		var id := "basket" if kind == "basket" else "penalty"
+		_check(id + "_starts", f.game == id and not pl.input_enabled, pr)
+		await _play_game(id, 60.0, func(ph: String) -> bool:
+			return (ph == "aim" and _mark_near("v", 0.62, 0.05)) or (ph == "dir" and (_mark_near("v", 0.12, 0.04) or _mark_near("v", 0.86, 0.04))) or (ph == "power" and _mark_near("p", 0.72, 0.06)))
+		_check(id + "_played", f.game == "" and pl.input_enabled and Progress.best(id) > 0, "record %d" % Progress.best(id))
+	# leaving in the middle; an attack ends the game
+	f.start_basket(0)
+	await _secs(0.3)
+	var on := f.game
+	var e := InputEventAction.new()
+	e.action = "cancel_job"
+	e.pressed = true
+	Input.parse_input_event(e)
+	await _secs(0.3)
+	_check("game_cancel", on == "basket" and f.game == "" and pl.input_enabled, "")
+	f.start_basket(0)
+	await _secs(0.3)
+	Game.set_wanted(1)
+	await _secs(0.3)
+	_check("game_police", f.game == "" and pl.input_enabled, "wanted %d" % Game.wanted)
+	Game.set_wanted(0)
+	# fishing
+	_check("fishing_places", f.fishing.size() >= 3, "%d" % f.fishing.size())
+	for i in f.fishing.size():
+		var fp: Dictionary = f.fishing[i]
+		await _go_point(fp["pos"])
+		_check("fishing_stand_%d" % i, pl.is_on_floor() and pl.global_position.distance_to(fp["pos"]) < 1.2 and "Рыбалка" in _prompt_text(), "%s, stands %s, '%s'" % [fp["name"], pl.global_position, _prompt_text()])
+	await _go_point(f.fishing[0]["pos"])
+	await _key_use()
+	await _secs(0.3)
+	_check("fishing_starts", f.game == "fishing", _prompt_text())
+	var m0 := Game.funds()
+	var t := 0.0
+	var sold := 0
+	while t < 75.0 and sold < 2 and f.game == "fishing":
+		var ph := String(f.g.get("phase", ""))
+		f.g["auto"] = ph == "reel" and float(f.g["ten"]) < 0.62
+		if ph == "bite":
+			f.press()
+		elif ph == "menu" and is_instance_valid(w.hud.menu):
+			(w.hud.menu.items[0]["act"] as Callable).call()
+			sold += 1
+		await get_tree().process_frame
+		t += get_process_delta_time()
+	_check("fish_caught", sold >= 1 and Progress.counter("fish") >= 1 and Game.funds() > m0, "%d fish, +$%d, %s" % [sold, Game.funds() - m0, Game.life["fun"]["fish"]])
+	f.stop()
+	await _secs(0.2)
+
+func _fun_inside() -> void:
+	var f := w.life.fun
+	var club := _poi("fun")
+	await _at_door(club)
+	await _key_use()
+	await _secs(1.3)
+	_check("club_open", w.interactions.inside != null, _prompt_text())
+	f.start_bowling()
+	await _secs(0.2)
+	_check("bowling_starts", f.game == "bowling", "")
+	await _play_game("bowling", 160.0, func(ph: String) -> bool: return (ph == "pos" and _mark_near("v", 0.5, 0.05)) or (ph == "aim" and _mark_near("w", 0.52, 0.05)))
+	_check("bowling_played", f.game == "" and Progress.best("bowling") >= 40, "%d points" % Progress.best("bowling"))
+	f.start_darts()
+	await _secs(0.2)
+	await _play_game("darts", 40.0, func(ph: String) -> bool: return (ph == "x" and _mark_near("v", 0.5, 0.03)) or (ph == "y" and _mark_near("y", 0.5, 0.03)))
+	_check("darts_played", f.game == "" and Progress.best("darts") > 30, "%d points" % Progress.best("darts"))
+	var m0 := Game.funds()
+	f.start_arcade()
+	await _secs(1.0)
+	_check("arcade", Game.funds() == m0 - 2 and w.hud.menu_open(), "paid %d, open %s" % [m0 - Game.funds(), w.hud.menu_open()])
+	w.hud.close_all()
+	await w.interactions.leave_interior()
+	await _secs(0.5)
+	# the gym: the first set of the day teaches most
+	var gym := _poi("biz", func(p: Dictionary) -> bool: return String(p.get("biz", "")) == "gym")
+	await _at_door(gym)
+	await _key_use()
+	await _secs(1.3)
+	_check("gym_open", w.interactions.inside != null, _prompt_text())
+	var s0 := Progress.skill("strength")
+	var gains := []
+	for i in 3:
+		var a := Progress.skill("strength")
+		f.gym("strength")
+		await _secs(0.2)
+		await _play_game("lift", 30.0, func(_ph: String) -> bool: return _mark_near("v", 0.5, 0.05))
+		gains.append(snappedf(Progress.skill("strength") - a, 0.001))
+	_check("gym_strength", Progress.skill("strength") > s0 + 0.2 and float(gains[2]) < float(gains[0]), str(gains))
+	f.start_bag()
+	await _secs(0.2)
+	await _play_game("bag", 30.0, func(_ph: String) -> bool: return _mark_near("v", 0.51, 0.06))
+	_check("bag", f.game == "" and Progress.best("bag") > 50, "%d" % Progress.best("bag"))
+	await w.interactions.leave_interior()
+	await _secs(0.3)
+
+func _fun_cars() -> void:
+	var c := w.life.fun.contests
+	var rec := Game.add_owned_vehicle("vesper", Color.RED, Color.WHITE)
+	var v := w.spawner.spawn("vesper", w.gen.height_at(c.strip.x, c.strip.z) * Vector3.UP + Vector3(c.strip.x - 30.0, 1.0, c.strip.z), -PI * 0.5, Vehicle.Mode.PARKED, Color.RED)
+	v.owned_id = int(rec["id"])
+	await _enter(v)
+	_check("in_car", pl.vehicle == v, "")
+	_tp(c.strip + Vector3(0, 0.5, 0))
+	await _secs(1.0)
+	_check("drag_prompt", "Драг" in _prompt_text(), _prompt_text())
+	# a jump start loses
+	c.start_drag()
+	await _secs(1.0)
+	_check("drag_on", c.on == "drag", "")
+	Input.action_press("move_forward")
+	await _secs(1.6)
+	Input.action_release("move_forward")
+	_check("false_start", c.on == "", "")
+	# a clean run
+	c.start_drag()
+	var t := 0.0
+	var go := false
+	while c.on == "drag" and t < 45.0:
+		if not go and String(c.s.get("phase", "")) == "run":
+			go = true
+			Input.action_press("move_forward")
+		await get_tree().process_frame
+		t += get_process_delta_time()
+	Input.action_release("move_forward")
+	_check("drag_run", c.on == "" and Progress.best("drag_ms") > 70000, "%.2f s" % ((100000 - Progress.best("drag_ms")) / 1000.0))
+	# the rivals are about as quick as the real thing
+	var tm := {}
+	for id in ["bee", "vesper", "phantom"]:
+		var vv := 0.0
+		var x := 0.0
+		var tt := 0.0
+		while x < Contests.DRAG_LEN and tt < 60.0:
+			vv = Contests.drag_step(VehicleCatalog.spec(id), vv, 0.016)
+			x += vv * 0.016
+			tt += 0.016
+		tm[id] = snappedf(tt, 0.01)
+	_check("drag_rivals", float(tm["bee"]) > float(tm["vesper"]) and float(tm["vesper"]) > float(tm["phantom"]) and float(tm["bee"]) < 25.0, str(tm))
+	# drifting: sliding sideways inside the ring scores, driving straight does not
+	_tp(c.drift + Vector3(0, 0.5, 0))
+	await _secs(0.6)
+	c.start_drift()
+	await _secs(0.3)
+	v.linear_velocity = -v.global_basis.z * 8.0
+	await _secs(0.5)
+	var straight := float(c.s.get("pts", -1.0))
+	t = 0.0
+	while c.on == "drift" and t < 70.0:
+		var a := t * 0.5
+		v.global_position = c.drift + Vector3(cos(a) * 25.0, v.global_position.y - c.drift.y, sin(a) * 25.0)
+		var dirv := Vector3(-sin(a), 0, cos(a))
+		v.global_basis = Basis.looking_at(dirv.rotated(Vector3.UP, 0.6))
+		v.linear_velocity = dirv * 12.5
+		await get_tree().physics_frame
+		t += get_physics_process_delta_time()
+	_check("drift_scores", c.on == "" and Progress.best("drift") > 1000 and straight < 40.0, "%d points, straight %.0f" % [Progress.best("drift"), straight])
+	# against the clock
+	var tr: Dictionary = Contests.TRIALS[1]
+	_tp((c._trial_start(tr)[0] as Vector3) + Vector3(0, 0.5, 0))
+	await _secs(1.0)
+	var m0 := Game.funds()
+	c.start_trial(tr)
+	await _secs(3.4)
+	_check("trial_on", c.on == "trial" and pl.input_enabled, "")
+	var cps: Array = c.s.get("cps", [])
+	var route_ok := cps.size() >= 4
+	var last := -1
+	t = 0.0
+	while c.on == "trial" and t < 40.0:
+		var i := int(c.s["i"])
+		if i != last:
+			last = i
+			_tp((cps[i] as Vector3) + Vector3(0, 0.5, 0))
+		await get_tree().physics_frame
+		t += get_physics_process_delta_time()
+	_check("trial_done", route_ok and c.on == "" and Game.funds() > m0 and Progress.counter("contest_won") >= 1, "%d gates, %+d" % [cps.size(), Game.funds() - m0])
+	# the car show: once a day, better cars score higher
+	var poor := {"model": "bee", "health": 400.0, "upgrades": {}, "km": 200000.0}
+	var rich := {"model": "phantom", "health": 1000.0, "upgrades": {"engine": 3, "turbo": 3, "brakes": 3, "suspension": 3, "neon": "ff00ff"}, "km": 10.0}
+	_check("show_score", Contests.show_score(poor) < 30 and Contests.show_score(rich) > 75, "%d / %d" % [Contests.show_score(poor), Contests.show_score(rich)])
+	var sp := c._show_poi()
+	_check("show_place", not sp.is_empty(), "")
+	_tp((sp["at"] as Vector3) + Vector3(0, 0.5, 0))
+	await _secs(1.0)
+	c.start_show()
+	await _secs(0.3)
+	var shown := is_instance_valid(w.hud.menu)
+	w.hud.close_all()
+	c.start_show()
+	await _secs(0.2)
+	_check("show_once_a_day", shown and not is_instance_valid(w.hud.menu), "")
+
+# ================================================================== pictures (LIFE_SHOTS=phone,rooms,street,snow)
+var shots_dir := ""
+
+func _pic(name: String) -> void:
+	for i in 3:
+		await get_tree().process_frame
+	if DisplayServer.get_name() == "headless":
+		return
+	var img := get_viewport().get_texture().get_image()
+	if img and not img.is_empty():
+		img.save_jpg(shots_dir + name + ".jpg", 0.85)
+
+func _shots_all() -> void:
+	shots_dir = OS.get_environment("AUTOTEST_SHOTS")
+	if shots_dir == "":
+		shots_dir = Settings.base_dir + "autotest_shots/"
+	if not shots_dir.ends_with("/"):
+		shots_dir += "/"
+	DirAccess.make_dir_recursive_absolute(shots_dir)
+	var want := OS.get_environment("LIFE_SHOTS").split(",", false)
+	Bank.st()["balance"] = 7654321
+	Game.money = 1250
+	Game.time_hours = 13.0
+	if "phone" in want:
+		Estate.buy("carwash")
+		Estate.buy("taxi_co")
+		Game.add_owned_vehicle("mirado", Color.RED, Color.WHITE)
+		Law.fine("Превышение скорости: 124 при 80 км/ч", 150, 2)
+		PhoneData.message("mia", "Привет! Ты сегодня свободен? Я открыла новую террасу, заходи!", false, [["Уже еду", "meet_yes"], ["Не сегодня", "invite_no"]])
+		w.hud.open_phone()
+		await _secs(0.6)
+		await _pic("ph_home")
+		for a in ["contacts", "messages", "map", "bank", "jobs", "cars", "estate", "biz", "progress", "city", "fun", "news", "notes", "stats", "settings", "snake"]:
+			w.hud.close_all()
+			w.hud.open_phone(a)
+			await _secs(0.5)
+			await _pic("ph_" + a)
+		w.hud.close_all()
+		w.hud.open_phone("biz", "carwash")
+		await _secs(0.5)
+		await _pic("ph_bizpage")
+		w.hud.close_all()
+		w.life.incoming("mia")
+		await _secs(0.5)
+		await _pic("ph_ring")
+		w.hud.open_phone()
+		await _secs(0.5)
+		await _pic("ph_call")
+		w.hud.close_all()
+	if "fun" in want:
+		var f := w.life.fun
+		for k in ["basket", "football", "basket2"]:
+			var ci := 0 if k == "basket" else (1 if k == "football" else 2)
+			f.start_court(ci)
+			await _secs(2.0)
+			await _pic("fun_" + k)
+			f.press()
+			await _secs(0.4)
+			if k == "football":
+				f.press()
+				await _secs(0.35)
+			await _pic("fun_%s_b" % k)
+			f.stop()
+			await _secs(0.3)
+		f.start_fishing(0)
+		await _secs(2.5)
+		await _pic("fun_fish")
+		f.g["wait"] = 0.0
+		await _secs(0.3)
+		f.press()
+		await _secs(0.5)
+		await _pic("fun_reel")
+		f.stop()
+		f.start_fishing(2)
+		await _secs(2.5)
+		await _pic("fun_fish_marina")
+		f.stop()
+		await _at_door(_poi("fun"))
+		await _key_use()
+		await _secs(1.5)
+		f.start_bowling()
+		await _secs(0.6)
+		await _pic("fun_bowl")
+		f.g["v"] = 0.5
+		f.press()
+		f.g["w"] = 0.52
+		f.press()
+		await _secs(1.75)
+		await _pic("fun_bowl_b")
+		await _secs(2.5)
+		await _pic("fun_bowl_c")
+		f.stop()
+		f.start_darts()
+		await _secs(0.5)
+		f.press()
+		f.press()
+		await _secs(0.4)
+		await _pic("fun_darts")
+		f.stop()
+		f.start_arcade()
+		await _secs(0.8)
+		await _pic("fun_arcade")
+		w.hud.close_all()
+		await w.interactions.leave_interior()
+		var c := f.contests
+		var v := w.spawner.spawn("vesper", c.strip + Vector3(-20, 1, 0), -PI * 0.5, Vehicle.Mode.PARKED, Color.RED)
+		await _enter(v)
+		c.start_drag()
+		await _secs(2.6)
+		await _pic("fun_drag")
+		c.finish("")
+		_tp(c.drift + Vector3(0, 0.5, 0))
+		await _secs(1.5)
+		c.start_drift()
+		await _secs(1.0)
+		await _pic("fun_drift")
+		c.finish("")
+	if "rooms" in want:
+		var kinds := {}
+		var only := OS.get_environment("LIFE_KINDS").split(",", false)
+		for p in w.gen.pois:
+			var k := w.interactions._itype(p)
+			if not String(p["type"]) in ["property", "office", "garage", "biz", "fun"] or kinds.has(k) or bool(p.get("open", false)):
+				continue
+			if not only.is_empty() and not k in only:
+				continue
+			if String(p["type"]) == "biz" and not w.interactions._enterable(p):
+				continue
+			kinds[k] = true
+			if String(p["type"]) in ["property", "office", "garage"]:
+				Estate.buy(String(p["id"]))
+			if int(p.get("garage", 0)) > 1 and k == "garage":
+				for i in 5:
+					CarMarket.park(Game.add_owned_vehicle(["mirado"][0], Color.from_hsv(i * 0.17, 0.8, 0.8), Color.WHITE), String(p["id"]))
+			await w.interactions.enter_as(p, k)
+			var it: Dictionary = w.interactions.inside
+			if k.begins_with("home_"):
+				for f in ["sofa", "table", "plant", "rug", "lamp", "shelf", "tv", "piano", "aquarium", "desk", "pool", "statue"]:
+					await _place_furniture(it, f)
+			await _secs(0.8)
+			await _look_room(it, "room_" + k)
+			await w.interactions.leave_interior()
+		if only.is_empty() or "prison" in only:
+			Law.st()["jail_h"] = 12.0
+			await w.life.prison.enter()
+			await _secs(0.8)
+			await _look_room(w.interactions.inside, "room_prison")
+			await w.life.prison.release("")
+	if "street" in want:
+		var atm := _poi("atm")
+		var q: Vector3 = atm["pos"]
+		var f2: Vector2 = atm["face"]
+		_tp(q + Vector3(f2.x, 0.3, f2.y) * 2.5)
+		await _secs(2.5)
+		await _cam_at(q + Vector3(f2.x * 4.5 + f2.y * 2.0, 1.8, f2.y * 4.5 - f2.x * 2.0), q + Vector3(0, 1.0, 0), "st_atm")
+		var pl_poi := _poi("garage", func(p: Dictionary) -> bool: return bool(p.get("open", false)))
+		Estate.buy(String(pl_poi["id"]))
+		for i in 2:
+			CarMarket.park(Game.add_owned_vehicle("mirado", Color.from_hsv(i * 0.3, 0.8, 0.8), Color.WHITE), String(pl_poi["id"]))
+		_tp((pl_poi["pos"] as Vector3) + Vector3(0, 0.3, 4))
+		await _secs(3.0)
+		await _cam_at((pl_poi["pos"] as Vector3) + Vector3(9, 5, 9), pl_poi["pos"], "st_place")
+		var c: Dictionary = w.life.law.cams[0]
+		_tp((c["pos"] as Vector3) + Vector3(0, 0.3, 0))
+		await _secs(3.0)
+		await _cam_at((c["pos"] as Vector3) + Vector3(10, 4, 10), (c["pos"] as Vector3) + Vector3(0, 3, 0), "st_camera")
+	if "snow" in want:
+		for s in ["winter", "autumn", "spring", "summer"]:
+			Season.set_mode(s)
+			w.sky.set_weather("snow" if s == "winter" else "clear", true)
+			w.sky.snow_cover = 0.9 if s == "winter" else 0.0
+			_tp(Vector3(-240, 5, 300))
+			await _secs(4.0)
+			await _pic("sn_" + s)
+			var pc: Vector2 = (w.gen.cells[Vector2i(-1, 1)]["slab"] as Rect2).get_center()
+			var pk := Vector3(pc.x, w.gen.height_at(pc.x, pc.y), pc.y)
+			await _cam_at(pk + Vector3(-30, 30, 95), pk + Vector3(0, 0, -10), "sn_%s_b" % s)
+			await _cam_at(pk + Vector3(-62, 4, 80), pk + Vector3(-60, 2, 0), "sn_%s_c" % s)
+			await _cam_at(Vector3(-2600, w.gen.height_at(-2600, -2600) + 40.0, -2600), Vector3(-3200, w.gen.height_at(-3200, -3200) + 10.0, -3200), "sn_%s_d" % s)
+		Season.set_mode("auto")
+
+func _look_room(it: Dictionary, name: String) -> void:
+	var o: Vector3 = it["origin"]
+	var sz: Vector3 = it["size"]
+	w.hud.visible = false
+	await _cam_at(o + Vector3(sz.x * 0.46, sz.y * 0.86, sz.z * 0.46), o + Vector3(-sz.x * 0.15, 0.4, -sz.z * 0.2), name + "_a")
+	await _cam_at(o + Vector3(-sz.x * 0.46, sz.y * 0.8, -sz.z * 0.42), o + Vector3(sz.x * 0.15, 0.4, sz.z * 0.2), name + "_b")
+	w.hud.visible = true
+
+func _cam_at(from: Vector3, to: Vector3, name: String) -> void:
+	var cam := Camera3D.new()
+	add_child(cam)
+	cam.fov = 72.0
+	cam.far = 1500.0
+	cam.global_position = from
+	cam.look_at(to)
+	cam.current = true
+	await _secs(0.6)
+	await _pic(name)
+	cam.queue_free()
+	pl.camera.current = true

@@ -8,7 +8,7 @@ static func defaults() -> Dictionary:
 		"bank": {"balance": 0, "acc": "SM %04d %04d" % [randi() % 10000, randi() % 10000], "card": "debit", "frozen": false, "card_first": false,
 			"loans": [], "deposits": [], "score": 600, "atm_day": 0, "atm_sum": 0, "cashback": 0.0, "next": 1},
 		"phone": {"notes": [], "threads": {}, "unread": {}, "calls": [], "dnd": false, "friends": {}, "orders": [], "blocked": []},
-		"market": {"lot": [], "lot_day": 0, "ads": [], "ads_day": 0, "selling": [], "sold": 0, "bought": 0, "next": 1},
+		"market": {"lot": [], "lot_day": 0, "ads": [], "ads_day": 0, "selling": [], "sold": 0, "bought": 0, "next": 1, "last_car": 0},
 		"biz": {},
 		"estate": {"furniture": {}, "tenants": {}, "lease": {}, "parking": {}, "garages": {}, "office": {}},
 		"law": {"fines": [], "points": 0, "license_until": 0, "jail_h": 0.0, "record": [], "next": 1, "cams": true},

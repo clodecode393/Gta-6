@@ -278,6 +278,12 @@ func _update_sun() -> void:
 	env.ambient_light_sky_contribution = lerpf(0.75, 0.25, night)
 	var nk := _night_k()
 	env.ambient_light_color = Color(0.11, 0.13, 0.21) * lerpf(1.0, 1.0 + 0.9 * (nk - 1.0), night)
+	if indoor:      # rooms are lit by their own lamps, not by the blue of the sky and the dark ground below
+		var it: Variant = GameWorld.instance.interactions.inside if GameWorld.instance else null
+		var dim := it != null and String((it as Dictionary).get("type", "")) in ["club", "fun", "bar", "metro"]
+		env.ambient_light_sky_contribution = 0.0
+		env.ambient_light_color = Color(0.4, 0.38, 0.42) if dim else Color(0.72, 0.7, 0.67)
+		env.ambient_light_energy = 1.0
 	env.tonemap_exposure = lerpf(0.95, 1.15 + 0.18 * (nk - 1.0), night)
 	var lights := clampf(smoothstep(0.25, -0.02, elev) + dark * 0.6, 0.0, 1.0)
 	lights_on = lights

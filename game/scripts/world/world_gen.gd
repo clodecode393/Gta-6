@@ -1295,6 +1295,7 @@ func _hub_hospital(cell: Dictionary) -> void:
 	hub["er"] = Vector3(er.x, y, er.y)
 	hub["lots"].append({"kind": "er", "pos": Vector3(er.x, y, er.y), "face": Vector2(0, -1)})
 	_hub_job("paramedic", "Скорая помощь: работа парамедиком", Vector3(er.x - 6.0, y, er.y - 1.0), PI)
+	_hub_job("doctor", "Поликлиника: работа врачом", Vector3(er.x - 14.0, y, er.y - 1.0), PI)
 	_hub_label("ПРИЁМНОЕ ОТДЕЛЕНИЕ", Vector3(er.x, y + 4.4, rect.position.y - 0.4), PI, 48)
 	var strip_z := (B.position.y + rect.position.y) * 0.5
 	for k in 2:

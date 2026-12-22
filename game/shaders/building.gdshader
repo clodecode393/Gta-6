@@ -5,6 +5,7 @@ render_mode diffuse_lambert, specular_schlick_ggx;
 
 global uniform float night_factor;
 global uniform float wetness;
+global uniform float snow_amount;
 global uniform float gfx_quality;
 uniform sampler2D noise_tex : hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform sampler2D concrete_tex : source_color, hint_default_white, filter_linear_mipmap, repeat_enable;
@@ -61,7 +62,7 @@ void fragment() {
 		} else {
 			roofc *= 0.8 + 0.3 * nz.g + 0.1 * nz.b;
 		}
-		ALBEDO = roofc * (1.0 - wetness * 0.3);
+		ALBEDO = mix(roofc * (1.0 - wetness * 0.3), vec3(0.87, 0.9, 0.95), min(snow_amount * 1.2, 1.0) * 0.95);
 		ROUGHNESS = mix(0.9, 0.25, wetness);
 		METALLIC = 0.0;
 	} else {

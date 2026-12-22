@@ -42,7 +42,7 @@ static func mesh(type: String) -> ArrayMesh:
 			mb.col = Color(0.17, 0.33, 0.12, 0.0)
 			mb.add_cylinder(Vector3(0, 2.5, 0), Vector3(0, 9, 0), 3.0, 0.4, 5, true)
 		"far_pine":
-			mb.col = Color(0.11, 0.24, 0.12, 0.0)
+			mb.col = Color(0.11, 0.24, 0.12, 0.25)
 			mb.add_cylinder(Vector3(0, 0.5, 0), Vector3(0, 14, 0), 2.6, 0.1, 5, true)
 		"bench": _bench(mb)
 		"trash":
@@ -153,7 +153,7 @@ static func _pine(mb: MeshBuilder, s: float) -> void:
 	mb.col = Color(0.3, 0.2, 0.13, 1.0)
 	mb.add_cylinder(Vector3.ZERO, Vector3(0, 3.0 * s, 0), 0.3 * s, 0.2 * s, 6)
 	for k in 3:
-		mb.col = Color(0.1, 0.25 + k * 0.03, 0.12, 0.0)
+		mb.col = Color(0.1, 0.25 + k * 0.03, 0.12, 0.25)
 		var y0 := (2.0 + k * 2.6) * s
 		mb.add_cylinder(Vector3(0, y0, 0), Vector3(0, y0 + 4.2 * s, 0), (2.6 - k * 0.6) * s, 0.05, 6, true)
 
@@ -170,7 +170,7 @@ static func _palm(mb: MeshBuilder) -> void:
 		var a := TAU * k / 9.0
 		var tip := p + Vector3(cos(a) * 3.6, -1.2 - randf() * 0.6, sin(a) * 3.6)
 		var mid := p + Vector3(cos(a) * 1.8, 0.5, sin(a) * 1.8)
-		mb.col = Color(0.22, 0.45 + randf() * 0.1, 0.15, 0.0)
+		mb.col = Color(0.22, 0.45 + randf() * 0.1, 0.15, 0.25)
 		var side := Vector3(-sin(a), 0, cos(a)) * 0.5
 		mb.add_quad(p - side * 0.3, mid - side, mid + side, p + side * 0.3, Vector3.UP)
 		mb.add_quad(mid - side, tip - side * 0.2, tip + side * 0.2, mid + side, Vector3.UP)

@@ -165,6 +165,16 @@ static func lights_mat() -> ShaderMaterial:
 		_cache["lights"] = m
 	return _cache["lights"]
 
+## tinted windows: 1 light, 2 dark, 3 mirror
+static func glass_mat_tint(level: int) -> StandardMaterial3D:
+	var k := "glass_t%d" % level
+	if not _cache.has(k):
+		var m := glass_mat().duplicate() as StandardMaterial3D
+		m.albedo_color = [Color(0.05, 0.06, 0.08, 0.9), Color(0.015, 0.017, 0.02, 0.97), Color(0.45, 0.5, 0.58, 0.97)][clampi(level, 1, 3) - 1]
+		m.metallic = 1.0 if level == 3 else 0.6
+		_cache[k] = m
+	return _cache[k]
+
 static func glass_mat() -> StandardMaterial3D:
 	if not _cache.has("glass"):
 		var m := StandardMaterial3D.new()

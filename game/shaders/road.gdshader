@@ -4,6 +4,7 @@ shader_type spatial;
 render_mode diffuse_lambert;
 
 global uniform float wetness;
+global uniform float snow_amount;
 global uniform float gfx_quality;
 uniform sampler2D asphalt_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D asphalt_n : hint_normal, filter_linear_mipmap, repeat_enable;
@@ -74,8 +75,17 @@ void fragment() {
 	// wet roads: darker, glossy, with puddles
 	float puddle = cheap ? 0.0 : smoothstep(0.55, 0.7, nz.g + texture(noise_tex, wpos.xz * 0.02).r * 0.3) * wetness;
 	col *= 1.0 - wetness * 0.35;
+	float white2 = 0.0;
+	if (snow_amount > 0.01) {
+		// ploughed: snow stays along the kerbs, between the tracks and in patches; the wheels keep the lanes darker
+		float edge = smoothstep(c * 0.55, c, abs(u - c));
+		float lane = 0.5 + 0.5 * cos((u - c) * 3.4);
+		white2 = clamp(snow_amount * (0.22 + 0.75 * edge + 0.3 * lane * (0.5 + nz.g)), 0.0, 0.92);
+		if (type == 6) { white2 *= 0.3; }
+		col = mix(col, vec3(0.84, 0.87, 0.92), white2);
+	}
 	ALBEDO = col;
-	ROUGHNESS = mix(mix(0.85, 0.35, wetness), 0.04, puddle);
+	ROUGHNESS = mix(mix(mix(0.85, 0.35, wetness), 0.04, puddle), 0.7, white2);
 	SPECULAR = 0.5;
 	if (!cheap) {
 		NORMAL_MAP = mix(texture(asphalt_n, wpos.xz * 0.12).rgb, vec3(0.5, 0.5, 1.0), puddle);

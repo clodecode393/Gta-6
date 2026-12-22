@@ -4,15 +4,18 @@ shader_type spatial;
 render_mode diffuse_lambert;
 global uniform float lights_on;
 global uniform float wetness;
+global uniform float snow_amount;
 global uniform float wind_strength;
 global uniform float water_time;
 uniform float sway = 0.0;
 uniform float traffic = 0.0;
 varying float emissive;
 varying vec3 lamp_col;
+varying float up;
 void vertex() {
 	emissive = COLOR.a < 0.5 ? 1.0 : 0.0;
 	lamp_col = COLOR.rgb;
+	up = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz).y;
 	if (traffic > 0.5 && COLOR.a < 0.5) {
 		// lamp colours are encoded: r=1 red lamp, g=1 green lamp, both=yellow
 		float state = INSTANCE_CUSTOM.r;
@@ -37,7 +40,7 @@ void fragment() {
 	} else if (traffic > 0.5 && COLOR.a < 0.5) {
 		ALBEDO = lamp_col;
 	} else {
-		ALBEDO = c * (1.0 - wetness * 0.2);
+		ALBEDO = mix(c * (1.0 - wetness * 0.2), vec3(0.87, 0.9, 0.95), snow_amount * smoothstep(0.6, 0.9, up) * (1.0 - emissive) * 0.9);
 		EMISSION = c * emissive * lights_on * 4.0;
 	}
 	ROUGHNESS = mix(0.75, 0.35, wetness);

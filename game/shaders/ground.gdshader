@@ -2,6 +2,8 @@
 shader_type spatial;
 render_mode diffuse_lambert;
 global uniform float wetness;
+global uniform float snow_amount;
+global uniform float leaf_season;
 global uniform float gfx_quality;
 uniform sampler2D concrete_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D grass_tex : source_color, filter_linear_mipmap, repeat_enable;
@@ -54,7 +56,17 @@ void fragment() {
 	} else {
 		col = texture(asphalt_tex, p * 0.12).rgb * 1.05;
 	}
+	if (kind == 2 && leaf_season > 0.0) {
+		col = mix(col, col * vec3(1.35, 0.98, 0.55), leaf_season * 0.7);     // yellowing grass, fallen leaves
+	}
 	col *= 1.0 - wetness * (kind == 2 ? 0.15 : 0.3);
+	float white = 0.0;
+	if (snow_amount > 0.01 && wn.y > 0.5) {
+		// lawns are covered first, pavements are trodden and swept
+		float patches = kind == 2 || kind == 3 ? 1.0 : 0.35 + 0.55 * smoothstep(0.35, 0.65, nz.g) * step(0.5, gfx_quality) + (gfx_quality < 0.5 ? 0.3 : 0.0);
+		white = clamp(snow_amount * 1.25, 0.0, 1.0) * patches;
+		col = mix(col, vec3(0.86, 0.89, 0.94) * (0.94 + 0.12 * nz.r), white);
+	}
 	ALBEDO = col;
-	ROUGHNESS = mix(rough, kind == 2 ? 0.7 : 0.3, wetness);
+	ROUGHNESS = mix(mix(rough, kind == 2 ? 0.7 : 0.3, wetness), 0.75, white);
 }

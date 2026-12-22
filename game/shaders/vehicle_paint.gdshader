@@ -9,6 +9,7 @@ instance uniform vec4 paint2 : source_color, instance_index(1) = vec4(0.9, 0.9, 
 instance uniform float dirt : instance_index(2) = 0.1;
 instance uniform float burnt : instance_index(3) = 0.0;
 instance uniform float metallic_paint : instance_index(4) = 0.18;   // real paint: coloured base coat + clear coat, not bare metal
+instance uniform vec4 rim_col : source_color, instance_index(13) = vec4(0.82, 0.82, 0.84, 1.0);   // alloy wheels (tuning)
 uniform sampler2D noise_tex : hint_default_white, filter_linear_mipmap, repeat_enable;
 varying vec3 lp;
 void vertex() { lp = VERTEX; }
@@ -20,7 +21,7 @@ void fragment() {
 	if (part == 1) { c = vec3(0.05); rough = 0.7; metal = 0.0; }
 	else if (part == 2) { c = vec3(0.8); rough = 0.12; metal = 1.0; }
 	else if (part == 3) { c = vec3(0.04); rough = 0.9; metal = 0.0; }
-	else if (part == 4) { c = vec3(0.65); rough = 0.25; metal = 0.9; }
+	else if (part == 4) { c = rim_col.rgb; rough = 0.25; metal = 0.75; }
 	else if (part == 5) { c = vec3(0.12, 0.1, 0.09); rough = 0.8; metal = 0.0; }
 	float n = gfx_quality < 0.5 ? 0.5 : texture(noise_tex, lp.xz * 0.6 + lp.y * 0.3).g;
 	float d = dirt * smoothstep(0.9, 0.0, lp.y) * (0.5 + n);

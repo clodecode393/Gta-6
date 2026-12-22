@@ -25,6 +25,8 @@ const DEFS := {
 		"desc": "Цепляйте сломанные и неправильно припаркованные машины и везите на площадку."},
 	"paramedic": {"name": "Парамедик", "icon": "medical", "color": Color(1.0, 0.35, 0.35), "vehicle": "ambulance",
 		"desc": "Оказывайте первую помощь и везите пациентов в больницу Святой Марии."},
+	"doctor": {"name": "Врач", "icon": "medical", "color": Color(0.55, 0.95, 0.85), "vehicle": "vw_passat",
+		"desc": "Вызовы на дом: осмотрите больного, узнайте болезнь по симптомам и назначьте лечение."},
 	"police": {"name": "Полицейский", "icon": "police", "color": Color(0.35, 0.55, 1.0), "vehicle": "police",
 		"desc": "Патрулирование, погони за нарушителями, задержание уличных воров."},
 	"garbage": {"name": "Мусорщик", "icon": "trash", "color": Color(0.4, 0.85, 0.4), "vehicle": "garbage",
@@ -32,7 +34,7 @@ const DEFS := {
 	"heli": {"name": "Пилот экскурсий", "icon": "heli", "color": Color(0.55, 0.85, 1.0), "vehicle": "kolibri",
 		"desc": "Пролетите с туристами над достопримечательностями и аккуратно приземлитесь."},
 }
-const ORDER := ["taxi", "courier", "trucker", "mechanic", "bus", "food", "builder", "tow", "paramedic", "police", "garbage", "heli"]
+const ORDER := ["taxi", "courier", "trucker", "mechanic", "bus", "food", "builder", "tow", "paramedic", "doctor", "police", "garbage", "heli"]
 const LEVELS := ["Стажёр", "Работник", "Опытный", "Профи", "Мастер"]
 const LEVEL_AT := [0, 4, 10, 20, 35]          # completed tasks needed for each level
 const LEVEL_BONUS := [0, 300, 800, 2000, 5000]
@@ -179,6 +181,7 @@ func _spawn_job_vehicle(id: String) -> Vehicle:
 		"farmer": c1 = Color(0.95, 0.7, 0.1)
 		"skat": c1 = Color(0.9, 0.4, 0.1)
 		"kolibri": c1 = Color(0.2, 0.5, 0.85)
+		"vw_passat": c1 = Color(0.93, 0.95, 0.96)
 	var v := world.spawner.spawn(model, pos, yaw, Vehicle.Mode.DRIVEN, c1)
 	v.refuel_full()
 	v.brake = 1.0
@@ -1175,6 +1178,111 @@ func _tick_paramedic(dt: float) -> void:
 				_complete(60.0 + float(task["cond"]) * 0.9, "пациент спасён (состояние %d%%)" % int(task["cond"]))
 
 # =================================================================== 10. police
+# =================================================================== 9b. doctor
+## what the patient complains of -> the right treatment first, then the wrong ones. Difficulty 0..2.
+const CASES := [
+	[0, "Кашель и насморк второй день, температура 37,3", "Обычная простуда: покой, тёплое питьё, капли", ["Срочная операция", "Антибиотики внутривенно", "Гипс"]],
+	[0, "Обгорел на пляже: кожа красная и горячая", "Охладить кожу и нанести мазь от ожогов", ["Горячий компресс", "Гипс", "Антибиотики"]],
+	[0, "Порезал палец на кухне, кровь почти остановилась", "Промыть рану и наложить повязку", ["Жгут на плечо", "Капельница", "Массаж сердца"]],
+	[0, "После рыбного салата болит живот и тошнит", "Пить воду маленькими глотками, сорбент, диета", ["Обильный ужин", "Обезболивающее и спорт", "Гипс"]],
+	[0, "Подвернул ногу на пробежке, лодыжка опухла, наступать может", "Холод, тугая повязка и покой", ["Горячая ванна", "Пробежать ещё раз", "Капли в нос"]],
+	[1, "Сыпь и зуд после укуса пчелы, дышит свободно", "Антигистаминное и холод, наблюдать час", ["Антибиотики на месяц", "Согревающая мазь", "Отпустить без лечения"]],
+	[1, "Высокая температура 39,5, ломит всё тело, эпидемия в районе", "Грипп: противовирусное, жаропонижающее, постель", ["Капли от насморка и на работу", "Гипс", "Слабительное"]],
+	[1, "Упал с лестницы: предплечье согнуто, рукой не шевелит", "Перелом: шина, обезболить и на рентген", ["Вправить рывком на месте", "Растереть мазью", "Горячий компресс"]],
+	[1, "Диабетик: дрожит, бледный, холодный пот, давно не ел", "Дать сладкое питьё и проверить сахар", ["Сделать ещё укол инсулина", "Уложить спать", "Обезболивающее"]],
+	[1, "На солнце весь день: голова кружится, кожа сухая, 39,0", "Тепловой удар: в тень, охлаждать, поить", ["Укутать одеялом", "Крепкий кофе", "Антибиотики"]],
+	[2, "Давящая боль за грудиной, отдаёт в левую руку, холодный пот", "Инфаркт: аспирин, покой, срочно в больницу", ["Таблетка от желудка", "Лёгкая гимнастика", "Отложить до утра"]],
+	[2, "Боль внизу живота справа, 38,2, живот твёрдый", "Аппендицит: в операционную, не есть и не пить", ["Грелка на живот", "Слабительное", "Обезболить и ждать неделю"]],
+	[2, "Перекосило лицо, речь невнятная, рука не слушается", "Инсульт: срочно в больницу, каждая минута важна", ["Дать поспать", "Массаж лица", "Витамины"]],
+	[2, "После ореха отекло горло, хрипит, задыхается", "Анафилаксия: адреналин немедленно и в больницу", ["Капли в нос", "Чай с мёдом", "Подождать, пройдёт само"]],
+]
+
+static func medical_case(dfi: int, rng: RandomNumberGenerator) -> Array:
+	var list := CASES.filter(func(c: Array) -> bool: return int(c[0]) == dfi)
+	return list[rng.randi() % list.size()]
+
+## asks for the treatment; done(right: bool) is called with the answer
+func ask_treatment(c: Array, title: String, done: Callable) -> void:
+	var opts := [[c[2], true]]
+	for x in c[3]:
+		opts.append([x, false])
+	opts.shuffle()
+	var items := [{"text": "Жалобы: " + String(c[1]), "disabled": true, "act": func() -> void: pass}]
+	for o in opts:
+		var right: bool = o[1]
+		items.append({"text": String(o[0]), "right": right, "act": func() -> void:
+			world.hud.close_menu()
+			done.call(right)})
+	world.hud.open_menu(title, items)
+
+func _gen_doctor() -> void:
+	task = _new_task_base("call")
+	var dfi := int(task["diff"])
+	var door := _house_door(_player_pos(), [150.0, 350.0, 600.0][dfi], [700.0, 1300.0, 2000.0][dfi])
+	task["ppos"] = door
+	task["road"] = _road_near(door, 1.0)[0]
+	task["pat"] = _spawn_ped(door, Humanoid.random_look(_rng), "sit" if dfi < 2 else "dead", _rng.randf() * TAU)
+	task["case"] = medical_case(dfi, _rng)
+	task["cond"] = 100.0
+	task["drain"] = [0.12, 0.25, 0.5][dfi]
+	task["stage"] = "reach"
+	task["markers"] = [_marker(door, "+", "Больной")]
+	world.hud.notify("Вызов на дом: %s" % ["ничего срочного", "больному плохо", "очень срочно!"][dfi], 3.5, DEFS["doctor"]["color"])
+
+func _tick_doctor(dt: float) -> void:
+	task["cond"] = float(task["cond"]) - float(task["drain"]) * dt
+	if float(task["cond"]) <= 0.0:
+		_fail("больному стало хуже — его забрала скорая")
+		return
+	var cond := "  ♥ %d%%" % int(task["cond"])
+	var c: Array = task["case"]
+	match String(task["stage"]):
+		"reach":
+			var p: Vector3 = task["ppos"]
+			_objective("Приезжайте к больному" + cond, p)
+			_set_beacons([[p, 1.6, 3.0, DEFS["doctor"]["color"]]])
+			if _flat_dist(_player_pos(), p) < 45.0:
+				task["stage"] = "exam"
+				task["on_foot"] = true
+		"exam":
+			var p2: Vector3 = task["ppos"]
+			_objective("Подойдите и осмотрите больного" + cond, p2)
+			_set_beacons([[p2, 1.2, 2.0, DEFS["doctor"]["color"]]])
+			if world.hud.menu_open():
+				return
+			if _hold_e("exam", p2, 2.6, 2.5, "Осмотр", false, "crouch"):
+				var tid := int(task["diff"])
+				var mine := task
+				ask_treatment(c, "Осмотр: что назначить?", func(right: bool) -> void:
+					if job != "doctor" or task != mine or tid < 0:
+						return
+					_doctor_answer(right))
+		"hospital":
+			var er: Vector3 = task["er"]
+			_objective("Везите больного в приёмное отделение" + cond, er)
+			_set_beacons([[er, 4.0, 3.0, DEFS["doctor"]["color"]]])
+			if _stop_at("er", er, 16.0, 2.0, "Передача больного…"):
+				_complete(90.0 + float(task["cond"]) * 0.9, "диагноз верный, больной спасён")
+
+func _doctor_answer(right: bool) -> void:
+	if not right:
+		task["cond"] = float(task["cond"]) - 35.0
+		task["wrong"] = int(task.get("wrong", 0)) + 1
+		world.hud.notify("Больному стало хуже. Осмотрите его ещё раз и подумайте.", 3.5, Color(1, 0.5, 0.4))
+		return
+	if int(task["diff"]) < 2:
+		_complete((70.0 + float(task["cond"]) * 0.8) * (0.6 if task.has("wrong") else 1.0), "диагноз верный")
+		return
+	var pat: Variant = task["pat"]
+	if is_instance_valid(pat):
+		world.peds.recycle(pat)
+		(task["npcs"] as Array).erase(pat)
+	task["stage"] = "hospital"
+	task["on_foot"] = false
+	task["er"] = _road_near(world.gen.hub.get("er", world.gen.poi_by_id.get("hospital_castillo", {}).get("pos", _player_pos())), 1.0)[0]
+	task["markers"] = [_marker(task["er"], "+", "Приёмное отделение")]
+	world.hud.notify("Верно! Больной в вашей машине — в больницу!", 3.0)
+
 func _gen_police() -> void:
 	task = _new_task_base("call")
 	var dfi := int(task["diff"])

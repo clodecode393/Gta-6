@@ -3230,7 +3230,8 @@ func _metro_test() -> void:
 			break
 	Input.action_release("move_forward")
 	await _secs(1.2)
-	_check("metro_walk_down_stairs", w.interactions.inside != null and String(w.interactions.inside.get("type", "")) == "metro", "")
+	_check("metro_walk_down_stairs", w.interactions.inside != null and String(w.interactions.inside.get("type", "")) == "metro",
+		"at %s, door %s, input %s, busy %s, near %d" % [pl.global_position, poi["pos"], pl.input_enabled, w.interactions.busy(), w.metro._near_k if "metro" in w and w.metro else -9])
 	if w.interactions.inside == null:
 		await w.interactions.enter_interior(poi)
 		await _secs(1.0)
@@ -4201,7 +4202,7 @@ func _suspects() -> void:
 		await _secs(0.12)
 		_tap("interact")
 		await _secs(3.0)
-		_check("sus_hotel_charged_once", m1 - Game.money == 250, "paid $%d" % (m1 - Game.money))
+		_check("sus_hotel_charged_once", m1 - Game.money == Prices.at(250, hotel), "paid $%d" % (m1 - Game.money))
 		w.hud.close_menu()
 		w.interactions.leave_interior()
 		await _secs(1.5)

@@ -177,7 +177,56 @@ func apply_upgrades(u: Dictionary) -> void:
 		for w in wheels:
 			if w.has("mount0"):
 				w["mount"] = (w["mount0"] as Vector3) + Vector3(0, ride_drop, 0)
+	_apply_trim()
 	_update_tuning_parts()
+
+## the colour of the wheels and the tint of the windows
+func _apply_trim() -> void:
+	var rh := String(upgrades.get("rims", ""))
+	var rc := Color(rh) if rh != "" else Color(0.82, 0.82, 0.84)
+	for wn in wheel_nodes:
+		(wn.get_child(0) as MeshInstance3D).set_instance_shader_parameter("rim_col", rc)
+	if not _interior_view:
+		_glass_override()
+
+func _glass_override() -> void:
+	if body_mi == null or body_mi.mesh == null or kind != "car":
+		return
+	var t := clampi(int(upgrades.get("tint", 0)), 0, 3)
+	var m := body_mi.mesh
+	for i in m.get_surface_count():
+		var mat := m.surface_get_material(i)
+		if mat is StandardMaterial3D and (mat as StandardMaterial3D).transparency == BaseMaterial3D.TRANSPARENCY_ALPHA:
+			body_mi.set_surface_override_material(i, VehicleCatalog.glass_mat_tint(t) if t > 0 else null)
+
+# ------------------------------------------------------------------ grip of the road, mileage, the driver's skill
+var trip_km := 0.0            # driven since the last save (added to the car's papers)
+var road_k := 1.0             # what rain, snow and the tyres leave of the grip
+var _road_t := 0.0
+var _km_part := 0.0
+
+func _update_road(delta: float, aspeed: float) -> void:
+	var player_drives := driver is Player
+	if player_drives:
+		var km := aspeed * delta * 0.001
+		trip_km += km
+		_km_part += km
+		if _km_part > 1.0:      # practice makes the driver
+			_km_part -= 1.0
+			Progress.count("km")
+			Progress.train("drive" if kind in ["car", "bike"] else "pilot", 0.04)
+	_road_t -= delta
+	if _road_t > 0.0:
+		return
+	_road_t = 0.5
+	var w := GameWorld.instance
+	road_k = 1.0
+	if w != null and w.sky != null and kind in ["car", "bike"]:
+		road_k = w.sky.grip_for(String(upgrades.get("tyres", "road")))
+		if player_drives:
+			road_k *= 1.0 + 0.008 * Progress.skill_level("drive")
+		else:
+			road_k = lerpf(1.0, road_k, 0.4)      # (the others know their city: they brake earlier)
 
 # ------------------------------------------------------------------ tuning parts that show
 var _neon: MeshInstance3D = null         # the underglow strip
@@ -577,6 +626,7 @@ func _drive_car(delta: float) -> void:
 	speed = linear_velocity.dot(fwd)
 	var aspeed := absf(speed)
 	var can_drive := mode == Mode.DRIVEN and health > 0.0 and (driver != null or npc_driver or ai != null)
+	_update_road(delta, aspeed)
 	var pw := _car_water(delta) if kind in ["car", "bike"] else 1.0   # engine power left in deep water
 	var thr := throttle if can_drive else 0.0
 	if driver != null and tank_l > 0.0 and fuel_l <= 0.0:
@@ -653,7 +703,7 @@ func _drive_car(delta: float) -> void:
 		var pv := linear_velocity + angular_velocity.cross(offset)
 		var v_long := pv.dot(wf)
 		var v_lat := pv.dot(ws)
-		var mu := grip * (0.9 if kind == "car" else 1.0)
+		var mu := grip * road_k * (0.9 if kind == "car" else 1.0)
 		if hb and not w["steer"]:
 			mu *= 0.38
 		if kind == "plane":
@@ -668,6 +718,8 @@ func _drive_car(delta: float) -> void:
 			f_long -= signf(v_long) * minf(bf, stop_f)
 		f_long -= v_long * m_wheel * 0.02   # rolling resistance
 		var lim := mu * fz * 1.05
+		if brake_force > 0.0 and road_k < 1.0:
+			lim *= lerpf(1.0, road_k, 0.6)      # locked wheels slide on snow and on wet asphalt
 		if brake_force > 0.0 and bl > 0:
 			lim *= float(BRAKE_GRIP[bl])   # sports brakes and tyres: the car stops in a much shorter distance
 		var tot := Vector2(f_long, f_lat)
@@ -687,7 +739,7 @@ func _drive_car(delta: float) -> void:
 		var sz: Vector3 = data.get("size", Vector3(1.8, 1.4, 4.5))
 		var wb := maxf(sz.z * 0.6, 0.9)
 		var ideal := -speed * tan(steer_smooth) / wb
-		var cap := grip * 9.81 * 0.85 / maxf(aspeed, 1.0)
+		var cap := grip * road_k * 9.81 * 0.85 / maxf(aspeed, 1.0)
 		ideal = clampf(ideal, -cap, cap)
 		var actual := angular_velocity.dot(up)
 		var fade := 1.0 - clampf((aspeed - 22.0) / 30.0, 0.0, 0.65)
@@ -695,6 +747,10 @@ func _drive_car(delta: float) -> void:
 		apply_torque(up * (ideal - actual) * yaw_i * 5.0 * fade)
 		var v_side := linear_velocity.dot(right)
 		apply_central_force(-right * v_side * mass * 2.2 * fade)
+	# the general damping of the physics world (0.1) used to stop a small hatchback at 110 km/h instead of the
+	# 155 in its papers: with the throttle open it is taken back, so cars really get near their top speed
+	if thr > 0.0 and not reverse and grounded > 0 and driver is Player and kind in ["car", "bike"] and aspeed < top_ms * pm:
+		apply_central_force(linear_velocity * mass * 0.1 * thr)
 	# aerodynamics
 	var drag := power * pm * 0.3 / (top_ms * top_ms * pm * pm)
 	apply_central_force(-linear_velocity * linear_velocity.length() * drag * 0.5)
@@ -962,6 +1018,8 @@ func damage(amount: float, _source := "") -> void:
 		return
 	if cheat_god and driver != null:
 		return
+	if driver is Player:      # a good driver (pilot) saves the machine
+		amount *= 1.0 - (0.04 * Progress.skill_level("drive") if kind in ["car", "bike"] else 0.06 * Progress.skill_level("pilot"))
 	health -= amount
 	if health < max_health * 0.35 and smoke == null:
 		smoke = _particles(Color(0.25, 0.25, 0.25, 0.5), 2.0, 0.6)
@@ -1126,6 +1184,8 @@ func set_interior_view(on: bool) -> void:
 		elif on and mat is StandardMaterial3D and (mat as StandardMaterial3D).transparency == BaseMaterial3D.TRANSPARENCY_ALPHA:
 			over = VehicleCatalog.glass_mat_inside()
 		body_mi.set_surface_override_material(i, over)
+	if not on:
+		_glass_override()
 
 func has_real_beams() -> bool:
 	return not _beams.is_empty()

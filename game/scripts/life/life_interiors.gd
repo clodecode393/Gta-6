@@ -61,6 +61,27 @@ static func _shell(c: Dictionary, w: float, d: float, h: float, wall: Color, flo
 		(c["glow"] as MeshBuilder).col = Color(1, 0.98, 0.92)
 		(c["glow"] as MeshBuilder).add_box(lp + Vector3(-0.5, 0.17, -0.2), lp + Vector3(0.5, 0.29, 0.2))
 
+## boards on the floor (marble slabs in a mansion): thin joints and slightly different shades
+static func _planks(c: Dictionary, w: float, d: float, col: Color, marble := false) -> void:
+	var o: Vector3 = c["o"]
+	var mb: MeshBuilder = c["mb"]
+	var r := RandomNumberGenerator.new()
+	r.seed = 7
+	var step := 1.6 if marble else 0.42
+	var n := ceili(w / step)
+	for i in n:
+		var x0 := -w / 2 + i * step
+		var x1 := minf(x0 + step, w / 2) - (0.02 if marble else 0.012)
+		var z := -d / 2 - (0.0 if marble else r.randf() * 2.0)
+		while z < d / 2:
+			var l := step if marble else r.randf_range(2.2, 3.4)
+			var z0 := maxf(z, -d / 2)
+			var z1 := minf(z + l, d / 2) - 0.015
+			mb.col = col.lightened(r.randf() * 0.12) if r.randf() < 0.5 else col.darkened(r.randf() * 0.12)
+			if z1 > z0:
+				mb.add_quad(o + Vector3(x0, 0.006, z0), o + Vector3(x1, 0.006, z0), o + Vector3(x1, 0.006, z1), o + Vector3(x0, 0.006, z1), Vector3.UP)
+			z += l
+
 static func _point(c: Dictionary, p: Vector3, text: String, action: String, cb := Callable()) -> void:
 	var d := {"pos": p, "text": text, "action": action}
 	if cb.is_valid():
@@ -92,11 +113,12 @@ static func _home(c: Dictionary, kind: String) -> void:
 	var rng: RandomNumberGenerator = c["rng"]
 	var walls := [Color(0.9, 0.87, 0.8), Color(0.82, 0.87, 0.88), Color(0.88, 0.82, 0.76), Color(0.85, 0.88, 0.8)]
 	var wall: Color = Color(0.95, 0.93, 0.88) if kind == "mansion" else walls[rng.randi() % walls.size()]
-	var floor_c: Color = Color(0.62, 0.55, 0.45) if kind == "mansion" else [Color(0.5, 0.36, 0.24), Color(0.42, 0.3, 0.2), Color(0.58, 0.46, 0.32)][rng.randi() % 3]
+	var floor_c: Color = Color(0.78, 0.74, 0.68) if kind == "mansion" else [Color(0.66, 0.5, 0.35), Color(0.58, 0.43, 0.3), Color(0.74, 0.62, 0.46)][rng.randi() % 3]
 	var w: float = dims[0]
 	var d: float = dims[1]
 	var h: float = dims[2]
 	_shell(c, w, d, h, wall, floor_c)
+	_planks(c, w, d, floor_c, kind == "mansion")
 	var pid := String((c["poi"] as Dictionary).get("id", ""))
 	# bed in the far left corner
 	var bx := -w / 2 + 0.4
@@ -304,7 +326,7 @@ static func _garage(c: Dictionary) -> void:
 	var rows := ceili(cap / float(cols))
 	var w := maxf(cols * 4.0 + 2.0, 10.0)
 	var d := 8.5 + rows * 7.2
-	_shell(c, w, d, 3.8, Color(0.72, 0.74, 0.77), Color(0.34, 0.35, 0.37))
+	_shell(c, w, d, 3.8, Color(0.72, 0.74, 0.77), Color(0.5, 0.51, 0.53))
 	for k in 2:
 		_b(c, Vector3(-w / 2, 1.0 + k * 0.12, -d / 2 + 0.02), Vector3(w / 2, 1.06 + k * 0.12, -d / 2 + 0.06), Color(0.85, 0.35, 0.2) if k == 0 else Color(0.95, 0.95, 0.95), false)
 	# workbench with tools
@@ -360,7 +382,7 @@ static func _office(c: Dictionary) -> void:
 	var big := pid == "office_hq"
 	var w := 26.0 if big else (20.0 if pid == "office_business" else 13.0)
 	var d := 16.0 if big else 12.0
-	_shell(c, w, d, 3.4, Color(0.88, 0.9, 0.92), Color(0.42, 0.45, 0.5))
+	_shell(c, w, d, 3.4, Color(0.88, 0.9, 0.92), Color(0.55, 0.57, 0.6))
 	var rng: RandomNumberGenerator = c["rng"]
 	var staff := mini(Business.staff_total(), 8)
 	var n := 0
@@ -391,7 +413,7 @@ static func _office(c: Dictionary) -> void:
 # ------------------------------------------------------------------ gym
 static func _gym(c: Dictionary) -> void:
 	var o: Vector3 = c["o"]
-	_shell(c, 22.0, 14.0, 4.0, Color(0.3, 0.33, 0.4), Color(0.2, 0.2, 0.22))
+	_shell(c, 22.0, 14.0, 4.0, Color(0.5, 0.54, 0.62), Color(0.36, 0.36, 0.39))
 	_g(c, Vector3(-10.9, 2.9, -5.0), Vector3(-10.85, 3.1, 5.0), Color(1.0, 0.4, 0.2))
 	_g(c, Vector3(-8.0, 0.8, -6.95), Vector3(8.0, 2.8, -6.92), Color(0.35, 0.42, 0.5))   # mirrors
 	for k in 3:
@@ -421,7 +443,7 @@ static func _gym(c: Dictionary) -> void:
 # ------------------------------------------------------------------ entertainment centre
 static func _fun(c: Dictionary) -> void:
 	var o: Vector3 = c["o"]
-	_shell(c, 30.0, 22.0, 4.6, Color(0.16, 0.14, 0.24), Color(0.2, 0.17, 0.22))
+	_shell(c, 30.0, 22.0, 4.6, Color(0.26, 0.22, 0.4), Color(0.32, 0.27, 0.36))
 	# bowling lanes along the left
 	for k in 4:
 		var x := -13.6 + k * 2.3

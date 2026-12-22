@@ -82,6 +82,8 @@ func _process(delta: float) -> void:
 		return
 	current = {}
 	var p := pl.global_position
+	if world().life != null and world().life.fun.busy() and world().life.fun.game != "":
+		return           # (a mini-game shows its own keys)
 	if inside != null:
 		for pt in inside["points"]:
 			if (pt["pos"] as Vector3).distance_to(p) < 1.8:
@@ -757,7 +759,46 @@ func _dealer_item(poi: Dictionary, m: String) -> Dictionary:
 	if s.has("z100"):
 		info += " • 0–100 за %.1f с • %d л.с. • %s%s" % [float(s["z100"]), int(s["hp"]), {"awd": "полный", "rwd": "задний", "fwd": "передний"}.get(String(s.get("drive", "")), ""),
 			" • электро" if s.get("ev", false) else ""]
-	return {"text": "%s — %s" % [s.get("model", s["name"]) if s.has("model") else s["name"], info], "price": int(s["price"]), "act": func() -> void: _buy_vehicle(poi, model)}
+	return {"text": "%s — %s" % [s.get("model", s["name"]) if s.has("model") else s["name"], info], "price": int(s["price"]), "act": func() -> void: _deal_menu(poi, model)}
+
+## a buyer who owns a car may give it in part payment
+func _deal_menu(poi: Dictionary, model: String) -> void:
+	var s := VehicleCatalog.spec(model)
+	var price := int(s["price"])
+	var mine := Game.owned_vehicles.filter(func(r: Dictionary) -> bool: return String(VehicleCatalog.spec(String(r["model"]))["kind"]) in ["car", "bike"])
+	if mine.is_empty() or not String(s["kind"]) in ["car", "bike"]:
+		_buy_vehicle(poi, model)
+		return
+	world().spawner.save_owned_state()
+	mine.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return CarMarket.tradein_offer(a) > CarMarket.tradein_offer(b))
+	var items := [{"text": "Купить за полную цену", "price": price, "act": func() -> void: _buy_vehicle(poi, model)}]
+	for q in mine.slice(0, 12):
+		var rec: Dictionary = q
+		var worth := CarMarket.tradein_offer(rec)
+		var left := price - worth
+		items.append({"text": "Обмен: %s ($%s) %s" % [CarMarket.title(rec), _fmt(worth), "+ доплата $" + _fmt(left) if left >= 0 else "— вернём вам $" + _fmt(-left)],
+			"disabled": left > Game.funds(), "act": func() -> void: _trade(poi, model, int(rec["id"]))})
+	items.append({"text": "◂ Назад", "act": func() -> void: _dealer_menu(poi, _dealer_stock(String(poi["id"])))})
+	world().hud.open_menu(String(s["name"]), items)
+
+func _trade(poi: Dictionary, model: String, id: int) -> void:
+	var rec := Game.get_owned_vehicle(id)
+	if rec.is_empty():
+		return
+	var worth := CarMarket.tradein_offer(rec)
+	var price := int(VehicleCatalog.spec(model)["price"])
+	if Game.funds() + worth < price:
+		Game.notify.emit("Не хватает денег на доплату.", 2.5)
+		return
+	var err := CarMarket.sell(id, worth, "Обмен")
+	if err != "":
+		Game.notify.emit(err, 4.0)
+		return
+	if Game.funds() < price:      # (a car loan was paid off from the money for the old car)
+		Game.notify.emit("Старая машина сдана, остаток кредита закрыт — на новую денег не хватило.", 5.0)
+		return
+	Progress.count("trades")
+	_buy_vehicle(poi, model)
 
 func _buy_vehicle(poi: Dictionary, model: String) -> void:
 	var s := VehicleCatalog.spec(model)
@@ -831,8 +872,10 @@ func _tuning_menu(poi: Dictionary) -> void:
 		return
 	var items := []
 	var dmg := v.max_health - v.health
-	items.append({"text": "Ремонт", "price": int(dmg * 1.5) + 50, "act": func() -> void:
-		if Game.spend(int(dmg * 1.5) + 50, "Ремонт"):
+	var off := 1.0 - 0.04 * Progress.skill_level("craft")      # a mechanic himself pays for the parts only
+	var fix := int((dmg * 1.5 + 50) * off)
+	items.append({"text": "Ремонт", "price": fix, "act": func() -> void:
+		if Game.spend(fix, "Ремонт"):
 			v.repair()
 			Game.notify.emit("Машина как новая!", 2.0)})
 	for key: String in ["engine", "turbo", "brakes", "suspension", "armor"]:
@@ -840,7 +883,7 @@ func _tuning_menu(poi: Dictionary) -> void:
 		var prices: Array = info[1]
 		var lvl := clampi(int(v.upgrades.get(key, 0)), 0, prices.size())
 		if lvl < prices.size():
-			var pr: int = prices[lvl]
+			var pr := int(int(prices[lvl]) * off)
 			var k2 := key
 			var what := String((info[2] as Array)[lvl])
 			if key == "suspension" and v.kind == "bike":
@@ -863,6 +906,10 @@ func _tuning_menu(poi: Dictionary) -> void:
 				"hover": (func() -> void: v.bounce()) if key == "suspension" else (func() -> void: pass)})
 	var nc := String(v.upgrades.get("neon", ""))
 	items.append({"text": "Неоновая подсветка: " + (_neon_name(nc) if nc != "" else "нет") + "  ▸", "act": func() -> void: _neon_menu(poi)})
+	items.append({"text": "Шины: %s  ▸" % Season.TYRES[String(v.upgrades.get("tyres", "road"))], "act": func() -> void: _tyres_menu(poi)})
+	items.append({"text": "Диски  ▸", "act": func() -> void: _rims_menu(poi)})
+	if v.kind == "car":
+		items.append({"text": "Тонировка: %s  ▸" % TINTS[clampi(int(v.upgrades.get("tint", 0)), 0, 3)][0], "act": func() -> void: _tint_menu(poi)})
 	items.append({"text": "Покраска  ▸", "act": func() -> void: _paint_menu(poi)})
 	items.append({"text": "Перекраска (сбросит розыск, если вас не видят)", "price": 250, "act": func() -> void:
 		if Game.spend(250, "Перекраска"):
@@ -881,6 +928,66 @@ func _neon_name(hex: String) -> String:
 	return "своя"
 
 ## underglow colours: hovering a colour lights it up on the car, closing the menu without buying puts it back
+const TINTS := [["нет", 0], ["лёгкая", 300], ["глухая", 700], ["зеркальная", 1500]]
+const TYRE_INFO := {"road": [250, "средние в любую погоду"], "sport": [1800, "цепкие на сухом, плохи в дождь и снег"], "winter": [900, "держат на снегу и в холод"]}
+const RIMS := [["Серебристые", "d1d1d6"], ["Чёрные", "101014"], ["Золотые", "d9a62a"], ["Бронзовые", "8a5a2b"], ["Белые", "f4f4f4"], ["Красные", "c0201c"], ["Синие", "1d4fc4"], ["Зелёные", "2fae3f"]]
+
+## puts one part on the car and remembers it in the car's papers
+func _fit(v: Vehicle, key: String, value: Variant, price: int, what: String) -> bool:
+	if not Game.spend(price, what):
+		return false
+	var up := v.upgrades.duplicate()
+	up[key] = value
+	v.apply_upgrades(up)
+	_persist(v)
+	Audio.play("cash", -4.0)
+	Game.notify.emit("Установлено: " + what.to_lower(), 2.5)
+	return true
+
+func _tyres_menu(poi: Dictionary) -> void:
+	var v := world().player.vehicle
+	if v == null:
+		return
+	var items := []
+	var cur := String(v.upgrades.get("tyres", "road"))
+	for t: String in TYRE_INFO.keys():
+		var price := int(TYRE_INFO[t][0])
+		var hold := int(world().sky.grip_for(t) * 100.0)
+		items.append({"text": "%s — %s. Сейчас держат на %d%%" % [String(Season.TYRES[t]).capitalize(), TYRE_INFO[t][1], hold], "price": 0 if t == cur else price, "disabled": t == cur,
+			"act": func() -> void:
+				if _fit(v, "tyres", t, price, "Шины " + String(Season.TYRES[t])):
+					_tuning_menu(poi)})
+	items.append({"text": "◂ Назад", "act": func() -> void: _tuning_menu(poi)})
+	world().hud.open_menu("Шины", items)
+
+func _rims_menu(poi: Dictionary) -> void:
+	var v := world().player.vehicle
+	if v == null:
+		return
+	var items := []
+	for q in RIMS:
+		var hex := String(q[1])
+		items.append({"text": "%s диски" % q[0], "price": 450, "color": Color(hex), "disabled": hex == String(v.upgrades.get("rims", "")), "act": func() -> void:
+			if _fit(v, "rims", hex, 450, "%s диски" % q[0]):
+				_rims_menu(poi)})
+	items.append({"text": "◂ Назад", "act": func() -> void: _tuning_menu(poi)})
+	world().hud.open_menu("Диски", items)
+
+func _tint_menu(poi: Dictionary) -> void:
+	var v := world().player.vehicle
+	if v == null:
+		return
+	var items := []
+	var cur := clampi(int(v.upgrades.get("tint", 0)), 0, 3)
+	for i in TINTS.size():
+		var lvl := i
+		var price := int(TINTS[i][1])
+		items.append({"text": "Тонировка: %s" % TINTS[i][0], "price": price, "disabled": i == cur, "act": func() -> void:
+			if _fit(v, "tint", lvl, price, "Тонировка"):
+				_tint_menu(poi)})
+	items.append({"text": "◂ Назад", "act": func() -> void: _tuning_menu(poi)})
+	world().hud.open_menu("Тонировка", items)
+
 func _neon_menu(poi: Dictionary) -> void:
 	var v := world().player.vehicle
 	if v == null:

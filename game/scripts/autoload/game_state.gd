@@ -223,9 +223,11 @@ func set_health(hp: float, arm: float) -> void:
 
 # ----------------------------------------------------------- vehicles
 func add_owned_vehicle(model: String, color: Color, color2: Color) -> Dictionary:
-	var id := 1
+	# numbers are never used twice: an old offer in the phone for a car sold long ago would sell the new one
+	var id := int(life["market"].get("last_car", 0)) + 1
 	for v in owned_vehicles:
 		id = maxi(id, int(v["id"]) + 1)
+	life["market"]["last_car"] = id
 	var v := {"id": id, "model": model, "color": color.to_html(false), "color2": color2.to_html(false),
 		"rim": "c0c0c0", "tint": 0.0, "upgrades": {"engine": 0, "brakes": 0, "suspension": 0, "armor": 0, "turbo": 0},
 		"health": 1000.0, "km": 0.0, "year": day, "garage": "", "plate": "SM%04d" % (randi() % 10000)}

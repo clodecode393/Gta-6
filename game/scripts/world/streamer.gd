@@ -338,11 +338,12 @@ func _cell_props(cell: Dictionary, lists: Dictionary, rng: RandomNumberGenerator
 	var y: float = float(cell["y"]) + 0.15
 	if kind == "park":
 		var c := b.get_center()
+		var court: Rect2 = (cell["court"] as Rect2).grow(3.0) if cell.has("court") else Rect2()
 		if b.size.x > 50.0:
 			_add(lists, "fountain", Transform3D(Basis(), Vector3(c.x, y, c.y)))
 		for k in int(b.size.x * b.size.y / 260.0):
 			var p := Vector2(rng.randf_range(b.position.x + 3, b.end.x - 3), rng.randf_range(b.position.y + 3, b.end.y - 3))
-			if p.distance_to(c) < 7.0 or absf(p.x - c.x) < 2.0 or absf(p.y - c.y) < 2.0:
+			if p.distance_to(c) < 7.0 or absf(p.x - c.x) < 2.0 or absf(p.y - c.y) < 2.0 or court.has_point(p):
 				continue
 			_add(lists, "tree" if rng.randf() < 0.75 else "bush", _xf_rand(Vector3(p.x, y, p.y), rng, 0.9, 1.4))
 		for k in 4:

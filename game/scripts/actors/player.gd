@@ -302,7 +302,8 @@ func _on_foot(delta: float) -> void:
 	elif sprint and stamina > 0.05:
 		spd = SPRINT
 	if sprint and move.length() > 0.1:
-		stamina = maxf(0.0, stamina - delta * 0.12)
+		stamina = maxf(0.0, stamina - delta * 0.12 * (1.0 - 0.06 * Progress.skill_level("stamina")))
+		Progress.train("stamina", delta * 0.0012)
 	else:
 		stamina = minf(1.0, stamina + delta * 0.2)
 	var target_v := move * spd
@@ -776,7 +777,7 @@ func _combat(delta: float) -> void:
 		body.current = "punch"
 		Audio.play_at("punch", global_position, -6.0)
 		var fwd := -global_basis.z
-		GameWorld.instance.melee_hit(self, global_position + Vector3(0, 1.0, 0) + fwd * 0.9, float(d["range"]), float(d["dmg"]))
+		GameWorld.instance.melee_hit(self, global_position + Vector3(0, 1.0, 0) + fwd * 0.9, float(d["range"]), float(d["dmg"]) * (1.0 + 0.08 * Progress.skill_level("strength")))
 		return
 	if d.has("proj"):
 		_fire_projectile(w, d)
@@ -792,10 +793,11 @@ func _combat(delta: float) -> void:
 	Audio.play_at(String(d["sound"]), global_position, 0.0, float(d.get("pitch", 1.0)) * randf_range(0.95, 1.05), 300.0)
 	Effects.muzzle(self, Vector3(0.3, 1.4, -0.8))
 	var pellets := int(d.get("pellets", 1))
+	Progress.train("shoot", 0.0015)
 	for k in pellets:
 		var from := camera.global_position
 		var dir := -camera.global_basis.z
-		var spread := float(d["spread"]) * (1.0 if aiming else 1.8)
+		var spread := float(d["spread"]) * (1.0 if aiming else 1.8) * (1.0 - 0.06 * Progress.skill_level("shoot"))
 		dir = (dir + Vector3(randf_range(-spread, spread), randf_range(-spread, spread), randf_range(-spread, spread))).normalized()
 		GameWorld.instance.shoot(self, from + dir * 1.5, dir, float(d["range"]), float(d["dmg"]))
 	GameWorld.instance.report_crime("gunshot", global_position, 0.6)

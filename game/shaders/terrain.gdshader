@@ -2,6 +2,13 @@
 shader_type spatial;
 render_mode diffuse_lambert;
 global uniform float wetness;
+global uniform float snow_amount;
+global uniform float leaf_season;
+// snow on everything that is not too steep, and not under water
+vec3 season(vec3 c, float grass, float y, float up) {
+	c = mix(c, c * vec3(1.35, 0.98, 0.55), max(leaf_season, 0.0) * 0.6 * grass);
+	return mix(c, vec3(0.87, 0.9, 0.95), snow_amount * smoothstep(0.55, 0.8, up) * smoothstep(0.1, 0.8, y));
+}
 global uniform float gfx_quality;
 uniform sampler2D grass_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D sand_tex : source_color, filter_linear_mipmap, repeat_enable;
@@ -40,7 +47,7 @@ void fragment() {
 			c0 = rock > 0.02 ? mix(g0, texture(rock_tex, vec2(p.x + wpos.y, p.y - wpos.y) * 0.05).rgb, rock) : g0;
 		}
 		c0 *= mix(0.55, 1.0, smoothstep(-3.0, 0.2, wpos.y));
-		ALBEDO = c0 * (1.0 - wetness * 0.25);
+		ALBEDO = season(c0 * (1.0 - wetness * 0.25), clamp(w.r, 0.0, 1.0), wpos.y, wn.y);
 		ROUGHNESS = mix(0.95, 0.55, wetness);
 	} else {
 	float slope = 1.0 - wn.y;
@@ -61,7 +68,7 @@ void fragment() {
 	// underwater darkening
 	col *= mix(0.55, 1.0, smoothstep(-3.0, 0.2, wpos.y));
 	float wet = wetness * (1.0 - w.b * 0.5);
-	ALBEDO = col * (1.0 - wet * 0.25);
+	ALBEDO = season(col * (1.0 - wet * 0.25), w.r, wpos.y, wn.y);
 	ROUGHNESS = mix(0.95, 0.55, wet);
 }
 }

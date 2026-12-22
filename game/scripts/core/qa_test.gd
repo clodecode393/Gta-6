@@ -1190,6 +1190,21 @@ func _job_step(id: String, J: Jobs) -> void:
 			else:
 				await _drive(v, T["er"])
 				await _secs(2.4)
+		"doctor":
+			if stage == "reach":
+				await _drive(v, T["road"])
+			elif stage == "exam":
+				await _walk(T["ppos"])
+				await _hold_e(3.0)
+				await _secs(0.3)
+				if is_instance_valid(w.hud.menu):
+					for i in w.hud.menu.items.size():
+						if bool((w.hud.menu.items[i] as Dictionary).get("right", false)):
+							w.hud.menu._activate(i)
+							break
+			else:
+				await _drive(v, T["er"])
+				await _secs(2.4)
 		"police":
 			match String(T["kind"]):
 				"patrol":
@@ -1295,6 +1310,7 @@ func _fuel() -> void:
 	_check("fuel_shop_pay_button", has_pay and String(w.interactions.current.get("text", "")).contains("$%d" % F.debt_amount()), String(w.interactions.current.get("text", "")))
 	var bill := F.debt_amount()
 	Game.money = bill - 1
+	Bank.st()["balance"] = 0
 	w.interactions._do("pay_fuel", gp)
 	_check("fuel_not_enough_money", not F.debt.is_empty() and Game.money == bill - 1, "nothing charged, bill kept")
 	Game.money = 50000

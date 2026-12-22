@@ -369,6 +369,8 @@ func save_owned_state() -> void:
 			if not d.is_empty():
 				d["health"] = maxf(v.health, 300.0)
 				d["fuel"] = v.fuel_frac()
+				d["km"] = float(d.get("km", 0.0)) + v.trip_km
+				v.trip_km = 0.0
 				d["color"] = v.color1.to_html(false)
 				d["color2"] = v.color2.to_html(false)
 				d["upgrades"] = v.upgrades.duplicate()
