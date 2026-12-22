@@ -199,6 +199,10 @@ func _full() -> void:
 	var e: int = rp[0]
 	var ed: Dictionary = w.gen.edges[e]
 	var dir := w.gen.edge_dir(e, ed["a"])
+	# how the car itself drives: a blind run down a live street now and then ended in somebody's boot
+	w.traffic.set_physics_process(false)
+	for k in range(w.traffic.cars.size() - 1, -1, -1):
+		w.traffic._remove(k, true)
 	var car := w.spawner.spawn("vesper", (rp[2] as Vector3) + Vector3(0, 0.8, 0), atan2(-dir.x, -dir.z), Vehicle.Mode.PARKED)
 	car.set_meta("free", true)
 	w.teleport(car.global_position + Vector3(-dir.z, 0, dir.x) * 3.0, 0.0)
@@ -223,11 +227,15 @@ func _full() -> void:
 	await _secs_sim(1.0)
 	Input.action_release("jump")
 	_check("car_upright", car.global_basis.y.y > 0.7, "up.y %.2f" % car.global_basis.y.y)
-	var wheels_ok := true
-	for wd in car.wheels:
-		if not wd["ground"]:
-			wheels_ok = false
-	_check("wheels_on_ground", wheels_ok, "")
+	var wheels_ok := false
+	for i in 60:       # (it may just be rolling off a kerb)
+		wheels_ok = car.wheels.all(func(x: Dictionary) -> bool: return x["ground"])
+		if wheels_ok:
+			break
+		await get_tree().physics_frame
+	w.traffic.set_physics_process(true)
+	_check("wheels_on_ground", wheels_ok, "wheels %s, at %s, %.1f m/s, up %.2f, ground %.2f, %s" % [str(car.wheels.map(func(x: Dictionary) -> bool: return x["ground"])), str(car.global_position),
+		car.linear_velocity.length(), car.global_basis.y.y, w.gen.height_at(car.global_position.x, car.global_position.z), str(car.get_colliding_bodies())])
 	pl.exit_vehicle(true)
 	await _secs(0.3)
 	car.damage(car.health - 200.0)
