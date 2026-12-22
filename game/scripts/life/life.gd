@@ -631,6 +631,7 @@ func _healed_by_crew(price: int) -> void:
 	if world.player.dead or world.respawning:
 		return
 	if not Game.spend(price, "Скорая помощь"):
+		world.hud.notify("Врач: «Вызов стоит $%d, а платить вам нечем». Бригада уезжает." % price, 5.0, Color(1.0, 0.7, 0.5))
 		return
 	Game.set_health(Game.max_health, Game.armor)
 	Game.life["med"]["treated"] = int(Game.life["med"]["treated"]) + 1

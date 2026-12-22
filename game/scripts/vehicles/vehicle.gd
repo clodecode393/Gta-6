@@ -1068,7 +1068,11 @@ func _explode() -> void:
 		mi.set_instance_shader_parameter("burnt", 1.0)
 	body_mi.set_instance_shader_parameter("broken", 1.0)
 	Audio.play_at("explosion", global_position, 6.0, 1.0, 400.0)
-	apply_central_impulse(Vector3(randf_range(-1, 1), 6.0, randf_range(-1, 1)) * mass)
+	if kind == "heli" or kind == "plane":
+		linear_velocity.y = minf(linear_velocity.y, 0.0)      # shot down while climbing: it falls, it is not thrown over the hill
+		apply_central_impulse(Vector3(randf_range(-1, 1), 0.0, randf_range(-1, 1)) * mass)
+	else:
+		apply_central_impulse(Vector3(randf_range(-1, 1), 6.0, randf_range(-1, 1)) * mass)
 	Effects.explosion(get_tree(), global_position + Vector3(0, 1, 0))
 	get_tree().call_group("damageable", "on_explosion", global_position, 9.0, self)
 	destroyed.emit(self)

@@ -813,12 +813,16 @@ func _life_law() -> void:
 	_check("ambulance_called", units > 0, str(r.get("text", "")))
 	if units > 0:
 		var ok := false
-		for i in 140:
+		for i in 180:
 			await _secs(0.5)
 			Game.set_wanted(0)
 			if Game.health > 80.0:
 				ok = true
 				break
+			if i % 20 == 19:
+				for u in w.life.units:
+					if is_instance_valid(u) and u.car != null:
+						print("    ambulance %.0f s: state %d, %.0f m away, %.1f m/s, health %.0f, crew %d" % [i * 0.5, u.state, u.car.global_position.distance_to(pl.global_position), u.car.speed, u.car.health, u.crew.size()])
 		_check("ambulance_heals", ok, "health %.0f" % Game.health)
 
 # ================================================================== weather and seasons

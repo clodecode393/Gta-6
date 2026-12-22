@@ -17,6 +17,8 @@ var work_s := 4.0
 var _seen := false
 var _road := Vector3.ZERO
 var _aim_t := 0.0
+var _best := INF
+var _slow_t := 0.0
 var for_player := false
 
 const CAR := {"ambulance": "ambulance", "police": "police", "tow": "tow"}
@@ -81,7 +83,7 @@ func _physics_process(delta: float) -> void:
 			var dp := car.global_position.distance_to(p)
 			if d < 11.0 or dp < 13.0:
 				_stop_here()
-			elif t > 45.0 and d > 60.0 or t > 80.0:
+			elif _stuck(d, delta) or t > 45.0 and d > 60.0 or t > 60.0:
 				# hopelessly stuck somewhere: the next car is closer
 				var sp := world.spawner.road_spot(p)
 				if not sp.is_empty():
@@ -139,6 +141,15 @@ func _physics_process(delta: float) -> void:
 			if far > 170.0 or (t > 40.0 and far > 70.0) or t > 100.0 or car.driver != null:
 				_finish()
 
+## has it stopped getting closer?
+func _stuck(d: float, delta: float) -> bool:
+	if d < _best - 4.0 or d > _best + 60.0:      # (the caller has moved on: a new way)
+		_best = d
+		_slow_t = 0.0
+	else:
+		_slow_t += delta
+	return _slow_t > 14.0
+
 func _alive(c: Variant) -> bool:
 	return is_instance_valid(c) and world.peds.peds.has(c) and (c as Ped).is_alive() and (c as Ped).mission_tag == "service"
 
@@ -162,6 +173,8 @@ func _drop_crew() -> void:
 
 func _finish() -> void:
 	_drop_crew()
+	if for_player and state in [St.DRIVE, St.WALK, St.WORK] and not world.player.dead and not world.respawning:
+		world.hud.notify("Бригада до вас не доехала: с машиной что-то случилось. Вызовите ещё раз.", 5.0, Color(1.0, 0.7, 0.5))
 	if is_instance_valid(car):
 		car.remove_meta("mission")
 		car.siren_on = false
