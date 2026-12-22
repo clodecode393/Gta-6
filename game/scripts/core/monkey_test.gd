@@ -370,7 +370,7 @@ func _look_for_trouble() -> void:
 			lost = "state %d '%s'" % [q.state, q.mission_tag]
 	_trouble("ped_nan", lost != "", 0.0, lost)
 	_trouble("fell_out", p.y < -70.0, 2.0, str(p.round()))
-	var far_room := p.x > Interiors.ORIGIN.x - 500.0
+	var far_room := Isles.is_room(p)
 	_trouble("lost_in_void", far_room and w.interactions.inside == null, 3.0, str(p.round()))
 	_trouble("street_thinks_indoors", w.interactions.inside != null and not far_room and w.metro.ride.is_empty(), 3.0, str(p.round()))
 	_trouble("outside_the_room", far_room and w.interactions.inside != null and pl.train_car == null and p.y < Interiors.ORIGIN.y - 6.0, 2.0, str(p.round()))
