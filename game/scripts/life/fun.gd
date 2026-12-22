@@ -626,7 +626,7 @@ func _caught() -> void:
 			Game.add_money(worth, "Рыба: " + String(f[0]))
 			world.hud.close_menu()},
 		{"text": "Съесть на ужин (+30 здоровья)", "act": func() -> void:
-			Game.set_health(minf(Game.max_health, Game.health + 30.0), Game.armor)
+			Game.heal(30.0)
 			world.hud.close_menu()},
 		{"text": "Отпустить", "act": func() -> void:
 			Progress.add_rep(1)

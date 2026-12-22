@@ -10,7 +10,14 @@ var spawn_timer := 0.0
 var candidates: Array = []   # edges near player
 var _cand_timer := 0.0
 var center := Vector3.ZERO
-var dyn_obstacles: Array = [] # [pos, radius] of player & dynamic vehicles
+var dyn_obstacles: Array = [] # [pos, width, stands still?, speed] of player & dynamic vehicles
+var blocks: Array = []       # [pos, width] of closed lanes (road works), kept by CityLife
+var sirens: Array = []       # [pos, forward] of ambulances and patrols on a call: the others make way
+var passing: Array = []      # cars that go round an obstacle on the wrong side of the road
+var rush := 1.0              # share of the traffic that is out at this hour (CityLife)
+var stream := 0.0            # +1: the morning stream runs to `centre`, -1: back home
+var centre := Vector3.ZERO
+var jam := 0.0               # how slow the traffic moves around here, 0..1
 var police_ratio := 0.06
 var _rng := RandomNumberGenerator.new()
 var _tick := 0
@@ -22,7 +29,7 @@ func setup(g: WorldGen) -> void:
 	_rng.randomize()
 
 func max_cars() -> int:
-	return Settings.car_count()
+	return maxi(4, roundi(Settings.car_count() * rush))
 
 func radius() -> float:
 	return 260.0 + Settings.car_count() * 4.0
@@ -57,6 +64,8 @@ func _physics_process(delta: float) -> void:
 	if _obs_t <= 0:
 		_obs_t = 3
 		_collect_obstacles()
+	if _tick % 30 == 0:
+		_measure_jam()
 	var R := radius()
 	var i := cars.size() - 1
 	while i >= 0:
@@ -83,19 +92,44 @@ func _physics_process(delta: float) -> void:
 
 func _collect_obstacles() -> void:
 	dyn_obstacles.clear()
+	sirens.clear()
+	passing = passing.filter(func(c: Dictionary) -> bool: return float(c.get("pass", 0.0)) > 0.0 and is_instance_valid(c["v"]))
 	var p := get_tree().get_first_node_in_group("player") as Player
 	if p:
 		if p.vehicle:
 			var sz: Vector3 = p.vehicle.data["size"]
-			dyn_obstacles.append([p.vehicle.global_position, maxf(sz.x, 2.0)])
+			dyn_obstacles.append([p.vehicle.global_position, maxf(sz.x, 2.0), false, p.vehicle.linear_velocity.length()])
+			if p.vehicle.siren_on:
+				sirens.append([p.vehicle.global_position, -p.vehicle.global_basis.z])
 		else:
-			dyn_obstacles.append([p.global_position, 0.8])
+			dyn_obstacles.append([p.global_position, 0.8, false, 0.0])
+	for b in blocks:
+		dyn_obstacles.append([b[0], b[1], true, 0.0])
+	# people who are crossing the street
+	if GameWorld.instance != null and GameWorld.instance.peds != null:
+		for q in GameWorld.instance.peds.peds:
+			if (q.state == Ped.S.CROSS or (q.state == Ped.S.GOTO and q.mission_tag == "resident")) and q.crossing():
+				dyn_obstacles.append([q.global_position, 0.6, false, 1.0])
 	for n in get_tree().get_nodes_in_group("vehicles"):
 		var v := n as Vehicle
+		if v.siren_on and v.driver == null and v.speed > 3.0:
+			sirens.append([v.global_position, -v.global_basis.z])
 		if (v.mode == Vehicle.Mode.DRIVEN or v.mode == Vehicle.Mode.WRECK or v.mode == Vehicle.Mode.PARKED) and v.driver == null:
 			if v.global_position.distance_squared_to(center) < 300.0 * 300.0:
 				var sz2: Vector3 = v.data["size"]
-				dyn_obstacles.append([v.global_position, maxf(sz2.x, 2.0)])
+				var sp := 0.0 if v.mode == Vehicle.Mode.PARKED else v.linear_velocity.length()
+				dyn_obstacles.append([v.global_position, maxf(sz2.x, 2.0), sp < 0.4, sp])
+
+## how much slower than usual the cars around the player go
+func _measure_jam() -> void:
+	var n := 0
+	var k := 0.0
+	for c in cars:
+		if c["turn"] or c["near"] == false:
+			continue
+		n += 1
+		k += 1.0 - clampf(float(c["spd"]) / (float(gen.edges[int(c["e"])]["speed"]) * 0.8), 0.0, 1.0)
+	jam = lerpf(jam, k / n if n > 2 else 0.0, 0.15)
 
 func _refresh_candidates() -> void:
 	candidates.clear()
@@ -137,6 +171,10 @@ func _try_spawn() -> void:
 		if ed["tunnel"] and _rng.randf() < 0.5:
 			continue
 		var from: int = ed["a"] if _rng.randf() < 0.5 else ed["b"]
+		if stream != 0.0 and _rng.randf() < 0.55 * absf(stream):
+			# in the morning most people drive to the centre, in the evening back home
+			var nearer: int = ed["a"] if gen.nodes[ed["a"]].distance_squared_to(centre) < gen.nodes[ed["b"]].distance_squared_to(centre) else ed["b"]
+			from = gen.edge_other(e, nearer) if stream > 0.0 else nearer
 		var lane := _rng.randi() % int(ed["lanes"])
 		var L: float = ed["len"]
 		var r0 := gen.node_radius(from) + 2.0
@@ -159,7 +197,8 @@ func _try_spawn() -> void:
 				break
 		if blocked:
 			continue
-		_spawn(e, from, lane, s, _pick_model(pos))
+		var mdl := _pick_model(pos)
+		_spawn(e, from, int(ed["lanes"]) - 1 if mdl == "bus" else lane, s, mdl)
 		return
 
 func _spawn(e: int, from: int, lane: int, s: float, model: String) -> Dictionary:
@@ -171,11 +210,28 @@ func _spawn(e: int, from: int, lane: int, s: float, model: String) -> Dictionary
 	v.set_mode(Vehicle.Mode.TRAFFIC)
 	var ed: Dictionary = gen.edges[e]
 	var c := {"v": v, "e": e, "from": from, "lane": lane, "s": s, "spd": float(ed["speed"]) * 0.7, "turn": false,
-		"pers": _rng.randf_range(0.8, 1.12), "len": (v.data["size"] as Vector3).z, "stuck": 0.0, "honked": false}
+		"pers": _rng.randf_range(0.8, 1.12), "len": (v.data["size"] as Vector3).z, "stuck": 0.0, "honked": false,
+		"off": 0.0, "off_t": 0.0, "pass": 0.0, "near": true, "slew": 0.0}
+	if model == "bus":
+		c["bus"] = {"e": -1, "wait": 0.0}
 	cars.append(c)
 	_lane_add(c)
 	_apply_pose(c, 0.016)
 	return c
+
+## a car that stood in the street (after an accident, a breakdown) joins the traffic from where it is
+func adopt(v: Vehicle, e: int, from: int, lane: int) -> void:
+	var ed: Dictionary = gen.edges[e]
+	var dir := gen.edge_dir(e, from)
+	var rel := v.global_position - gen.nodes[from]
+	var right := Vector3(-dir.z, 0, dir.x)
+	v.npc_driver = true
+	v.set_mode(Vehicle.Mode.TRAFFIC)
+	var c := {"v": v, "e": e, "from": from, "lane": lane, "s": clampf(rel.dot(dir), 5.0, float(ed["len"]) - 5.0), "spd": 0.0, "turn": false,
+		"pers": _rng.randf_range(0.8, 1.0), "len": (v.data["size"] as Vector3).z, "stuck": 0.0, "honked": false,
+		"off": rel.dot(right) - _lane_offset(ed, lane), "off_t": 0.0, "pass": 0.0, "near": true, "slew": 0.0}
+	cars.append(c)
+	_lane_add(c)
 
 func _lane_add(c: Dictionary) -> void:
 	var key := _key(int(c["e"]), int(c["from"]))
@@ -281,26 +337,71 @@ func _update_car(c: Dictionary, dt: float) -> void:
 						break
 			if must_stop:
 				gap = minf(gap, dist_end - 0.5)
+			c["red"] = must_stop
+		else:
+			c["red"] = false
+		# somebody comes towards us on our side, going round an obstacle
+		for q in passing:
+			if int(q["e"]) == e and int(q["from"]) != int(c["from"]):
+				var ahead2 := L - float(q["s"]) - s
+				if ahead2 > -4.0 and ahead2 < 60.0:
+					gap = minf(gap, maxf(ahead2 * 0.5 - 6.0, 0.0))
+		if c.has("bus"):
+			gap = minf(gap, _bus_stop(c, ed, s, L, dt))
 	# player / dynamic obstacles ahead
 	var fwd := -v.global_basis.z
+	var block: Array = []
+	var block_at := 1e6
 	for ob in dyn_obstacles:
 		var rel: Vector3 = (ob[0] as Vector3) - v.global_position
 		var ahead := rel.dot(fwd)
 		if ahead > 0.0 and ahead < 30.0:
 			var lat := absf(rel.dot(v.global_basis.x))
 			if lat < 1.6 + float(ob[1]) * 0.5:
-				gap = minf(gap, ahead - float(c["len"]) * 0.5 - float(ob[1]) * 0.5 - 1.5)
+				var og := ahead - float(c["len"]) * 0.5 - float(ob[1]) * 0.5 - 1.5
+				gap = minf(gap, og)
+				if ahead < block_at:
+					block_at = ahead
+					block = ob
+	var sliding := absf(float(c["off"]) - float(c["off_t"])) > 0.15
+	if not block.is_empty() and not c["turn"] and not sliding and float(c["pass"]) <= 0.0 and c["near"]:
+		# a wreck, a broken-down car, road works: change lanes or go round it; a car that merely stands (the
+		# player's) only after a while, and nobody jumps a queue at the lights
+		if bool(block[2]) or (float(block[3]) < 0.4 and float(c["stuck"]) > 5.0 and not c.get("red", false)):
+			_go_round(c, ed, block_at)
+			sliding = absf(float(c["off"]) - float(c["off_t"])) > 0.15
+	if float(c["pass"]) > 0.0:
+		c["pass"] = float(c["pass"]) - spd * dt
+		if float(c["pass"]) <= 0.0 or c["turn"]:
+			c["pass"] = 0.0
+			c["off_t"] = 0.0
+	elif not c["turn"]:
+		# an ambulance with its siren on comes from behind: to the kerb and let it through
+		var side := 0.0
+		for sr in sirens:
+			var rs: Vector3 = v.global_position - (sr[0] as Vector3)
+			var along := rs.dot(sr[1])
+			if along > 2.0 and along < 42.0 and (sr[1] as Vector3).dot(fwd) > 0.6 and absf(rs.dot(v.global_basis.x)) < 7.0:
+				side = 1.1 if int(c["lane"]) == int(ed["lanes"]) - 1 else 0.4
+				desired = minf(desired, 3.5)
+				break
+		c["off_t"] = side
 	# speed control (IDM-like)
 	var v_safe := sqrt(maxf(0.0, 2.0 * 6.0 * maxf(gap - 1.0, 0.0)))
 	var target := minf(desired, v_safe)
+	if sliding and gap > -0.5:
+		target = maxf(target, 1.8)      # still behind the obstacle, creeping out of its line
+	var off0 := float(c["off"])
+	c["off"] = move_toward(off0, float(c["off_t"]), dt * clampf(spd * 0.4, 0.0, 2.6))
+	c["slew"] = (float(c["off"]) - off0) / maxf(dt, 0.001)
 	if spd < target:
 		spd = minf(target, spd + 2.8 * dt)
 	else:
 		spd = maxf(target, spd - 8.0 * dt)
 	spd = maxf(spd, 0.0)
 	c["spd"] = spd
-	# honk when stuck behind the player
-	if spd < 0.3 and gap < 6.0 and gap < 1e5:
+	# honk when stuck behind the player or a wreck (not in the queue at the lights)
+	if spd < 0.3 and gap < 6.0 and not block.is_empty():
 		c["stuck"] = float(c["stuck"]) + dt
 		if float(c["stuck"]) > 4.0 and not c["honked"]:
 			c["honked"] = true
@@ -309,6 +410,78 @@ func _update_car(c: Dictionary, dt: float) -> void:
 		c["stuck"] = 0.0
 		c["honked"] = false
 	_advance(c, spd * dt, dt)
+
+## something stands in our lane: into the next lane when it is free there, else past it on the other side of
+## the road when nobody comes
+func _go_round(c: Dictionary, ed: Dictionary, ahead: float) -> void:
+	var lanes_n := int(ed["lanes"])
+	var lane := int(c["lane"])
+	for nl in [lane - 1, lane + 1]:
+		if nl >= 0 and nl < lanes_n and _lane_free(c, nl, ahead):
+			c["off"] = float(c["off"]) + _lane_offset(ed, lane) - _lane_offset(ed, nl)
+			c["off_t"] = 0.0
+			c["lane"] = nl
+			return
+	if lane != 0 or c.has("bus"):
+		return
+	var e: int = c["e"]
+	var to_node := gen.edge_other(e, int(c["from"]))
+	var L: float = ed["len"]
+	var need := ahead + float(c["len"]) + 7.0
+	if float(c["s"]) + need > L - gen.node_radius(to_node) - 4.0:
+		return
+	for o in lanes.get(_key(e, to_node), []):
+		var d := L - float(o["s"]) - float(c["s"])
+		if d > -6.0 and d < need + 30.0:
+			return
+	if not _clear_at(c, -_lane_offset(ed, 0), ahead):
+		return
+	c["pass"] = need
+	c["off_t"] = -2.0 * _lane_offset(ed, 0)
+	passing.append(c)
+
+func _lane_free(c: Dictionary, lane: int, ahead: float) -> bool:
+	for o in lanes.get(_key(int(c["e"]), int(c["from"])), []):
+		if o != c and int(o["lane"]) == lane:
+			var d := float(o["s"]) - float(c["s"])
+			if d > -13.0 and d < 9.0:
+				return false
+	return _clear_at(c, _lane_offset(gen.edges[int(c["e"])], lane), ahead)
+
+## nothing stands at this distance from the middle of the road, from here to a little behind the obstacle
+func _clear_at(c: Dictionary, side: float, ahead: float) -> bool:
+	var base := _pos_on(int(c["e"]), int(c["from"]), 0, float(c["s"]))
+	var dir := gen.edge_dir(int(c["e"]), int(c["from"]))
+	var right := Vector3(-dir.z, 0, dir.x)
+	base += right * (side - _lane_offset(gen.edges[int(c["e"])], 0))
+	for ob in dyn_obstacles:
+		var rel: Vector3 = (ob[0] as Vector3) - base
+		var a := rel.dot(dir)
+		if a > -3.0 and a < ahead + 9.0 and absf(rel.dot(right)) < 1.5 + float(ob[1]) * 0.5:
+			return false
+	return true
+
+## a city bus calls at the stops of its street: gap to the stop, 0 while people get on and off
+func _bus_stop(c: Dictionary, ed: Dictionary, s: float, L: float, dt: float) -> float:
+	var bus: Dictionary = c["bus"]
+	var e: int = c["e"]
+	if int(bus["e"]) == e or GameWorld.instance == null:
+		return 1e6
+	var st: Array = GameWorld.instance.streamer.bus_stops.get(e, [])
+	if st.is_empty() or (float(st[1]) > 0.0) != (int(ed["a"]) == int(c["from"])) or s > L * 0.5 + 4.0:
+		return 1e6
+	var left := L * 0.5 - s
+	if left > 3.0 or float(c["spd"]) > 0.6:
+		return maxf(left - 0.5, 0.0) + 1.0
+	if float(bus["wait"]) <= 0.0:
+		bus["wait"] = 8.0
+		if GameWorld.instance.life != null and GameWorld.instance.life.city != null:
+			(GameWorld.instance.life.city as CityLife).bus_at_stop(c["v"], st[0])
+	bus["wait"] = float(bus["wait"]) - dt
+	if float(bus["wait"]) <= 0.0:
+		bus["e"] = e
+		return 1e6
+	return 0.0
 
 func _advance(c: Dictionary, ds: float, dt: float) -> void:
 	if c["turn"]:
@@ -320,7 +493,7 @@ func _advance(c: Dictionary, ds: float, dt: float) -> void:
 			c["from"] = c["node"]
 			c.erase("next")
 			var ed: Dictionary = gen.edges[int(c["e"])]
-			c["lane"] = mini(int(c["lane"]), int(ed["lanes"]) - 1)
+			c["lane"] = int(ed["lanes"]) - 1 if c.has("bus") else mini(int(c["lane"]), int(ed["lanes"]) - 1)
 			c["s"] = gen.node_radius(int(c["from"])) + 0.5
 			_lane_add(c)
 		else:
@@ -342,7 +515,7 @@ func _start_turn(c: Dictionary, node: int) -> void:
 	var ed: Dictionary = gen.edges[e]
 	var nxt: int = c["next"]
 	var ned: Dictionary = gen.edges[nxt]
-	var nl := mini(int(c["lane"]), int(ned["lanes"]) - 1)
+	var nl := int(ned["lanes"]) - 1 if c.has("bus") else mini(int(c["lane"]), int(ned["lanes"]) - 1)
 	var p0 := _pos_on(e, int(c["from"]), int(c["lane"]), float(ed["len"]) - gen.node_radius(node) - 0.5)
 	var p2 := _pos_on(nxt, node, nl, gen.node_radius(node) + 0.5)
 	if nxt == e:
@@ -393,5 +566,12 @@ func _apply_pose(c: Dictionary, dt: float) -> void:
 		dir = (ahead - pos).normalized()
 	if dir.length() < 0.5:
 		dir = -v.global_basis.z
+	var off := float(c["off"])
+	if absf(off) > 0.01:
+		var rt := Vector3(-dir.z, 0, dir.x).normalized()
+		pos += rt * off
+		dir = (dir + rt * clampf(float(c["slew"]) / maxf(float(c["spd"]), 2.0), -0.3, 0.3)).normalized()
+		if ind == 0 and float(c["pass"]) > 0.0:
+			ind = -1
 	var basis := Basis.looking_at(dir, Vector3.UP)
 	v.traffic_pose(Transform3D(basis, pos), float(c["spd"]), float(c["spd"]) < 2.0 or c.get("braking", false), ind, bool(c.get("near", true)))

@@ -62,9 +62,20 @@ static func models_owned() -> int:
 		s[String(v["model"])] = true
 	return s.size()
 
+## how many models of each make can be bought at all
+static var _sizes := {}
+static func brand_sizes() -> Dictionary:
+	if _sizes.is_empty():
+		for id in _pool():
+			var b := RealCars.brand_of(VehicleCatalog.spec(id))
+			_sizes[b] = int(_sizes.get(b, 0)) + 1
+	return _sizes
+
 static func brands_owned() -> Dictionary:
 	var out := {}
 	for v in Game.owned_vehicles:
+		if not String(v["model"]) in _pool():
+			continue
 		var b := RealCars.brand_of(VehicleCatalog.spec(String(v["model"])))
 		if not out.has(b):
 			out[b] = {}

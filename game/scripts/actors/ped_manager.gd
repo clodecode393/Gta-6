@@ -19,14 +19,7 @@ func setup(g: WorldGen) -> void:
 	add_to_group("ped_manager")
 
 func max_peds() -> int:
-	var hour := Game.time_hours
-	var sched := 1.0
-	if hour < 5.0: sched = 0.3
-	elif hour < 7.0: sched = 0.55
-	elif hour < 10.0: sched = 0.9
-	elif hour < 18.0: sched = 1.0
-	elif hour < 22.0: sched = 0.85
-	else: sched = 0.5
+	var sched := CityLife.crowd(WorldGen.district_at(center.x, center.z))
 	if raining:
 		sched *= 0.65
 	return int(Settings.ped_count() * sched)
@@ -335,10 +328,13 @@ func nearest_ped(pos: Vector3, radius: float, alive_only := true) -> Ped:
 			best = p
 	return best
 
-func talk_to(p: Ped) -> String:
+func talk_to(p: Ped, line := "") -> String:
 	p.state = Ped.S.TALK
 	p.timer = 4.0
 	p.play("talk")
+	if line != "":
+		p.bark("greet")
+		return line
 	var cat := "greet"
 	if Game.wanted > 0 or (player and Game.current_weapon != "fists" and player.aiming):
 		cat = "scared"

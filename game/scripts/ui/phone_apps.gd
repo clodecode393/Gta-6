@@ -45,7 +45,7 @@ func _bank() -> void:
 	ui.info("Счёт %s   •   наличные %s" % [Bank.st()["acc"], m(Game.money)], 15, Color(0.7, 0.74, 0.82))
 	ui.info("Капитал: %s — %s" % [m(Game.net_worth()), Progress.wealth_text()], 15, Color(0.7, 0.74, 0.82))
 	ui.row("Перевод", "Друзьям и на другие счета", func() -> void: ui.push("Перевод", _transfer))
-	ui.row("Карта «%s»" % Bank.card()["name"], "Лимит банкомата %s в день" % m(int(Bank.card()["atm"])), func() -> void: ui.push("Карты", _cards), "заблокирована" if not Bank.card_ok() else "")
+	ui.row("Карта: %s" % Bank.card()["name"], "Лимит банкомата %s в день" % m(int(Bank.card()["atm"])), func() -> void: ui.push("Карты", _cards), "заблокирована" if not Bank.card_ok() else "")
 	ui.row("Кредиты", "Долг %s • платёж в день %s" % [m(Bank.debt_total()), m(Bank.daily_payment())] if Bank.debt_total() > 0 else "Доступно до %s" % m(Bank.credit_limit()), func() -> void: ui.push("Кредиты", _loans))
 	ui.row("Вклады", "Открыто: %d" % Bank.deposits().size(), func() -> void: ui.push("Вклады", _deposits))
 	ui.row("Ближайший банкомат", "Снять или внести наличные", func() -> void:
@@ -380,10 +380,7 @@ func _got_car(c: Dictionary, credit: bool) -> void:
 
 func _collection() -> void:
 	var mine := CarMarket.brands_owned()
-	var all := {}
-	for id in CarMarket._pool():
-		var b := RealCars.brand_of(VehicleCatalog.spec(id))
-		all[b] = int(all.get(b, 0)) + 1
+	var all := CarMarket.brand_sizes()
 	var names := all.keys()
 	names.sort_custom(func(a: Variant, b: Variant) -> bool:
 		var x := (mine.get(a, {}) as Dictionary).size()
@@ -641,6 +638,10 @@ func _city() -> void:
 		func() -> void: ui.act(Law.buy_insurance(), "Полис оформлен"), m(Law.INSURANCE_PRICE), GREEN if Law.insured() else DARK)
 	ui.row("Вызвать скорую", "Врачи приедут к вам", func() -> void: ui.dial("emergency"), m(Law.med_price(280)))
 	if world.life.city != null and world.life.city.has_method("near_events"):
+		var cl := world.life.city as CityLife
+		ui.section("Дороги")
+		ui.gauge("Пробки: " + CityLife.jam_text(cl.jam_score()), cl.jam_score(), 10, Color(1.0, 0.75, 0.3) if cl.jam_score() < 7 else Color(1.0, 0.4, 0.35), "%d / 10" % cl.jam_score())
+		ui.info("Час пик по будням: 7–9:30 и 16:30–19. Сегодня %s." % CityLife.WEEKDAYS[CityLife.weekday()], 14, Color(0.6, 0.63, 0.7))
 		ui.section("Происшествия рядом")
 		var ev: Array = world.life.city.call("near_events")
 		if ev.is_empty():
@@ -648,6 +649,16 @@ func _city() -> void:
 		for e in ev:
 			var x: Dictionary = e
 			ui.row(String(x["name"]), String(x.get("text", "")), func() -> void: ui.go_to(x["pos"], String(x["name"])), "%d м" % int((x["pos"] as Vector3).distance_to(world.map_pos())))
+	if world.life.city != null:
+		ui.section("Знакомые в городе")
+		var known := (world.life.city as CityLife).known_list()
+		if known.is_empty():
+			ui.info("Поговорите с людьми на улице: у жителей есть имена, работа и привычки.", 15)
+		for r in known:
+			var q: Dictionary = r
+			var now := (world.life.city as CityLife).where(q)
+			ui.row(String(q["name"]), "%s • сейчас %s" % [String((q["trade"] as Array)[4]), (world.life.city as CityLife).place_text(q, now)], func() -> void:
+				ui.go_to((world.life.city as CityLife)._pos_now(q, now), String(q["name"])))
 	ui.section("Личное дело")
 	if (Law.st()["record"] as Array).is_empty():
 		ui.info("Чистая биография.")

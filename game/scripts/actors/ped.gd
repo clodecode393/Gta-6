@@ -34,6 +34,9 @@ var flee_from_player := false
 var crime_reported := false
 var mission_tag := ""
 var face_dir := Vector3.FORWARD
+var route: Array = []            # S.GOTO: what comes after `target`: [pos, crossing node or -1, street axis]
+var goes_in := false             # at the end of the way he goes through a door (and is gone)
+var _light := []                 # waiting for the green man before the next stretch
 
 func _init() -> void:
 	sync_to_physics = false
@@ -66,6 +69,9 @@ func setup(l: Dictionary) -> void:
 	partner = null
 	crime_reported = false
 	flee_from_player = false
+	route = []
+	goes_in = false
+	_light = []
 	set_umbrella(false)
 	collision_layer = Layers.PED
 	visible = true
@@ -115,6 +121,13 @@ func walk_point(tt: float) -> Vector3:
 	if gen and not gen.metro.is_empty():
 		p = gen.metro_detour(p)
 	return Vector3(p.x, ground_y(p.x, p.y), p.y)
+
+## on the roadway now (off his block's pavement)?
+func crossing() -> bool:
+	if state == S.CROSS:
+		return true
+	var k := Vector2i(floori(global_position.x / WorldGen.GRID), floori(global_position.z / WorldGen.GRID))
+	return gen.cells.has(k) and not (gen.cells[k]["slab"] as Rect2).has_point(Vector2(global_position.x, global_position.z))
 
 func ground_y(x: float, z: float) -> float:
 	if not cell.is_empty() and not bool(cell.get("sloped", false)):
@@ -399,6 +412,11 @@ func tick(dt: float, player: Player) -> void:
 				if state == S.CHAT and is_instance_valid(partner):
 					partner.partner = null
 				partner = null
+				if mission_tag == "resident" or mission_tag == "bus":
+					state = S.IDLE        # the conversation is over: CityLife sends him on his way
+					timer = 1e9
+					play("idle")
+					return
 				if cell.is_empty():
 					# put here from outside the street flow (no sidewalk of its own): find one, or stay put
 					if mission_tag == "" and not cop and mgr and mgr.has_method("adopt_sidewalk") and mgr.adopt_sidewalk(self, global_position):
@@ -482,11 +500,28 @@ func tick(dt: float, player: Player) -> void:
 			if timer <= 0.0 and mgr and mgr.has_method("recycle"):
 				mgr.recycle(self)
 		S.GOTO:
-			play("walk", speed / 1.3)
+			if not _light.is_empty():
+				if gen.node_signal[int(_light[0])] == 1 and not Signals.ped_can_cross(int(_light[0]), int(_light[1])):
+					play("idle")
+					return
+				_light = []
+			if speed > 2.4:
+				play("run", speed / 3.6)
+			else:
+				play("walk", speed / 1.3)
 			if move_to(target, speed, dt):
-				state = S.IDLE
-				timer = randf_range(5.0, 30.0)
-				play("idle")
+				if not route.is_empty():
+					var nx: Array = route.pop_front()
+					target = nx[0]
+					if int(nx[1]) >= 0:
+						_light = [int(nx[1]), int(nx[2])]
+				elif goes_in:
+					if mgr and mgr.has_method("recycle"):
+						mgr.recycle(self)
+				else:
+					state = S.IDLE
+					timer = randf_range(5.0, 30.0)
+					play("idle")
 		S.BEACH:
 			t += dir * speed * dt
 			var z := float(get_meta("bz0", 0.0)) + t

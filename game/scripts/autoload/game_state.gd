@@ -216,6 +216,12 @@ func set_wanted(level: int) -> void:
 		stats["wanted_max"] = maxi(int(stats["wanted_max"]), level)
 		wanted_changed.emit(level)
 
+## food, medicine, a doctor: the skill «Медицина» makes them work better. Returns what was gained.
+func heal(hp: float) -> int:
+	var before := health
+	set_health(health + hp * (1.0 + 0.08 * Progress.skill_level("med")), armor)
+	return roundi(health - before)
+
 func set_health(hp: float, arm: float) -> void:
 	health = clampf(hp, 0.0, max_health)
 	armor = clampf(arm, 0.0, 100.0)

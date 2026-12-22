@@ -117,6 +117,22 @@ static func street_face(gen: WorldGen, b: Dictionary) -> Array:
 			best = o[0]
 	return [best, bd]
 
+## the entrance of an ordinary building: [foot of the door on the wall, the way it looks (Vector2), glass door?]
+## or [] when the building has no street near enough (or it is a place with a door of its own)
+static func street_door(gen: WorldGen, b: Dictionary) -> Array:
+	if String(b["poi"]) != "" or b.has("podium") or int(b["style"]) in [WorldGen.BS.WAREHOUSE, WorldGen.BS.ROOF, WorldGen.BS.TILEROOF]:
+		return []
+	var rect: Rect2 = b["rect"]
+	if minf(rect.size.x, rect.size.y) < 5.0:
+		return []
+	var f := street_face(gen, b)
+	if float(f[1]) > (26.0 if b.has("lot") else 14.0):
+		return []
+	var fv: Vector2 = f[0]
+	var c := rect.get_center()
+	var q := Vector2(c.x + fv.x * rect.size.x * 0.5, c.y + fv.y * rect.size.y * 0.5)
+	return [Vector3(q.x, float(b["y0"]), q.y), fv, int(b["style"]) in [WorldGen.BS.GLASS, WorldGen.BS.OFFICE, WorldGen.BS.SHOP]]
+
 static func _pick(gen: WorldGen, r: RandomNumberGenerator, by_d: Dictionary, dists: Array, styles: Array, east := false) -> int:
 	var list := []
 	for d in dists:

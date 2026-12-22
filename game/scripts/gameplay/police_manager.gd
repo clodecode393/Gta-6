@@ -139,6 +139,8 @@ func _physics_process(delta: float) -> void:
 		var outside := player.global_position.distance_to(last_seen) > search_radius()
 		if (seen_timer > lose_after and outside) or seen_timer > 35.0 + 6.0 * stars():
 			Game.notify.emit("Вы скрылись от полиции", 3.0)
+			Progress.count("escaped")
+			Progress.add_xp(10 * stars(), "escape")
 			clear_wanted()
 
 func _los(delta: float) -> void:

@@ -44,6 +44,11 @@ func setup(w: GameWorld) -> void:
 	prison.name = "Prison"
 	add_child(prison)
 	prison.setup(w)
+	var cl := CityLife.new()
+	cl.name = "City"
+	add_child(cl)
+	cl.setup(w)
+	city = cl
 	fun = Fun.new()
 	fun.name = "Fun"
 	add_child(fun)
@@ -143,6 +148,10 @@ func remove_point(id: String) -> void:
 func prompt(p: Vector3, on_foot: bool) -> Dictionary:
 	var best := {}
 	var bd := 1e9
+	if on_foot and city != null and (city as CityLife).events != null:
+		var hurt := (city as CityLife).events.patient(p)
+		if hurt != null:
+			return {"text": "Оказать первую помощь", "action": "life", "cb": func() -> void: (city as CityLife).events.first_aid(hurt)}
 	for q in points:
 		var d := (q["pos"] as Vector3).distance_to(p)
 		if d < float(q["r"]) and d < bd and (on_foot or bool(q.get("car", false))):
@@ -266,6 +275,7 @@ func reply(who: String, m: Dictionary, id: String, label: String) -> void:
 				say.call("Заказ выполнен, деньги на счёте: $%s." % fmt(int(data["cost"])))
 			else:
 				say.call("Товара на складе не хватает — заказ ушёл к другим.")
+		"biz_no": say.call("Хорошо, передам заказчику отказ.")
 		"rent_fix": say.call("Спасибо, всё починили!" if Game.spend(int(data["cost"]), "Ремонт для жильцов") else "Ладно, починим сами…")
 		"rent_nofix":
 			if randf() < 0.35:
@@ -287,9 +297,7 @@ func reply(who: String, m: Dictionary, id: String, label: String) -> void:
 			else:
 				say.call("Понимаю, бывает.")
 		"thanks": PhoneData.befriend(who, 1)
-		_:
-			if city != null and city.has_method("reply"):
-				city.call("reply", id, data)
+		_: push_warning("no answer handler: " + id)
 
 # ================================================================== friends
 const CHAT := {
@@ -381,7 +389,7 @@ func _met() -> void:
 	PhoneData.befriend(who, 12)
 	Progress.count("meetings")
 	Progress.add_xp(35, "friends")
-	Game.set_health(minf(Game.max_health, Game.health + 30.0), Game.armor)
+	Game.heal(30.0)
 	match who:
 		"artem": Progress.train("strength", 0.6)
 		"leo": Progress.train("stamina", 0.4)
@@ -575,7 +583,7 @@ func _friend_perk(who: String) -> Dictionary:
 	PhoneData.st()[key] = Game.day
 	match who:
 		"mia":
-			Game.set_health(minf(Game.max_health, Game.health + 25.0), Game.armor)
+			Game.heal(25.0)
 			world.player.stamina = 1.0
 			return {"text": "Курьер уже у тебя. Двойной эспрессо, как ты любишь!", "opts": [["Спасибо!", "bye"]]}
 		"artem":
@@ -742,8 +750,7 @@ func cook() -> void:
 	if not Game.spend(3, "Продукты"):
 		return
 	world.player.play_emote("eat", 2.5)
-	Game.set_health(minf(Game.max_health, Game.health + 25.0), Game.armor)
-	Game.notify.emit("Домашняя еда: +25 здоровья", 2.5)
+	Game.notify.emit("Домашняя еда: +%d здоровья" % Game.heal(25.0), 2.5)
 
 ## the own workshop: small damage can be mended by hand, the better the skill the more
 func home_repair(pid: String) -> void:

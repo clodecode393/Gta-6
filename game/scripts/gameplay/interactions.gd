@@ -123,7 +123,7 @@ func _process(delta: float) -> void:
 		# talk to pedestrians
 		if current.is_empty() and pl.vehicle == null and not pl.aiming:
 			var ped := world().peds.nearest_ped(p, 2.0)
-			if ped and not ped.cop and ped.mission_tag == "" and ped.state in [Ped.S.WALK, Ped.S.IDLE, Ped.S.CHAT, Ped.S.WAIT_CROSS, Ped.S.TALK, Ped.S.BEACH]:
+			if ped and not ped.cop and ped.mission_tag in ["", "resident", "bus"] and ped.state in [Ped.S.WALK, Ped.S.IDLE, Ped.S.CHAT, Ped.S.WAIT_CROSS, Ped.S.TALK, Ped.S.BEACH, Ped.S.GOTO]:
 				current = {"text": "Поговорить", "action": "talk", "ped": ped}
 		# trains: boarding / waiting on a platform, getting off at a station
 		if current.is_empty() and pl.vehicle == null and world().railway != null:
@@ -132,7 +132,7 @@ func _process(delta: float) -> void:
 				current = {"text": rt, "action": "rail"}
 			elif not world().railway._surf_target().is_empty():
 				current = {"text": "Зацепиться за поезд снаружи (опасно!)", "action": "", "key": "enter_vehicle"}
-	if world().life != null and world().life.furnisher.busy():
+	if world().life != null and (world().life.furnisher.busy() or (world().life.city as CityLife).busy()):
 		return      # (it shows its own hint)
 	world().hud.set_prompt(current.get("text", ""), String(current.get("key", "interact")))
 
@@ -266,6 +266,12 @@ func _do(action: String, poi: Dictionary) -> void:
 	if action == "talk":
 		var ped: Ped = current.get("ped")
 		if is_instance_valid(ped):
+			if ped.mission_tag == "resident":
+				var said: Array = (world().life.city as CityLife).talk(ped)
+				world().peds.talk_to(ped, String(said[1]))
+				world().player.play_emote("talk", 2.5)
+				hud.subtitle(said[0], said[1], Color(0.7, 0.9, 1.0), 6.0)
+				return
 			var txt := world().peds.talk_to(ped)
 			world().player.play_emote("talk", 2.5)
 			hud.subtitle("Прохожий" if not ped.female else "Прохожая", txt, Color(0.85, 0.85, 0.9), 3.0)
@@ -329,14 +335,13 @@ func _do(action: String, poi: Dictionary) -> void:
 		"hospital_er":
 			if Game.health < Game.max_health * 0.5:
 				if Game.spend(Law.med_price(60), "Приёмное отделение"):
-					Game.set_health(minf(Game.max_health, Game.health + 50.0), Game.armor)
-					Game.notify.emit("Врач обработал раны: +50 здоровья.", 3.0)
+					Game.notify.emit("Врач обработал раны: +%d здоровья." % Game.heal(50.0), 3.0)
 			else:
 				Game.notify.emit("Дежурный врач: «Срочная помощь — для тяжёлых. Вам в регистратуру.»", 3.5)
 		"hospital_exam":
 			if Game.day != int(Game.stats.get("last_checkup_day", -1)):
 				Game.stats["last_checkup_day"] = Game.day
-				Game.set_health(minf(Game.max_health, Game.health + 25.0), Game.armor)
+				Game.heal(25.0)
 				Game.notify.emit("Осмотр пройден: «Здоровы как бык!» (+25 здоровья, раз в день, бесплатно)", 4.0)
 			else:
 				Game.notify.emit("Врач: «Сегодня вы уже были на осмотре. Приходите завтра.»", 3.0)
@@ -505,10 +510,13 @@ func _go_in(it: Dictionary, itype: String) -> void:
 func _spawn_interior_npcs(it: Dictionary) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
+	var duty := {}
+	if world().life != null and world().life.city != null and it.get("poi") is Dictionary:
+		duty = (world().life.city as CityLife).on_duty(String((it["poi"] as Dictionary).get("id", "")))
 	for n in it["npcs"]:
 		var look := ServiceHub.look_for(String(n[3]), rng) if String(n[3]) in ["doctor", "nurse", "patient", "paramedic"] else Humanoid.random_look(rng)
-		if n[3] == "cop":
-			pass
+		if n[3] == "clerk" and not duty.is_empty():
+			look = duty["look"]      # the resident who works here is on duty
 		var p := world().peds.spawn_npc(n[0], look, "interior")
 		world().peds.animate_inside(p)
 		p.rotation.y = float(n[1])
@@ -584,8 +592,7 @@ func _food_menu(title: String, list: Array, extra: Array = []) -> void:
 		var name: String = f[0]
 		items.append({"text": "%s  (+%d здоровья)" % [name, hp], "price": price, "act": func() -> void:
 			if Game.spend(price, name):
-				Game.set_health(minf(Game.health + hp, Game.max_health), Game.armor)
-				Game.notify.emit("Вкусно! +%d здоровья" % hp, 2.0)
+				Game.notify.emit("Вкусно! +%d здоровья" % Game.heal(hp), 2.0)
 				if String(place.get("id", "")) != "":
 					Progress.visit("ate", String(place["id"]))})
 	world().hud.open_menu("%s — %s" % [title, Prices.level_text(place)] if not place.is_empty() else title, items)

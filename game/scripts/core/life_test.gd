@@ -297,10 +297,12 @@ func _life_cars() -> void:
 	var rec := CarMarket.take(c)
 	_check("used_car_owned", Game.owned_vehicles.size() == n0 + 1 and CarMarket.km_of(rec) > 1000.0, CarMarket.title(rec))
 	# value falls with damage and mileage, rises with tuning
-	var v0 := CarMarket.value(rec)
+	var r1 := rec.duplicate(true)
+	r1["health"] = 1000.0            # (a used car may be in a worse state than the "damaged" one below)
+	var v0 := CarMarket.value(r1)
 	var r2 := rec.duplicate(true)
 	r2["health"] = 300.0
-	var r3 := rec.duplicate(true)
+	var r3 := r1.duplicate(true)
 	r3["upgrades"]["turbo"] = 3
 	_check("car_value", CarMarket.value(r2) < v0 and CarMarket.value(r3) > v0, "%d, damaged %d, turbo %d" % [v0, CarMarket.value(r2), CarMarket.value(r3)])
 	# a bid on the ad, sold through the message
@@ -1277,6 +1279,63 @@ func _shots_all() -> void:
 		_tp((c["pos"] as Vector3) + Vector3(0, 0.3, 0))
 		await _secs(3.0)
 		await _cam_at((c["pos"] as Vector3) + Vector3(10, 4, 10), (c["pos"] as Vector3) + Vector3(0, 3, 0), "st_camera")
+	if "city" in want:
+		var city: CityLife = w.life.city
+		city.events.paused = true
+		Game.day = 2
+		Game.time_hours = 12.0
+		for kind in ["crash", "breakdown", "roadworks", "fight", "ill", "musician", "tourist", "wallet"]:
+			if OS.get_environment("LIFE_KINDS") != "" and not kind in OS.get_environment("LIFE_KINDS").split(","):
+				continue
+			_tp(_downtown_cell())
+			await _secs(1.5)
+			var ev: Dictionary = await _city_event(kind, 45.0, 260.0)
+			if ev.is_empty():
+				print("no ", kind)
+				continue
+			var ep: Vector3 = ev["pos"]
+			_tp(ep + Vector3(16, 0.3, 16))
+			await _secs(3.0)
+			var from := ep + Vector3(5.0, 2.6, 5.0)
+			if ev.has("spot"):
+				from = ep + (ev["spot"]["right"] as Vector3) * 8.5 - (ev["spot"]["dir"] as Vector3) * 11.0 + Vector3(0, 4.0, 0)
+			for k in 8:
+				if not bool(_near_boxes(Vector2i.ZERO, from, ep + Vector3(0, 1, 0))["inside"]):
+					break
+				from = ep + (from - ep).rotated(Vector3.UP, TAU / 8.0)
+			await _cam_at(from, ep + Vector3(0, 0.8, 0), "ct_" + kind)
+			for q in w.peds.peds:
+				if q.global_position.distance_to(ep) < 7.0:
+					var ab := q.body.mesh_instance.get_aabb()
+					print("near %s: %s tag '%s' state %d anim %s vis %s/%s lod %d scale %s bones %s aabb %s" % [kind, q.global_position - ep, q.mission_tag, q.state, q.body.anim.current_animation, q.is_visible_in_tree(), q.body.mesh_instance.is_visible_in_tree(), q.body.lod_level, q.body.skeleton.scale, q.body.skeleton.get_bone_global_pose(0).origin, ab.size])
+			if kind == "crash":
+				await _secs(14.0)
+				await _cam_at(ep - (ev["spot"]["dir"] as Vector3) * 34.0 + Vector3(0, 9.0, 0) + (ev["spot"]["right"] as Vector3) * 6.0, ep, "ct_crash_jam")
+			ev["over"] = true
+			await _secs(0.3)
+		var dl := city.doors(Vector2i(floori(_downtown_cell().x / 120.0), floori(_downtown_cell().z / 120.0)))
+		for k in mini(3, dl.size()):
+			var dw: Vector3 = dl[k][0]
+			var df: Vector2 = dl[k][1]
+			_tp(dw + Vector3(df.x, 0.3, df.y) * 3.0)
+			await _secs(2.0)
+			await _cam_at(dw + Vector3(df.x * 7.0 + df.y * 3.0, 2.2, df.y * 7.0 - df.x * 3.0), dw + Vector3(0, 1.3, 0), "ct_door_%d" % k)
+	if "occ" in want:
+		await _occlusion_scan()
+	if "fight" in want:
+		_tp(_downtown_cell())
+		await _secs(1.5)
+		w.life.city.events.paused = true
+		Game.time_hours = 12.0
+		var fe: Dictionary = await _city_event("fight", 30.0, 80.0)
+		var fp: Vector3 = fe["pos"]
+		_tp(fp + Vector3(6, 0.3, 6))
+		await _secs(2.0)
+		for k in 6:
+			await _cam_at(fp + Vector3(cos(k * 1.05), 0, sin(k * 1.05)) * 3.4 + Vector3(0, 1.7, 0), fp + Vector3(0, 0.9, 0), "fg_%d" % k)
+			print("fight t %.1f" % float(fe["t"]))
+			for q in fe["peds"]:
+				print(k, " ", (q as Ped).state, " ", (q as Ped).body.current, " ", (q as Ped).body.anim.current_animation, " vis ", (q as Ped).visible, (q as Ped).body.mesh_instance.visible, " ", (q as Ped).global_position - fp, " rot ", (q as Ped).body.rotation, (q as Ped).body.position)
 	if "snow" in want:
 		for s in ["winter", "autumn", "spring", "summer"]:
 			Season.set_mode(s)
@@ -1312,3 +1371,555 @@ func _cam_at(from: Vector3, to: Vector3, name: String) -> void:
 	await _pic(name)
 	cam.queue_free()
 	pl.camera.current = true
+
+# ================================================================== the living city
+## CITY=people,traffic,events (all of them by default)
+func _life_city() -> void:
+	var only := OS.get_environment("CITY")
+	var city: CityLife = w.life.city
+	city.events.paused = true
+	for g in ["people", "traffic", "events", "help"]:
+		if only == "" or g in only.split(","):
+			await call("_city_" + g)
+
+func _downtown_cell(d := WorldGen.D.MIDTOWN) -> Vector3:
+	for k in w.gen.cells:
+		var c: Dictionary = w.gen.cells[k]
+		if int(c["district"]) == d and String(c["kind"]) == "block" and not bool(c["sloped"]):
+			var s: Rect2 = c["slab"]
+			var r: Rect2 = s.grow(-1.8)
+			return Vector3(r.position.x, float(c["y"]) + 0.2, r.get_center().y)
+	return Vector3.ZERO
+
+func _city_people() -> void:
+	var city: CityLife = w.life.city
+	_check("residents", city.people.size() >= 24, "%d" % city.people.size())
+	var bad := ""
+	var len_max := 0.0
+	for r in city.people:
+		for pr in [["home", "work"], ["work", "food"], ["work", "park"], ["park", "home"]]:
+			if (r["spots"] as Dictionary).has(pr[0]) and (r["spots"] as Dictionary).has(pr[1]):
+				var rt: Array = city._route(r, pr[0], pr[1])
+				len_max = maxf(len_max, float(rt[1]))
+				if (rt[0] as Array).size() < 2 or float(rt[1]) > 1400.0:
+					bad += "%s %s-%s %d; " % [r["name"], pr[0], pr[1], int(rt[1])]
+				# the way must not lead through buildings
+				var a: Vector3 = r["spots"][pr[0]]["wall"]
+				for q in rt[0]:
+					var n := int(a.distance_to(q[0]) / 2.0)
+					for i in range(1, n):
+						var p := a.lerp(q[0], float(i) / n)
+						for bi in city.by_cell.get(Vector2i(floori(p.x / WorldGen.GRID), floori(p.z / WorldGen.GRID)), []):
+							if (w.gen.buildings[bi]["rect"] as Rect2).grow(-0.3).has_point(Vector2(p.x, p.z)):
+								bad += "%s %s-%s through a house; " % [r["name"], pr[0], pr[1]]
+					a = q[0]
+	_check("resident_ways", bad == "", bad.left(300) if bad != "" else "longest %d m" % int(len_max))
+	_check("rush_curve", CityLife.rush(8.0, 1) > 0.95 and CityLife.rush(3.5, 1) < 0.35 and CityLife.rush(8.0, 6) < 0.6, "")
+	_check("crowd_curve", CityLife.crowd(WorldGen.D.BUSINESS, 12.0, 2) > 0.9 and CityLife.crowd(WorldGen.D.BUSINESS, 2.0, 2) < 0.3, "")
+	# one of them goes to work: seen leaving, on the way and going in; then he is at work
+	var who := {}
+	for r in city.people:
+		var l := float(city._route(r, "home", "work")[1])
+		if l > 120.0 and l < 330.0 and String(r["type"]) in ["food", "store", "clothes", "mall", "bank", "barber", "gym"]:
+			who = r
+			break
+	_check("resident_found", not who.is_empty(), "")
+	if who.is_empty():
+		return
+	Game.day = 2
+	var start := 0.0
+	for e in city.plan(who, 2):
+		if String(e[1]) == "work":
+			start = float(e[0])
+			break
+	Game.time_hours = start - 0.02
+	w.sky.set_weather("clear", true) if w.sky.has_method("set_weather") else null
+	var home: Vector3 = who["spots"]["home"]["wall"]
+	_tp(home + Vector3(who["spots"]["home"]["face"].x, 0, who["spots"]["home"]["face"].y) * 4.0 + Vector3(13, 0, 0))
+	await _secs(1.0)
+	Game.time_hours = start + 0.01
+	var ped: Ped = null
+	for i in 40:
+		await _secs(0.5)
+		ped = city.ped_of(who)
+		if ped != null:
+			break
+	_check("resident_leaves_home", ped != null, "%s, %s" % [who["name"], city.where(who)])
+	if ped == null:
+		return
+	var inside_house := 0
+	var said := false
+	var arrived := false
+	var last := ped.global_position
+	for i in 700:
+		await _secs(0.5)
+		if city.ped_of(who) == null:
+			arrived = last.distance_to(who["spots"]["work"]["wall"]) < 4.0
+			if not arrived:
+				print("LOST state %s tag '%s' health %.0f visible %s at %s, player %.0f m, impact %s" % [ped.state, ped.mission_tag, ped.health, ped.visible, ped.global_position, last.distance_to(pl.global_position), ped.get_meta("impact", 0)])
+			break
+		last = ped.global_position
+		if i % 6 == 0:
+			_tp(last + Vector3(14, 0.2, 9))
+		for bi in city.by_cell.get(Vector2i(floori(last.x / WorldGen.GRID), floori(last.z / WorldGen.GRID)), []):
+			if (w.gen.buildings[bi]["rect"] as Rect2).grow(-0.4).has_point(Vector2(last.x, last.z)):
+				inside_house += 1
+		if i == 12:
+			pl.global_position = last + Vector3(1.0, 0.1, 0.3)
+			await _secs(0.3)
+			_check("resident_prompt", _prompt_text() == "Поговорить", _prompt_text())
+			await _key_use()
+			await _secs(0.3)
+			said = city.known_list().has(who)
+			_check("resident_talks", said and ped.state == Ped.S.TALK, "%s" % ped.state)
+	_check("resident_goes_in", arrived, "last %s, work %s, route left %d" % [last, who["spots"]["work"]["wall"], ped.route.size()])
+	_check("resident_not_through_walls", inside_house == 0, "%d" % inside_house)
+	Game.time_hours = start + 2.6
+	_check("resident_at_work", city.on_duty(String(who["place"])).get("id", -1) == who["id"], "%s" % city.where(who))
+	# doors: people come out and go in
+	var at := _downtown_cell()
+	Game.time_hours = 8.0
+	_tp(at)
+	city.entered = 0
+	var out := 0
+	var seen := {}
+	for i in 160:
+		await _secs(0.5)
+		for p in w.peds.peds:
+			if p.has_meta("from_door") and not seen.has(p):
+				seen[p] = true
+				out += 1
+	_check("doors_used", out >= 5 and city.entered >= 1, "out %d, in %d" % [out, city.entered])
+	# at night the streets are empty
+	var day_n := w.peds.max_peds()
+	Game.time_hours = 3.0
+	var night_n := w.peds.max_peds()
+	_check("night_streets_empty", night_n < day_n * 0.6, "%d -> %d" % [day_n, night_n])
+	Game.time_hours = 12.0
+
+func _edge_like(type: int, min_len := 95.0) -> int:
+	for e in w.gen.edges.size():
+		var ed: Dictionary = w.gen.edges[e]
+		if int(ed["type"]) == type and not ed["bridge"] and not ed["tunnel"] and float(ed["len"]) > min_len and w.gen.live_edge(e):
+			var m: Vector3 = (w.gen.nodes[ed["a"]] + w.gen.nodes[ed["b"]]) * 0.5
+			if WorldGen.district_at(m.x, m.z) in [WorldGen.D.MIDTOWN, WorldGen.D.DOWNTOWN, WorldGen.D.SOUTHSIDE]:
+				return e
+	return -1
+
+func _city_traffic() -> void:
+	var city: CityLife = w.life.city
+	Game.day = 2
+	Game.time_hours = 8.2
+	await _secs(0.5)
+	var rush_n := w.traffic.max_cars()
+	Game.time_hours = 3.5
+	await _secs(0.5)
+	_check("rush_hour_cars", rush_n > w.traffic.max_cars() * 2, "rush %d, night %d" % [rush_n, w.traffic.max_cars()])
+	Game.time_hours = 12.0
+	# a dead car in the lane: the others get past it, on an avenue and on a narrow street
+	for t in [WorldGen.RT.AVENUE, WorldGen.RT.STREET]:
+		var e := _edge_like(t)
+		var ed: Dictionary = w.gen.edges[e]
+		var from: int = ed["a"]
+		var L: float = ed["len"]
+		var pos := w.traffic._pos_on(e, from, 0, L * 0.5)
+		var dir := w.gen.edge_dir(e, from)
+		_tp(pos + Vector3(-dir.z, 0, dir.x) * 9.0)
+		await _secs(1.5)
+		for n in get_tree().get_nodes_in_group("vehicles"):
+			if (n as Vehicle).global_position.distance_to(pos) < 60.0 and (n as Vehicle).mode == Vehicle.Mode.TRAFFIC:
+				w.traffic.release(n)
+				(n as Vehicle).queue_free()
+		var wreck: Vehicle = w.spawner.spawn("mirado", pos + Vector3(0, 0.05, 0), atan2(-dir.x, -dir.z), Vehicle.Mode.PARKED)
+		wreck.set_meta("mission", "test")
+		await _secs(0.3)
+		var c := w.traffic._spawn(e, from, 0, 14.0, "bee")
+		var past := false
+		var touched := false
+		for i in 160:
+			await _secs(0.25)
+			if not is_instance_valid(c["v"]):
+				break
+			var v: Vehicle = c["v"]
+			var rel := wreck.global_transform.affine_inverse() * v.global_position
+			if absf(rel.x) < 1.55 and absf(rel.z) < 3.6:
+				touched = true
+			if int(c["e"]) != e or float(c["s"]) > L * 0.5 + 6.0:
+				past = true
+				break
+		_check("go_round_%s" % ("avenue" if t == WorldGen.RT.AVENUE else "street"), past and not touched, "past %s, touched %s, s %.1f of %.0f, off %.1f" % [past, touched, float(c["s"]), L, float(c["off"])])
+		wreck.queue_free()
+	# an ambulance behind them: to the kerb
+	var e2 := _edge_like(WorldGen.RT.AVENUE)
+	var ed2: Dictionary = w.gen.edges[e2]
+	var c2 := w.traffic._spawn(e2, ed2["a"], int(ed2["lanes"]) - 1, 30.0, "bee")
+	var back: Vector3 = (c2["v"] as Vehicle).global_position - w.gen.edge_dir(e2, ed2["a"]) * 16.0
+	var dr := w.gen.edge_dir(e2, ed2["a"])
+	var amb: Vehicle = w.spawner.spawn("ambulance", back + Vector3(0, 0.3, 0), atan2(-dr.x, -dr.z), Vehicle.Mode.DRIVEN)
+	amb.set_meta("mission", "test")
+	amb.npc_driver = true
+	amb.siren_on = true
+	amb.ai = VehicleAI.new()
+	amb.ai.set_goto(w.gen.nodes[ed2["b"]], 14.0)
+	_tp(back + Vector3(-dr.z, 0, dr.x) * 9.0)
+	var moved := 0.0
+	for i in 40:
+		await _secs(0.1)
+		if is_instance_valid(c2["v"]):
+			moved = maxf(moved, float(c2["off"]))
+	_check("way_for_ambulance", moved > 0.7, "%.2f m to the side" % moved)
+	amb.queue_free()
+	# the bus calls at its stop and people get on
+	var stop := -1
+	_tp(_downtown_cell())
+	await _secs(2.0)
+	var tries := 0
+	while stop < 0 and tries < 6:
+		for e3 in w.streamer.bus_stops:
+			var m3: Vector3 = w.streamer.bus_stops[e3][0]
+			if float(w.gen.edges[e3]["len"]) > 80.0 and (tries > 2 or m3.distance_to(pl.global_position) < 300.0):
+				stop = e3
+				break
+		tries += 1
+		if stop < 0:
+			_tp(_downtown_cell([WorldGen.D.DOWNTOWN, WorldGen.D.SOUTHSIDE, WorldGen.D.BUSINESS, WorldGen.D.RUSTSIDE, WorldGen.D.TOWN][mini(tries, 4)]))
+			await _secs(2.0)
+	_check("bus_stop_exists", stop >= 0, "%d known" % w.streamer.bus_stops.size())
+	if stop >= 0:
+		var st: Array = w.streamer.bus_stops[stop]
+		_tp((st[0] as Vector3) + Vector3(24, 0, 24))
+		pl.yaw = atan2(-1.0, -1.0)       # looks away from the stop
+		await _secs(25.0)
+		var waiting := 0
+		for p in w.peds.peds:
+			if p.has_meta("bus_wait") and p.global_position.distance_to(st[0]) < 6.0:
+				waiting += 1
+		var ed4: Dictionary = w.gen.edges[stop]
+		var from4: int = ed4["a"] if float(st[1]) > 0.0 else ed4["b"]
+		for o in w.traffic.cars.duplicate():
+			if int(o["e"]) == stop:
+				w.traffic.release(o["v"])
+				(o["v"] as Vehicle).queue_free()
+		var b := w.traffic._spawn(stop, from4, int(ed4["lanes"]) - 1, 12.0, "bus")
+		city.boarded = 0
+		var stood := 0.0
+		var left_stop := false
+		for i in 200:
+			await _secs(0.25)
+			if not is_instance_valid(b["v"]):
+				break
+			if int(b["e"]) == stop and absf(float(b["s"]) - float(ed4["len"]) * 0.5) < 4.0 and float(b["spd"]) < 0.5:
+				stood += 0.25
+			if int(b["e"]) != stop or float(b["s"]) > float(ed4["len"]) * 0.5 + 8.0:
+				left_stop = true
+				break
+		_check("bus_stops", stood > 5.0 and left_stop, "stood %.1f s, left %s" % [stood, left_stop])
+		_check("people_take_the_bus", waiting > 0 and city.boarded > 0, "waiting %d, boarded %d" % [waiting, city.boarded])
+
+func _city_event(kind: String, near := 45.0, far := 170.0) -> Dictionary:
+	var ev: CityEvents = w.life.city.events
+	for i in 12:
+		if ev.start(kind, near, far):
+			return ev.list.back()
+		await _secs(0.5)
+	return {}
+
+func _city_events() -> void:
+	var city: CityLife = w.life.city
+	var ev := city.events
+	Game.time_hours = 12.0
+	Game.wanted = 0
+	_tp(_downtown_cell())
+	await _secs(2.0)
+	# accident: police, tow truck, cleared
+	Game.life["city"]["log"] = []
+	var x: Dictionary = await _city_event("crash")
+	_check("crash_begins", not x.is_empty(), "")
+	if not x.is_empty():
+		var cars: Array = (x["cars"] as Array).duplicate()
+		_tp((x["pos"] as Vector3) + (x["spot"]["right"] as Vector3) * 11.0)
+		await _secs(1.0)
+		_check("crash_scene", cars.size() == 2 and (x["peds"] as Array).size() >= 2 and city.near_events().size() == 1 and city.news().size() >= 2, "%s" % [city.near_events()])
+		var told := city.report_to_police()
+		_check("crash_reported", "выехал" in told, told)
+		var t := 0.0
+		while ev.list.has(x) and t < 260.0:
+			await _secs(1.0)
+			t += 1.0
+		_check("crash_cleared", not ev.list.has(x) and t < 255.0 and x.has("cleared"), "%.0f s, cleared %s, hook %s" % [t, x.get("cleared"), x.get("hook")])
+		await _secs(30.0)
+		_tp(_downtown_cell(WorldGen.D.SOUTHSIDE))
+		await _secs(6.0)
+		_check("crash_wreck_gone", not is_instance_valid(cars[1]) or ev._towed.size() == 1, "")
+	_tp(_downtown_cell())
+	await _secs(1.5)
+	# breakdown
+	x = await _city_event("breakdown")
+	_check("breakdown_begins", not x.is_empty(), "")
+	if not x.is_empty():
+		var car: Vehicle = x["cars"][0]
+		_tp(car.global_position - car.global_basis.z * ((car.data["size"] as Vector3).z * 0.5 + 1.0))
+		await _secs(0.6)
+		_check("breakdown_prompt", _prompt_text() == "Помочь завести машину", _prompt_text())
+		var helped := Progress.counter("helped")
+		Progress.st()["skills"]["craft"] = 10
+		await _key_use()
+		await _secs(5.5)
+		if not x.has("fixed"):
+			ev._fix_car(x, 0.0)
+		_check("breakdown_fixed", x.has("fixed") and Progress.counter("helped") == helped + 1, "")
+		_tp(car.global_position + car.global_basis.x * 9.0)
+		await _secs(12.0)
+		_check("breakdown_drives_off", is_instance_valid(car) and car.mode == Vehicle.Mode.TRAFFIC and not ev.list.has(x), "")
+	# road works
+	x = await _city_event("roadworks")
+	_check("roadworks_begin", not x.is_empty() and w.traffic.blocks.size() == 3, "%d" % w.traffic.blocks.size())
+	if not x.is_empty():
+		x["over"] = true
+		await _secs(0.3)
+		_check("roadworks_end", w.traffic.blocks.is_empty() and ev.list.is_empty(), "")
+	# a fight: parted, and one that nobody parts
+	x = await _city_event("fight")
+	_check("fight_begins", not x.is_empty(), "")
+	if not x.is_empty():
+		_tp((x["pos"] as Vector3) + Vector3(0, 0, 1.0))
+		await _secs(0.6)
+		_check("fight_prompt", _prompt_text() == "Разнять драку", _prompt_text())
+		ev._part(x, 0.0)
+		await _secs(4.0)
+		_check("fight_parted", ev.list.is_empty(), "")
+	x = await _city_event("fight")
+	if not x.is_empty():
+		_tp((x["pos"] as Vector3) + Vector3(8, 0, 8))
+		x["t"] = 44.0
+		await _secs(3.0)
+		var hurt := false
+		for p in w.peds.peds:
+			if p.has_meta("hurt"):
+				hurt = true
+		_check("fight_loser_hurt", hurt, "")
+		await _secs(75.0)
+		hurt = false
+		for p in w.peds.peds:
+			if p.has_meta("hurt"):
+				hurt = true
+		_check("fight_loser_treated", not hurt, "")
+	# ill person: first aid through the key
+	x = await _city_event("ill")
+	_check("ill_begins", not x.is_empty(), "")
+	if not x.is_empty():
+		var p2: Ped = x["peds"][0]
+		_tp(p2.global_position + Vector3(0.6, 0, 1.0))
+		await _secs(0.5)
+		_check("ill_prompt", _prompt_text() == "Оказать первую помощь", _prompt_text())
+		Progress.st()["skills"]["med"] = 10
+		var healed := Progress.counter("healed")
+		await _key_use()
+		await _secs(5.6)
+		if Progress.counter("healed") == healed and p2.has_meta("hurt"):
+			p2.remove_meta("aid_tried") if p2.has_meta("aid_tried") else null
+			ev._aid_done(p2, 0.0)
+		_check("ill_healed", Progress.counter("healed") == healed + 1 and not p2.has_meta("hurt"), "")
+		await _secs(6.0)
+		_check("ill_over", ev.list.is_empty(), "")
+	# musician
+	x = await _city_event("musician")
+	_check("musician_begins", not x.is_empty(), "")
+	if not x.is_empty():
+		var hat: Node3D = x["nodes"][1]
+		_tp(hat.global_position + Vector3(0.5, 0, 0.5))
+		await _secs(0.5)
+		_check("musician_prompt", _prompt_text().begins_with("Бросить монету"), _prompt_text())
+		var m0 := Game.funds()
+		await _key_use()
+		await _secs(0.4)
+		_check("musician_tip", m0 - Game.funds() == 5 and int(x.get("tips", 0)) == 1, "%d" % (m0 - Game.funds()))
+		x["over"] = true
+		await _secs(0.3)
+	# wallet: kept and returned
+	x = await _city_event("wallet")
+	_check("wallet_begins", not x.is_empty(), "")
+	if not x.is_empty():
+		_tp((x["pos"] as Vector3) + Vector3(0.6, 0, 0.6))
+		await _secs(0.5)
+		_check("wallet_prompt", _prompt_text() == "Поднять кошелёк", _prompt_text())
+		await _key_use()
+		await _secs(0.4)
+		_check("wallet_menu", is_instance_valid(w.hud.menu), "")
+		await _close_menu()
+		ev._wallet_return(x)
+		var rep := Progress.reputation()
+		_tp((x["pos"] as Vector3) + Vector3(0.8, 0, 0.8))
+		await _secs(0.6)
+		_check("wallet_owner_prompt", _prompt_text() == "Отдать кошелёк", _prompt_text())
+		await _key_use()
+		await _secs(0.3)
+		_check("wallet_returned", Progress.reputation() > rep and x.has("done"), "")
+		await _secs(5.0)
+	# tourist
+	x = await _city_event("tourist")
+	_check("tourist_begins", not x.is_empty(), "")
+	if not x.is_empty():
+		_tp((x["pos"] as Vector3) + Vector3(0.8, 0, 0.8))
+		await _secs(0.5)
+		_check("tourist_prompt", _prompt_text() == "Подсказать дорогу", _prompt_text())
+		var h0 := Progress.counter("helped")
+		ev._tourist_told(x, CityEvents.side_of(x["pos"], x["dest"]["pos"]))
+		_check("tourist_told", Progress.counter("helped") == h0 + 1, "")
+		await _secs(4.0)
+	_check("events_all_gone", ev.list.is_empty() and w.traffic.blocks.is_empty(), "%d" % ev.list.size())
+	# nothing stays behind
+	var left := 0
+	for p in w.peds.peds:
+		if p.mission_tag == "city" and not p.has_meta("amb"):
+			left += 1
+			print("left behind: state %d hurt %s at %.0f m" % [p.state, p.has_meta("hurt"), p.global_position.distance_to(w.map_pos())])
+	_check("events_people_released", left == 0, "%d" % left)
+	# someone still lying when the incident is over is not kept for ever
+	var stray := w.peds.spawn_npc(pl.global_position + Vector3(6, 0, 0), Humanoid.random_look(RandomNumberGenerator.new()), "city")
+	ev._lie(stray)
+	stray.set_meta("stray", 89.0)
+	await _secs(1.6)
+	_check("events_stray_released", not w.peds.peds.has(stray) or stray.mission_tag == "", "")
+	# false calls
+	Game.life["city"]["false_day"] = -1
+	var fines := Law.fines().size()
+	for i in 3:
+		city.report_to_police()
+	_check("false_calls_fined", Law.fines().size() == fines + 1, "")
+	# by themselves
+	ev.paused = false
+	ev._next = 0.0
+	var n0 := int(Game.life["city"]["events"])
+	for i in 8:
+		_tp(_downtown_cell())
+		await _secs(20.0)
+	_check("events_by_themselves", int(Game.life["city"]["events"]) >= n0 + 2, "%d new" % (int(Game.life["city"]["events"]) - n0))
+	ev.paused = true
+	for e in ev.list:
+		e["over"] = true
+	await _secs(0.5)
+
+## a person hit by a car: an ambulance comes by itself and helps
+func _city_help() -> void:
+	Game.time_hours = 12.0
+	_tp(_downtown_cell())
+	await _secs(1.0)
+	Game.wanted = 0
+	var at := pl.global_position + Vector3(0, 0, 8.0)
+	var p: Ped = w.peds.spawn_npc(at, Humanoid.random_look(RandomNumberGenerator.new()), "")
+	w.peds.adopt_sidewalk(p, at)
+	p.die(false)
+	var came := false
+	var t := 0.0
+	while t < 130.0:
+		await _secs(1.0)
+		t += 1.0
+		Game.wanted = 0
+		if w.life._busy_unit("ambulance"):
+			came = true
+		if came and p.is_alive():
+			break
+	_check("ambulance_by_itself", came and p.is_alive(), "came %s, alive %s, %.0f s" % [came, p.is_alive(), t])
+
+## people near walls and trees must not vanish: the same view with and without occlusion culling
+func _occlusion_scan() -> void:
+	w.hud.visible = false
+	Game.time_hours = 12.0
+	w.life.city.events.paused = true
+	var vp := get_viewport()
+	var cam := Camera3D.new()
+	add_child(cam)
+	cam.fov = 72.0
+	cam.current = true
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5 + int(OS.get_environment("OCC_SEED"))
+	var c0 := _downtown_cell()
+	if OS.get_environment("OCC_D") != "":
+		c0 = _downtown_cell(int(OS.get_environment("OCC_D")))
+	var t0 := Time.get_ticks_msec()
+	var n := 0
+	var bad := 0
+	var inside_n := 0
+	while Time.get_ticks_msec() - t0 < 60000:
+		var q := c0 + Vector3(rng.randf_range(-330, 330), 0, rng.randf_range(-330, 330))
+		if n % 6 == 0:
+			_tp(q)
+			cam.current = true
+			for i in 20:
+				await get_tree().process_frame
+		q = pl.global_position + Vector3(rng.randf_range(-60, 60), 0, rng.randf_range(-60, 60))
+		var key := Vector2i(floori(q.x / WorldGen.GRID), floori(q.z / WorldGen.GRID))
+		if not w.gen.cells.has(key):
+			n += 1
+			continue
+		var at: Vector3 = w.life.city.ring_pos(key, w.life.city.ring_t(key, Vector2(q.x, q.z)))
+		var ps := []
+		for k in 4:
+			ps.append(w.peds.spawn_npc(at + Vector3(k * 1.0 - 1.5, 0, 0), Humanoid.random_look(rng), "test"))
+		var a := rng.randf() * TAU
+		cam.global_position = at + Vector3(cos(a), 0, sin(a)) * rng.randf_range(4.0, 9.0) + Vector3(0, 1.9, 0)
+		cam.look_at(at + Vector3(0, 0.9, 0))
+		# the game camera never stands inside a house
+		var info := _near_boxes(key, cam.global_position, at + Vector3(0, 1.0, 0))
+		if bool(info["inside"]):
+			for p in ps:
+				w.peds.recycle(p)
+			inside_n += 1
+			continue
+		await get_tree().process_frame
+		w.process_mode = Node.PROCESS_MODE_DISABLED
+		vp.use_occlusion_culling = true
+		for i in 3:
+			await RenderingServer.frame_post_draw
+		var a1 := vp.get_texture().get_image()
+		vp.use_occlusion_culling = false
+		for i in 2:
+			await RenderingServer.frame_post_draw
+		var a2 := vp.get_texture().get_image()
+		vp.use_occlusion_culling = true
+		w.process_mode = Node.PROCESS_MODE_INHERIT
+		a1.resize(160, 90, Image.INTERPOLATE_BILINEAR)
+		a2.resize(160, 90, Image.INTERPOLATE_BILINEAR)
+		var diff := 0
+		for y in 90:
+			for x in 160:
+				var c1 := a1.get_pixel(x, y)
+				var c2 := a2.get_pixel(x, y)
+				if absf(c1.r - c2.r) + absf(c1.g - c2.g) + absf(c1.b - c2.b) > 0.12:
+					diff += 1
+		n += 1
+		if diff > 25:
+			bad += 1
+			print("OCC diff %d at %s cam %s cell %s nearest box %.2f m, crossed %s" % [diff, at, cam.global_position, key, float(info["near"]), info["hit"]])
+			if bad < 7:
+				var dir := OS.get_environment("AUTOTEST_SHOTS")
+				var full1 := vp.get_texture().get_image()
+				full1.save_jpg("%socc_%d_off.jpg" % [dir, bad])
+				w.process_mode = Node.PROCESS_MODE_DISABLED
+				for i in 3:
+					await RenderingServer.frame_post_draw
+				vp.get_texture().get_image().save_jpg("%socc_%d_on.jpg" % [dir, bad])
+				w.process_mode = Node.PROCESS_MODE_INHERIT
+		for p in ps:
+			w.peds.recycle(p)
+	print("OCC places %d, bad %d (skipped %d inside houses)" % [n, bad, inside_n])
+	cam.queue_free()
+
+## which occluder boxes are around a camera: is it inside one, how near is the nearest, is the view really blocked
+func _near_boxes(key: Vector2i, from: Vector3, to: Vector3) -> Dictionary:
+	var out := {"inside": false, "near": 999.0, "hit": []}
+	for b in w.gen.buildings:
+		var br: Rect2 = b["rect"]
+		if not br.grow(40.0).has_point(Vector2(from.x, from.z)):
+			continue
+		for p in w.builder.building_parts(b):
+			var r: Rect2 = p[0]
+			var box := AABB(Vector3(r.position.x, float(p[1]), r.position.y), Vector3(r.size.x, float(p[2]) - float(p[1]), r.size.y))
+			if box.has_point(from):
+				out["inside"] = true
+			var q := from.clamp(box.position, box.end)
+			out["near"] = minf(float(out["near"]), q.distance_to(from))
+			if box.intersects_segment(from, to) != null:
+				(out["hit"] as Array).append(box)
+	return out

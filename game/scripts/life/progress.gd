@@ -287,6 +287,21 @@ static func wealth_text() -> String:
 			return String(t[1])
 	return "начинающий"
 
+## every model of a make in the garage: a bonus, once for each make
+static func check_brands() -> void:
+	var mine := CarMarket.brands_owned()
+	if mine.is_empty():
+		return
+	var all := CarMarket.brand_sizes()
+	for b in mine:
+		if int(all.get(b, 0)) > 0 and (mine[b] as Dictionary).size() >= int(all[b]) and not b in st()["brands"]:
+			(st()["brands"] as Array).append(b)
+			Bank.credit(10000, "Коллекция «%s» собрана" % b)
+			add_xp(400, "collection")
+			PhoneData.note("progress", "Коллекция «%s» собрана полностью: +$10 000 и 400 опыта." % b, true)
+			Game.achievement.emit("Коллекция: " + String(b), "Все модели марки в гараже")
+
 static func check() -> void:
 	check_achievements()
+	check_brands()
 	_check_path()

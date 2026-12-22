@@ -61,6 +61,7 @@ static func mesh(type: String) -> ArrayMesh:
 			mb.col = Color(0.2, 0.3, 0.6)
 			mb.add_box(Vector3(-0.2, 1.0, -0.3), Vector3(0.2, 1.3, 0.3))
 		"bus_stop": _bus_stop(mb)
+		"door", "door_glass": _door(mb, type == "door_glass")
 		"power_pole":
 			mb.col = Color(0.4, 0.3, 0.2)
 			mb.add_cylinder(Vector3.ZERO, Vector3(0, 9.0, 0), 0.16, 0.12, 6)
@@ -201,6 +202,37 @@ static func _bus_stop(mb: MeshBuilder) -> void:
 	mb.add_box(Vector3(1.0, 0.3, 0.5), Vector3(1.8, 2.2, 0.62))
 	mb.col = Color(0.4, 0.4, 0.42)
 	mb.add_box(Vector3(-1.5, 0.45, 0.2), Vector3(1.5, 0.5, 0.6))
+
+## an entrance on a wall (the wall is the plane z = 0, the street lies towards -Z): frame, leaf, step, lamp or canopy
+static func _door(mb: MeshBuilder, glass: bool) -> void:
+	var w := 1.0 if glass else 0.62
+	mb.col = Color(0.24, 0.25, 0.28) if glass else Color(0.85, 0.83, 0.78)
+	mb.add_box(Vector3(-w - 0.14, 0.0, -0.1), Vector3(-w, 2.45, 0.02))
+	mb.add_box(Vector3(w, 0.0, -0.1), Vector3(w + 0.14, 2.45, 0.02))
+	mb.add_box(Vector3(-w - 0.14, 2.3, -0.1), Vector3(w + 0.14, 2.5, 0.02))
+	mb.col = Color(0.5, 0.5, 0.5)
+	mb.add_box(Vector3(-w - 0.25, -0.12, -0.55), Vector3(w + 0.25, 0.05, 0.0))
+	if glass:
+		mb.col = Color(0.22, 0.33, 0.4)
+		mb.add_box(Vector3(-w, 0.05, -0.05), Vector3(-0.03, 2.3, 0.0))
+		mb.add_box(Vector3(0.03, 0.05, -0.05), Vector3(w, 2.3, 0.0))
+		mb.col = Color(0.75, 0.76, 0.78)
+		mb.add_box(Vector3(-0.16, 0.9, -0.1), Vector3(-0.1, 1.5, -0.04))
+		mb.add_box(Vector3(0.1, 0.9, -0.1), Vector3(0.16, 1.5, -0.04))
+		mb.col = Color(0.3, 0.32, 0.36)
+		mb.add_box(Vector3(-w - 0.5, 2.6, -1.1), Vector3(w + 0.5, 2.72, 0.0))
+		mb.col = Color(1.0, 0.92, 0.75, 0.0)
+		mb.add_box(Vector3(-w * 0.8, 2.57, -0.8), Vector3(w * 0.8, 2.6, -0.3))
+	else:
+		mb.col = Color(0.36, 0.2, 0.12)
+		mb.add_box(Vector3(-w, 0.05, -0.05), Vector3(w, 2.3, 0.0))
+		mb.col = Color(0.29, 0.16, 0.1)
+		mb.add_box(Vector3(-w * 0.7, 0.3, -0.07), Vector3(w * 0.7, 1.05, -0.04))
+		mb.add_box(Vector3(-w * 0.7, 1.25, -0.07), Vector3(w * 0.7, 2.05, -0.04))
+		mb.col = Color(0.85, 0.7, 0.3)
+		mb.add_box(Vector3(w * 0.72, 1.05, -0.12), Vector3(w * 0.88, 1.15, -0.04))
+		mb.col = Color(1.0, 0.85, 0.55, 0.0)
+		mb.add_box(Vector3(w + 0.22, 1.9, -0.16), Vector3(w + 0.36, 2.12, 0.0))
 
 static func _lifeguard(mb: MeshBuilder) -> void:
 	mb.col = Color(0.95, 0.95, 0.92)

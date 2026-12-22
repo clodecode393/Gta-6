@@ -14,6 +14,7 @@ var _timer := 0.0
 var _tl_timer := 0.0
 var rural_segments := {}  # key -> Array[[a, b, half_width]]
 var debris: Array[RigidBody3D] = []
+var bus_stops := {}        # edge -> [shelter position, side of the road (+1: right of a->b)]
 var parking := {}         # key -> Array[[pos, yaw]] street-side parking slots
 var budget_usec := 3000
 
@@ -72,10 +73,13 @@ func _update_vis() -> void:
 			(far_nodes[k] as GeometryInstance3D).visible = true
 
 const SMALL_PROPS := ["bench", "trash", "hydrant", "mailbox", "hedge", "cone", "barrel", "umbrella", "sunbed", "rock", "bush", "fountain"]
+const DOOR_PROPS := ["door", "door_glass"]
 
 func _vis_end(type: String) -> float:
 	if type in ["tree", "pine", "palm"]:
 		return Settings.tree_distance()
+	if type in DOOR_PROPS:
+		return clampf(Settings.tree_distance() * 0.6, 60.0, 160.0)
 	if type in SMALL_PROPS:
 		return clampf(Settings.tree_distance() * 0.8, 80.0, 220.0)
 	return maxf(Settings.draw_distance(), 300.0)
@@ -201,6 +205,9 @@ func _gen_props(key: Vector2i) -> Dictionary:
 		_cell_props(cell, lists, rng)
 	for bi in cd.get("buildings", []):
 		var b2: Dictionary = gen.buildings[bi]
+		var dr := LifePlaces.street_door(gen, b2)
+		if not dr.is_empty():
+			_add(lists, "door_glass" if dr[2] else "door", _xf_face(dr[0], Vector3((dr[1] as Vector2).x, 0, (dr[1] as Vector2).y)))
 		if b2.has("lot") and rng.randf() < 0.6:
 			var lot: Rect2 = b2["lot"]
 			var rect: Rect2 = b2["rect"]
@@ -320,6 +327,7 @@ func _edge_props(e: int, lists: Dictionary, lamps: Array, slots: Array, rng: Ran
 				lists["bench"] = (lists["bench"] as Array).filter(func(x: Transform3D) -> bool:
 					return Vector2(x.origin.x - bs.x, x.origin.z - bs.z).length() > 3.3)
 			_add(lists, "bus_stop", _xf_face(Vector3(bs.x, y_of.call(bs), bs.z), -right * sd4))
+			bus_stops[e] = [Vector3(bs.x, y_of.call(bs), bs.z), sd4]
 	# street-side parking slots for parked cars (streets only)
 	if type == WorldGen.RT.STREET and len > 50.0:
 		var ps := ra + 4.0
