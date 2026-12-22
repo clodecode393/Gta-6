@@ -2,10 +2,11 @@ extends "res://scripts/core/empire_test.gd"
 ## Tests of the archipelago, the airports and the flights: --autotest=isle_map | isle_go | … | isle_all;
 ## isle_shots takes pictures
 
-const ISLE := ["isle_map", "isle_go", "isle_life"]
+const ISLE := ["isle_map", "isle_go", "isle_life", "air_plan", "air_paths"]
+const PICS := ["air_shots"]
 
 func _groups() -> Array:
-	return ISLE
+	return ISLE + (PICS if OS.get_environment("SHOTS") != "" else [])
 
 # ------------------------------------------------------------------ pictures: SHOTS=isles ONLY=a,b
 func _shot_map() -> void:
@@ -260,3 +261,147 @@ func _isle_life() -> void:
 	w.teleport(Vector3(-1500, 4, 300), 0.0)
 	await _secs(1.5)
 	_check("home_again", not w.sky.tropic, "")
+
+# ------------------------------------------------------------------ timetable, fares, the ways of the aeroplanes
+func _air_plan() -> void:
+	var l := Air.legs()
+	var pairs := {}
+	var types := {}
+	var ac := {}
+	for f: Dictionary in l:
+		pairs[f["from"] + ">" + f["to"]] = int(pairs.get(f["from"] + ">" + f["to"], 0)) + 1
+		types[f["type"]] = true
+		ac[f["ac"]] = true
+	_check("plan_all", ac.size() == Air.FLEET.size() and pairs.size() == 20 and types.size() == 8, "%d flights a day, %d aeroplanes, %s" % [l.size(), ac.size(), pairs])
+	# no two aeroplanes at one gate, each gate large enough
+	var wrong := []
+	for f1: Dictionary in l:
+		if int(Air.SIZE[Air.gates(f1["from"])[f1["g0"]][1]]) < int(Air.SIZE[Air.TYPES[f1["type"]]["gate"]]):
+			wrong.append("small gate " + str(f1["no"]))
+		for f2: Dictionary in l:
+			if f1 != f2 and f1["from"] == f2["from"] and f1["g0"] == f2["g0"]:
+				var a := fposmod((float(f2["dep"]) - float(f2["turn"])) - (float(f1["dep"]) - float(f1["turn"])), 24.0)
+				if a < float(f1["turn"]) or a + float(f2["turn"]) > 24.0:
+					wrong.append("%s %s" % [f1["no"], f2["no"]])
+	_check("plan_gates", wrong.is_empty(), str(wrong))
+	var line := []
+	for f3: Dictionary in l.filter(func(q: Dictionary) -> bool: return q["from"] == ""):
+		line.append("%s %s %s %s" % [Air.clock(f3["dep"]), f3["no"], f3["type"], Air.PORT_CODE[f3["to"]]])
+	print("BOARD SMX: ", ", ".join(line))
+	# the fare: classes, early purchase, season, demand
+	var f4: Dictionary = Air.board("", Air.now() + 6.0, 1)[0]
+	var pr := [Air.fare(f4, "eco"), Air.fare(f4, "biz"), Air.fare(f4, "first")]
+	var early := Air.flight(int(f4["day"]) + 4, int(f4["ix"]))
+	_check("fare_classes", pr[0] < pr[1] and pr[1] < pr[2] and Air.early_k(early) < Air.early_k(f4), "%s, in four days %d" % [str(pr), Air.fare(early, "eco")])
+	var seas := []
+	for m: String in ["summer", "winter"]:
+		Season.set_mode(m)
+		seas.append(Air.fare(Air.board("", Air.now() + 30.0, 1, false, "sapphire")[0], "eco"))
+	Season.set_mode("auto")
+	_check("fare_season", seas[0] != seas[1], str(seas))
+	var tk := Air.taken(f4)
+	var st := Air.seat_list(f4["type"])
+	_check("seats", tk.size() > st.size() * 0.3 and tk.size() < st.size() and Air.taken(f4).size() == tk.size(), "%d of %d taken" % [tk.size(), st.size()])
+
+func _air_paths() -> void:
+	var pairs := {}
+	var t0 := Time.get_ticks_msec()
+	var worst := 1e9
+	var slow := []
+	for f: Dictionary in Air.legs():
+		var key: String = f["from"] + ">" + f["to"]
+		if pairs.has(key):
+			continue
+		var o := AirPath.whole(Air.airport(f["from"]), f["g0"], Air.airport(f["to"]), f["g1"], f["type"], w.gen)
+		pairs[key] = o
+		worst = minf(worst, o.low)
+		for i in range(0, o.p.size()):
+			var q3 := o.p[i]
+			if q3.y - maxf(w.gen.height_at(q3.x, q3.z), 0.0) < 22.0 and o.ph[i] in [AirPath.CLIMB, AirPath.CRUISE, AirPath.DESCENT] and absf(q3.y - 4.0) > 25.0:
+				print("LOW %s at %s ground %.0f" % [key, q3.round(), w.gen.height_at(q3.x, q3.z)])
+		var end := o.at(o.total)
+		var want := AirPath.parked(Air.airport(f["to"]), f["g1"], f["type"])
+		var off := (end["xf"] as Transform3D).origin.distance_to(want.origin)
+		var turn := absf(angle_difference((end["xf"] as Transform3D).basis.get_euler().y, want.basis.get_euler().y))
+		# nothing jumps on the way
+		var jump := 0.0
+		var spin := 0.0
+		var last: Dictionary = o.at(0.0)
+		for i in range(1, int(o.total * 10.0)):
+			var q := o.at(i * 0.1)
+			jump = maxf(jump, absf((q["xf"] as Transform3D).origin.distance_to((last["xf"] as Transform3D).origin) - (float(q["v"]) + float(last["v"])) * 0.05))
+			spin = maxf(spin, (q["xf"] as Transform3D).basis.get_rotation_quaternion().angle_to((last["xf"] as Transform3D).basis.get_rotation_quaternion()))
+			last = q
+		print("PATH %-18s %5.1f s (plan %5.1f) %6.1f km top %4.0f low %4.0f off %.2f turn %.3f jump %.2f spin %.3f" % [key, o.total, float(f["dur"]) * 120.0, o.s[-1] / 1000.0, o.top, o.low, off, turn, jump, spin])
+		if off > 0.3 or turn > 0.02 or jump > 0.6 or spin > 0.06 or absf(o.total - float(f["dur"]) * 120.0) > 70.0:
+			slow.append(key)
+	print("PATHS %d ms" % (Time.get_ticks_msec() - t0))
+	_check("paths", slow.is_empty() and pairs.size() == 20, str(slow))
+	_check("paths_clear", worst > 25.0, "least height over the ground %.0f m" % worst)
+
+# ------------------------------------------------------------------ pictures of the aeroplanes (SHOTS=out|in, ONLY=types)
+func _air_shots() -> void:
+	var what := OS.get_environment("SHOTS")
+	var only := OS.get_environment("ONLY").split(",", false)
+	Game.time_hours = float(OS.get_environment("HOUR")) if OS.get_environment("HOUR") != "" else 11.0
+	w.player.visible = false
+	w.hud.visible = false
+	var cam := Camera3D.new()
+	cam.set_meta("world", true)
+	w.add_child(cam)
+	cam.current = true
+	cam.near = 0.05
+	cam.set_meta("close", true)
+	var a := Air.airport("")
+	var fr: Transform3D = a["frame"]
+	var als := Air.LINES.keys()
+	for i in Air.TYPE_ORDER.size():
+		var t: String = Air.TYPE_ORDER[i]
+		if not only.is_empty() and not only.has(t):
+			continue
+		var t0 := Time.get_ticks_msec()
+		var pl := Airliner.create(t, als[i % als.size()])
+		w.add_child(pl)
+		pl.global_transform = fr * Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-200, 0.05, 400))
+		pl.spin = 1.0
+		var t1 := Time.get_ticks_msec()
+		var l := float(pl.spec["l"])
+		if what == "in":
+			var f := Air.legs()[0].duplicate() as Dictionary
+			f["type"] = t
+			f["key"] = "1:%d" % i
+			f["day"] = 1
+			f["t0"] = Air.now() + 1.0
+			var c := pl.cabin_on(f)
+			print("CABIN %s: %d ms outside, %d ms cabin, %d seats, %d people" % [t, t1 - t0, Time.get_ticks_msec() - t1, c.plan["seats"].size(), c.pax.size()])
+			c.open_bins.visible = i % 2 == 0
+			c.shut_bins.visible = i % 2 == 1
+			var y: float = pl.spec["sill"]
+			var shots := [[Vector3(0, y + 1.6, -pl.ln + float(pl.spec["d1"])), 0.0, "door"]]
+			for sec: Array in c.plan["secs"]:
+				var y2: float = y if int(sec[3]) == 0 else Cabin.up_y(pl.spec)
+				var ax := 0.0
+				for z: Dictionary in c.zones:
+					var r: Rect2 = z["r"]
+					if r.size.x < 0.36 and absf(float(z["y0"]) - y2) < 0.01 and r.get_center().y > float(sec[1]) and r.get_center().y < float(sec[2]):
+						ax = r.get_center().x
+				shots.append([Vector3(ax, y2 + 1.62, float(sec[1]) - 0.2), PI, "%s%d" % [sec[0], sec[3]]])
+			var win: Dictionary = c.plan["seats"].values()[c.plan["seats"].size() / 2]
+			shots.append([Vector3(-1.0, y + 1.15, win["z"]), PI * 0.5, "window"])
+			for s: Array in shots:
+				c.draw_near(s[0] - Vector3(0, 1.6, 0) + Vector3(0, 0, 1.5))
+				cam.global_transform = pl.global_transform * Transform3D(Basis(Vector3.UP, s[1]) * Basis(Vector3.RIGHT, -0.08), s[0])
+				cam.fov = 78.0
+				await _shot("%s_%s" % [t, s[2]])
+		else:
+			for s2: Array in [["nose", Vector3(-l * 0.24, 4.5, -l * 0.62), Vector3(0, 5.5, -l * 0.3)], ["side", Vector3(-l * 0.95, 6, -l * 0.1), Vector3(0, 5, l * 0.03)], ["front", Vector3(-l * 0.5, 7, -l * 0.95), Vector3(0, 5, 0)], ["back", Vector3(l * 0.55, 14, l * 0.95), Vector3(0, 6, 0)]]:
+				cam.fov = 55.0
+				cam.global_position = pl.global_transform * (s2[1] as Vector3)
+				cam.look_at(pl.global_transform * (s2[2] as Vector3))
+				await _shot("%s_%s" % [t, s2[0]])
+			var tri := 0
+			for mi in pl.find_children("*", "MeshInstance3D", true, false):
+				tri += (mi as MeshInstance3D).mesh.get_faces().size() / 3
+			print("PLANE %s: %d ms, %d triangles" % [t, t1 - t0, tri])
+		pl.queue_free()
+		await _frames(3)
