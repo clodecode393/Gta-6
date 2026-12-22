@@ -116,7 +116,7 @@ func _dealer(id: String) -> void:
 	ui.info("Сегодня: посетителей %d, продано %d, выручка %s" % [int(d["vis"]), int(d["sold"]), m(int(d["rev"]))], 16)
 	ui.gauge("Репутация", float(b["rep"]), 100, Color(0.95, 0.75, 0.3), "%d" % int(float(b["rep"])))
 	ui.gauge("Зал", Dealers.shown(b), Dealers.slot_count(b), Color(0.4, 0.7, 1.0), "%d из %d" % [Dealers.shown(b), Dealers.slot_count(b)])
-	ui.gauge("Склад за зданием", (b["stock"] as Array).size(), Dealers.yard(b), Color(0.5, 0.85, 0.6), "%d из %d" % [(b["stock"] as Array).size(), Dealers.yard(b)])
+	ui.gauge("Склад за зданием", (b["stock"] as Array).size(), Dealers.yard(b), Color(0.5, 0.85, 0.6), "%d из %s" % [(b["stock"] as Array).size(), EmpireCheat.num(Dealers.yard(b))])
 	for o in b["orders"]:
 		ui.info("Едут: %s × %d, через %d ч" % [car_name(String(o["m"])), int(o["n"]), maxi(1, ceili(float(o["at"]) - Factory.now()))], 14, GREY)
 	if Dealers.staff_n(b, "seller") == 0:
@@ -125,7 +125,7 @@ func _dealer(id: String) -> void:
 		ui.info("В салоне пусто. Закажите машины у производителей, на своём заводе или выставьте свою.", 15, Color(1.0, 0.7, 0.4))
 	ui.section("Работа")
 	ui.row("Машины и цены", "Зал, склад, скидки", func() -> void: ui.push("Машины и цены", _cars.bind(id)))
-	ui.row("Заказать машины", "Свободных мест: %d" % Dealers.room_for(b), func() -> void: ui.push("Заказ", _brands.bind(id)))
+	ui.row("Заказать машины", "Свободных мест: %s" % EmpireCheat.num(Dealers.room_for(b)), func() -> void: ui.push("Заказ", _brands.bind(id)))
 	ui.row("Выставить свою машину", "Из вашего гаража", func() -> void: ui.push("Выставить", _offer_own.bind(id)))
 	ui.row("Персонал", "Людей: %d • зарплаты %s в день" % [(b["staff"] as Array).size(), m(Dealers.wages(b))], func() -> void: ui.push("Персонал", _staff.bind(id)))
 	var pr := Dealers.promo(b)
@@ -213,7 +213,7 @@ func _car(id: String, model: String, uid: int) -> void:
 
 func _brands(id: String) -> void:
 	var b := Dealers.st(id)
-	ui.info("Свободных мест: %d. Привезут через несколько часов." % Dealers.room_for(b), 15, GREY)
+	ui.info("Свободных мест: %s. Привезут через несколько часов." % EmpireCheat.num(Dealers.room_for(b)), 15, GREY)
 	if AutoBrand.has_brand():
 		ui.row(String(AutoBrand.brand()["name"]), "Ваша марка: моделей %d" % Dealers.catalogue("own").size(), func() -> void: ui.push("Своя марка", _models.bind(id, "own")), "", GREEN)
 	var seen := {}
@@ -239,7 +239,7 @@ func _order(id: String, md: String) -> void:
 	var b := Dealers.st(id)
 	var sp := VehicleCatalog.spec(md)
 	ui.info("%d км/ч • рыночная цена %s" % [int(sp["top"]), m(Dealers.market_price(md))], 16)
-	ui.info("Свободных мест: %d" % Dealers.room_for(b), 15, GREY)
+	ui.info("Свободных мест: %s" % EmpireCheat.num(Dealers.room_for(b)), 15, GREY)
 	var st := Factory.in_store(md)
 	if sp.has("own"):
 		ui.section("Со своего завода")
@@ -252,7 +252,7 @@ func _order(id: String, md: String) -> void:
 		else:
 			ui.info("На складах ваших заводов этой модели нет.", 15, GREY)
 		ui.section("Чужой завод соберёт по вашим чертежам")
-	for n2: int in [1, 3, 5, 10, 20]:
+	for n2: int in [1, 3, 5, 10, 20] if not EmpireCheat.room() else [1, 5, 20, 100, 500]:
 		ui.row("Заказать %d" % n2, "По %s за машину" % m(Dealers.maker_price(md, n2)), func() -> void: ui.act(Dealers.order(id, md, n2), "Заказ принят, скоро привезут"), m(Dealers.maker_price(md, n2) * n2), DARK, Dealers.room_for(b) >= n2)
 
 func _offer_own(id: String) -> void:
@@ -342,7 +342,7 @@ func _factory(id: String) -> void:
 	ui.info("Прогноз %s в день" % m(Factory.estimate(id)), 20, UIStyle.MONEY)
 	ui.info("Собрано %d, продано %d, брак %d" % [int(b["made"]), int(b["sent"]), int(b["bad"])], 15, GREY)
 	ui.info("Сегодня: собрано %d, продано %d на %s" % [int(d["made"]), int(d["sold"]), m(int(d["rev"]))], 16)
-	ui.gauge("Склад готовых машин", Factory.stored(b), Factory.store_room(b), Color(0.4, 0.7, 1.0), "%d из %d" % [Factory.stored(b), Factory.store_room(b)])
+	ui.gauge("Склад готовых машин", Factory.stored(b), Factory.store_room(b), Color(0.4, 0.7, 1.0), "%d из %s" % [Factory.stored(b), EmpireCheat.num(Factory.store_room(b))])
 	if not AutoBrand.has_brand() or AutoBrand.models().is_empty():
 		ui.info("Заводу нечего собирать: нарисуйте модель в конструкторе.", 15, Color(1.0, 0.7, 0.4))
 	ui.section("Линии")
@@ -364,6 +364,8 @@ func _factory(id: String) -> void:
 
 func _mats_text(b: Dictionary) -> String:
 	var least := 1 << 20
+	if EmpireCheat.mats():
+		return "∞ машин"
 	for l in b["lines"]:
 		if String(l["m"]) != "":
 			least = mini(least, Factory.enough_for(b, String(l["m"])))
@@ -408,7 +410,7 @@ func _line(id: String, k: int) -> void:
 func _mats(id: String) -> void:
 	Factory.run(id)
 	var b := Factory.st(id)
-	ui.info("Место на складе: ещё %d т. Цены меняются каждый день: выгодно брать впрок, когда дёшево." % int(Factory.mat_room(b)), 15, GREY)
+	ui.info("Место на складе: ещё %s т. Цены меняются каждый день: выгодно брать впрок, когда дёшево." % EmpireCheat.num(Factory.mat_room(b)), 15, GREY)
 	_toggle("Закупать автоматически", "Как только материалов остаётся мало", b, "buy")
 	for k: String in Factory.MAT_ORDER:
 		var ix := Factory.mat_index(k)
@@ -417,7 +419,7 @@ func _mats(id: String) -> void:
 		ui.info("Есть %d т • цена %d %% от обычной, завтра %s" % [int(float(b["mats"][k])), roundi(ix * 100.0), "дороже" if next > ix + 0.01 else ("дешевле" if next < ix - 0.01 else "такая же")], 15, Color(0.6, 1.0, 0.65) if ix < 0.95 else (Color(1.0, 0.7, 0.5) if ix > 1.08 else GREY))
 		var h := HBoxContainer.new()
 		ui.body.add_child(h)
-		for n: int in [20, 100, 500]:
+		for n: int in [20, 100, 500] if not EmpireCheat.room() else [500, 5000, 50000]:
 			var bt := UIStyle.button("+%d т\n%s" % [n, m(int(n * 1000.0 * ix * (0.95 if n >= 500 else 1.0)))], func() -> void: ui.act(Factory.buy_mat(id, k, n), "Материалы на складе"), 15)
 			bt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			h.add_child(bt)
@@ -452,9 +454,9 @@ func _store(id: String) -> void:
 					break
 		for did: String in Dealers.owned():
 			var room := Dealers.room_for(Dealers.st(did))
-			var k := mini(mini(n, room), 10)
+			var k := mini(mini(n, room), 10 if not EmpireCheat.room() else 1000)
 			if k > 0:
-				ui.row("В салон «%s»: %d" % [Dealers.st(did)["name"], k], "Свободных мест %d" % room, func() -> void: ui.act(Dealers.order(did, md, k, "", "factory"), "Автовоз выехал"), m(400 * k), GREEN)
+				ui.row("В салон «%s»: %d" % [Dealers.st(did)["name"], k], "Свободных мест %s" % EmpireCheat.num(room), func() -> void: ui.act(Dealers.order(did, md, k, "", "factory"), "Автовоз выехал"), m(400 * k), GREEN)
 		ui.button("Забрать одну себе", func() -> void: ui.act("" if not Factory.take_out(id, md).is_empty() else "Машины уже нет.", "Машина ваша и ждёт у механика"), DARK)
 
 func _deals(id: String) -> void:

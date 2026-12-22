@@ -112,13 +112,31 @@ static func buy(id: String) -> String:
 	var o := offer(id)
 	if not Game.spend(price(id), "Покупка: " + plot_name(id)):
 		return "Не хватает денег: нужно $%s." % Life.fmt(price(id))
+	_hand_over(id, o, price(id))
+	return ""
+
+static func _hand_over(id: String, o: Dictionary, paid: int) -> void:
 	var s := o.duplicate(true) if not o.is_empty() else {"kind": ""}
-	s["land_paid"] = price(id)
+	s["land_paid"] = paid
 	s["since"] = Game.day
 	st()[id] = s
 	Progress.add_xp(120, "biz")
 	Progress.count("land")
 	changed(id)
+
+## a building with its land for nothing (the cheat window): one that stands ready, else a new one on free land.
+## Returns the plot or "" when there is no land left
+static func gift(kind: String) -> String:
+	for id: String in ids():
+		if not owned(id) and String(offer(id).get("kind", "")) == kind:
+			_hand_over(id, offer(id), 0)
+			return id
+	for id2: String in ids():
+		if kind_of(id2) == "" and (owned(id2) or offer(id2).is_empty()) and not place(id2).is_empty():
+			if kind == "factory" and not Factory.fits(id2, "s"):
+				continue
+			_hand_over(id2, Dealers.new_building("s") if kind == "dealer" else Factory.new_building("s"), 0)
+			return id2
 	return ""
 
 ## what the land and the building bring when sold: the land its price, the building most of what was put into it

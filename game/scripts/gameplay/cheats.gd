@@ -463,6 +463,107 @@ func remove_own(id := "") -> bool:
 	return msg("Машина убрана: %s" % VehicleCatalog.spec(id)["name"] if id != "" else "Убрано машин: %d" % n)
 
 ## a free level place near the player, in sight, not in a wall, a car, a person or the water: {xf}
+# ================================================================ the player's companies
+## cars of the own make straight into a dealership; plot "" = all dealerships in turn, model "" = every model in turn
+func stock_dealers(plot: String, model: String, n: int) -> bool:
+	var to := Dealers.owned() if plot == "" else [plot]
+	var what := Dealers.catalogue("own").filter(func(m: String) -> bool: return Dealers.fits_hall(m)) if model == "" else [model]
+	if to.is_empty() or Dealers.st(String(to[0])).is_empty():
+		return msg("Своего автосалона ещё нет: купите его или нажмите «Подарить автосалон»", false)
+	if what.is_empty():
+		return msg("Моделей своей марки ещё нет: создайте первую в конструкторе", false)
+	if model != "" and (AutoBrand.model(model).is_empty() or not Dealers.fits_hall(model)):
+		return msg("Эту машину в салоне не продать", false)
+	var got := 0
+	var full := 0
+	var k := 0
+	while got < n and full < to.size():
+		var b := Dealers.st(String(to[k % to.size()]))
+		k += 1
+		if Dealers.room_for(b) < 1:
+			full += 1
+			continue
+		full = 0
+		var m := String(what[got % what.size()])
+		(b["stock"] as Array).append(Dealers.new_car(b, m, Dealers.any_color(m), 0))
+		got += 1
+	for id: String in to:
+		Dealers.fill(Dealers.st(id))
+		Land.changed(id)
+	if got == 0:
+		return msg("В салоне нет мест. Включите «Бесконечное место»", false)
+	return msg("В автосалон поставлено машин: %d" % got if got == n else "Поместилось машин: %d из %d. Включите «Бесконечное место»" % [got, n])
+
+## everything that stands finished at the works goes to the dealership at once
+func stock_from_works(plot: String) -> bool:
+	var to := Dealers.owned() if plot == "" else [plot]
+	if to.is_empty() or Dealers.st(String(to[0])).is_empty():
+		return msg("Своего автосалона ещё нет: купите его или нажмите «Подарить автосалон»", false)
+	var got := 0
+	var k := 0
+	for f: String in Factory.owned():
+		Factory.run(f)
+		var s: Dictionary = Factory.st(f)["store"]
+		for m: String in s.keys():
+			var cost := int(s[m]["cost"])
+			while s.has(m) and Dealers.fits_hall(m):
+				var b := {}
+				for q in to.size():
+					if Dealers.room_for(Dealers.st(String(to[(k + q) % to.size()]))) > 0:
+						b = Dealers.st(String(to[(k + q) % to.size()]))
+						k += q + 1
+						break
+				if b.is_empty():
+					break
+				Factory._drop(Factory.st(f), m, 1)
+				(b["stock"] as Array).append(Dealers.new_car(b, m, Dealers.any_color(m), cost))
+				got += 1
+		Land.changed(f)
+	for id: String in to:
+		Dealers.fill(Dealers.st(id))
+		Land.changed(id)
+	return msg("С завода в автосалон привезено машин: %d" % got) if got > 0 else msg("На складе завода нет готовых машин или в салоне нет мест", false)
+
+func gift_building(kind: String) -> bool:
+	if kind == "factory" and not AutoBrand.has_brand():
+		return msg("Сначала придумайте свою марку: телефон → «Автоимперия»", false)
+	var id := Land.gift(kind)
+	if id == "":
+		return msg("Свободной земли больше нет", false)
+	if kind == "dealer":
+		# with people, so that it sells from the first day
+		var b := Dealers.st(id)
+		for r: String in ["seller", "seller", "manager"]:
+			if Dealers.staff_n(b, r) < Dealers.staff_max(b, r):
+				(b["staff"] as Array).append(Dealers.person(r))
+		Land.changed(id)
+	return msg("Ваш новый %s: %s" % ["автосалон" if kind == "dealer" else "завод", Land.plot_name(id)])
+
+func empire_mats(on: bool) -> bool:
+	EmpireCheat.put("mats", on)
+	return msg("Бесконечные материалы: " + ("включены" if on else "выключены"))
+
+func empire_room(on: bool) -> bool:
+	EmpireCheat.put("room", on)
+	return msg("Бесконечное место на складах: " + ("включено" if on else "выключено"))
+
+func empire_speed(k: int) -> bool:
+	EmpireCheat.put("speed", k)
+	return msg("Завод собирает машины в %d раз быстрее" % k if k > 1 else "Завод работает с обычной скоростью")
+
+## all floors and all places of the underground car parks
+func parking_max() -> bool:
+	if Parking.owned().is_empty():
+		return msg("Своего подземного паркинга ещё нет", false)
+	var n := 0
+	for id: String in Parking.owned():
+		var b := Parking.st(id)
+		b["floors"] = Parking.FLOORS_MAX
+		b["places"] = Parking.max_places(b)
+		n += int(b["places"])
+		Land.changed(id)
+	return msg("Мест в паркинге теперь: %d" % n)
+
 func _place_near(size: Vector3, old: Vehicle) -> Dictionary:
 	var pl := world.player
 	var me := pl.vehicle.global_position if pl.vehicle else pl.global_position

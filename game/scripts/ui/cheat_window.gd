@@ -5,9 +5,9 @@ extends Control
 ## Ctrl+F — function search. Every button calls Cheats and shows the result in the status line.
 
 const MIN_SIZE := Vector2(330, 230)
-const TABS := ["Главная", "Деньги", "NPC", "Транспорт", "Персонаж", "Телепортация", "Мир", "Полиция", "Боеприпасы", "Мои машины"]
+const TABS := ["Главная", "Деньги", "NPC", "Транспорт", "Персонаж", "Телепортация", "Мир", "Полиция", "Боеприпасы", "Мои машины", "Завод и салон"]
 ## how the tabs stand side by side: the player's own cars right after the other vehicles
-const ORDER := [0, 1, 2, 3, 9, 4, 5, 6, 7, 8]
+const ORDER := [0, 1, 2, 3, 9, 10, 4, 5, 6, 7, 8]
 
 var world: GameWorld
 var cheats: Cheats
@@ -211,7 +211,7 @@ var _short := Rect2()
 func _fit_tab(at: int) -> void:
 	if collapsed or not is_inside_tree():
 		return
-	if ORDER[at] == 9:
+	if ORDER[at] in [9, 10]:
 		if size.y < 480.0:
 			_short = Rect2(position, size)
 			size.y = minf(480.0, get_viewport_rect().size.y - 20.0)
@@ -236,6 +236,102 @@ func _tab_9(col: VBoxContainer) -> void:
 	entries.append(["Мои машины: поиск", 9, mine.find])
 	entries.append(["Мои машины: вызвать снова", 9, mine.again])
 	entries.append(["Мои машины: сортировка", 9, mine.sort])
+
+# ---------------------------------------------------------------- the player's works and dealerships
+var _e_dealer: OptionButton
+var _e_model: OptionButton
+var _e_count: SpinBox
+var _e_dealers: Array = [""]
+var _e_models: Array = [""]
+var _e_sig := 0
+var _e_speed: Array = []
+var _e_info: Label
+var _e_gift: Array = []
+
+func _tab_10(col: VBoxContainer) -> void:
+	_section(col, "Машины своей марки — в автосалон")
+	_e_dealer = _option([["", "Все мои автосалоны"]])
+	col.add_child(_e_dealer)
+	_e_model = _option([["", "Все мои модели по очереди"]])
+	col.add_child(_e_model)
+	var r := _row(col)
+	_accent(_btn(r, 10, "▶ Поставить в салон", func() -> void: cheats.stock_dealers(_e_pick(_e_dealer, _e_dealers), _e_pick(_e_model, _e_models), int(_e_count.value)), "Поставить мои машины в автосалон"))
+	_e_count = SpinBox.new()
+	_e_count.min_value = 1
+	_e_count.max_value = 1000
+	_e_count.value = 10
+	_e_count.tooltip_text = "Сколько машин поставить"
+	r.add_child(_e_count)
+	_btn(col, 10, "Привезти всё со склада завода", func() -> void: cheats.stock_from_works(_e_pick(_e_dealer, _e_dealers)), "Привезти машины с завода в автосалон")
+	_section(col, "Скорость завода")
+	var r2 := _row(col)
+	for k: int in EmpireCheat.SPEEDS:
+		var b := _btn(r2, 10, "×%d" % k, func() -> void:
+			cheats.empire_speed(k)
+			_e_tick(), "Скорость сборки машин ×%d" % k)
+		b.custom_minimum_size.x = 44
+		_e_speed.append(b)
+	_section(col, "Без ограничений")
+	_toggle(col, 10, "Бесконечные материалы и краска", "emp_mats", func(on: bool) -> void: cheats.empire_mats(on))
+	_toggle(col, 10, "Бесконечное место на складах", "emp_room", func(on: bool) -> void: cheats.empire_room(on))
+	_e_info = UIStyle.label("", 13, Color(0.7, 0.75, 0.85))
+	_e_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_e_info.custom_minimum_size = Vector2(200, 0)
+	col.add_child(_e_info)
+	_section(col, "Здания")
+	var r3 := _row(col)
+	_e_gift = [_btn(r3, 10, "Подарить автосалон", func() -> void: cheats.gift_building("dealer")), _btn(r3, 10, "Подарить завод", func() -> void: cheats.gift_building("factory"))]
+	_btn(col, 10, "Паркинг: все этажи и места", func() -> void: cheats.parking_max(), "Подземный паркинг: все этажи и места")
+	_e_tick()
+
+func _e_pick(o: OptionButton, ids: Array) -> String:
+	return String(ids[o.selected]) if o.selected >= 0 and o.selected < ids.size() else ""
+
+func _e_fill(o: OptionButton, ids: Array, first: String, now: Array, name_of: Callable) -> void:
+	var was := _e_pick(o, ids)
+	ids.clear()
+	ids.append("")
+	o.clear()
+	o.add_item(first)
+	for id: String in now:
+		ids.append(id)
+		o.add_item(String(name_of.call(id)))
+	o.select(maxi(ids.find(was), 0))
+
+## from the card of a car: this model is chosen, what is left is one button
+func stock_model(id: String) -> void:
+	_e_tick()
+	_e_model.select(maxi(_e_models.find(id), 0))
+	show_tab(10)
+
+func _e_tick() -> void:
+	var ds := Dealers.owned()
+	var ms := Dealers.catalogue("own").filter(func(m: String) -> bool: return Dealers.fits_hall(m))
+	var sig := hash([ds.map(func(d: String) -> String: return d + String(Dealers.st(d)["name"])), ms, AutoBrand.rev, AutoBrand.brand().get("name", "")])
+	if sig != _e_sig:
+		_e_sig = sig
+		_e_fill(_e_dealer, _e_dealers, "Все мои автосалоны", ds, func(d: String) -> String: return "%s (%s)" % [Dealers.st(d)["name"], Land.plot_name(d)])
+		_e_fill(_e_model, _e_models, "Все мои модели по очереди", ms, func(m: String) -> String: return String(VehicleCatalog.spec(m)["name"]))
+	for i in _e_speed.size():
+		var on: bool = EmpireCheat.SPEEDS[i] == EmpireCheat.speed()
+		for c in ["font_color", "font_hover_color", "font_focus_color"]:
+			(_e_speed[i] as Button).add_theme_color_override(c, Color(0.55, 1.0, 0.65) if on else Color(0.8, 0.82, 0.9))
+	var hall := 0
+	var yard := 0
+	for d: String in ds:
+		hall += Dealers.shown(Dealers.st(d))
+		yard += (Dealers.st(d)["stock"] as Array).size()
+	var works := 0
+	var pace := 0.0
+	var made := 0
+	for f: String in Factory.owned():
+		var b := Factory.st(f)
+		made += Factory.stored(b)
+		for l: Dictionary in b["lines"]:
+			if Factory.why_idle(b, l) == "":
+				works += 1
+				pace += Factory.pace(b, l)
+	_e_info.text = ("Автосалонов нет. " if ds.is_empty() else "В залах машин: %d, на складах: %d. " % [hall, yard]) + ("Завода нет." if Factory.owned().is_empty() else "Линий работает: %d, машин в час: %.1f, готовых на заводе: %d." % [works, pace, made])
 
 # ---------------------------------------------------------------- tabs
 func _tab_0(col: VBoxContainer) -> void:
@@ -741,7 +837,7 @@ func _on_message(text: String, ok: bool) -> void:
 ## keep toggles in sync with the game (another tab / outside changes)
 func _sync_toggles() -> void:
 	var state := {"god": world.god_mode, "police_off": cheats.police_off, "car_god": Vehicle.cheat_god, "stamina": cheats.inf_stamina,
-		"invisible": cheats.invisible, "time_paused": Game.paused_time}
+		"invisible": cheats.invisible, "time_paused": Game.paused_time, "emp_mats": EmpireCheat.mats(), "emp_room": EmpireCheat.room()}
 	for key in _toggles.keys():
 		for c in _toggles[key]:
 			var cb := c as CheckButton
@@ -769,6 +865,8 @@ func _process(delta: float) -> void:
 		return
 	_t = 0.25
 	mine.tick()
+	if ORDER[tabs.current_tab] == 10:
+		_e_tick()
 	_money_l.text = "Баланс: $%s" % Cheats._fmt(Game.money)
 	_npc_info.text = "Создано NPC: %d / %d" % [cheats.peds.size(), Cheats.MAX_PEDS]
 	_car_info.text = "Создано транспорта: %d / %d" % [cheats.cars.size(), Cheats.MAX_CARS]

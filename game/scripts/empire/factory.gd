@@ -191,7 +191,7 @@ static func mat_room(b: Dictionary) -> float:
 	var t := 0.0
 	for k in b["mats"]:
 		t += float(b["mats"][k])
-	return maxf(0.0, float(size_row(b)[5]) * (2.0 if has(b, "ware") else 1.0) - t)
+	return maxf(0.0, float(size_row(b)[5]) * (2.0 if has(b, "ware") else 1.0) - t) if not EmpireCheat.room() else float(EmpireCheat.PLENTY)
 
 static func buy_mat(id: String, k: String, n: float) -> String:
 	var b := st(id)
@@ -216,6 +216,8 @@ static func need(b: Dictionary, model: String, k: String) -> float:
 
 static func enough_for(b: Dictionary, model: String) -> int:
 	var n := 1 << 20
+	if EmpireCheat.mats():
+		return n
 	for k in MAT_ORDER:
 		n = mini(n, int(float(b["mats"][k]) / maxf(need(b, model, k), 0.001)))
 	return n
@@ -270,7 +272,7 @@ static func pace(b: Dictionary, l: Dictionary) -> float:
 	f *= clampf(float(int(b["staff"]["worker"])) / maxf(workers_needed(b), 1.0), 0.0, 1.0)
 	f *= 1.0 + 0.08 * clampf(float(int(b["staff"]["eng"])) / maxf((b["lines"] as Array).size(), 1.0), 0.0, 1.0)
 	f *= clampf(0.7 + 0.3 * float(b["wage"]), 0.75, 1.15) * (1.07 if has(b, "canteen") else 1.0)
-	return float(t[2]) * f
+	return float(t[2]) * f * EmpireCheat.speed()
 
 static func stored(b: Dictionary) -> int:
 	var n := 0
@@ -279,7 +281,7 @@ static func stored(b: Dictionary) -> int:
 	return n
 
 static func store_room(b: Dictionary) -> int:
-	return int(size_row(b)[4]) + (200 if has(b, "ware") else 0)
+	return int(size_row(b)[4]) + (200 if has(b, "ware") else 0) if not EmpireCheat.room() else EmpireCheat.PLENTY
 
 static func why_idle(b: Dictionary, l: Dictionary) -> String:
 	if String(l["m"]) == "":
@@ -357,7 +359,7 @@ static func _feed(id: String, b: Dictionary, l: Dictionary) -> bool:
 		_order_mats(id, b, m)
 	if enough_for(b, m) < 1:
 		return not wip.is_empty()
-	for k in MAT_ORDER:
+	for k in MAT_ORDER if not EmpireCheat.mats() else []:
 		b["mats"][k] = maxf(float(b["mats"][k]) - need(b, m, k), 0.0)
 	wip.append({"m": m, "c": Dealers.any_color(m), "s": 0, "k": randi() % 1000000})
 	if int(l["left"]) > 0:
@@ -404,7 +406,7 @@ static func _ready_car(b: Dictionary, l: Dictionary, c: Dictionary) -> void:
 
 static func car_cost(b: Dictionary, m: String) -> int:
 	var t := 0.0
-	for k in MAT_ORDER:
+	for k in MAT_ORDER if not EmpireCheat.mats() else []:
 		t += need(b, m, k) * 1000.0
 	var per := 0.0
 	for l in b["lines"]:

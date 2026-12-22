@@ -264,6 +264,10 @@ func _card(id: String) -> void:
 	off.add_theme_color_override("font_color", Color(1.0, 0.6, 0.55))
 	off.visible = cheats.called(id) != null
 	act.add_child(off)
+	if Dealers.fits_hall(id):
+		var sell := UIStyle.button("Поставить в автосалон…", func() -> void: cheats.world.hud.cheat_window.stock_model(id), 14)
+		sell.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(sell)
 	cards[id] = {"root": pn, "pic": pic, "call": call_b, "off": off}
 
 

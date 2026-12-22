@@ -104,7 +104,7 @@ static func slot_count(b: Dictionary) -> int:
 	return int(s[4]) * 2 * int(s[5]) + (3 if has_room(b, "vip") else 0)
 
 static func yard(b: Dictionary) -> int:
-	return int(size_row(b)[8]) + (30 if has_room(b, "store") else 0)
+	return int(size_row(b)[8]) + (30 if has_room(b, "store") else 0) if not EmpireCheat.room() else EmpireCheat.PLENTY
 
 ## width of the whole building with its wings
 static func width(b: Dictionary) -> float:
@@ -303,7 +303,7 @@ static func order(id: String, model: String, n: int, color := "", src := "maker"
 	var b := st(id)
 	if b.is_empty():
 		return "Здесь нет автосалона."
-	n = clampi(n, 1, 50)
+	n = clampi(n, 1, 50 if not EmpireCheat.room() else 1000)
 	if room_for(b) < n:
 		return "Столько не поместится: свободных мест %d." % room_for(b)
 	var cost := 0

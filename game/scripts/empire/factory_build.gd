@@ -368,7 +368,7 @@ static func _cars_on(kit: BuildKit, li: Dictionary, l: Dictionary, delta: float)
 			have[k] = {"n": n, "s": st}
 		var c: Dictionary = have[k]
 		var node: Node3D = c["n"]
-		node.position.x = move_toward(node.position.x, goal, delta * maxf(2.4, absf(goal - node.position.x) * 0.4))
+		node.position.x = move_toward(node.position.x, goal, delta * maxf(2.4, absf(goal - node.position.x) * 0.4) * EmpireCheat.speed())
 		if int(c["s"]) != st and absf(goal - node.position.x) < 0.3:
 			# at the new station: what has been done to it there shows when the work is half done
 			if float(l["done"]) > 0.45 or st > int(c["s"]) + 1:

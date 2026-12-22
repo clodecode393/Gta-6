@@ -2,7 +2,7 @@ extends "res://scripts/core/life_test.gd"
 ## Tests of the big updates (own cars, dealerships, factory, parking, racing, islands, air travel, own companies),
 ## by groups that can run side by side: --autotest=emp_design | emp_drive | … | emp_all; emp_shots takes pictures
 
-const EMP := ["emp_design", "emp_drive", "emp_studio", "emp_lang", "emp_land", "emp_dealer", "emp_shop", "emp_factory", "emp_park", "emp_saves", "emp_mycars"]
+const EMP := ["emp_design", "emp_drive", "emp_studio", "emp_lang", "emp_land", "emp_dealer", "emp_shop", "emp_factory", "emp_park", "emp_saves", "emp_mycars", "emp_cheat"]
 const RUNWAY := Vector3(-2850, WorldGen.CITY_Y + 0.7, 2160)
 
 func _ready() -> void:
@@ -1518,6 +1518,115 @@ func _find_btn(n: Node, text: String) -> Button:
 			return r
 	return null
 
+func _emp_cheat() -> void:
+	Settings.set_value("cheat_window", true, false)
+	Settings.changed.emit()
+	var cw := w.hud.cheat_window
+	var ch := w.cheats
+	cw.open_window()
+	cw.show_tab(10)
+	await _secs(0.5)
+	_check("ec_tab", cw.tabs.get_current_tab_control().name == "Завод и салон", "")
+	_check("ec_nothing", not ch.stock_dealers("", "", 5) and not ch.gift_building("factory") and not ch.parking_max() and not ch.stock_from_works(""), ch.last_text)
+	_brand()
+	_check("ec_gift_dealer", ch.gift_building("dealer") and Dealers.owned().size() == 1 and not (Dealers.st(Dealers.owned()[0])["staff"] as Array).is_empty(), ch.last_text)
+	_check("ec_no_models", not ch.stock_dealers("", "", 5), ch.last_text)
+	var a := _model("Стрела", "coupe")
+	var c := _model("Буйвол", "suv")
+	var d := String(Dealers.owned()[0])
+	var b := Dealers.st(d)
+	var cash := Game.money
+	cw.stock_model(a)
+	await _secs(0.4)
+	cw._e_count.value = 3
+	_find_btn(cw, "▶ Поставить в салон").pressed.emit()
+	var mine := func(m: String) -> int: return ((b["stock"] as Array) + (b["slots"] as Array)).filter(func(q: Variant) -> bool: return q != null and String(q["m"]) == m).size()
+	_check("ec_stock_one", mine.call(a) == 3 and mine.call(c) == 0 and Dealers.shown(b) == 3 and Game.money == cash, "%d / %d, %s" % [mine.call(a), Dealers.shown(b), ch.last_text])
+	cw._e_model.select(0)
+	_find_btn(cw, "▶ Поставить в салон").pressed.emit()
+	_check("ec_stock_turn", mine.call(a) == 5 and mine.call(c) == 1, "%d / %d" % [mine.call(a), mine.call(c)])
+	# as many as there is room for, then without an end
+	ch.stock_dealers(d, a, 1000)
+	var full := Dealers.count(b)
+	_check("ec_full", full == Dealers.yard(b) + Dealers.slot_count(b) and not ch.stock_dealers(d, a, 1), "%d, %s" % [full, ch.last_text])
+	ch.empire_room(true)
+	ch.stock_dealers(d, a, 1000)
+	_check("ec_endless_room", Dealers.count(b) == full + 1000 and EmpireCheat.num(Dealers.room_for(b)) == "∞", "%d" % Dealers.count(b))
+	# they really stand there
+	var fr := Land.frame(d)
+	w.teleport(fr * Vector3(0, 1.0, float(Land.place(d)["d"]) * 0.5 - 4.0), Land.place(d)["yaw"])
+	await _secs(4.0)
+	var seen: int = (w.empire.sites[d]["cars"] as Dictionary).size() if w.empire.sites.has(d) else 0
+	_check("ec_seen", seen > 20, "%d cars, %.1f ms a frame" % [seen, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0])
+	# the works: speed, materials, room
+	_check("ec_gift_works", ch.gift_building("factory") and Factory.owned().size() == 1, ch.last_text)
+	var f := String(Factory.owned()[0])
+	var fb := Factory.st(f)
+	fb["staff"]["worker"] = 60
+	fb["night"] = true
+	fb["direct"] = false
+	Factory.set_job(f, 0, a)
+	ch.empire_room(false)
+	var p1 := Factory.pace(fb, fb["lines"][0])
+	var made := {}
+	for k: int in [1, 10]:
+		ch.empire_speed(k)
+		fb["mats"] = {"steel": 9000.0, "parts": 9000.0, "plast": 9000.0, "paint": 9000.0}
+		fb["store"] = {}
+		Factory.run(f)
+		var m0 := int(fb["made"]) + int(fb["bad"])
+		Game.skip_hours(6.0)
+		Factory.run(f)
+		made[k] = int(fb["made"]) + int(fb["bad"]) - m0
+	_check("ec_speed", absf(Factory.pace(fb, fb["lines"][0]) - p1 * 10.0) < 0.01 and int(made[10]) >= int(made[1]) * 6 and int(made[10]) > 20, str(made) + " %.1f" % p1)
+	fb["mats"] = {"steel": 0.0, "parts": 0.0, "plast": 0.0, "paint": 0.0}
+	fb["lines"][0]["wip"] = []
+	fb["buy"] = false
+	fb["store"] = {}
+	var m1 := int(fb["made"])
+	Game.skip_hours(2.0)
+	Factory.run(f)
+	_check("ec_no_mats", int(fb["made"]) == m1 and Factory.why_idle(fb, fb["lines"][0]) == "нет материалов", Factory.why_idle(fb, fb["lines"][0]))
+	ch.empire_mats(true)
+	Game.skip_hours(4.0)
+	Factory.run(f)
+	_check("ec_endless_mats", int(fb["made"]) > m1 + 10 and float(fb["mats"]["paint"]) == 0.0, "%d" % (int(fb["made"]) - m1))
+	Game.skip_hours(20.0)
+	Factory.run(f)
+	_check("ec_store_full", Factory.stored(fb) == Factory.store_room(fb), "%d" % Factory.stored(fb))
+	ch.empire_room(true)
+	Game.skip_hours(6.0)
+	Factory.run(f)
+	_check("ec_store_endless", Factory.stored(fb) > int(Factory.size_row(fb)[4]) + 50 and Factory.buy_mat(f, "paint", 50000.0) == "" and float(fb["mats"]["paint"]) == 50000.0, "%d, paint %.0f" % [Factory.stored(fb), float(fb["mats"]["paint"])])
+	var n0 := Dealers.count(b)
+	var st0 := Factory.stored(fb)
+	_check("ec_from_works", ch.stock_from_works("") and Factory.stored(fb) == 0 and Dealers.count(b) == n0 + st0, "%s" % ch.last_text)
+	# the line at ten times the speed while one looks at it
+	w.teleport(Land.frame(f) * Vector3(0, 1.0, float(Land.place(f)["d"]) * 0.5 - 6.0), Land.place(f)["yaw"])
+	await _secs(5.0)
+	var m2 := int(fb["made"]) + int(fb["bad"])
+	var worst := 0.0
+	var tm := Game.time_hours
+	for i in 1800:
+		await get_tree().physics_frame
+		worst = maxf(worst, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0)
+	_check("ec_line_seen", int(fb["made"]) + int(fb["bad"]) > m2, "%d cars in %.2f h, worst frame %.1f ms" % [int(fb["made"]) + int(fb["bad"]) - m2, Game.time_hours - tm, worst])
+	# phone, parking, saving
+	w.hud.open_phone("empire")
+	await _secs(0.3)
+	w.hud.close_all()
+	Land._hand_over("south", Land.offer("south"), 0)
+	_check("ec_parking", ch.parking_max() and Parking.capacity("south") >= 1440, "%d" % Parking.capacity("south"))
+	_check("ec_save", w.try_save(3), "")
+	var js := JSON.stringify(Game.life["empire"]["cheat"])
+	Game.life["empire"]["cheat"] = {}
+	_check("ec_load", Game.load_game(3) and EmpireCheat.mats() and EmpireCheat.room() and EmpireCheat.speed() == 10, js)
+	await _secs(0.6)
+	_check("ec_toggles", (cw._toggles["emp_mats"][0] as CheckButton).button_pressed and (cw._toggles["emp_room"][0] as CheckButton).button_pressed, "")
+	_check("ec_width", cw.content_min_width() <= 400.0, "%.0f" % cw.content_min_width())
+	Settings.set_value("cheat_window", false, false)
+	Settings.changed.emit()
+
 func _emp_mycars() -> void:
 	Settings.set_value("cheat_window", true, false)
 	Settings.changed.emit()
@@ -1691,6 +1800,39 @@ func _emp_mycars() -> void:
 		my._scroll.scroll_vertical = 1000000
 		await _secs(0.3)
 	_check("mc_scrolls_to_end", my.cards.size() == 151, "%d" % my.cards.size())
+
+func _shot_empcheat() -> void:
+	Settings.set_value("cheat_window", true, false)
+	Settings.changed.emit()
+	_brand()
+	var a := _model("Стрела", "coupe", {"c1": "b01418"})
+	_model("Буйвол", "suv", {"c1": "0f5c3a"})
+	w.cheats.gift_building("dealer")
+	w.cheats.empire_room(true)
+	w.cheats.stock_dealers("", "", 200)
+	var d := String(Dealers.owned()[0])
+	w.teleport(Land.frame(d) * Vector3(0, 1.0, float(Land.place(d)["d"]) * 0.5 - 2.0), Land.place(d)["yaw"])
+	var cw := w.hud.cheat_window
+	cw.open_window()
+	cw.stock_model(a)
+	await _secs(9.0)
+	await _pic("empcheat")
+	cw.size = Vector2(390, 640)
+	cw.position = Vector2(870, 40)
+	w.cheats.gift_building("factory")
+	var f := String(Factory.owned()[0])
+	Factory.st(f)["staff"]["worker"] = 60
+	Factory.st(f)["night"] = true
+	for i in (Factory.st(f)["lines"] as Array).size():
+		Factory.set_job(f, i, a)
+	w.cheats.empire_mats(true)
+	w.cheats.empire_speed(10)
+	w.teleport(Land.frame(f) * Vector3(0, 1.0, -6.0), Land.place(f)["yaw"])
+	await _secs(12.0)
+	await _pic("empcheat_works")
+	cw.show_tab(9)
+	await _secs(2.0)
+	await _pic("empcheat_card")
 
 func _shot_mycars() -> void:
 	Settings.set_value("cheat_window", true, false)
