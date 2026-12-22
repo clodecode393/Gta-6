@@ -2648,7 +2648,8 @@ func _train_test() -> void:
 	var vmax := 0.0
 	var tr: Dictionary = rw._ride.get("train", {})
 	Engine.time_scale = 3.0
-	while t2 < 300.0 and rw.riding():
+	# (boarding at the start of the stop the ride took a little over 300 s: the cap is the whole cycle)
+	while t2 < 600.0 and rw.riding():
 		await _secs(0.25)
 		t2 += 0.25 * 3.0
 		vmax = maxf(vmax, absf(float(tr.get("v", 0.0))))
@@ -2666,6 +2667,9 @@ func _train_test() -> void:
 	_check("train_ride_next_station", not rw.riding() and absf(at.x - from_x) > 1500.0 and at.y > Railway.PLAT_TOP - 0.5, "at %s" % str(at.round()))
 	_check("train_npcs_board", int(w.get_meta("hsr_boarded", 0)) > boarded_npcs or rw._station_npcs.size() > 0, "%d waiting, %d boarded" % [rw._station_npcs.size(), int(w.get_meta("hsr_boarded", 0))])
 	# train surfing: hang on to a moving train, the grip goes, the player flies off and gets hurt
+	if rw.riding():
+		rw.interact()
+		await _secs(1.0)
 	w.god_mode = false
 	Game.set_health(Game.max_health, 100.0)
 	var tr0: Dictionary = rw.trains[0]
