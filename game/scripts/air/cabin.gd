@@ -701,7 +701,7 @@ func floor_at(p: Vector3, y: float) -> float:
 	var best := -999.0
 	for z: Dictionary in zones:
 		var r: Rect2 = z["r"]
-		if p.x < r.position.x or p.x > r.end.x or p.z < r.position.y or p.z > r.end.y:
+		if p.x < r.position.x - 0.002 or p.x > r.end.x + 0.002 or p.z < r.position.y - 0.002 or p.z > r.end.y + 0.002:
 			continue
 		var h := lerpf(z["y0"], z["y1"], clampf((p.z - r.position.y) / r.size.y, 0.0, 1.0))
 		h = clampf(h, shape.sill, up_y(spec))
@@ -718,7 +718,7 @@ func aisle_of(id: String) -> Vector3:
 		var r: Rect2 = z["r"]
 		if z.has("st") or absf(float(z["y0"]) - s.y) > 0.1:
 			continue
-		var q := Vector3(clampf(s.x, r.position.x, r.end.x), s.y, clampf(s.z - 0.35, r.position.y, r.end.y))
+		var q := Vector3(clampf(s.x, r.position.x + 0.05, r.end.x - 0.05), s.y, clampf(s.z - 0.35, r.position.y + 0.02, r.end.y - 0.02))
 		if q.distance_to(s) < bd:
 			bd = q.distance_to(s)
 			best = q

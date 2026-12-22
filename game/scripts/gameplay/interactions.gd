@@ -84,6 +84,10 @@ func _process(delta: float) -> void:
 	var p := pl.global_position
 	if world().life != null and world().life.fun.busy() and world().life.fun.game != "":
 		return           # (a mini-game shows its own keys)
+	if pl.ride != null:
+		current = pl.ride.prompt()
+		world().hud.set_prompt(current.get("text", ""), "interact")
+		return
 	if inside != null:
 		for pt in inside["points"]:
 			if (pt["pos"] as Vector3).distance_to(p) < 1.8:

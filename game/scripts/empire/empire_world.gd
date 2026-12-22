@@ -359,6 +359,7 @@ func put_person(fr: Transform3D, q: Dictionary) -> Ped:
 			look["sleeves"] = 0
 			look["legs"] = 0
 			look["pants"] = Color.from_hsv(r.randf(), 0.7, 0.8)
+	look.merge(q.get("look", {}), true)
 	var p := world.peds.spawn_npc(fr * (q["pos"] as Vector3), look, "staff")
 	p.floor_y = p.global_position.y
 	p.y_off = 0.0

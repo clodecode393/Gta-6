@@ -11,7 +11,7 @@ const APPS := [
 	["contacts", "Контакты", "call", Color(0.25, 0.8, 0.4)], ["messages", "Сообщения", "msg", Color(0.3, 0.6, 1.0)],
 	["map", "Карта", "pin", Color(0.95, 0.4, 0.35)], ["bank", "Банк", "dollar", Color(0.15, 0.65, 0.45)],
 	["jobs", "Работа", "briefcase", Color(0.45, 0.6, 0.85)], ["cars", "Авто", "car", Color(0.9, 0.55, 0.2)],
-	["empire", "Автоимперия", "badge", Color(0.85, 0.2, 0.3)], ["race", "Автоспорт", "flag", Color(0.95, 0.5, 0.1)], ["estate", "Жильё", "house", Color(0.6, 0.45, 0.85)], ["biz", "Бизнес", "tower", Color(0.75, 0.5, 0.95)],
+	["empire", "Автоимперия", "badge", Color(0.85, 0.2, 0.3)], ["race", "Автоспорт", "flag", Color(0.95, 0.5, 0.1)], ["estate", "Жильё", "house", Color(0.6, 0.45, 0.85)], ["biz", "Бизнес", "tower", Color(0.75, 0.5, 0.95)], ["air", "Авиабилеты", "plane", Color(0.25, 0.6, 0.95)],
 	["progress", "Развитие", "star", Color(0.95, 0.75, 0.2)], ["city", "Город", "police", Color(0.35, 0.5, 0.9)],
 	["fun", "Отдых", "ball", Color(0.95, 0.45, 0.65)], ["news", "Новости", "news", Color(0.55, 0.65, 0.7)],
 	["notes", "Уведомления", "bell", Color(0.9, 0.35, 0.45)], ["snake", "Змейка", "snake", Color(0.35, 0.75, 0.3)],

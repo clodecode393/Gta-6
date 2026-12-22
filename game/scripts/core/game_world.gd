@@ -29,6 +29,7 @@ var life: Life
 var empire: EmpireWorld
 var race: RaceWorld
 var isle: IsleWorld
+var air: AirWorld
 var overview: Overview
 var railway: Railway
 var projectiles: Projectiles
@@ -179,6 +180,11 @@ func build_world() -> void:
 	isle.name = "Isles"
 	add_child(isle)
 	isle.setup(self)
+	air = AirWorld.new()
+	air.name = "Air"
+	air.process_priority = -10
+	add_child(air)
+	air.setup(self)
 	overview = Overview.new()
 	overview.name = "Overview"
 	add_child(overview)
@@ -192,6 +198,7 @@ func build_world() -> void:
 	await get_tree().process_frame
 	var tl := Time.get_ticks_msec()
 	isle.ensure(player.global_position)
+	air.ensure(player.global_position)
 	builder.force_load(player.global_position)
 	print("[world] district around the player loaded in %d ms (%d chunks)" % [Time.get_ticks_msec() - tl, builder.built.size()])
 	_unstick_player()
@@ -638,6 +645,7 @@ func teleport(pos: Vector3, yaw: float) -> void:
 		# the street (traffic, people, the sun) would stay switched off as if the player were still inside
 		interactions.leave_interior(true)
 	isle.ensure(pos)
+	air.ensure(pos)
 	builder.force_load(pos)
 	streamer.force_load(pos)
 	# look for the floor just above the target point (a point by a building used to put the player
@@ -678,6 +686,8 @@ func store_player_pos() -> void:
 	if interactions != null and interactions.inside != null:
 		Game.player_pos = interactions._return_pos
 		Game.player_yaw = interactions._return_yaw
+	elif air != null and air.flight != null:
+		Game.player_pos = air.flight.save_place()
 	elif player.vehicle:
 		Game.player_pos = player.vehicle.exit_position()
 	else:

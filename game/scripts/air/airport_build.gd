@@ -186,7 +186,7 @@ static func _glass_x(k: BuildKit, x0: float, x1: float, z: float, y0: float, kin
 		var cut := []
 		for h: Array in holes:
 			if float(h[0]) < to - 0.01 and float(h[1]) > at + 0.01:
-				cut.append(h)
+				cut.append([h[0], h[1], y0 + float(h[2])])      # (the wall counts heights from the ground)
 		if cut.is_empty():
 			k.pane(Vector3(at, y0, z - 0.04), Vector3(to, top + 0.6, z + 0.04), GLASS, false)
 		else:
@@ -449,7 +449,6 @@ static func _tickets(k: BuildKit, a: Dictionary, th: Dictionary, air: Object) ->
 	_h(k, Vector3(m * -10.0, F0, 43.6), Vector3(m * -9.0, F1 - 0.1, 44.0), th["wall"])
 	_h(k, Vector3(m * -90.0, F0, 43.6), Vector3(m * -87.0, F1 - 0.1, 44.0), th["wall"])
 	# way signs
-	_sign(k, "↑ Выходы на посадку", Vector3(0, 4.0, 40.0), 8.0, th, false, PI, 0.7)
 	_sign(k, "Кассы  •  Прилёт" if m < 0.0 else "Прилёт  •  Кассы", Vector3(m * 12.0, 4.4, 14.0), 6.0, th, true, 0.0, 0.6)
 
 static func _cafe(k: BuildKit, p: Vector3, m: float, th: Dictionary, air: Object) -> void:
@@ -486,7 +485,7 @@ static func _control(k: BuildKit, _a: Dictionary, th: Dictionary, air: Object) -
 		_h(k, Vector3(sd * 14.0, F0, 44.0), Vector3(sd * 14.3, F1 - 0.05, 74.0), th["wall"])
 		_h(k, Vector3(sd * 9.0, F0, 57.0), Vector3(sd * 14.0, F1 - 0.05, 57.3), th["wall"])
 	_h(k, Vector3(-9.0, F1 - 1.2, 43.7), Vector3(9.0, F1 - 0.1, 44.0), th["sign"], false)
-	k.text("КОНТРОЛЬ БЕЗОПАСНОСТИ", Vector3(0, F1 - 0.65, 43.6), 0.6, Color.WHITE, PI, 90.0, true)
+	k.text("КОНТРОЛЬ БЕЗОПАСНОСТИ  •  ВЫХОДЫ", Vector3(0, F1 - 0.65, 43.6), 0.52, Color.WHITE, PI, 90.0, true)
 	# the gates that read the boarding pass
 	for x2: float in [-7.5, -4.5, -1.5, 1.5, 4.5, 7.5]:
 		_h(k, Vector3(x2 - 0.25, F0, 45.6), Vector3(x2 + 0.25, F0 + 1.05, 47.2), STEEL)
@@ -642,7 +641,7 @@ static func _up(k: BuildKit, a: Dictionary, th: Dictionary) -> void:
 	for g: Array in Air.gates(a["id"]):
 		holes.append([float(g[0]) - 16.3, float(g[0]) - 13.7, 2.7])
 	_glass_x(k, -hw, hw, 90.0, F1, kind, holes, (th["wall"] as Color).darkened(0.35))
-	k.box(Vector3(-hw, 0, 89.8), Vector3(hw, F1 + 0.02, 90.2), (th["wall"] as Color).darkened(0.12))
+	k.box(Vector3(-hw, 0, 89.8), Vector3(hw, F1 - 0.005, 90.2), (th["wall"] as Color).darkened(0.12))
 	for g2 in int(hw * 2.0 / 15.0):
 		var dx := -hw + 7.5 + g2 * 15.0
 		k.box(Vector3(dx - 2.2, 0.1, 90.15), Vector3(dx + 2.2, 3.2, 90.3), Color(0.35, 0.37, 0.4), false)
@@ -654,7 +653,7 @@ static func _up(k: BuildKit, a: Dictionary, th: Dictionary) -> void:
 		k.cyl(Vector3(x2, F1, z), Vector3(x2, roof_y(kind, x2, z) + 0.4, z), 0.36, th["wood"] if kind == "thatch" else (th["wall"] as Color), "hall", 12, true)
 	_sign(k, "← Прилёт, багаж" if m > 0.0 else "Прилёт, багаж →", Vector3(m * 34.0, F1 + 3.0, 56.6), 6.0, th, true, 0.0, 0.6)
 	var gl := Air.gates(a["id"])
-	_sign(k, "← %s–%s    Выходы    %s–%s →" % [Air.gate_name(a["id"], gl.size() - 1), Air.gate_name(a["id"], gl.size() / 2), Air.gate_name(a["id"], gl.size() / 2 - 1), Air.gate_name(a["id"], 0)], Vector3(0, F1 + 3.6, 76.0), 10.0, th, false, PI, 0.75)
+	_sign(k, "← %s–%s    Выходы    %s →" % [Air.gate_name(a["id"], gl.size() - 1), Air.gate_name(a["id"], gl.size() / 2), Air.gate_name(a["id"], 0) if gl.size() < 4 else "%s–%s" % [Air.gate_name(a["id"], gl.size() / 2 - 1), Air.gate_name(a["id"], 0)]], Vector3(0, F1 + 3.6, 76.0), 10.0, th, false, PI, 0.75)
 
 # ------------------------------------------------------------------ duty free, shops, restaurant
 const SHOPS := [["duty", 12.0, 28.0], ["food", 42.0, 58.0], ["gift", 60.0, 72.0], ["books", 74.0, 86.0]]

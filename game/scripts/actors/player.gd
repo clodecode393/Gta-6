@@ -47,6 +47,7 @@ var cutscene := false
 var indoor := false
 var train_car: Node3D = null    # riding a train (see Railway): the player sits in this car
 var train_local := Vector3(0, 1.2, 0)   # where in the car (outside it when hanging on like a train surfer)
+var ride: Object = null          # in an airliner (AirFlight): it moves the player and the camera
 var _fling_t := 0.0             # tumbling through the air after coming off a train
 var _shoot_face_t := 0.0        # keeps facing where the camera looks for a moment after a shot
 var rpg_lock: Node3D = null      # vehicle locked on by the RPG while aiming (rockets home onto it)
@@ -131,6 +132,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		pitch = clampf(pitch, -1.25, 0.9)
 		_mouse_idle = 0.0
 	if train_car != null:
+		if ride != null and event.is_action_pressed("camera_toggle"):
+			ride.next_camera()
 		return   # on a train: only looking around; getting off is offered at the stations
 	if event.is_action_pressed("detonate"):
 		var nb := GameWorld.instance.projectiles.detonate_all(self) if GameWorld.instance and GameWorld.instance.projectiles else 0
@@ -189,6 +192,10 @@ func _physics_process(delta: float) -> void:
 	_mouse_idle += delta
 	_regen(delta)
 	if train_car != null:
+		if is_instance_valid(train_car) and ride != null:
+			velocity = Vector3.ZERO      # (AirFlight puts him where he is, once a frame)
+			Game.player_pos = global_position
+			return
 		if is_instance_valid(train_car):
 			global_position = train_car.global_transform * train_local
 			velocity = Vector3.ZERO
@@ -431,6 +438,9 @@ func _animate(hspeed: float, delta: float) -> void:
 func _update_camera(delta: float) -> void:
 	if cam_pivot == null or cutscene:
 		return
+	if ride != null and train_car != null:
+		ride.camera(delta)
+		return
 	if train_car != null:
 		# riding a train: an orbiting camera outside the car (the walls of the car must not pull it in)
 		cam_pivot.rotation = Vector3(0, yaw, 0)
@@ -551,6 +561,14 @@ func board_train(car: Node3D, local := Vector3(0, 1.2, 0)) -> void:
 ## step off the train onto a platform
 func leave_train(pos: Vector3, face_yaw: float) -> void:
 	train_car = null
+	if ride != null:
+		ride = null
+		rotation = Vector3.ZERO
+		cam_pivot.rotation = Vector3(0, face_yaw, 0)
+		spring.position = Vector3.ZERO
+		spring.spring_length = 3.0
+		camera.remove_meta("close")
+		work_anim = ""
 	if _ride_layers != Vector2i.ZERO:
 		collision_layer = _ride_layers.x
 		collision_mask = _ride_layers.y

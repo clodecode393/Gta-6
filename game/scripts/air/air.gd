@@ -84,6 +84,17 @@ static func airport(id: String) -> Dictionary:
 			return a
 	return {}
 
+## the airport of the land where one is
+static func nearest(p: Vector3) -> String:
+	var best := ""
+	var bd := 1e18
+	for a: Dictionary in GameWorld.instance.gen.airports:
+		var d := (a["frame"] as Transform3D).origin.distance_squared_to(p)
+		if d < bd:
+			bd = d
+			best = a["id"]
+	return best
+
 static func width(id: String) -> int:
 	return {"": 360, "aurora": 360, "sapphire": 240}.get(id, 180)
 
@@ -470,6 +481,12 @@ static func tidy() -> Array:
 			keep[k] = st()["late"][k]
 	st()["late"] = keep
 	return out
+
+## the same, and the player hears of it
+static func tidy_told(w: GameWorld) -> void:
+	for t: Dictionary in tidy():
+		w.hud.notify("Рейс %s улетел без вас." % t["no"], 5.0, Color(1.0, 0.6, 0.5))
+		PhoneData.message("air", "Вы опоздали на рейс %s. Билет сгорел." % t["no"])
 
 # ------------------------------------------------------------------ luggage
 ## weapons may not go into the cabin: they travel in the hold and wait at the belt (or at the lost-and-found) of the airport

@@ -21,9 +21,10 @@ const CONTACTS := {
 	"sal": ["Сэл", "подержанные авто", Color(0.85, 0.75, 0.5), "service"],
 	"jobs": ["Биржа труда", "заказы на работу", Color(0.6, 0.85, 1.0), "service"],
 	"biz": ["Управляющий", "ваши предприятия", Color(0.8, 0.65, 1.0), "service"],
+	"air": ["Авиакассы", "билеты, рейсы, задержки", Color(0.4, 0.75, 1.0), "service"],
 	"city": ["Мэрия Сан-Мирадо", "штрафы и новости", Color(0.7, 0.75, 0.8), "service"],
 }
-const ORDER := ["ray", "nina", "mia", "artem", "leo", "vera", "emergency", "police", "mechanic", "taxi", "tow", "bank", "realtor", "sal", "jobs", "biz", "city"]
+const ORDER := ["ray", "nina", "mia", "artem", "leo", "vera", "emergency", "police", "mechanic", "taxi", "tow", "bank", "realtor", "sal", "jobs", "biz", "air", "city"]
 const FRIENDS := ["mia", "artem", "leo", "vera"]
 
 static func st() -> Dictionary:

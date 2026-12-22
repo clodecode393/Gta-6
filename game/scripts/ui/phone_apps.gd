@@ -13,6 +13,7 @@ func open(id: String) -> void:
 		"cars": ui.push("Авто", _cars)
 		"empire": PhoneEmpire.open(ui, world)
 		"race": PhoneRace.open(ui, world)
+		"air": AirPanel.open(world, Air.nearest(world.map_pos()), "buy" if Air.next_ticket().is_empty() else "mine", {}, true)
 		"estate": ui.push("Жильё", _estate)
 		"biz": ui.push("Бизнес", _biz)
 		"progress": ui.push("Развитие", _progress)
