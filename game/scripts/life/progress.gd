@@ -1,0 +1,292 @@
+class_name Progress
+extends RefCounted
+## Development of the character: experience and levels, eight skills that grow with use (or with the points of a
+## new level) and really change the game, the reputation in the city, achievements, car collections and life paths.
+
+const SKILLS := {
+	"drive": ["Вождение", "сцепление шин +0,8 % и урон машине −4 % за уровень"],
+	"stamina": ["Выносливость", "бег тратит силы на 6 % медленнее за уровень"],
+	"strength": ["Сила", "удар сильнее на 8 % за уровень"],
+	"shoot": ["Стрельба", "разброс меньше на 6 % за уровень"],
+	"trade": ["Торговля", "цены −2 %, продажа машин +1,5 % за уровень"],
+	"craft": ["Механика", "ремонт и тюнинг дешевле на 4 % за уровень"],
+	"med": ["Медицина", "лечение сильнее на 8 % за уровень"],
+	"pilot": ["Пилотирование", "урон вертолёту, самолёту и катеру −6 % за уровень"],
+}
+const SKILL_ORDER := ["drive", "stamina", "strength", "shoot", "trade", "craft", "med", "pilot"]
+const SKILL_MAX := 10
+const LEVEL_MAX := 60
+
+static func st() -> Dictionary:
+	return Game.life["prog"]
+
+# ------------------------------------------------------------------ experience
+static func xp() -> int:
+	return int(st()["xp"])
+
+## total experience needed for a level (level 1 = 0)
+static func xp_for(level: int) -> int:
+	return int(120.0 * pow(maxf(level - 1, 0.0), 1.55))
+
+static func level() -> int:
+	var x := xp()
+	var l := 1
+	while l < LEVEL_MAX and x >= xp_for(l + 1):
+		l += 1
+	return l
+
+static func add_xp(amount: int, why := "") -> void:
+	if amount <= 0:
+		return
+	var l0 := level()
+	st()["xp"] = xp() + amount
+	var l1 := level()
+	if l1 > l0:
+		var bonus := 0
+		for l in range(l0 + 1, l1 + 1):
+			bonus += 150 * l
+			st()["points"] = int(st().get("points", 0)) + 1
+		Bank.credit(bonus, "Бонус за уровень %d" % l1)
+		PhoneData.note("progress", "Новый уровень: %d! +1 очко навыка, премия $%d. Распределите очко в приложении «Развитие»." % [l1, bonus])
+		Audio.play("mission_pass", -8.0)
+	if why != "":
+		count("xp_" + why, amount)
+
+# ------------------------------------------------------------------ skills
+static func skill(id: String) -> float:
+	return float((st()["skills"] as Dictionary).get(id, 0.0))
+
+static func skill_level(id: String) -> int:
+	return clampi(int(skill(id)), 0, SKILL_MAX)
+
+## practice: the higher the skill, the slower it grows
+static func train(id: String, amount: float) -> void:
+	var s := skill(id)
+	if s >= SKILL_MAX:
+		return
+	var n := minf(SKILL_MAX, s + amount / (1.0 + s * 0.6))
+	(st()["skills"] as Dictionary)[id] = n
+	if int(n) > int(s):
+		PhoneData.note("progress", "Навык «%s» вырос до %d: %s" % [SKILLS[id][0], int(n), SKILLS[id][1]])
+		Audio.play("notify", -6.0)
+
+static func points() -> int:
+	return int(st().get("points", 0))
+
+static func spend_point(id: String) -> bool:
+	if points() <= 0 or skill_level(id) >= SKILL_MAX:
+		return false
+	st()["points"] = points() - 1
+	(st()["skills"] as Dictionary)[id] = minf(SKILL_MAX, floorf(skill(id)) + 1.0 + fmod(skill(id), 1.0) * 0.5)
+	return true
+
+# ------------------------------------------------------------------ reputation: -100 (feared) … 100 (loved)
+static func reputation() -> int:
+	return clampi(int(st()["rep"]), -100, 100)
+
+static func add_rep(d: int) -> void:
+	st()["rep"] = clampi(int(st()["rep"]) + d, -100, 100)
+
+static func rep_text() -> String:
+	var r := reputation()
+	return "любимец города" if r >= 80 else ("уважаемый человек" if r >= 45 else ("доброе имя" if r >= 15 else ("обычный житель" if r > -15 else
+		("сомнительная личность" if r > -45 else ("гроза района" if r > -80 else "враг города")))))
+
+## wages: a good name earns a little more
+static func pay_factor() -> float:
+	return 1.1 if reputation() >= 60 else (1.05 if reputation() >= 30 else (0.95 if reputation() <= -45 else 1.0))
+
+# ------------------------------------------------------------------ counters
+static func count(key: String, n := 1) -> void:
+	var c: Dictionary = st()["counters"]
+	c[key] = int(c.get(key, 0)) + n
+
+static func counter(key: String) -> int:
+	return int((st()["counters"] as Dictionary).get(key, 0))
+
+# ------------------------------------------------------------------ achievements
+## id: [name, what to do, goal, value getter, reward $, reward xp]
+static func defs() -> Array:
+	return [
+		["story_1", "С возвращением", "Пройдите первую миссию", 1, func() -> int: return Game.story_index, 200, 50],
+		["story_10", "Компромат на миллион", "Пройдите первую главу", 10, func() -> int: return Game.story_index, 5000, 400],
+		["story_20", "Город спит спокойно", "Пройдите весь сюжет", 20, func() -> int: return Game.story_index, 20000, 1500],
+		["jobs_1", "Первая зарплата", "Выполните 1 рабочее задание", 1, _tasks, 100, 40],
+		["jobs_25", "Трудяга", "Выполните 25 рабочих заданий", 25, _tasks, 2500, 300],
+		["jobs_100", "Незаменимый", "Выполните 100 рабочих заданий", 100, _tasks, 15000, 1200],
+		["jobs_all", "Мастер на все руки", "Попробуйте 8 профессий", 8, _professions, 5000, 400],
+		["bank_10k", "Копилка", "$10 000 на счёте", 10000, func() -> int: return Bank.balance(), 300, 80],
+		["bank_1m", "Миллион на счёте", "$1 000 000 на счёте", 1000000, func() -> int: return Bank.balance(), 25000, 1500],
+		["worth_100k", "Встал на ноги", "Капитал $100 000", 100000, func() -> int: return Game.net_worth(), 2000, 200],
+		["worth_5m", "Магнат", "Капитал $5 000 000", 5000000, func() -> int: return Game.net_worth(), 100000, 3000],
+		["loan_done", "Чистая кредитная история", "Рейтинг 750", 750, func() -> int: return Bank.score(), 1500, 200],
+		["car_1", "Свои колёса", "Купите или сохраните первую машину", 1, func() -> int: return Game.owned_vehicles.size(), 200, 60],
+		["car_10", "Коллекционер", "10 разных моделей в гараже", 10, func() -> int: return CarMarket.models_owned(), 10000, 600],
+		["car_25", "Музей на колёсах", "25 разных моделей в гараже", 25, func() -> int: return CarMarket.models_owned(), 50000, 2000],
+		["car_deal", "Делец", "Продайте 5 машин", 5, func() -> int: return int(Game.life["market"]["sold"]), 3000, 250],
+		["home_2", "Домовладелец", "Купите жильё", 2, func() -> int: return Estate.homes_owned(), 1000, 150],
+		["home_5", "Рантье", "5 объектов недвижимости", 5, func() -> int: return Game.owned_properties.size(), 15000, 800],
+		["tenant", "Арендодатель", "Сдайте жильё в аренду", 1, func() -> int: return counter("rented_out"), 500, 120],
+		["furn", "Уют", "Поставьте 10 предметов мебели", 10, func() -> int: return counter("furniture"), 800, 150],
+		["biz_1", "Предприниматель", "Купите первый бизнес", 1, func() -> int: return Business.owned().size(), 1000, 200],
+		["biz_4", "Холдинг", "Управляйте 4 предприятиями", 4, func() -> int: return Business.owned().size(), 20000, 1200],
+		["staff_10", "Работодатель", "10 сотрудников", 10, func() -> int: return Business.staff_total(), 5000, 400],
+		["friend", "Лучший друг", "Дружба 80 с кем-нибудь", 80, _best_friend, 500, 200],
+		["help_10", "Добрый самаритянин", "Помогите 10 людям на улице", 10, func() -> int: return counter("helped"), 2000, 300],
+		["med_10", "Спаситель", "Вылечите 10 пациентов", 10, func() -> int: return counter("healed"), 2500, 300],
+		["race_4", "Король улиц", "Выиграйте все уличные гонки", 4, func() -> int: return Game.races_won.size(), 5000, 500],
+		["contest_3", "Чемпион", "Победите в 3 автосоревнованиях", 3, func() -> int: return counter("contest_won"), 4000, 400],
+		["hoops", "Снайпер под кольцом", "15 очков в баскетболе", 15, func() -> int: return best("basket"), 500, 120],
+		["goals", "Бомбардир", "5 голов из 5 пенальти", 5, func() -> int: return best("penalty"), 500, 120],
+		["fish", "Рыбак", "Поймайте 10 рыб", 10, func() -> int: return counter("fish"), 800, 150],
+		["bowl", "Страйк!", "120 очков в боулинге", 120, func() -> int: return best("bowling"), 600, 150],
+		["gym", "Атлет", "Сила 5", 5, func() -> int: return skill_level("strength"), 600, 150],
+		["cafe", "Гурман", "Поешьте в 6 разных заведениях", 6, func() -> int: return places("ate"), 400, 100],
+		["shells", "Ловец ракушек", "Найдите 15 ракушек", 15, func() -> int: return Game.collectibles.size(), 5000, 400],
+		["stunt", "Каскадёр", "5 трюков-прыжков", 5, func() -> int: return Game.stunts_done.size(), 2000, 250],
+		["km_100", "Дальнобой", "Проедьте 100 км", 100, func() -> int: return int(float(Game.stats["distance_driven"]) / 1000.0), 1500, 250],
+		["walk_20", "Пешеход", "Пройдите 20 км пешком", 20, func() -> int: return int(float(Game.stats["distance_walked"]) / 1000.0), 1000, 200],
+		["season", "Круглый год", "Застаньте все 4 времени года", 4, func() -> int: return places("season"), 1000, 250],
+		["skill_10", "Предел", "Доведите навык до 10", 10, _best_skill, 5000, 600],
+	]
+
+static func _tasks() -> int:
+	var t := 0
+	for j in Game.job_stats.values():
+		t += int(j.get("tasks", 0))
+	return t
+
+static func _professions() -> int:
+	var t := 0
+	for j in Game.job_stats.values():
+		t += int(int(j.get("tasks", 0)) > 0)
+	return t
+
+static func _best_friend() -> int:
+	var b := 0
+	for f in PhoneData.FRIENDS:
+		b = maxi(b, PhoneData.friendship(f))
+	return b
+
+static func _best_skill() -> int:
+	var b := 0
+	for s in SKILL_ORDER:
+		b = maxi(b, skill_level(s))
+	return b
+
+## best result in a game or contest
+static func best(id: String) -> int:
+	return int((Game.life["fun"]["records"] as Dictionary).get(id, 0))
+
+static func record(id: String, v: int) -> bool:
+	if v <= best(id):
+		return false
+	(Game.life["fun"]["records"] as Dictionary)[id] = v
+	return true
+
+## different places / seasons / … seen: a set kept in the counters as "set:key:item"
+static func visit(key: String, item: String) -> void:
+	(st()["counters"] as Dictionary)["set:%s:%s" % [key, item]] = 1
+
+static func places(key: String) -> int:
+	var n := 0
+	for k in (st()["counters"] as Dictionary).keys():
+		n += int(String(k).begins_with("set:%s:" % key))
+	return n
+
+static func has_ach(id: String) -> bool:
+	return (st()["ach"] as Dictionary).has(id)
+
+static func check_achievements() -> int:
+	var got := 0
+	for a in defs():
+		if has_ach(String(a[0])):
+			continue
+		if int((a[4] as Callable).call()) >= int(a[3]):
+			(st()["ach"] as Dictionary)[String(a[0])] = Game.day
+			got += 1
+			Game.achievement.emit(String(a[1]), String(a[2]))
+			Bank.credit(int(a[5]), "Достижение: " + String(a[1]))
+			PhoneData.note("progress", "Достижение «%s»: %s. Награда $%d и %d опыта." % [a[1], a[2], int(a[5]), int(a[6])], true)
+			add_xp(int(a[6]))
+	return got
+
+# ------------------------------------------------------------------ life paths
+## id: [name, text, perk when finished, steps [[what, goal, getter], ...], reward $]
+static func paths() -> Dictionary:
+	return {
+		"worker": ["Труженик", "Честный труд: от стажёра до мастера", "Зарплата на 15 % выше", [
+			["Рабочих заданий", 5, _tasks], ["Рабочих заданий", 20, _tasks], ["Разных профессий", 5, _professions], ["Рабочих заданий", 50, _tasks], ["Уровень «Мастер» в одной профессии", 5, _best_job]], 30000],
+		"business": ["Бизнесмен", "Своё дело, сотрудники, прибыль", "Прибыль бизнеса на 15 % выше", [
+			["Предприятий", 1, func() -> int: return Business.owned().size()], ["Сотрудников", 5, func() -> int: return Business.staff_total()],
+			["Предприятий", 3, func() -> int: return Business.owned().size()], ["Прибыли за всё время, $", 50000, func() -> int: return counter("biz_profit")],
+			["Капитал, $", 1000000, func() -> int: return Game.net_worth()]], 60000],
+		"racer": ["Гонщик", "Скорость, трюки и победы", "Тюнинг на 20 % дешевле", [
+			["Выиграно гонок", 1, func() -> int: return Game.races_won.size()], ["Трюков-прыжков", 3, func() -> int: return Game.stunts_done.size()],
+			["Побед в автосоревнованиях", 2, func() -> int: return counter("contest_won")], ["Навык «Вождение»", 4, func() -> int: return skill_level("drive")],
+			["Выиграно гонок", 4, func() -> int: return Game.races_won.size()]], 30000],
+		"hero": ["Защитник города", "Полиция, медицина, помощь людям", "Больница и страховка бесплатно", [
+			["Помощи людям", 3, func() -> int: return counter("helped")], ["Заданий в полиции", 4, func() -> int: return _job_tasks("police")],
+			["Спасённых пациентов", 6, func() -> int: return counter("healed")], ["Репутация", 45, reputation], ["Помощи людям", 12, func() -> int: return counter("helped")]], 30000],
+		"crime": ["Вольная жизнь", "Угоны, погони и лёгкие деньги", "Адвокат: залог вдвое дешевле", [
+			["Угнано машин", 5, func() -> int: return int(Game.stats["cars_stolen"])], ["Розыск, звёзд", 3, func() -> int: return int(Game.stats["wanted_max"])],
+			["Ушли от полиции, раз", 5, func() -> int: return counter("escaped")], ["Угнано машин", 25, func() -> int: return int(Game.stats["cars_stolen"])],
+			["Розыск, звёзд", 5, func() -> int: return int(Game.stats["wanted_max"])]], 25000],
+		"collector": ["Ценитель", "Коллекция машин и красивый дом", "Продажа машин на 10 % дороже", [
+			["Моделей в гараже", 3, func() -> int: return CarMarket.models_owned()], ["Предметов мебели", 8, func() -> int: return counter("furniture")],
+			["Моделей в гараже", 10, func() -> int: return CarMarket.models_owned()], ["Ракушек", 10, func() -> int: return Game.collectibles.size()],
+			["Моделей в гараже", 20, func() -> int: return CarMarket.models_owned()]], 50000],
+	}
+
+static func _best_job() -> int:
+	var b := 0
+	for id in Game.job_stats.keys():
+		if Jobs.DEFS.has(id):
+			b = maxi(b, Jobs.level(String(id)) + 1)
+	return b
+
+static func _job_tasks(id: String) -> int:
+	return int((Game.job_stats.get(id, {}) as Dictionary).get("tasks", 0))
+
+static func path() -> String:
+	return String(st()["path"])
+
+static func has_perk(id: String) -> bool:
+	return id in (st()["rewards"] as Array)
+
+static func choose_path(id: String) -> void:
+	st()["path"] = id
+	st()["path_step"] = 0
+	_check_path()
+
+static func _check_path() -> void:
+	var p := path()
+	if p == "" or not paths().has(p) or has_perk(p):
+		return
+	var def: Array = paths()[p]
+	var steps: Array = def[3]
+	while int(st()["path_step"]) < steps.size():
+		var s: Array = steps[int(st()["path_step"])]
+		if int((s[2] as Callable).call()) < int(s[1]):
+			return
+		st()["path_step"] = int(st()["path_step"]) + 1
+		var n := int(st()["path_step"])
+		add_xp(100 * n)
+		if n < steps.size():
+			PhoneData.note("progress", "Путь «%s»: шаг %d из %d пройден." % [def[0], n, steps.size()])
+	(st()["rewards"] as Array).append(p)
+	Bank.credit(int(def[4]), "Путь «%s» пройден" % def[0])
+	PhoneData.note("progress", "Путь «%s» пройден! Награда $%d, навсегда: %s." % [def[0], int(def[4]), String(def[2]).to_lower()])
+	Game.achievement.emit("Путь: " + String(def[0]), String(def[2]))
+
+## wealth in words: the player sees that he is getting richer
+static func wealth_text() -> String:
+	var w := Game.net_worth()
+	for t in [[10000000, "мультимиллионер"], [1000000, "миллионер"], [300000, "богач"], [80000, "состоятельный"], [20000, "средний класс"], [5000, "стоит на ногах"]]:
+		if w >= int(t[0]):
+			return String(t[1])
+	return "начинающий"
+
+static func check() -> void:
+	check_achievements()
+	_check_path()

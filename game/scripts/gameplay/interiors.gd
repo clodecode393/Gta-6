@@ -67,6 +67,8 @@ static func build(type: String, poi: Dictionary) -> Dictionary:
 	rng.seed = hash(String(poi.get("id", type)))
 	if type == "metro":
 		return Metro.build_interior(o, root, col, poi)
+	if LifeInteriors.handles(type):
+		return LifeInteriors.build(type, poi, o, root, col)
 	if type == "hospital" and poi.get("big", false):
 		return _hospital(o, root, holder, mb, glow, col, rng)
 	var w := 16.0
@@ -204,6 +206,8 @@ static func build(type: String, poi: Dictionary) -> Dictionary:
 			points.append({"pos": o + Vector3(-w / 2 + 3, 0, -d / 2 + 1.5), "text": "Магазин одежды", "action": "shop_clothes"})
 			points.append({"pos": o + Vector3(-w / 2 + 9, 0, -d / 2 + 1.5), "text": "Фуд-корт", "action": "shop_food"})
 			points.append({"pos": o + Vector3(-w / 2 + 15, 0, -d / 2 + 1.5), "text": "Магазин 24/7", "action": "shop_store"})
+			points.append({"pos": o + Vector3(-w / 2 + 21, 0, -d / 2 + 1.5), "text": "Парикмахерская", "action": "shop_hair"})
+			points.append({"pos": o + Vector3(-w / 2 + 27, 0, -d / 2 + 1.5), "text": "Банкомат", "action": "atm"})
 		"property":
 			has_counter = false
 			_box(mb, col, o + Vector3(-w / 2 + 1, 0, -d / 2 + 1), o + Vector3(-w / 2 + 3.2, 0.55, -d / 2 + 3.2), Color(0.85, 0.85, 0.9))

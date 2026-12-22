@@ -3,7 +3,8 @@ extends Node3D
 ## Doors, markers, interiors, shops and services.
 
 const DOOR_TYPES := ["food", "store", "bar", "club", "clothes", "guns", "dealer", "hotel", "hospital", "police", "bank", "mall", "tower",
-	"property", "airport", "marina", "hangar", "carwash", "taxi_co", "autoshop", "gas", "jobcenter", "metro"]
+	"property", "airport", "marina", "hangar", "carwash", "taxi_co", "autoshop", "gas", "jobcenter", "metro",
+	"atm", "office", "garage", "biz", "fun"]
 const DEALER_STOCK := {
 	"dealer_midtown": ["kronos", "bison", "strela", "vesper", "volt", "phantom", "grizzly", "skat", "chopper"],
 	"dealer_rust": ["bee", "mirado", "farmer", "courier", "ranger", "taxi", "bmx"],
@@ -85,6 +86,8 @@ func _process(delta: float) -> void:
 		for pt in inside["points"]:
 			if (pt["pos"] as Vector3).distance_to(p) < 1.8:
 				current = {"text": world().fuel.pay_text() if pt["action"] == "pay_fuel" else pt["text"], "action": pt["action"], "poi": inside["poi"]}
+				if pt.has("cb"):
+					current["cb"] = pt["cb"]
 				break
 		_place_markers_interior()
 	else:
@@ -99,7 +102,7 @@ func _process(delta: float) -> void:
 			if d > 40.0:
 				continue
 			if pl.vehicle:
-				if t in ["autoshop", "dealer", "property", "carwash"] and pl.vehicle.kind in ["car", "bike"]:
+				if t in ["autoshop", "dealer", "property", "carwash", "garage", "office"] and pl.vehicle.kind in ["car", "bike"]:
 					var dd := d
 					if t == "gas":
 						dd = _nearest_pump(p)
@@ -108,11 +111,13 @@ func _process(delta: float) -> void:
 					if vt != "" and dd < (9.0 if t != "gas" else 5.0) and dd < best:
 						best = dd
 						current = {"text": vt, "action": "veh_" + t, "poi": poi}
-			elif d < 2.2 and d < best:
+			elif d < (2.2 if t != "atm" else 1.7) and d < best and not bool(poi.get("open", false)):
 				best = d
 				current = {"text": _door_text(t, poi), "action": "door", "poi": poi}
 		if current.is_empty() and pl.vehicle == null and _roof_lift().distance_to(p) < 2.5:
 			current = {"text": "Спуститься на лифте", "action": "roof_down", "poi": gen.poi_by_id["kane_tower"]}
+		if current.is_empty() and world().life != null:
+			current = world().life.prompt(p, pl.vehicle == null)
 		# talk to pedestrians
 		if current.is_empty() and pl.vehicle == null and not pl.aiming:
 			var ped := world().peds.nearest_ped(p, 2.0)
@@ -125,6 +130,8 @@ func _process(delta: float) -> void:
 				current = {"text": rt, "action": "rail"}
 			elif not world().railway._surf_target().is_empty():
 				current = {"text": "Зацепиться за поезд снаружи (опасно!)", "action": "", "key": "enter_vehicle"}
+	if world().life != null and world().life.furnisher.busy():
+		return      # (it shows its own hint)
 	world().hud.set_prompt(current.get("text", ""), String(current.get("key", "interact")))
 
 ## the lift on the roof of the Kane tower (without the helicopter the only other way down was to jump)
@@ -143,17 +150,22 @@ func _door_text(t: String, poi: Dictionary) -> String:
 	match t:
 		"metro":
 			return "Спуститься в " + name
-		"property":
-			if Game.has_property(String(poi["id"])):
-				return "Войти: " + name + " (ваше)"
-			return "%s — купить за $%s" % [name, _fmt(int(poi.get("price", 0)))]
-		"carwash", "taxi_co":
-			if Game.has_property(String(poi["id"])):
-				return name + " (ваш бизнес, доход $%d/день)" % int(poi.get("income", 0))
-			return "Купить бизнес «%s» за $%s (доход $%d/день)" % [name, _fmt(int(poi.get("price", 0))), int(poi.get("income", 0))]
-		"club":
-			if not Game.has_property(String(poi["id"])):
-				return "Войти: %s   [Q — купить клуб за $%s]" % [name, _fmt(int(poi.get("price", 0)))]
+		"atm": return "Банкомат"
+		"property", "office", "garage":
+			var id := String(poi["id"])
+			if not Estate.tenant(id).is_empty():
+				return name + ": здесь живут жильцы"
+			if Game.has_property(id):
+				return "Войти: " + name + (" (ваше)" if id in Game.owned_properties else " (снимаете)")
+			return "%s — купить за $%s%s" % [name, _fmt(int(poi.get("price", 0))), " или снять" if t == "property" else ""]
+		"carwash", "taxi_co", "club", "biz":
+			var bid := String(poi["id"])
+			var own := bid in Game.owned_properties
+			if _enterable(poi):
+				return "Войти: %s   [Q — %s]" % [name, "управлять, прибыль ≈$%s/день" % _fmt(Business.estimate(bid)) if own else "купить за $%s" % _fmt(int(poi.get("price", 0)))]
+			if own:
+				return "Управлять: %s (прибыль ≈$%s/день)" % [name, _fmt(Business.estimate(bid))]
+			return "Купить бизнес «%s» за $%s (прибыль ≈$%d/день)" % [name, _fmt(int(poi.get("price", 0))), int(poi.get("income", 0))]
 		"gas":
 			var fs := world().fuel
 			return ("Магазин при заправке: оплатить топливо — $%d" % fs.debt_amount()) if not fs.debt.is_empty() else "Магазин при заправке"
@@ -167,9 +179,12 @@ func _vehicle_text(t: String, poi: Dictionary) -> String:
 	match t:
 		"autoshop": return "Тюнинг и ремонт: " + String(poi["name"])
 		"dealer": return "Тюнинг: %s — турбина, тормоза, подвеска, неон" % String(poi["name"])
-		"property":
-			if Game.has_property(String(poi["id"])) and int(poi.get("garage", 0)) > 0:
-				return "Поставить машину в гараж"
+		"property", "garage", "office":
+			var id := String(poi["id"])
+			if Game.has_property(id) and Estate.tenant(id).is_empty() and int(poi.get("garage", 0)) > 0:
+				return "Поставить машину %s (занято %d из %d)" % ["на своё место" if bool(poi.get("open", false)) else "в гараж", CarMarket.cars_in(id).size(), int(poi["garage"])]
+			if bool(poi.get("open", false)):
+				return "%s — купить за $%s" % [poi["name"], _fmt(int(poi.get("price", 0)))]
 			return ""
 		"carwash": return "Помыть машину ($20)"
 	return ""
@@ -220,14 +235,23 @@ func _unhandled_input(event: InputEvent) -> void:
 		_do(String(current["action"]), current.get("poi", {}))
 	elif event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).physical_keycode == KEY_Q and not current.is_empty():
 		var poi: Dictionary = current.get("poi", {})
-		if String(poi.get("type", "")) == "club" and not Game.has_property(String(poi["id"])):
-			_buy_business(poi)
+		if poi.has("income") and String(current.get("action", "")) == "door":
+			get_viewport().set_input_as_handled()
+			if String(poi["id"]) in Game.owned_properties:
+				world().hud.open_phone("biz", String(poi["id"]))
+			else:
+				_buy_business(poi)
 
 # =============================================================== actions
 func _do(action: String, poi: Dictionary) -> void:
 	if busy():
 		return
 	var hud := world().hud
+	if action == "life":
+		var cb: Variant = current.get("cb")
+		if cb is Callable and (cb as Callable).is_valid():
+			(cb as Callable).call()
+		return
 	if action == "rail":
 		world().railway.interact()
 		return
@@ -247,13 +271,17 @@ func _do(action: String, poi: Dictionary) -> void:
 	match action:
 		"door":
 			var t := String(poi["type"])
-			if t == "property" and not Game.has_property(String(poi["id"])):
+			if t == "atm":
+				world().life.bank_menu(false)
+			elif t in ["property", "office", "garage"] and not Estate.tenant(String(poi["id"])).is_empty():
+				hud.open_phone("estate", String(poi["id"]))
+			elif t in ["property", "office", "garage"] and not Game.has_property(String(poi["id"])):
 				_buy_property(poi)
-			elif t in ["carwash", "taxi_co"]:
-				if not Game.has_property(String(poi["id"])):
+			elif t in ["carwash", "taxi_co", "biz"] and not _enterable(poi):
+				if not String(poi["id"]) in Game.owned_properties:
 					_buy_business(poi)
 				else:
-					Game.notify.emit("Это ваш бизнес. Доход поступает каждый день.", 3.0)
+					hud.open_phone("biz", String(poi["id"]))
 			elif t == "autoshop":
 				Game.notify.emit("Заезжайте в мастерскую на машине.", 3.0)
 			elif t == "jobcenter":
@@ -262,7 +290,9 @@ func _do(action: String, poi: Dictionary) -> void:
 				enter_interior(poi)
 		"exit":
 			leave_interior()
-		"shop_food": _food_menu("Меню", FOOD)
+		"atm": world().life.bank_menu(false)
+		"shop_food": _food_menu(String(poi.get("name", "Меню")), _menu_of(poi))
+		"shop_gym": _food_menu("Бар фитнес-клуба", Life.MENUS["gym"])
 		"shop_store":
 			if String(poi.get("type", "")) == "gas":
 				_gas_shop_menu()
@@ -280,7 +310,7 @@ func _do(action: String, poi: Dictionary) -> void:
 		"shop_marina": _dealer_menu(poi, DEALER_STOCK["marina"])
 		"shop_hangar": _dealer_menu(poi, DEALER_STOCK["hangar"])
 		"hotel":
-			if Game.spend(250, "Номер в отеле"):
+			if Game.spend(Prices.at(250, poi), "Номер в отеле"):
 				_sleep_and_save()
 		"bed":
 			_sleep_and_save()
@@ -290,13 +320,13 @@ func _do(action: String, poi: Dictionary) -> void:
 		"heal":
 			if Game.health >= Game.max_health:
 				Game.notify.emit("Вы здоровы.", 2.0)
-			elif Game.spend(150, "Лечение"):
+			elif Game.spend(Law.med_price(150), "Лечение"):
 				Game.set_health(Game.max_health, Game.armor)
 		"hospital_desk":
 			_hospital_menu()
 		"hospital_er":
 			if Game.health < Game.max_health * 0.5:
-				if Game.spend(60, "Приёмное отделение"):
+				if Game.spend(Law.med_price(60), "Приёмное отделение"):
 					Game.set_health(minf(Game.max_health, Game.health + 50.0), Game.armor)
 					Game.notify.emit("Врач обработал раны: +50 здоровья.", 3.0)
 			else:
@@ -321,11 +351,7 @@ func _do(action: String, poi: Dictionary) -> void:
 			else:
 				Game.notify.emit("Дежурный: «У нас к вам вопросов нет. Пока.»", 3.0)
 		"bank":
-			hud.open_menu("Банк «Сан-Мирадо Траст»", [
-				{"text": "Баланс: $%s" % _fmt(Game.money), "act": func() -> void: pass},
-				{"text": "Всего заработано: $%s" % _fmt(int(Game.stats["money_earned"])), "act": func() -> void: pass},
-				{"text": "Дневной доход от бизнеса: $%s" % _fmt(_income_total()), "act": func() -> void: pass},
-			])
+			world().life.bank_menu(true)
 		"info":
 			Game.notify.emit("Аэропорт: самолёты и вертолёты продаются в Ангаре №3.", 4.0)
 		"elevator":
@@ -336,7 +362,11 @@ func _do(action: String, poi: Dictionary) -> void:
 		"roof_down": enter_interior(poi)
 		"veh_autoshop", "veh_dealer": _tuning_menu(poi)
 		"veh_gas": _refuel()
-		"veh_property": _store_in_garage(poi)
+		"veh_property", "veh_garage", "veh_office":
+			if Game.has_property(String(poi["id"])):
+				_store_in_garage(poi)
+			else:
+				_buy_property(poi)
 		"veh_carwash":
 			if Game.spend(20, "Автомойка"):
 				for mi in [world().player.vehicle.body_mi, world().player.vehicle.lod_mi]:
@@ -365,9 +395,7 @@ func enter_interior(poi: Dictionary) -> void:
 	if inside != null:
 		leave_interior(true)
 	var t := String(poi["type"])
-	var itype := t
-	if t == "gas":
-		itype = "store"
+	var itype := _itype(poi)
 	var pl := world().player
 	var door_p: Vector3 = poi.get("shop", poi["pos"]) if t == "gas" else poi["pos"]
 	_return_pos = door_p + Vector3((poi.get("face", Vector2(0, 1)) as Vector2).x, 0.3, (poi.get("face", Vector2(0, 1)) as Vector2).y) * 2.0
@@ -377,19 +405,78 @@ func enter_interior(poi: Dictionary) -> void:
 		set_busy(false)   # shot down at the door: off to the hospital, not inside
 		await world().hud.fade(0.0, 0.2)
 		return
-	var key := String(poi["id"])
-	var it: Dictionary
-	if _interior_cache.has(key):
-		it = _interior_cache[key]
-	else:
-		it = Interiors.build(itype, poi)
+	var it := _interior(poi, itype)
+	if not it.has("poi"):
 		it["poi"] = poi
 		if t == "gas":
 			# the station kiosk has a till where the fuel bill is paid
 			for pt in (it["points"] as Array).duplicate():
 				if pt["action"] == "shop_store":
 					(it["points"] as Array).append({"pos": (pt["pos"] as Vector3) + Vector3(-3.4, 0, 0), "text": "Касса: оплатить топливо", "action": "pay_fuel"})
-		_interior_cache[key] = it
+	_go_in(it, itype)
+	Progress.visit("inside", t)
+	await world().hud.fade(0.0, 0.35)
+	set_busy(false)
+
+## the same place from another side: from the flat into its garage and back, or a room without a door in the
+## street (the prison). dark: the screen is black already
+func enter_as(poi: Dictionary, itype: String, dark := false) -> void:
+	if busy() and not dark:
+		return
+	set_busy(true)
+	if not dark:
+		await world().hud.fade(1.0, 0.25)
+	if inside != null:
+		var back := [_return_pos, _return_yaw]
+		leave_interior(true)
+		_return_pos = back[0]
+		_return_yaw = back[1]
+	else:
+		var f: Vector2 = poi.get("face", Vector2(0, 1))
+		_return_pos = (poi["pos"] as Vector3) + Vector3(f.x, 0.3, f.y) * 2.0
+		_return_yaw = float(poi["yaw"]) + PI
+	var kind := itype if itype != "" else _itype(poi)
+	var it := _interior(poi, kind)
+	it["poi"] = poi
+	_go_in(it, kind)
+	if not dark:
+		await world().hud.fade(0.0, 0.25)
+	set_busy(false)
+
+## which rooms a place has
+func _itype(poi: Dictionary) -> String:
+	var t := String(poi["type"])
+	match t:
+		"gas": return "store"
+		"property":
+			var k := String(poi.get("kind", ""))
+			return "property" if k == "" or String(poi["id"]) == "safehouse_rustside" else "home_" + k
+		"biz": return String({"cafe": "food", "market": "store", "gym": "gym"}.get(String(poi.get("biz", "")), "store"))
+	return t
+
+func _enterable(poi: Dictionary) -> bool:
+	return String(poi["type"]) == "club" or String(poi.get("biz", "")) in ["cafe", "market", "gym"]
+
+func _menu_of(poi: Dictionary) -> Array:
+	if String(poi.get("type", "")) == "fun":
+		return Life.MENUS["fun"]
+	return Life.MENUS.get(String(poi.get("menu", poi.get("biz", ""))), FOOD)
+
+## a built room from the cache, or a new one. A garage is built each time: the cars in it change.
+func _interior(poi: Dictionary, itype: String) -> Dictionary:
+	var key := String(poi["id"]) + ("" if itype != "garage" else "#garage")
+	if itype in ["garage", "office"] and _interior_cache.has(key):
+		var old: Node = _interior_cache[key]["root"]
+		if old.has_meta("collider"):
+			(old.get_meta("collider") as StaticCollider).free_all()
+		old.queue_free()
+		_interior_cache.erase(key)
+	if not _interior_cache.has(key):
+		_interior_cache[key] = Interiors.build(itype, poi)
+	return _interior_cache[key]
+
+func _go_in(it: Dictionary, itype: String) -> void:
+	var pl := world().player
 	if (it["root"] as Node).get_parent() == null:
 		add_child(it["root"])
 	inside = it
@@ -399,19 +486,19 @@ func enter_interior(poi: Dictionary) -> void:
 	pl.global_position = it["spawn"]
 	pl.yaw = 0.0
 	_spawn_interior_npcs(it)
+	if itype.begins_with("home_"):
+		world().life.furnisher.fill(it, String((it["poi"] as Dictionary)["id"]))
 	world().sky.indoor = true
 	world().sky.sun.visible = false
 	world().traffic.process_mode = Node.PROCESS_MODE_DISABLED
 	world().peds.process_mode = Node.PROCESS_MODE_DISABLED
 	_own_station = Audio.radio_station
-	if itype in ["club", "bar"]:
+	if itype in ["club", "bar", "fun", "gym"]:
 		Audio.radio_station = 0
 		Audio.radio_enable(true)
 	elif itype in ["store", "food", "mall", "clothes"]:
 		Audio.radio_station = 3
 		Audio.radio_enable(true)
-	await world().hud.fade(0.0, 0.35)
-	set_busy(false)
 
 func _spawn_interior_npcs(it: Dictionary) -> void:
 	var rng := RandomNumberGenerator.new()
@@ -488,15 +575,18 @@ func _gas_shop_menu() -> void:
 
 func _food_menu(title: String, list: Array, extra: Array = []) -> void:
 	var items := extra.duplicate()
+	var place: Dictionary = inside["poi"] if inside != null else {}
 	for f in list:
-		var price: int = f[1]
+		var price := Prices.at(int(f[1]), place)
 		var hp: int = f[2]
 		var name: String = f[0]
 		items.append({"text": "%s  (+%d здоровья)" % [name, hp], "price": price, "act": func() -> void:
 			if Game.spend(price, name):
 				Game.set_health(minf(Game.health + hp, Game.max_health), Game.armor)
-				Game.notify.emit("Вкусно! +%d здоровья" % hp, 2.0)})
-	world().hud.open_menu(title, items)
+				Game.notify.emit("Вкусно! +%d здоровья" % hp, 2.0)
+				if String(place.get("id", "")) != "":
+					Progress.visit("ate", String(place["id"]))})
+	world().hud.open_menu("%s — %s" % [title, Prices.level_text(place)] if not place.is_empty() else title, items)
 
 func _guns_menu() -> void:
 	var items := []
@@ -680,6 +770,18 @@ func _buy_vehicle(poi: Dictionary, model: String) -> void:
 	world().hud.close_menu()
 	leave_interior()
 	await get_tree().create_timer(1.0).timeout
+	var at := car_place(poi, model)
+	var v := world().spawner.spawn_owned(int(rec["id"]), at[0], at[1])
+	if v:
+		v.refuel_full()
+	Progress.add_xp(30, "cars")
+	Game.notify.emit("Поздравляем с покупкой! %s ждёт вас снаружи." % s["name"], 5.0)
+	world().store_player_pos()   # (the autosave kept the place of the last save, wherever that was)
+	Game.save_game(0)
+
+## where a vehicle can stand in front of a place's door -> [pos, yaw]
+func car_place(poi: Dictionary, model: String) -> Array:
+	var s := VehicleCatalog.spec(model)
 	var f: Vector2 = poi.get("face", Vector2(0, 1))
 	var pos: Vector3 = (poi["pos"] as Vector3) + Vector3(f.x, 0.6, f.y) * 9.0
 	var yaw := 0.0
@@ -712,12 +814,7 @@ func _buy_vehicle(poi: Dictionary, model: String) -> void:
 		if not spot.is_empty():
 			pos = spot[0]
 			yaw = float(spot[1])
-	var v := world().spawner.spawn_owned(int(rec["id"]), pos, yaw)
-	if v:
-		v.refuel_full()
-	Game.notify.emit("Поздравляем с покупкой! %s ждёт вас снаружи." % s["name"], 5.0)
-	world().store_player_pos()   # (the autosave kept the place of the last save, wherever that was)
-	Game.save_game(0)
+	return [pos, yaw]
 
 ## what each tuning level does, shown in the menu
 const TUNE_INFO := {
@@ -857,23 +954,35 @@ func _refuel() -> void:
 
 func _buy_property(poi: Dictionary) -> void:
 	var price := int(poi.get("price", 0))
-	world().hud.open_menu(String(poi["name"]), [
-		{"text": "Купить недвижимость (точка сохранения, гараж на %d мест)" % int(poi.get("garage", 0)), "price": price, "act": func() -> void:
-			if Game.spend(price, "Недвижимость: " + String(poi["name"])):
-				Game.owned_properties.append(String(poi["id"]))
-				Game.spawn_point = String(poi["id"])
-				world().hud.close_menu()
-				world().hud.big_message("НЕДВИЖИМОСТЬ КУПЛЕНА", Color(0.3, 0.9, 0.4), 3.0)},
-		{"text": "Отказаться", "act": func() -> void: world().hud.close_menu()}])
+	var pid := String(poi["id"])
+	var hud := world().hud
+	var terms: Array = Bank.MORTGAGE
+	var what := "Купить: %s" % Estate.kind_text(poi)
+	if int(poi.get("garage", 0)) > 0:
+		what += ", мест для машин: %d" % int(poi["garage"])
+	if Estate.OFFICE_SLOTS.has(pid):
+		what += ", +%d предприятий" % int(Estate.OFFICE_SLOTS[pid])
+	var items := [
+		{"text": what, "price": price, "act": func() -> void: _bought(poi, Estate.buy(pid), "НЕДВИЖИМОСТЬ КУПЛЕНА")},
+		{"text": "В ипотеку: первый взнос", "price": Bank.down_payment(price, terms), "act": func() -> void: _bought(poi, Estate.buy(pid, true), "НЕДВИЖИМОСТЬ КУПЛЕНА")}]
+	if Estate.is_home(pid):
+		items.append({"text": "Снять за $%d в день (сейчас: день и залог)" % Estate.lease_cost(pid), "price": Estate.lease_cost(pid) * 2, "act": func() -> void: _bought(poi, Estate.lease(pid), "ДОГОВОР ПОДПИСАН")})
+	items.append({"text": "Отказаться", "act": func() -> void: hud.close_menu()})
+	hud.open_menu(String(poi["name"]), items)
+
+func _bought(_poi: Dictionary, err: String, title: String) -> void:
+	if err != "":
+		Game.notify.emit(err, 4.0)
+		return
+	world().hud.close_menu()
+	world().hud.big_message(title, Color(0.3, 0.9, 0.4), 3.0)
 
 func _buy_business(poi: Dictionary) -> void:
 	var price := int(poi.get("price", 0))
+	var pid := String(poi["id"])
 	world().hud.open_menu(String(poi["name"]), [
-		{"text": "Купить бизнес (доход $%d в день)" % int(poi.get("income", 0)), "price": price, "act": func() -> void:
-			if Game.spend(price, "Бизнес: " + String(poi["name"])):
-				Game.owned_properties.append(String(poi["id"]))
-				world().hud.close_menu()
-				world().hud.big_message("БИЗНЕС КУПЛЕН", Color(0.3, 0.9, 0.4), 3.0)},
+		{"text": "Купить бизнес: %s, прибыль ≈$%d в день" % [Business.kind(pid)["name"], int(poi.get("income", 0))], "price": price, "act": func() -> void: _bought(poi, Estate.buy(pid), "БИЗНЕС КУПЛЕН")},
+		{"text": "В кредит: первый взнос", "price": Bank.down_payment(price, Bank.MORTGAGE), "act": func() -> void: _bought(poi, Estate.buy(pid, true), "БИЗНЕС КУПЛЕН")},
 		{"text": "Отказаться", "act": func() -> void: world().hud.close_menu()}])
 
 func _store_in_garage(poi: Dictionary) -> void:
@@ -890,12 +999,18 @@ func _store_in_garage(poi: Dictionary) -> void:
 		rec["upgrades"] = v.upgrades.duplicate()
 		v.owned_id = int(rec["id"])
 		world().spawner.owned_spawned[v.owned_id] = v
-		Game.notify.emit("Машина теперь ваша и хранится в гараже!", 4.0)
+		Game.notify.emit("Машина теперь ваша!", 4.0)
 	world().spawner.save_owned_state()
+	var pid := String(poi["id"])
+	var r := Game.get_owned_vehicle(v.owned_id)
+	var got := CarMarket.park(r, pid)
 	world().player.exit_vehicle(true)
 	world().spawner.owned_spawned.erase(v.owned_id)
 	v.queue_free()
-	Game.notify.emit("Машина поставлена в гараж. Вызвать её можно через телефон (Механик).", 4.0)
+	if got == pid:
+		Game.notify.emit("Машина на месте. Выехать можно отсюда же, вызвать — через телефон (Механик).", 4.0)
+	else:
+		Game.notify.emit("Мест больше нет: машину забрал механик. Вызвать её можно по телефону.", 4.5)
 
 func _jobcenter_menu() -> void:
 	var jobs := world().jobs
@@ -921,15 +1036,20 @@ func _paramedic_shift() -> void:
 func _hospital_menu() -> void:
 	var hud := world().hud
 	hud.open_menu("Регистратура больницы Святой Марии", [
-		{"text": "Полное лечение", "price": 150, "act": func() -> void:
+		{"text": "Полное лечение" + (" (страховка платит 80 %)" if Law.insured() else ""), "price": Law.med_price(150), "act": func() -> void:
 			if Game.health >= Game.max_health:
 				Game.notify.emit("Вы здоровы.", 2.0)
-			elif Game.spend(150, "Лечение"):
+			elif Game.spend(Law.med_price(150), "Лечение"):
 				Game.set_health(Game.max_health, Game.armor)
 				Game.notify.emit("Вы полностью вылечены.", 2.5)},
 		{"text": "Аптечка (выпить сейчас: +100 здоровья)", "price": 120, "act": func() -> void:
 			if Game.spend(120, "Аптечка"):
 				Game.set_health(minf(Game.max_health, Game.health + 100.0), Game.armor)},
+		{"text": "Медицинская страховка на %d дней%s" % [Law.INSURANCE_DAYS, " (действует до дня %d)" % int(Game.life["med"]["insured_until"]) if Law.insured() else ""], "price": Law.INSURANCE_PRICE, "act": func() -> void:
+			var e := Law.buy_insurance()
+			Game.notify.emit(e if e != "" else "Полис оформлен: лечение и скорая на 80 % дешевле.", 3.0)
+			if e == "":
+				_hospital_menu()},
 		{"text": "Работа парамедиком: начать смену (скорая у приёмного отделения)", "act": func() -> void:
 			hud.close_menu()
 			_paramedic_shift()},

@@ -598,10 +598,13 @@ func _economy() -> void:
 		ip._buy_business(cw)
 		await _menu_activate(0)
 		_check("buy_business", Game.has_property("carwash"), "")
-		var m0 := Game.money
+		Game.time_hours = 20.0      # (the day the business was bought counts from the purchase: earn some hours)
+		for i in 7:
+			Game.skip_hours(0.5)
+		var m0 := Game.funds()
 		Game.time_hours = 23.99
 		await _secs(3.0)
-		_check("daily_income", Game.money > m0, "+%d" % (Game.money - m0))
+		_check("daily_income", Game.funds() > m0, "+%d" % (Game.funds() - m0))
 	Game.set_wanted(2)
 	ip._do("police_desk", {})
 	_check("pay_fine", Game.wanted == 0, "")
@@ -1065,7 +1068,7 @@ func _play_job(id: String) -> void:
 	_check("job_%s_start_point" % id, prompt_ok and J.job == id, "start at %s" % sp.get("name", "?"))
 	if J.job != id:
 		return
-	var m0 := Game.money
+	var m0 := Game.funds()
 	var goal := 2 if id in ["taxi", "food", "garbage"] else 1
 	var lvl0 := Jobs.level(id)
 	if id == "police":
@@ -1094,7 +1097,7 @@ func _play_job(id: String) -> void:
 		await _secs(step)
 		t += step + 0.6
 	var st := Jobs.stats(id)
-	_check("job_%s" % id, int(J.shift["done"]) >= goal and Game.money > m0, "tasks %d (generated %d), earned $%d, %s" % [int(J.shift["done"]), gen_seen, Game.money - m0, Jobs.level_name(id)])
+	_check("job_%s" % id, int(J.shift["done"]) >= goal and Game.funds() > m0, "tasks %d (generated %d), earned $%d, %s" % [int(J.shift["done"]), gen_seen, Game.funds() - m0, Jobs.level_name(id)])
 	if id == "taxi":
 		_check("job_level_up", Jobs.level("taxi") == lvl0 + 1, "%s, promotion bonus $%d" % [Jobs.level_name("taxi"), Jobs.LEVEL_BONUS[1]])
 	if int(J.shift["done"]) < goal:

@@ -7,8 +7,12 @@ signal wanted_changed(level: int)
 signal health_changed(hp: float, armor: float)
 signal time_changed(hours: float)
 signal mission_state_changed
+signal bank_changed(balance: int, delta: int)
+signal phone_event(kind: String, who: String, text: String, urgent: bool)   # a message, a notification…
+signal achievement(title: String, text: String)
+signal day_passed(day: int)
 
-const SAVE_VERSION := 3
+const SAVE_VERSION := 4
 const DAY_LENGTH_SEC := 2880.0  # 48 real minutes per game day
 
 var money := 0
@@ -46,6 +50,7 @@ var fuel := 1.0
 var last_vehicle_id := -1
 var playing := false
 var is_new_game := true
+var life: Dictionary = LifeState.defaults()   # LIFE & CITY: bank, phone, market, businesses, estate, law… (scripts/life)
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -61,12 +66,32 @@ func _process(delta: float) -> void:
 ## `hours` pass (every frame, but also at once: sleep, hospital, taxi, waiting for a train). Midnight on the way
 ## is a new day with its income; sleeping past midnight used to lose both.
 func skip_hours(hours: float) -> void:
-	time_hours += hours
-	while time_hours >= 24.0:
-		time_hours -= 24.0
-		day += 1
-		_daily_income()
+	var left := hours
+	while left > 0.0:
+		# in steps: shops earn by the hour, also while the player sleeps
+		var step := minf(left, 0.5)
+		left -= step
+		time_hours += step
+		if time_hours >= 24.0:
+			time_hours -= 24.0
+			day += 1
+			_new_day()
+		_life_h += step
+		if _life_h >= 0.5:
+			Business.tick(_life_h)
+			CarMarket.tick_ads(_life_h)
+			_life_h = 0.0
 	time_changed.emit(time_hours)
+
+var _life_h := 0.0
+
+## midnight: businesses settle the day, rent comes in and goes out, the bank takes loan payments
+func _new_day() -> void:
+	Business.daily()
+	Estate.daily()
+	Law.daily()
+	Bank.daily()
+	day_passed.emit(day)
 
 func reset_new_game(app: Dictionary, outf: Dictionary) -> void:
 	money = 1500
@@ -93,6 +118,8 @@ func reset_new_game(app: Dictionary, outf: Dictionary) -> void:
 	races_won = []
 	job_stats = {}
 	transactions = []
+	life = LifeState.defaults()
+	_life_h = 0.0
 	_reset_stats()
 	player_pos = Vector3.INF  # let the world choose the start point
 	player_yaw = 0.0
@@ -106,36 +133,80 @@ func _reset_stats() -> void:
 		"missions": 0, "deaths": 0, "arrests": 0, "jobs": 0, "play_time": 0.0}
 
 # ----------------------------------------------------------- money
+## `money` is the cash in the pocket; the account is in Bank. Purchases go through spend(): cash, or the card when
+## the cash is not enough (or the other way round, as chosen in the bank app).
 func add_money(amount: int, reason := "") -> void:
 	if amount == 0:
 		return
 	money += amount
 	if amount > 0:
 		stats["money_earned"] = int(stats["money_earned"]) + amount
-	transactions.push_front({"d": day, "t": snappedf(time_hours, 0.01), "a": amount, "r": reason})
-	if transactions.size() > 60:
-		transactions.resize(60)
+	log_transaction(amount, reason, "c")
 	money_changed.emit(money, amount)
 
+func log_transaction(amount: int, reason: String, wallet: String) -> void:
+	transactions.push_front({"d": day, "t": snappedf(time_hours, 0.01), "a": amount, "r": reason, "w": wallet})
+	if transactions.size() > 80:
+		transactions.resize(80)
+
+## cash to or from the account: neither earned nor spent
+func move_cash(amount: int, reason: String) -> void:
+	money += amount
+	log_transaction(amount, reason, "c")
+	money_changed.emit(money, 0)
+
+## what a purchase can use: cash and, with a working card, the account
+func funds() -> int:
+	return money + (Bank.balance() if Bank.card_ok() else 0)
+
 func can_afford(amount: int) -> bool:
-	return money >= amount
+	return funds() >= amount
 
 func spend(amount: int, reason := "") -> bool:
-	if money < amount:
+	if funds() < amount:
 		notify.emit("Недостаточно денег: нужно $%d" % amount, 3.0)
 		Audio.play("ui_error")
 		return false
-	add_money(-amount, reason)
+	var card := Bank.balance() if Bank.card_ok() else 0
+	var cash := amount
+	if bool(life["bank"]["card_first"]) and card >= amount:
+		cash = 0
+	elif money < amount:
+		cash = 0 if card >= amount else money
+	if cash > 0:
+		add_money(-cash, reason)
+	if amount > cash:
+		Bank.pay_card(amount - cash, reason)
 	Audio.play("cash")
 	return true
 
-func _daily_income() -> void:
-	var income := 0
-	for pid in owned_properties:
-		income += PropertyCatalog.daily_income(String(pid))
-	if income > 0:
-		add_money(income, "Доход от бизнеса")
-		notify.emit("Доход от недвижимости: +$%d" % income, 5.0)
+## a bill that has to be paid (hospital, fine, wages): cash first, then the account even with a frozen card.
+## Returns what is still owed.
+func charge(amount: int, reason := "") -> int:
+	var cash := mini(amount, maxi(money, 0))
+	if cash > 0:
+		add_money(-cash, reason)
+	var acc := mini(amount - cash, maxi(Bank.balance(), 0))
+	if acc > 0:
+		Bank.debit(acc, reason)
+	return amount - cash - acc
+
+## everything the player owns less his debts
+func net_worth() -> int:
+	var t := money + Bank.balance() + CarMarket.collection_value() - Bank.debt_total()
+	for d in Bank.deposits():
+		t += int(d["sum"])
+	for p in owned_properties:
+		var pid := String(p)
+		t += Business.sale_price(pid) if Business.is_business(pid) else Estate.value(pid)
+	return t
+
+## regular income a day: businesses, rent and the average wage so far
+func daily_income_estimate() -> int:
+	var wages := 0
+	for j in job_stats.values():
+		wages += int(j.get("earned", 0))
+	return Business.total_estimate() + Estate.rent_income() - Estate.lease_total() + wages / maxi(day, 1)
 
 # ----------------------------------------------------------- wanted/health
 func set_wanted(level: int) -> void:
@@ -157,7 +228,7 @@ func add_owned_vehicle(model: String, color: Color, color2: Color) -> Dictionary
 		id = maxi(id, int(v["id"]) + 1)
 	var v := {"id": id, "model": model, "color": color.to_html(false), "color2": color2.to_html(false),
 		"rim": "c0c0c0", "tint": 0.0, "upgrades": {"engine": 0, "brakes": 0, "suspension": 0, "armor": 0, "turbo": 0},
-		"health": 1000.0, "plate": "SM%04d" % (randi() % 10000)}
+		"health": 1000.0, "km": 0.0, "year": day, "garage": "", "plate": "SM%04d" % (randi() % 10000)}
 	owned_vehicles.append(v)
 	return v
 
@@ -167,8 +238,38 @@ func get_owned_vehicle(id: int) -> Dictionary:
 			return v
 	return {}
 
+## owned or rented for living
 func has_property(pid: String) -> bool:
-	return pid in owned_properties
+	return pid in owned_properties or Estate.leased(pid)
+
+func all_properties() -> Array:
+	return owned_properties + (life["estate"]["lease"] as Dictionary).keys()
+
+## sold or taken by the bank: tenants, cars, furniture and the home spawn go with it
+func lose_property(pid: String) -> void:
+	owned_properties.erase(pid)
+	Estate.evict_tenant(pid)
+	CarMarket.evict(pid)
+	(life["estate"]["furniture"] as Dictionary).erase(pid)
+	(life["biz"] as Dictionary).erase(pid)
+	if spawn_point == pid:
+		spawn_point = "safehouse_rustside"
+
+## a car that is sold or taken away; false while the player sits in it (it would vanish under him)
+func remove_owned_vehicle(id: int) -> bool:
+	var rec := get_owned_vehicle(id)
+	if rec.is_empty():
+		return false
+	var w := GameWorld.instance
+	if w != null and w.spawner != null and w.spawner.owned_spawned.has(id):
+		var v: Variant = w.spawner.owned_spawned[id]
+		if is_instance_valid(v):
+			if (v as Vehicle).driver != null:
+				return false
+			(v as Vehicle).queue_free()
+		w.spawner.owned_spawned.erase(id)
+	owned_vehicles.erase(rec)
+	return true
 
 # ----------------------------------------------------------- weapons
 func give_weapon(id: String, rounds: int) -> void:
@@ -197,6 +298,7 @@ func to_dict() -> Dictionary:
 		"collectibles": collectibles, "stunts_done": stunts_done, "races_won": races_won, "job_stats": job_stats, "stats": stats,
 		"transactions": transactions, "player_pos": [player_pos.x, player_pos.y, player_pos.z], "player_yaw": player_yaw,
 		"spawn_point": spawn_point, "fuel": fuel,
+		"life": life,
 		"saved_at": Time.get_datetime_string_from_system(false, true),
 	}
 
@@ -272,6 +374,8 @@ func load_game(slot: int) -> bool:
 		# JSON knows no whole numbers: the statistics showed "3.0 cars stolen"
 		stats[k] = int(st[k]) if stats.get(k, 0) is int else st[k]
 	transactions = d.get("transactions", [])
+	life = LifeState.fix(d.get("life", {}))
+	_life_h = 0.0
 	var pp: Array = d.get("player_pos", [])
 	player_pos = Vector3(float(pp[0]), float(pp[1]), float(pp[2])) if pp.size() == 3 else Vector3.INF
 	player_yaw = float(d.get("player_yaw", 0.0))

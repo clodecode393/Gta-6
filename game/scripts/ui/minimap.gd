@@ -16,9 +16,11 @@ const ICONS := {
 	"carwash": ["drop", Color(0.5, 0.8, 1.0), "Автомойка"], "taxi_co": ["taxi", Color(1.0, 0.85, 0.1), "Таксопарк"],
 	"tower": ["tower", Color(1.0, 0.8, 0.45), "Башня Кейна"], "jobcenter": ["briefcase", Color(0.6, 0.85, 1.0), "Биржа труда"],
 	"parking": ["P", Color(0.55, 0.7, 0.95), "Парковка"], "station": ["train", Color(0.98, 0.82, 0.35), "Скоростной поезд"],
-	"metro": ["М", Color(1.0, 0.3, 0.3), "Метро"],
+	"metro": ["М", Color(1.0, 0.3, 0.3), "Метро"], "atm": ["$", Color(0.55, 0.85, 0.75), "Банкомат"],
+	"office": ["briefcase", Color(0.85, 0.75, 1.0), "Офис"], "garage": ["car", Color(0.8, 0.8, 0.8), "Гараж"],
+	"biz": ["tower", Color(0.8, 0.6, 1.0), "Бизнес"], "fun": ["glass", Color(1.0, 0.5, 0.7), "Развлечения"],
 }
-const LEGEND := ["hospital", "autoshop", "police", "gas", "store", "food", "jobcenter", "parking", "clothes", "guns", "dealer", "bank", "hotel", "property", "station", "metro"]
+const LEGEND := ["hospital", "autoshop", "police", "gas", "store", "food", "jobcenter", "parking", "clothes", "guns", "dealer", "bank", "hotel", "property", "station", "metro", "atm", "office", "garage", "biz", "fun"]
 var full_map := false
 var world: GameWorld
 var tex: Texture2D
@@ -134,12 +136,12 @@ func _draw() -> void:
 		var dpp := pp.distance_to(ppos)
 		if not full_map and dpp > vis_r:
 			continue
-		if t == "parking" and dpp > parking_r:
+		if t in ["parking", "atm"] and dpp > parking_r:
 			continue
 		var s := _to_screen(pp, center, rot)
 		if not Rect2(Vector2.ZERO, size).grow(10).has_point(s):
 			continue
-		if t == "property" and Game.has_property(String(poi["id"])):
+		if poi.has("price") and Game.has_property(String(poi["id"])):
 			col = Color(0.3, 1.0, 0.4)
 		_icon(s, sym, col, (10.0 if t in ["hospital", "autoshop", "police", "gas", "job", "jobcenter"] else 8.5) if full_map else 8.0)
 		if full_map:

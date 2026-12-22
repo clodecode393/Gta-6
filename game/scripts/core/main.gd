@@ -45,6 +45,8 @@ func _ready() -> void:
 		var script := "res://scripts/core/autotest.gd"
 		if autotest.begins_with("qa_"):
 			script = "res://scripts/core/qa_test.gd"
+		elif autotest.begins_with("life_"):
+			script = "res://scripts/core/life_test.gd"
 		elif autotest == "monkey":
 			script = "res://scripts/core/monkey_test.gd"
 		var t: Node = load(script).new()

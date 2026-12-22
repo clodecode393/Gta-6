@@ -4146,11 +4146,11 @@ func _suspects() -> void:
 		Game.owned_properties.append(biz)
 		Game.day = 5
 		Game.time_hours = 22.0
-		var m0 := Game.money
+		var m0 := Game.funds()
 		w.interactions._sleep_and_save()
 		await _secs(3.0)
 		_check("sus_sleep_next_day", Game.day == 6 and Game.time_hours < 8.0, "day %d, %s" % [Game.day, Game.time_string()])
-		_check("sus_sleep_income", Game.money > m0, "income while sleeping past midnight: %d" % (Game.money - m0))
+		_check("sus_sleep_income", Game.funds() > m0, "income while sleeping past midnight: %d" % (Game.funds() - m0))
 		w.hud.close_menu()
 		Game.day = 5
 		Game.time_hours = 20.0

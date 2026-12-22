@@ -25,6 +25,7 @@ var fuel: FuelSystem
 var cheats: Cheats
 var fx: WorldFX
 var tricks: BikeTricks
+var life: Life
 var railway: Railway
 var projectiles: Projectiles
 var metro: Metro
@@ -162,6 +163,10 @@ func build_world() -> void:
 	tricks.name = "BikeTricks"
 	add_child(tricks)
 	tricks.setup(self)
+	life = Life.new()
+	life.name = "Life"
+	add_child(life)
+	life.setup(self)
 	_place_player()
 	loading.emit(0.98, "Загрузка района...")
 	await get_tree().process_frame
@@ -176,6 +181,8 @@ func build_world() -> void:
 	ready_done = true
 	Game.playing = true
 	ready_to_play.emit()
+	if Law.jailed():
+		life.prison.enter()     # (saved in the cell)
 	if Game.is_new_game:
 		missions.start_story_if_needed()
 
@@ -499,8 +506,9 @@ func _on_player_died() -> void:
 	await get_tree().create_timer(1.6).timeout
 	Engine.time_scale = 1.0
 	await hud.fade(1.0, 0.6)
-	var bill := mini(int(Game.money * 0.05) + 200, 3000)
-	Game.add_money(-mini(bill, Game.money), "Счёт из больницы")
+	var bill := Law.med_price(mini(int(Game.funds() * 0.05) + 200, 3000))
+	Game.charge(bill, "Счёт из больницы" + (" (страховка оплатила 80 %)" if Law.insured() else ""))
+	Game.life["med"]["treated"] = int(Game.life["med"]["treated"]) + 1
 	police.reset_all()
 	respawn("hospital")
 	Game.set_health(Game.max_health, 0.0)
@@ -514,6 +522,10 @@ func busted() -> void:
 	if respawning or player.dead:
 		return
 	respawning = true
+	var had := Game.wanted
+	var gave_up := life != null and life.surrendered
+	if life != null:
+		life.surrendered = false
 	hud.close_all()
 	Game.stats["arrests"] = int(Game.stats["arrests"]) + 1
 	player.input_enabled = false
@@ -522,8 +534,9 @@ func busted() -> void:
 	missions.fail_active("Вас арестовали")
 	await get_tree().create_timer(2.0).timeout
 	await hud.fade(1.0, 0.6)
-	var fine := mini(int(Game.money * 0.1) + 500, 5000)
-	Game.add_money(-mini(fine, Game.money), "Штраф полиции")
+	var fine := mini(int(Game.funds() * 0.1) + 500, 5000)
+	Game.charge(fine, "Штраф полиции")
+	Progress.count("arrests")
 	var keep := {"fists": 1}
 	Game.weapons = keep
 	Game.ammo = {}
@@ -535,6 +548,11 @@ func busted() -> void:
 	respawn("police")
 	player.input_enabled = true
 	Audio.play_voice("gen_busted")
+	if life != null and had >= 3:
+		await life.prison.lock_up(had, gave_up)
+	else:
+		Law.add_record("Задержание при розыске %d ★, штраф $%d" % [had, fine])
+		Progress.add_rep(-1)
 	await hud.fade(0.0, 0.8)
 	respawning = false
 

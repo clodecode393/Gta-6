@@ -451,8 +451,8 @@ func _complete(base: float, note := "") -> void:
 		var sb := 100 * (lvl + 1)
 		pay += sb
 		parts.append("серия ×%d +$%d" % [int(shift["streak"]), sb])
-	var amount := maxi(10, int(pay))
-	Game.add_money(amount, "Работа: " + String(DEFS[job]["name"]))
+	var amount := maxi(10, int(pay * Progress.pay_factor() * (1.15 if Progress.has_perk("worker") else 1.0)))
+	Bank.credit(amount, "Работа: " + String(DEFS[job]["name"]))     # wages arrive on the account
 	shift["earned"] = int(shift["earned"]) + amount
 	shift["done"] = int(shift["done"]) + 1
 	var st := stats(job)
@@ -465,9 +465,11 @@ func _complete(base: float, note := "") -> void:
 	var new_level := level(job)
 	if new_level > old_level:
 		var bonus: int = LEVEL_BONUS[new_level]
-		Game.add_money(bonus, "Повышение: " + String(DEFS[job]["name"]))
+		Bank.credit(bonus, "Повышение: " + String(DEFS[job]["name"]))
 		world.hud.notify("ПОВЫШЕНИЕ! %s — %s. Премия $%d, задания станут сложнее и дороже." % [DEFS[job]["name"], LEVELS[new_level], bonus], 6.0, Color(1, 0.85, 0.3))
 		Audio.play("mission_pass", -6.0)
+	if world.life != null:
+		world.life.on_job_task(job, int(task.get("diff", 0)), amount)
 	_cleanup_task()
 	_set_beacons([])
 	_next_t = 2.5

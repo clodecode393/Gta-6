@@ -75,8 +75,8 @@ func pay_debt() -> bool:
 		Game.notify.emit("За топливо платить нечего.", 2.5)
 		return false
 	var amount := debt_amount()
-	if Game.money < amount:
-		Game.notify.emit("Недостаточно денег: нужно $%d, у вас $%d. Топливо не оплачено." % [amount, Game.money], 4.0)
+	if not Game.can_afford(amount):
+		Game.notify.emit("Недостаточно денег: нужно $%d, у вас $%d. Топливо не оплачено." % [amount, Game.funds()], 4.0)
 		Audio.play("ui_error", -6.0)
 		return false
 	Game.spend(amount, "Топливо (%.1f л)" % float(debt["liters"]))

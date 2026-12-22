@@ -25,7 +25,7 @@ func open(title: String, its: Array, close_cb := Callable()) -> void:
 	var t := UIStyle.label(title, 28, UIStyle.ACCENT, true)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(t)
-	money_label = UIStyle.label("$%d" % Game.money, 24, UIStyle.MONEY, true)
+	money_label = UIStyle.label(_funds(), 20, UIStyle.MONEY, true)
 	head.add_child(money_label)
 	scroll = ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(460, mini(its.size() * 40 + 10, 450))
@@ -61,11 +61,19 @@ func open(title: String, its: Array, close_cb := Callable()) -> void:
 	var hint := UIStyle.label("↑↓ выбор   Enter/E купить   Esc закрыть", 15, Color(0.7, 0.7, 0.75))
 	v.add_child(hint)
 	Game.money_changed.connect(_on_money)
-	_select(0)
+	Game.bank_changed.connect(_on_money)
+	var first := 0
+	while first < its.size() - 1 and bool((its[first] as Dictionary).get("disabled", false)):
+		first += 1
+	_select(first)
 
-func _on_money(m: int, _d: int) -> void:
+func _on_money(_m: int, _d: int) -> void:
 	if is_instance_valid(money_label):
-		money_label.text = "$%d" % m
+		money_label.text = _funds()
+
+## cash and what is on the card
+func _funds() -> String:
+	return "$%s" % Life.fmt(Game.money) + ("  +  $%s" % Life.fmt(Bank.balance()) if Bank.card_ok() and Bank.balance() > 0 else "")
 
 func _select(i: int) -> void:
 	if buttons.is_empty():
@@ -106,5 +114,6 @@ func close() -> void:
 		on_close.call()
 	if Game.money_changed.is_connected(_on_money):
 		Game.money_changed.disconnect(_on_money)
+		Game.bank_changed.disconnect(_on_money)
 	closed.emit()
 	queue_free()

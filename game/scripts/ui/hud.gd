@@ -8,6 +8,9 @@ var minimap: Minimap
 var map_tex: Texture2D
 var map_renderer: MapRenderer
 var money_l: Label
+var bank_l: Label
+var banner_box: VBoxContainer      # phone banners and achievements (top centre)
+var call_box: PanelContainer        # somebody rings
 var time_l: Label
 var weather_l: Label
 var weapon_l: Label
@@ -150,6 +153,9 @@ func _build() -> void:
 	money_l = UIStyle.label("$0", 40, UIStyle.MONEY, true, 8)
 	money_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	tr.add_child(money_l)
+	bank_l = UIStyle.label("", 19, Color(0.55, 0.85, 0.75), false, 5)
+	bank_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	tr.add_child(bank_l)
 	weapon_l = UIStyle.label("", 22, Color.WHITE, false, 6)
 	weapon_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	tr.add_child(weapon_l)
@@ -219,6 +225,14 @@ func _build() -> void:
 	notify_box.offset_top = 20
 	notify_box.offset_right = 520
 	root.add_child(notify_box)
+	banner_box = VBoxContainer.new()
+	banner_box.anchor_left = 0.5
+	banner_box.anchor_right = 0.5
+	banner_box.offset_left = -210
+	banner_box.offset_right = 210
+	banner_box.offset_top = 70
+	banner_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(banner_box)
 	# subtitle (bottom-center)
 	subtitle_l = RichTextLabel.new()
 	subtitle_l.bbcode_enabled = true
@@ -350,6 +364,8 @@ func _process(delta: float) -> void:
 	if absf(_money_shown - Game.money) < 1.0:
 		_money_shown = Game.money
 	money_l.text = "$" + world.interactions._fmt(int(round(_money_shown)))
+	bank_l.text = "счёт $" + Life.fmt(Bank.balance())
+	_update_call()
 	time_l.text = "%s  •  день %d" % [Game.time_string(), Game.day]
 	weather_l.text = world.sky.weather_name()
 	var w := Game.current_weapon
@@ -548,6 +564,80 @@ func notify(text: String, duration := 3.0, color := Color.WHITE) -> void:
 	tw.tween_property(l, "modulate:a", 0.0, 0.5)
 	tw.tween_callback(l.queue_free)
 	Audio.play("notify", -14.0)
+
+## a banner of the phone: who wrote, the first words; Tab opens the phone
+func phone_banner(kind: String, who: String, text: String, _urgent: bool) -> void:
+	if overlay != null and overlay.visible and overlay.has_meta("phone"):
+		return
+	var title := PhoneData.name_of(who) if kind == "msg" else String({"bank": "Банк", "progress": "Развитие", "jobs": "Работа", "calls": "Звонки", "cars": "Авто", "city": "Город", "fun": "Отдых", "biz": "Бизнес", "estate": "Жильё"}.get(who, "Телефон"))
+	_banner(title, text if text.length() < 110 else text.substr(0, 107) + "…", PhoneData.color_of(who) if kind == "msg" else UIStyle.ACCENT2, 4.5)
+	Audio.play("notify", -12.0)
+
+func achievement_banner(title: String, text: String) -> void:
+	_banner("★ " + title, text, Color(1.0, 0.82, 0.3), 5.5)
+	Audio.play("mission_pass", -12.0)
+
+func _banner(title: String, text: String, col: Color, secs: float) -> void:
+	if banner_box.get_child_count() >= 3:
+		var old := banner_box.get_child(0)
+		banner_box.remove_child(old)
+		old.queue_free()
+	var p := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.07, 0.08, 0.11, 0.94)
+	sb.border_color = col
+	sb.border_width_left = 4
+	sb.set_corner_radius_all(9)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 7
+	sb.content_margin_bottom = 7
+	p.add_theme_stylebox_override("panel", sb)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	banner_box.add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(v)
+	v.add_child(UIStyle.label(title, 17, col))
+	var l := UIStyle.label(text, 16)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size.x = 380
+	v.add_child(l)
+	var tw := p.create_tween()
+	tw.tween_interval(secs)
+	tw.tween_property(p, "modulate:a", 0.0, 0.5)
+	tw.tween_callback(p.queue_free)
+
+## the panel of an incoming call
+func _update_call() -> void:
+	var on := world.life != null and not world.life.ringing.is_empty() and not cine
+	if on and call_box == null:
+		call_box = PanelContainer.new()
+		call_box.anchor_left = 1.0
+		call_box.anchor_right = 1.0
+		call_box.anchor_top = 0.5
+		call_box.anchor_bottom = 0.5
+		call_box.offset_left = -330
+		call_box.offset_right = -24
+		call_box.offset_top = -46
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.06, 0.2, 0.11, 0.95)
+		sb.border_color = Color(0.3, 0.95, 0.5)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(12)
+		sb.set_content_margin_all(12)
+		call_box.add_theme_stylebox_override("panel", sb)
+		call_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var l := UIStyle.label("", 20)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.name = "T"
+		call_box.add_child(l)
+		root.add_child(call_box)
+		l.text = "Звонит %s\n[%s] ответить" % [PhoneData.name_of(String(world.life.ringing["who"])), Settings.binding_text("phone")]
+	elif not on and call_box != null:
+		call_box.queue_free()
+		call_box = null
 
 func big_message(text: String, color := Color.WHITE, duration := 3.0) -> void:
 	big_l.text = text
@@ -866,42 +956,27 @@ func _route_to_nearest(type: String, job_id: String, m: Minimap) -> void:
 	set_waypoint(m._route_point(best), String(best["name"]))
 	m.focus(best["pos"], 2.2)
 
-func open_phone() -> void:
+## the smartphone; app: an app to open at once, arg: a page inside it
+func open_phone(app := "", arg := "") -> void:
+	if world.life == null:
+		return
+	if Law.jailed():
+		notify("Телефон забрали на время заключения.", 3.0)
+		return
+	var ring := not world.life.ringing.is_empty()
 	var o := _open_overlay(false)
-	var ph := PanelContainer.new()
-	ph.anchor_left = 1.0
-	ph.anchor_right = 1.0
-	ph.anchor_top = 1.0
-	ph.anchor_bottom = 1.0
-	ph.offset_left = -360
-	ph.offset_right = -30
-	ph.offset_top = -560
-	ph.offset_bottom = -30
-	var psb := (UIStyle.theme().get_stylebox("panel", "PanelContainer") as StyleBoxFlat).duplicate() as StyleBoxFlat
-	psb.bg_color = Color(0.06, 0.06, 0.09, 0.97)   # opaque: the HUD clock showed through the phone
-	ph.add_theme_stylebox_override("panel", psb)
+	o.set_meta("phone", true)
+	o.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ph := PhoneUI.new()
 	o.add_child(ph)
-	var v := VBoxContainer.new()
-	ph.add_child(v)
-	v.add_child(UIStyle.label("📱  %s" % Game.time_string(), 22, UIStyle.ACCENT2, true))
-	var apps := [
-		["Механик (доставить мою машину)", _phone_mechanic],
-		["Такси (поездка к метке)", _phone_taxi],
-		["Кошелёк", _phone_wallet],
-		["Работа и профессии", _phone_work],
-		["Задания и миссии", _phone_jobs],
-		["GPS: отменить маршрут", func() -> void:
-			_close_overlay()
-			cancel_route()],
-		["Недвижимость", _phone_property],
-		["Статистика", _phone_stats],
-		["Сохранить игру", open_save_menu],
-		["Закрыть телефон", _close_overlay],
-	]
-	for a in apps:
-		var cb: Callable = a[1]
-		var b := UIStyle.button(String(a[0]), func() -> void: cb.call(), 20)
-		v.add_child(b)
+	ph.setup(world, self)
+	ph.home()
+	if ring and app == "":
+		ph.answer_incoming()
+	elif app != "":
+		ph.open_app(app)
+		if arg != "":
+			ph.apps.open_page(app, arg)
 	Audio.play("phone_beep", -6.0)
 
 func _phone_mechanic() -> void:

@@ -3,8 +3,8 @@ extends Node3D
 ## Day/night cycle, weather (sun, clouds, rain, heavy rain, thunderstorm, fog), environment & post effects,
 ## street-light pooling, ambience. Drives global shader parameters used by world materials.
 
-const WEATHERS := ["clear", "cloudy", "rain", "heavy_rain", "storm", "fog"]
-const WEATHER_NAMES := {"clear": "Ясно", "cloudy": "Облачно", "rain": "Дождь", "heavy_rain": "Ливень", "storm": "Гроза", "fog": "Туман"}
+const WEATHERS := ["clear", "cloudy", "rain", "heavy_rain", "storm", "fog", "snow", "blizzard"]
+const WEATHER_NAMES := {"clear": "Ясно", "cloudy": "Облачно", "rain": "Дождь", "heavy_rain": "Ливень", "storm": "Гроза", "fog": "Туман", "snow": "Снег", "blizzard": "Метель"}
 const WEATHER_PARAMS := {
 	# cloud cover, darkness, rain amount, fog density, wind, wave
 	"clear": [0.15, 0.0, 0.0, 0.00025, 0.2, 0.45],
@@ -13,7 +13,10 @@ const WEATHER_PARAMS := {
 	"heavy_rain": [0.95, 0.7, 1.0, 0.0016, 0.9, 1.3],
 	"storm": [1.0, 0.85, 0.9, 0.0014, 1.0, 1.6],
 	"fog": [0.5, 0.2, 0.0, 0.006, 0.1, 0.3],
+	"snow": [0.85, 0.3, 0.0, 0.0011, 0.35, 0.7],
+	"blizzard": [1.0, 0.5, 0.0, 0.0042, 1.0, 1.3],
 }
+const SNOWFALL := {"snow": 0.45, "blizzard": 1.0}
 
 var env: Environment
 var world_env: WorldEnvironment
@@ -24,6 +27,10 @@ var cur := {}          # interpolated weather params
 var target := {}
 var weather := "clear"
 var next_change := 3.0  # game hours until next weather roll
+var next_weather := ""  # what it will be (the forecast in the phone)
+var snow_cover := 0.0   # how much snow lies, 0..1
+var snow: GPUParticles3D
+var _leaf := -1.0
 var lightning_t := 0.0
 var flash := 0.0
 var wetness := 0.0
@@ -85,6 +92,8 @@ func _ready() -> void:
 		add_child(l)
 		street_lights.append(l)
 	_make_rain()
+	_make_snow()
+	snow_cover = 0.75 if Season.now() == "winter" else 0.0
 	weather = Game.weather if Game.weather in WEATHERS else "clear"
 	_set_target(weather)
 	cur = target.duplicate()
@@ -114,6 +123,7 @@ func apply_settings() -> void:
 	env.volumetric_fog_length = 120.0
 	env.sdfgi_enabled = false
 	(env.sky as Sky).radiance_size = Sky.RADIANCE_SIZE_32 if rq == 0 else (Sky.RADIANCE_SIZE_64 if rq <= 2 else Sky.RADIANCE_SIZE_128)
+	snow.amount = [500, 1000, 1800, 3000, 4500][clampi(eq, 0, 4)]
 	rain.amount = [600, 1500, 3000, 5000, 7000][clampi(eq, 0, 4)]
 	var n := Settings.street_light_count()
 	for i in street_lights.size():
@@ -147,6 +157,36 @@ func _make_rain() -> void:
 	rain.emitting = false
 	add_child(rain)
 
+func _make_snow() -> void:
+	snow = GPUParticles3D.new()
+	snow.amount = 1500
+	snow.lifetime = 6.0
+	snow.preprocess = 3.0
+	snow.visibility_aabb = AABB(Vector3(-34, -30, -34), Vector3(68, 60, 68))
+	snow.local_coords = false
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(30, 1, 30)
+	pm.direction = Vector3(0.25, -1, 0.1)
+	pm.spread = 14.0
+	pm.initial_velocity_min = 2.2
+	pm.initial_velocity_max = 3.6
+	pm.gravity = Vector3(0.3, -0.35, 0.1)
+	pm.scale_min = 0.6
+	pm.scale_max = 1.5
+	snow.process_material = pm
+	var q := QuadMesh.new()
+	q.size = Vector2(0.07, 0.07)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(0.95, 0.97, 1.0, 0.8)
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	q.material = m
+	snow.draw_pass_1 = q
+	snow.emitting = false
+	add_child(snow)
+
 func _set_target(w: String) -> void:
 	var p: Array = WEATHER_PARAMS[w]
 	target = {"cloud": p[0], "dark": p[1], "rain": p[2], "fog": p[3], "wind": p[4], "wave": p[5]}
@@ -159,26 +199,23 @@ func set_weather(w: String, instant := false) -> void:
 	_set_target(w)
 	if instant:
 		cur = target.duplicate()
+	if SNOWFALL.has(w) and instant:
+		snow_cover = maxf(snow_cover, 0.7)
 
 func weather_name() -> String:
 	return WEATHER_NAMES.get(weather, weather)
 
 func _roll_weather() -> void:
-	var r := randf()
-	var w := "clear"
-	if r < 0.42: w = "clear"
-	elif r < 0.66: w = "cloudy"
-	elif r < 0.80: w = "rain"
-	elif r < 0.88: w = "heavy_rain"
-	elif r < 0.94: w = "storm"
-	else: w = "fog"
-	set_weather(w)
+	set_weather(next_weather if next_weather != "" else Season.roll(randf()))
+	next_weather = Season.roll(randf())
 	next_change = randf_range(2.0, 5.0)
 
 func _process(delta: float) -> void:
 	_t += delta
 	var dh := delta * 24.0 / Game.DAY_LENGTH_SEC * Game.time_scale
 	next_change -= dh
+	if next_weather == "":
+		next_weather = Season.roll(randf())
 	if next_change <= 0.0:
 		_roll_weather()
 	for k in cur.keys():
@@ -197,7 +234,7 @@ func _update_sun() -> void:
 	var day_t := (h - 6.0) / 14.0
 	var elev := sin(clampf(day_t, -0.3, 1.3) * PI)   # >0 during day
 	var az := lerpf(-100.0, 100.0, clampf(day_t, 0.0, 1.0))
-	var sun_elev_deg := elev * 62.0
+	var sun_elev_deg := elev * 62.0 * Season.sun_factor()
 	var is_day := elev > -0.05
 	var night := clampf(1.0 - smoothstep(-0.12, 0.18, elev), 0.0, 1.0)
 	var dusk := clampf(1.0 - absf(elev - 0.08) / 0.25, 0.0, 1.0)
@@ -260,6 +297,7 @@ func _update_weather(delta: float) -> void:
 		wetness = minf(1.0, wetness + delta * 0.02 * r)
 	else:
 		wetness = maxf(0.0, wetness - delta * 0.004)
+	_update_snow(delta, cam)
 	RenderingServer.global_shader_parameter_set("wetness", wetness)
 	RenderingServer.global_shader_parameter_set("wind_strength", float(cur["wind"]))
 	RenderingServer.global_shader_parameter_set("wave_height", float(cur["wave"]))
@@ -288,6 +326,34 @@ func _update_weather(delta: float) -> void:
 	Audio.set_ambient("amb_rain", clampf(r * 1.6, 0.0, 0.8) * (1.0 if r < 0.75 else 0.3) * muffle)
 	Audio.set_ambient("amb_rain_heavy", clampf((r - 0.6) * 2.0, 0.0, 0.8) * muffle)
 	Audio.set_ambient("amb_wind", clampf(float(cur["wind"]) - 0.3, 0.0, 0.6) * muffle)
+
+## snow falls, lies and melts; the leaves take the colour of the season
+func _update_snow(delta: float, cam: Camera3D) -> void:
+	var fall := float(SNOWFALL.get(weather, 0.0))
+	if cam:
+		snow.global_position = cam.global_position + Vector3(0, 12, 0) + (-cam.global_basis.z * 8.0)
+	snow.emitting = fall > 0.0 and not indoor
+	snow.amount_ratio = clampf(fall, 0.1, 1.0)
+	var cold := Season.now() == "winter"
+	if fall > 0.0:
+		snow_cover = minf(1.0, snow_cover + delta * 0.012 * fall)
+	elif cold:
+		snow_cover = move_toward(snow_cover, 0.55, delta * 0.002)      # (in winter some always lies)
+	else:
+		snow_cover = maxf(0.0, snow_cover - delta * 0.01 * (2.5 if float(cur["rain"]) > 0.1 else 1.0))
+	RenderingServer.global_shader_parameter_set("snow_amount", snow_cover)
+	var leaf := 0.0
+	match Season.now():
+		"autumn": leaf = smoothstep(0.0, 0.35, Season.progress())
+		"winter": leaf = 1.0
+		"spring": leaf = -smoothstep(0.0, 0.3, Season.progress()) * 0.6
+	if absf(leaf - _leaf) > 0.01:
+		_leaf = leaf
+		RenderingServer.global_shader_parameter_set("leaf_season", leaf)
+
+## how the tyres hold on the road now (the vehicle asks; under a roof it is dry)
+func grip_for(tyre: String) -> float:
+	return Season.grip(wetness, snow_cover, tyre)
 
 ## Pooled street lights: only the closest few real lights exist, placed at nearby lamp posts.
 func _update_street_lights(delta: float) -> void:

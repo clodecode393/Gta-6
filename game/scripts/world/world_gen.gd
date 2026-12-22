@@ -1885,3 +1885,4 @@ func generate(cache_path: String) -> void:
 	build_gameplay_points()
 	_define_railway()
 	_define_metro()
+	LifePlaces.define(self)
