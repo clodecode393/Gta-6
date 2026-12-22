@@ -61,7 +61,14 @@ func _init() -> void:
 	add_to_group("damageable")
 
 func setup(l: Dictionary) -> void:
-	_detour = Vector3.INF   # pooled peds: forget the previous life's way round a building
+	# pooled peds: nothing of the previous life stays (a cheat enemy, a patient, somebody waiting for a bus)
+	for m in get_meta_list():
+		if m == &"gun_ba" and is_instance_valid(get_meta(m)):
+			(get_meta(m) as Node).queue_free()
+		remove_meta(m)
+	cell = {}
+	rect = Rect2()
+	_detour = Vector3.INF
 	look = l
 	female = String(l.get("body", "m")) == "f"
 	body.set_look(l)
@@ -443,6 +450,11 @@ func tick(dt: float, player: Player) -> void:
 		collision_layer = Layers.PED
 	match state:
 		S.WALK:
+			if rect.size.x + rect.size.y <= 0.0:
+				state = S.IDLE             # nowhere to walk: the end of the pause finds him a pavement
+				timer = 1.0
+				play("idle")
+				return
 			var wp := walk_point(t)
 			if not _make_way(walk_point(t + dir * 0.6) - wp, dt, player, true):
 				t += dir * speed * dt
@@ -529,7 +541,8 @@ func tick(dt: float, player: Player) -> void:
 				timer = 8.0
 		S.FIGHT:
 			if player == null or player.dead:
-				state = S.WALK
+				_return_to_sidewalk()      # (an enemy put here by a cheat has no pavement of his own)
+				play("idle" if state == S.IDLE else "walk")
 				return
 			var d := player.global_position.distance_to(global_position)
 			var hostile := has_meta("hostile")   # cheat-spawned enemies never give up

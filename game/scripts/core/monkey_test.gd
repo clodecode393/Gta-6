@@ -364,6 +364,11 @@ func _look_for_trouble() -> void:
 	_trouble("mission_after_fail", w.missions.active != null and w.missions.active.failed, 12.0, w.missions.active.title if w.missions.active else "")
 	_trouble("job_and_mission", w.missions.active != null and w.jobs.job != "", 3.0)
 	_trouble("nan", not p.is_finite() or not pl.camera.global_position.is_finite(), 0.0, str(p))
+	var lost := ""
+	for q in w.peds.peds:
+		if not q.global_position.is_finite():
+			lost = "state %d '%s'" % [q.state, q.mission_tag]
+	_trouble("ped_nan", lost != "", 0.0, lost)
 	_trouble("fell_out", p.y < -70.0, 2.0, str(p.round()))
 	var far_room := p.x > Interiors.ORIGIN.x - 500.0
 	_trouble("lost_in_void", far_room and w.interactions.inside == null, 3.0, str(p.round()))
@@ -386,7 +391,7 @@ func _look_for_trouble() -> void:
 	var cam := get_viewport().get_camera_3d()
 	_trouble("no_camera", cam == null, 1.0)
 	if cam != null:
-		_trouble("camera_away", cam == pl.camera and cam.global_position.distance_to(pl.vehicle.global_position if pl.vehicle else p) > 60.0, 3.0, "%.0f m" % cam.global_position.distance_to(p))
+		_trouble("camera_away", not get_tree().paused and cam == pl.camera and cam.global_position.distance_to(pl.vehicle.global_position if pl.vehicle else p) > 60.0, 3.0, "%.0f m" % cam.global_position.distance_to(p))
 		_trouble("wrong_camera", cam != pl.camera and not pl.cutscene and not menu, 4.0, str(cam.get_path()))
 	var cars := get_tree().get_nodes_in_group("vehicles")
 	var crazy := ""

@@ -1561,6 +1561,7 @@ func _cheats() -> void:
 	cw._car_count.value = 2
 	cw._car_where.select(0)
 	cw._car_enter.button_pressed = true
+	w.traffic.set_physics_process(false)      # (nobody passing by may bump into them: do they stand by themselves?)
 	_press("Создать транспорт")
 	await _secs(0.3)
 	var made: Array = C.cars.duplicate()
@@ -1568,15 +1569,19 @@ func _cheats() -> void:
 	for v in made:
 		p0.append((v as Vehicle).global_position)
 	await _secs(3.0)
+	w.traffic.set_physics_process(true)
 	var still := true
 	var upright := true
+	var why := "" if bus_found and made.size() == 2 and pl.vehicle == made[0] else " (found %s, made %d, in %s)" % [str(bus_found), made.size(), str(pl.vehicle)]
 	for i in made.size():
 		var v: Vehicle = made[i]
+		why += " | %s moved %.2f m, %.1f m/s, health %.0f, near it %s" % [str((p0[i] as Vector3).round()), v.global_position.distance_to(p0[i]), v.linear_velocity.length(), v.health,
+			", ".join(get_tree().get_nodes_in_group("vehicles").filter(func(o: Node) -> bool: return o != v and (o as Vehicle).global_position.distance_to(v.global_position) < 14.0).map(func(o: Node) -> String: return "%s mode %d" % [(o as Vehicle).model_id, (o as Vehicle).mode]))]
 		if v.global_position.distance_to(p0[i]) > 0.6 or v.linear_velocity.length() > 0.5:
 			still = false
 		if v.global_basis.y.dot(Vector3.UP) < 0.95:
 			upright = false
-	_check("cheat_car_spawn", bus_found and made.size() == 2 and pl.vehicle == made[0] and still and upright, "2 buses, you drive the first; standing still and upright")
+	_check("cheat_car_spawn", bus_found and made.size() == 2 and pl.vehicle == made[0] and still and upright, "2 buses, you drive the first; standing still and upright%s" % why)
 	var yaw_ok := absf(angle_difference(made[0].rotation.y, made[1].rotation.y)) < 0.05
 	_check("cheat_car_orientation", yaw_ok, "both face the same way as the player")
 	# vehicle cheats on the bus you sit in

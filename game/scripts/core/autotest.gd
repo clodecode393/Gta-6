@@ -4519,6 +4519,33 @@ func _suspects() -> void:
 		await _secs(10.0)
 		_check("sus_killed_during_arrest", not pl.dead and not w.respawning and pl.input_enabled, "dead %s, respawning %s, input %s ten seconds later" % [str(pl.dead), str(w.respawning), str(pl.input_enabled)])
 		w.god_mode = true
+	if run.call("reuse"):
+		# the player is killed while cheat enemies fight him: they stay real people with a place in the world; used
+		# again later, nobody remembers his previous role
+		w.teleport(Vector3(-150, 5, 410), 0.0)
+		await _secs(1.0)
+		w.peds.pool.clear()                     # (new people: they never had a pavement)
+		w.cheats.spawn_npcs("thug", 6, "hostile", "player")
+		await _secs(1.0)
+		w.god_mode = false
+		Game.set_health(100.0, 0.0)
+		pl.take_damage(9999.0, null)
+		var bad := ""
+		for i in 40:
+			await _secs(0.25)
+			for q in w.peds.peds:
+				if not q.global_position.is_finite():
+					bad = "state %d '%s'" % [q.state, q.mission_tag]
+		_check("sus_enemy_after_death", bad == "", bad if bad != "" else "all of them stand on the ground")
+		w.god_mode = true
+		await _secs(2.0)
+		var foe := w.peds.spawn_npc(pl.global_position + Vector3(2, 0, 0), Humanoid.random_look(RandomNumberGenerator.new()), "cheat")
+		foe.set_meta("hostile", true)
+		foe.set_meta("hurt", true)
+		w.peds.recycle(foe)
+		var again := w.peds.spawn_npc(pl.global_position + Vector3(2, 0, 0), Humanoid.random_look(RandomNumberGenerator.new()), "")
+		_check("sus_reused_person_is_new", again == foe and again.get_meta_list().is_empty(), "%s, marks %s" % [str(again == foe), str(again.get_meta_list())])
+		w.peds.recycle(again)
 	if run.call("firstcar"):
 		# the car the first mission gives to the player
 		Game.story_index = 0
