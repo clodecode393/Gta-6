@@ -98,6 +98,7 @@ func _ready() -> void:
 		"weathershots": await _weather_shots()
 		"bignumbers": await _big_numbers()
 		"boatprobe": await _boat_probe()
+		"eventloop": await _event_loop()
 	print("==== AUTOTEST RESULTS ====")
 	var fails := 0
 	for r in results:
@@ -4051,6 +4052,30 @@ func _settings_all() -> void:
 	Settings.changed.emit()
 	Settings.save_config()   # the next run starts with the player's own settings again
 	await _secs(0.5)
+
+## the street-robbery event, again and again: it must be there a second after it starts
+func _event_loop() -> void:
+	var acts := w.activities
+	var pl := w.player
+	var fails := 0
+	var far_max := 0.0
+	for k in 60:
+		w.teleport(Vector3(-150, 5, 410), 0.0)
+		await _secs(1.0)
+		acts._spawn_event()
+		var thief: Ped = acts.event.get("thief")
+		var victim: Ped = acts.event.get("victim")
+		var t0 := thief.global_position if thief else Vector3.ZERO
+		far_max = maxf(far_max, t0.distance_to(pl.global_position))
+		await _secs(1.0)
+		if acts.event.is_empty():
+			fails += 1
+			print("EVENTLOOP %d ended: thief valid %s at %s (spawned %s, %.0f m from player) state %d health %.0f, victim valid %s" % [k, str(is_instance_valid(thief)),
+				str(thief.global_position.round()) if is_instance_valid(thief) else "-", str(t0.round()), thief.global_position.distance_to(pl.global_position) if is_instance_valid(thief) else -1.0,
+				thief.state if is_instance_valid(thief) else -1, thief.health if is_instance_valid(thief) else -1.0, str(is_instance_valid(victim))])
+		else:
+			acts._end_event("")
+	_check("event_stays", fails == 0 and far_max < 110.0, "%d of 60 events ended within a second, thief spawned at most %.0f m away" % [fails, far_max])
 
 ## what lies under the marina's boat spawn
 func _boat_probe() -> void:

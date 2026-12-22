@@ -270,7 +270,27 @@ func _random_sidewalk(near: Vector3, min_d: float, max_d: float) -> Vector3:
 		if gen.cells.has(key):
 			var c: Dictionary = gen.cells[key]
 			var r: Rect2 = (c["slab"] as Rect2).grow(-1.5)
-			var q := Vector3(r.position.x + randf() * r.size.x, 0, r.position.y)
+			# the point of the block's pavement nearest to p (it was a random spot on the block's north side, up to
+			# ~200 m away: the robbery then ended at once with "the thief got away")
+			var qx := clampf(p.x, r.position.x, r.end.x)
+			var qz := clampf(p.z, r.position.y, r.end.y)
+			var dl := qx - r.position.x
+			var dr := r.end.x - qx
+			var dt := qz - r.position.y
+			var db := r.end.y - qz
+			var m := minf(minf(dl, dr), minf(dt, db))
+			if m == dl:
+				qx = r.position.x
+			elif m == dr:
+				qx = r.end.x
+			elif m == dt:
+				qz = r.position.y
+			else:
+				qz = r.end.y
+			var q := Vector3(qx, 0, qz)
+			var dd := Vector2(q.x - near.x, q.z - near.z).length()
+			if dd < min_d * 0.6 or dd > max_d * 1.4:
+				continue
 			q.y = gen.height_at(q.x, q.z) + 0.15
 			return q
 	return near + Vector3(50, 0, 50)
