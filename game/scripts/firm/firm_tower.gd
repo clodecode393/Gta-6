@@ -42,7 +42,7 @@ func make() -> void:
 	for j in n("flat") * 5:
 		_flat_floor(y, j)
 		y += FH
-	if y > G + 0.5:
+	if y > G + 0.5 and kit.col != null:          # (the window of the builder has no collisions)
 		kit.col.add_box(kit.xf * Transform3D(Basis(), Vector3(0, (G + y) * 0.5, _cx)), Vector3(R * 2.0, y - G, R * 2.0))
 	var stops := [["Холл", Vector3(7.6, FY + 0.05, z0 + 2.4)]]
 	if own and Corp.lives_in(b):
