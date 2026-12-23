@@ -42,6 +42,11 @@ const TYPES := {
 	"a380": {"name": "Airbus A380-800", "l": 72.7, "span": 79.75, "w": 7.14, "h": 8.4, "sill": 5.1, "tail": 24.1, "eng": 4, "er": 1.6, "gate": "S", "d1": 8.6,
 		"tip": "fence", "deck": [["first", 3, "1-2-1", 2.1], ["eco", 38, "3-4-3", 0.82]], "up": [["biz", 10, "2-2-2", 1.5], ["eco", 14, "2-4-2", 0.82]], "kmh": 910, "km": 15200, "since": 2007, "price": 445000000,
 		"text": "Самый большой пассажирский самолёт мира: две полные палубы"},
+	# freighters: no windows, no passengers
+	"b737f": {"name": "Boeing 737-800BCF", "l": 39.5, "span": 35.8, "w": 3.76, "h": 4.0, "sill": 2.75, "tail": 12.5, "eng": 2, "er": 0.95, "gate": "N", "d1": 5.0, "freight": true,
+		"tip": "scimitar", "deck": [], "up": [], "kmh": 842, "km": 3750, "since": 2018, "price": 98000000, "text": "Грузовой: 23 тонны на палубе без окон"},
+	"b777f": {"name": "Boeing 777F", "l": 63.7, "span": 64.8, "w": 6.2, "h": 6.2, "sill": 4.9, "tail": 18.6, "eng": 2, "er": 1.95, "gate": "W", "d1": 7.6, "freight": true,
+		"tip": "raked", "deck": [], "up": [], "kmh": 905, "km": 9200, "since": 2009, "price": 352000000, "text": "Грузовой гигант: 102 тонны за рейс"},
 	# private jets: ax = how high the axis lies over the floor (parts of h), burn = fuel, room = the length of the cabin
 	"praetor": {"name": "Embraer Praetor 600", "l": 20.8, "span": 21.5, "w": 2.42, "h": 2.6, "sill": 1.45, "tail": 6.6, "eng": 2, "er": 0.52, "gate": "N", "d1": 4.5, "jet": true, "ax": 0.24, "burn": 1.0, "room": 7.4,
 		"tip": "winglet", "deck": [], "up": [], "kmh": 863, "km": 7440, "since": 2019, "price": 21000000, "text": "Проворный самолёт для острова на выходные"},
@@ -78,6 +83,7 @@ const PORT_NAME := {"": "Сан-Мирадо", "aurora": "Аврора-Сити"
 const PORT_CODE := {"": "SMX", "aurora": "AUR", "sapphire": "SFR", "palma": "SPA", "fuego": "FGO"}
 const PORTS := ["", "aurora", "sapphire", "palma", "fuego"]
 
+const CARGO_X := 64.0
 const OPEN := 4.0             # hours before the departure: check-in opens
 const CLOSE := 0.5            # check-in closes
 const BOARD := 0.9            # boarding begins
@@ -126,6 +132,8 @@ static func gate_x(id: String, g: int) -> float:
 	if g < 100:
 		return float(gates(id)[g][0])
 	var hw := width(id) * 0.5
+	if g >= 200:
+		return hw + CARGO_X + (g - 200) * 58.0          # (the freighters stand on the other side)
 	if g == 100:
 		return -hw - 42.0
 	return -hw - (130.0 if id == "" else 200.0) - (g - 101) * 40.0 - (9.0 if id == "" and g > 102 else 0.0)          # (beyond the hangars of the island airports)
@@ -181,6 +189,8 @@ static func plan(type: String, a: String, b: String, me := -1) -> Array:
 	for l: Dictionary in _all:
 		if l.has("own") and int(l["own"]) != me:
 			_take(l, busy, strip)
+	for l2: Dictionary in Haul.legs():          # (the freighters of the player)
+		_take(l2, busy, strip)
 	var bl := block(a, b)
 	var n := turns(a, b)
 	while n >= 2:

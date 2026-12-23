@@ -162,6 +162,15 @@ func _seen(cam: Camera3D, p: Vector3) -> bool:
 	return to.length() < 170.0 and to.normalized().dot(-cam.global_basis.z) > 0.3
 
 func _put(q: Dictionary, w: Dictionary, k: int, s: float, cam: Camera3D) -> void:
+	var c := place_car(w, k, s, cam, q["model"], q["c1"], q["c2"])
+	if c.is_empty():
+		return
+	c["key"] = q["key"]
+	_dress(c["v"], String(q["no"]), String(q["name"]))
+	live[q["key"]] = c
+
+## one more car in the traffic that follows a plan, if there is room and nobody sees it appear; {} otherwise
+func place_car(w: Dictionary, k: int, s: float, cam: Camera3D, model: String, c1: Color, c2: Color) -> Dictionary:
 	var tm := world.traffic
 	var g := world.gen
 	var e: int = w["edges"][k]
@@ -171,32 +180,32 @@ func _put(q: Dictionary, w: Dictionary, k: int, s: float, cam: Camera3D) -> void
 	var r0 := g.node_radius(from) + 1.0
 	var r1 := L - g.node_radius(g.edge_other(e, from)) - 3.0
 	if r1 <= r0 or not g.live_edge(e):
-		return
+		return {}
 	s = clampf(s, r0, r1)
 	var lane := int(ed["lanes"]) - 1
 	var p := tm._pos_on(e, from, lane, s)
 	var d := p.distance_to(tm.center)
 	if d > tm.radius() + 20.0 or d < 30.0 or _seen(cam, p):
-		return
+		return {}
 	for o: Dictionary in tm.lanes.get(tm._key(e, from), []):
 		if int(o["lane"]) == lane and absf(float(o["s"]) - s) < 16.0:
-			return
+			return {}
 	for ob: Array in tm.dyn_obstacles:
 		if (ob[0] as Vector3).distance_squared_to(p) < 120.0:
-			return
-	var c := tm._spawn(e, from, lane, s, q["model"])
+			return {}
+	var c := tm._spawn(e, from, lane, s, model)
 	c["plan"] = w
 	c["k"] = k
-	c["done"] = s > L * 0.5 + 2.0
+	c["done"] = s > float((w.get("halt", {}) as Dictionary).get(k, L * 0.5)) + 2.0
 	c["wait"] = 0.0
-	c["key"] = q["key"]
 	c["pers"] = 1.05
+	if not c.has("bus"):
+		c["bus"] = {"e": -1, "wait": 0.0}
 	var v: Vehicle = c["v"]
-	v.color1 = q["c1"]
-	v.color2 = q["c2"]
+	v.color1 = c1
+	v.color2 = c2
 	v._apply_paint()
-	_dress(v, String(q["no"]), String(q["name"]))
-	live[q["key"]] = c
+	return c
 
 ## the number of the line on the front, on the side and on the back
 func _dress(v: Vehicle, no: String, nm: String) -> void:
@@ -216,6 +225,9 @@ func aboard(key: String) -> bool:
 
 # ------------------------------------------------------------------ called by the traffic
 func on_stop(c: Dictionary, stop: int) -> void:
+	if c.has("load"):
+		world.cargo.on_stop(c)
+		return
 	_hold = 14.0
 	if stop < 0:
 		if not cab.is_empty() and cab["c"] == c:
@@ -228,6 +240,8 @@ func on_stop(c: Dictionary, stop: int) -> void:
 
 ## he runs for it: the driver waits a little; an ordered car waits for its passenger
 func holds(c: Dictionary) -> bool:
+	if c.has("load"):
+		return false
 	if not cab.is_empty() and cab["c"] == c:
 		return true
 	if ride != null:

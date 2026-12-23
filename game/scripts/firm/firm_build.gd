@@ -39,6 +39,7 @@ static func build(k: BuildKit, rec: Dictionary, place: Dictionary, own_: bool, i
 		"park", "power", "pad", "strip", "marina": f = FirmYard.new()
 		"auction", "lab", "workshop", "aqua", "garden", "uni", "film", "tv", "fashion", "tech": f = FirmMore.new()
 		"port", "yacht": f = FirmSea.new()
+		"hub": f = FirmHub.new()
 		_: f = FirmBuild.new()
 	f.kit = k
 	f.b = rec

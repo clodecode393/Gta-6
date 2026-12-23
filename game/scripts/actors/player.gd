@@ -461,7 +461,7 @@ func _update_camera(delta: float) -> void:
 			"plane": dist = 16.0; h = 4.0
 			"boat": dist = 9.0; h = 3.0
 		var sz: Vector3 = v.data["size"]
-		if v.model_id in ["bus", "hauler", "swat"]:
+		if v.model_id == "swat" or String(v.spec.get("cls", "")) in ["bus", "truck"]:
 			dist = 12.0; h = 4.0
 		if _cam_mode == 1:
 			dist *= 1.5; h *= 1.4

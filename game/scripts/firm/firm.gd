@@ -59,8 +59,10 @@ const KINDS := {
 		"names": ["Мирадо Порт", "Южные Ворота", "Синий Причал", "Большая Вода"], "staff": {"dock": 3, "admin": 1, "guard": 1}},
 	"yacht": {"name": "Яхт-клуб", "fits": ["club"], "base": 780000, "want": 170.0, "cap": 40, "spend": 58.0, "open": [8, 24], "who": "Членов клуба и гостей", "pay": "Взнос",
 		"names": ["Роял Мирадо", "Семь Ветров", "Белый Парус", "Адмирал"], "staff": {"admin": 1, "waiter": 1, "dock": 1}},
+	"hub": {"name": "Логистический центр", "fits": ["plot"], "base": 420000, "want": 130.0, "cap": 24, "spend": 120.0, "open": [0, 24], "who": "Клиентов склада", "pay": "Хранение",
+		"names": ["Мирадо Логистик", "Точка Сборки", "Большой Склад", "Перекрёсток"], "staff": {"dock": 2, "admin": 1, "guard": 1}},
 }
-const ORDER := ["hotel", "mall", "museum", "park", "auction", "workshop", "aqua", "garden", "uni", "film", "tv", "fashion", "tech", "lab", "cafe", "spa", "villas", "beach", "power", "pad", "strip", "marina", "port", "yacht"]
+const ORDER := ["hotel", "mall", "museum", "park", "auction", "workshop", "aqua", "garden", "uni", "film", "tv", "fashion", "tech", "lab", "cafe", "spa", "villas", "beach", "power", "pad", "strip", "marina", "port", "yacht", "hub"]
 ## name, price of one, how many at most, places a day, money from each visitor (of its own places, or of everybody when it
 ## has none), how much it draws, staff, what it is
 const PARTS := {
@@ -240,6 +242,14 @@ const PARTS := {
 		"lounge": ["Клубные комнаты", 240000, 1, 0, 16.0, 11.0, {"barman": 1}, "Кожаные кресла, камин, бар и полезные знакомства"],
 		"race": ["Регаты", 180000, 1, 60, 22.0, 13.0, {"host": 1}, "Гонки катеров вокруг буёв: участвуйте и вы"],
 		"tour": ["Экскурсии", 150000, 1, 36, 64.0, 8.0, {"pilot": 1, "guide": 1}, "Катер с капитаном и гидом выходит в море"],
+	},
+	"hub": {
+		"store": ["Склад", 210000, 3, 26, 118.0, 8.0, {"dock": 1}, "Стеллажи до потолка: ещё 80 тонн для своих товаров, остальное место сдаётся"],
+		"bays": ["Стоянка и ворота", 130000, 3, 0, 8.0, 5.0, {"dock": 1}, "Ещё шесть своих грузовиков"],
+		"sort": ["Сортировочная линия", 240000, 1, 22, 96.0, 9.0, {"oper": 2}, "Конвейер для посылок"],
+		"cool": ["Холодильная камера", 190000, 1, 12, 190.0, 6.0, {"tech": 1}, "Фрукты, рыбу и лекарства можно хранить"],
+		"fix": ["Ремонтный бокс", 120000, 1, 5, 330.0, 4.0, {"mech": 1}, "Ваши грузовики чинят на 40 % дешевле"],
+		"fuel": ["Своя заправка", 110000, 1, 0, 6.0, 3.0, {}, "Топливо для своих грузовиков дешевле на 28 %"],
 	},
 }
 const ROLES := {"admin": ["Администратор", 110], "maid": ["Горничная", 75], "butler": ["Дворецкий", 150], "cook": ["Повар", 120], "waiter": ["Официант", 80], "barman": ["Бармен", 90],
@@ -525,6 +535,8 @@ static func want(id: String, b: Dictionary) -> float:
 	w *= 1.0 + Works.boost("want") + TvShow.push()
 	if String(b["kind"]) in ["park", "beach", "garden"] and Game.weather in ["rain", "heavy_rain", "storm", "snow", "blizzard"]:
 		w *= 0.45
+	if int(b.get("fed", 0)) > Game.day:
+		w *= 1.08       # (well supplied by one's own trucks)
 	return w * float((st()["market"] as Dictionary).get(b["kind"], 1.0)) * (1.1 if Progress.has_perk("business") else 1.0)
 
 ## money a day when so many come (without the costs)
@@ -752,7 +764,7 @@ static func books() -> Array:
 	for q2: Array in [d, f, z]:
 		if int(q2[1]) > 0:
 			out.append(q2)
-	return out + Wings.book() + Rotor.book() + Fleet.book() + Rail.book() + Transit.book()
+	return out + Wings.book() + Rotor.book() + Fleet.book() + Rail.book() + Transit.book() + Haul.book()
 
 static func _heads(b: Dictionary) -> int:
 	var c := 0
@@ -762,7 +774,7 @@ static func _heads(b: Dictionary) -> int:
 
 ## everything the player has, in dollars
 static func worth() -> int:
-	var t := Game.funds() + Land.total_value() + Wings.worth() + Rotor.worth() + Fleet.worth() + Harbour.worth() + Rail.worth() + Transit.worth()
+	var t := Game.funds() + Land.total_value() + Wings.worth() + Rotor.worth() + Fleet.worth() + Harbour.worth() + Rail.worth() + Transit.worth() + Haul.worth()
 	for i: String in PrivateIsles.st():
 		t += int(PrivateIsles.st()[i].get("paid", 0))
 	for p in Game.owned_properties:

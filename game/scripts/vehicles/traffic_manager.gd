@@ -165,7 +165,7 @@ func _pick_model(p: Vector3) -> String:
 	if r < 0.03 + minf(Transit.robos().size() * 0.006, 0.12):
 		return String((Transit.robos()[_rng.randi() % Transit.robos().size()] as Dictionary)["m"])     # (the player's robotaxis)
 	if r < 0.06 and d in [WorldGen.D.PORT, WorldGen.D.RUSTSIDE, WorldGen.D.FARMLAND]:
-		return "hauler"
+		return ["hauler", "frost", "flatbed", "tanker", "longhaul"][_rng.randi() % 5]
 	if r < 0.09:
 		return "skat" if _rng.randf() < 0.6 else "chopper"
 	match d:

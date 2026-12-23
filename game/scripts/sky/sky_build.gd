@@ -143,6 +143,51 @@ static func _stands(k: BuildKit, a: Dictionary) -> void:
 		k.paint(Rect2(x - 1.6, 112.0 - o.z, 3.2, 0.35), 0.06, Color(0.95, 0.78, 0.15))
 		k.text("V%d" % (i + 1), Vector3(x, 0.09, 98.0 - o.z), 2.2, Color(0.95, 0.78, 0.15), 0.0, 130.0).rotation = Vector3(-PI * 0.5, PI, 0)
 
+# ------------------------------------------------------------------ the cargo apron on the other side of the terminal
+static func cargo(a: Dictionary, col: StaticCollider) -> BuildKit:
+	var id := String(a["id"])
+	var x0 := Air.gate_x(id, 200)
+	var k := BuildKit.new((a["frame"] as Transform3D) * Transform3D(Basis(), Vector3(x0, 0, 0)), col)
+	var yellow := Color(0.95, 0.78, 0.15)
+	var wide := 58.0 * (Haul.MOST_PLANES - 1) + 64.0
+	k.paint(Rect2(-32.0, 87.6, wide, 154.9), 0.034, CONCRETE)
+	for i in Haul.MOST_PLANES:
+		var x := i * 58.0
+		k.paint(Rect2(x - 0.15, 104.0, 0.3, 138.0), 0.06, yellow)
+		k.paint(Rect2(x - 1.6, 112.0, 3.2, 0.35), 0.06, yellow)
+		k.text("C%d" % (i + 1), Vector3(x, 0.09, 100.0), 2.2, yellow, 0.0, 130.0).rotation = Vector3(-PI * 0.5, PI, 0)
+	# the shed with its gates to the apron
+	var x1 := wide - 40.0
+	k.box(Vector3(-24.0, 0, 88.0), Vector3(x1, 7.4, 94.0), WHITE)
+	k.box(Vector3(-24.6, 7.4, 87.6), Vector3(x1 + 0.6, 7.9, 96.4), DARK, false)
+	k.box(Vector3(-24.1, 6.2, 94.0), Vector3(x1 + 0.1, 7.0, 94.12), Color(0.9, 0.42, 0.1), false)
+	for g in int((x1 + 24.0) / 9.0) - 1:
+		var gx := -18.0 + g * 9.0
+		k.box(Vector3(gx - 2.6, 0, 94.0), Vector3(gx + 2.6, 4.8, 94.08), Color(0.55, 0.58, 0.62), false, "metal")
+		for y in 8:
+			k.box(Vector3(gx - 2.6, 0.4 + y * 0.55, 94.08), Vector3(gx + 2.6, 0.45 + y * 0.55, 94.11), Color(0.38, 0.4, 0.44), false)
+		k.glow(Vector3(gx - 0.8, 5.2, 94.1), Vector3(gx + 0.8, 5.35, 94.3), Color(1.0, 0.92, 0.75))
+	k.text("ГРУЗОВОЙ ТЕРМИНАЛ", Vector3((x1 - 24.0) * 0.5, 8.9, 95.8), 2.0, Color(1.0, 0.75, 0.4), 0.0, 420.0, true)
+	# pallets under nets and the lifts that raise them to the door
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("cargo" + id)
+	for i2 in 22:
+		var p := Vector3(-20.0 + i2 * (x1 + 16.0) / 21.0, 0, 98.0)
+		if absf(fposmod(p.x + 29.0, 58.0) - 29.0) < 6.0:
+			continue
+		var ht := rng.randf_range(0.8, 2.0)
+		k.box(p + Vector3(-1.2, 0.05, -1.2), p + Vector3(1.2, 0.2, 1.2), Color(0.72, 0.74, 0.77), false, "metal")
+		k.box(p + Vector3(-1.1, 0.2, -1.1), p + Vector3(1.1, 0.2 + ht, 1.1), [Color(0.72, 0.56, 0.36), Color(0.82, 0.78, 0.68), Color(0.25, 0.42, 0.62), Color(0.4, 0.42, 0.45)][rng.randi() % 4])
+	for i3 in Haul.MOST_PLANES:
+		var q := Vector3(i3 * 58.0 - 24.0, 0, 112.0)
+		k.box(q + Vector3(-1.7, 0.5, -4.0), q + Vector3(1.7, 1.0, 4.0), yellow)
+		k.box(q + Vector3(-1.6, 1.5, -3.4), q + Vector3(1.6, 1.7, 4.0), Color(0.35, 0.37, 0.4), false, "metal")
+		k.box(q + Vector3(-1.7, 1.0, -4.0), q + Vector3(-0.8, 2.5, -2.8), yellow, false)
+		for wz: float in [-2.8, 2.8]:
+			for sx: float in [-1.5, 1.5]:
+				k.cyl(q + Vector3(sx - 0.2, 0.5, wz), q + Vector3(sx + 0.2, 0.5, wz), 0.5, DARK, "matte", 12)
+	return k
+
 # ------------------------------------------------------------------ the hangar of the player: over the stands V2 and V3
 const HX := Vector2(-376.0, -284.0)
 static func hangar(a: Dictionary, col: StaticCollider, sw: SkyWorld) -> BuildKit:

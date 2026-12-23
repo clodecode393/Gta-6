@@ -198,7 +198,7 @@ static func buy_mat(id: String, k: String, n: float) -> String:
 	n = minf(n, mat_room(b))
 	if n < 1.0:
 		return "Склад материалов полон."
-	var c := int(n * 1000.0 * mat_index(k) * (0.95 if n >= 500.0 else 1.0))
+	var c := int(n * 1000.0 * mat_index(k) * (0.95 if n >= 500.0 else 1.0) * Haul.mats_k())
 	if not Game.spend(c, "Материалы: %s" % MATS[k][0]):
 		return "Не хватает денег: нужно $%s." % Life.fmt(c)
 	b["mats"][k] = float(b["mats"][k]) + n

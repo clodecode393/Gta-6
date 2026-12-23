@@ -46,6 +46,8 @@ func rows(id: String) -> void:
 		"port":
 			ui.row("Торговля и заказы порта", "Груз: %d / %d • заказов в работе: %d" % [Harbour.used(), Harbour.room(), (Harbour.st()["jobs"] as Array).size()], func() -> void: ui.push("Порт", PhoneSea.at(ui, world).trade), "", Color(0.15, 0.35, 0.6))
 			ui.row("Свои корабли", "Приложение «Море»", func() -> void: ui.push("Море", PhoneSea.at(ui, world).home))
+		"hub":
+			ui.row("Грузоперевозки", "Грузовиков: %d из %d • на складе %d из %d т" % [Haul.trucks().size(), Haul.most(), int(Haul.stored()), int(Haul.room())], func() -> void: ui.push("Грузоперевозки", PhoneCargo.at(ui, world).home), "", Color(0.45, 0.25, 0.1))
 		"yacht":
 			ui.info("Регата вокруг буёв: победителю %s, а клубу — добрая слава. Экскурсия отходит от конца пирса." % m(SeaRun.PRIZE[0]), 15, GREY)
 			ui.button("Маршрут к пирсу", func() -> void: ui.go_to(SeaRun.pier_end(), "Пирс яхт-клуба"), DARK)

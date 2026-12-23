@@ -89,8 +89,8 @@ func refresh(now := false) -> void:
 	for id: String in aw.ports:
 		var o: AirPort = aw.ports[id]
 		var there := world.isle.ready(id)
-		for k: String in ["vip:" + id] + (["hangar", "park"] if id == "" else []):
-			var x := SkyBuild.vip_x(o.a) if k.begins_with("vip") else -330.0
+		for k: String in ["vip:" + id, "cargo:" + id] + (["hangar", "park"] if id == "" else []):
+			var x := SkyBuild.vip_x(o.a) if k.begins_with("vip") else (Air.gate_x(id, 201) if k.begins_with("cargo") else -330.0)
 			var d := (o.fr * Vector3(x, 0, 40.0)).distance_to(p) if there else 1e9
 			if kits.has(k):
 				kits[k]["d"] = d
@@ -105,7 +105,7 @@ func refresh(now := false) -> void:
 
 ## what has to be there at once: the player lands or is put here
 func ensure(id: String) -> void:
-	for k: String in ["vip:" + id] + (["hangar", "park"] if id == "" else []):
+	for k: String in ["vip:" + id, "cargo:" + id] + (["hangar", "park"] if id == "" else []):
 		if not kits.has(k) and world.isle.ready(id) and (k != "hangar" or Wings.hangar() > 0):
 			_raise(k, id)
 			kits[k]["d"] = 0.0
@@ -117,7 +117,7 @@ func _raise(k: String, id: String) -> void:
 	match k:
 		"hangar": kit = SkyBuild.hangar(a, col, self)
 		"park": kit = SkyBuild.car_park(a, col, self)
-		_: kit = SkyBuild.vip(a, col, self)
+		_: kit = SkyBuild.cargo(a, col) if k.begins_with("cargo") else SkyBuild.vip(a, col, self)
 	add_child(kit.finish(900.0))
 	for q: Dictionary in kit.points:
 		world.life.add_point("sky_%s_%s" % [k, q["id"]], q["pos"], float(q["r"]), q["text"], q["act"], q["on"])

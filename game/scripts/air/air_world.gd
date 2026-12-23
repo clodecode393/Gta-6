@@ -163,6 +163,20 @@ func stays(id: String, n: float) -> Array:
 			if n < arr - home.total / 120.0 or n > go + away.total / 120.0:
 				continue
 			out.append({"f": f, "arr": arr, "dep": go, "home": home, "away": away, "port": id, "g": int(l["g0"]), "type": l["type"]})
+	# the freighters of the player's haulage company
+	for l2: Dictionary in (Haul.legs() if Haul.founded() else []):
+		if String(l2["from"]) != id:
+			continue
+		for d2 in range(int(n / 24.0) - 1, int(n / 24.0) + 2):
+			var dep2 := d2 * 24.0 + float(l2["dep"])
+			var arr2 := dep2 - float(l2["turn"])
+			if dep2 < float(l2["since"]):
+				continue
+			var home2: AirPath = path(id, l2["g0"], l2["type"], true)
+			var away2: AirPath = path(id, l2["g0"], l2["type"], false)
+			if n < arr2 - home2.total / 120.0 or n > dep2 + away2.total / 120.0:
+				continue
+			out.append({"f": {"key": "H%d:%d:%.2f" % [int(l2["plane"]), d2, float(l2["dep"])], "type": l2["type"], "al": "HC"}, "arr": arr2, "dep": dep2, "home": home2, "away": away2, "port": id, "g": int(l2["g0"]), "type": l2["type"]})
 	return out
 
 ## how late the same aeroplane came in

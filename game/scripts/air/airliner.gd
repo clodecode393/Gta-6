@@ -456,7 +456,7 @@ class Shape:
 		var frame := Color(0.75, 0.77, 0.8)
 		var from := float(s["d1"]) + (1.4 if not rear else 1.3)
 		var to := l - tl + a * (1.1 if not rear else 0.2)
-		for deck in (2 if not (s["up"] as Array).is_empty() else 1):
+		for deck in (0 if s.has("freight") else (2 if not (s["up"] as Array).is_empty() else 1)):
 			var y := sill + (0.98 if deck == 0 else Cabin.up_y(s) - sill + 0.95)
 			var d := from if deck == 0 else 8.5
 			var e := to if deck == 0 else (24.0 if hump else l - tl)

@@ -34,6 +34,7 @@ var sea: SeaWorld
 var overview: Overview
 var railway: Railway
 var streets: StreetWorld
+var cargo: CargoWorld
 var projectiles: Projectiles
 var metro: Metro
 var player: Player
@@ -195,6 +196,10 @@ func build_world() -> void:
 	streets.name = "Streets"
 	add_child(streets)
 	streets.setup(self)
+	cargo = CargoWorld.new()
+	cargo.name = "Cargo"
+	add_child(cargo)
+	cargo.setup(self)
 	overview = Overview.new()
 	overview.name = "Overview"
 	add_child(overview)

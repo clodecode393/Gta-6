@@ -1412,7 +1412,7 @@ func _update_sounds(delta: float) -> void:
 		skid_snd.volume_db = lerpf(skid_snd.volume_db, target, clampf(delta * 10.0, 0.0, 1.0))
 
 func honk() -> void:
-	Audio.play_at("horn_truck" if model_id in ["hauler", "bus"] else "horn", global_position, 2.0)
+	Audio.play_at("horn_truck" if String(spec.get("cls", "")) in ["truck", "bus"] else "horn", global_position, 2.0)
 	get_tree().call_group("peds", "on_horn", global_position)
 
 ## seat world transform for the occupant

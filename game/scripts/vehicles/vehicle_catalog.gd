@@ -30,6 +30,14 @@ const MODELS := {
 		"drive": "rwd", "len": 5.3, "wid": 2.0, "hgt": 2.3, "wr": 0.36, "style": "van", "sound": "engine_truck", "seats": 2},
 	"hauler": {"name": "Тягач (грузовик)", "kind": "car", "cls": "truck", "price": 70000, "mass": 7000.0, "power": 26000.0, "top": 120.0, "grip": 1.1,
 		"drive": "rwd", "len": 8.5, "wid": 2.5, "hgt": 3.4, "wr": 0.5, "style": "truck", "sound": "engine_truck", "seats": 2, "susp": 0.25},
+	"frost": {"name": "Рефрижератор", "kind": "car", "cls": "truck", "price": 132000, "mass": 7600.0, "power": 27000.0, "top": 118.0, "grip": 1.1,
+		"drive": "rwd", "len": 8.7, "wid": 2.5, "hgt": 3.4, "wr": 0.5, "style": "truck", "sound": "engine_truck", "seats": 2, "susp": 0.25, "bed": "cool"},
+	"flatbed": {"name": "Бортовой грузовик", "kind": "car", "cls": "truck", "price": 124000, "mass": 8200.0, "power": 30000.0, "top": 112.0, "grip": 1.1,
+		"drive": "rwd", "len": 9.6, "wid": 2.5, "hgt": 3.3, "wr": 0.5, "style": "truck", "sound": "engine_truck", "seats": 2, "susp": 0.25, "bed": "flat"},
+	"tanker": {"name": "Бензовоз", "kind": "car", "cls": "truck", "price": 168000, "mass": 10500.0, "power": 34000.0, "top": 108.0, "grip": 1.1,
+		"drive": "rwd", "len": 9.8, "wid": 2.5, "hgt": 3.3, "wr": 0.5, "style": "truck", "sound": "engine_truck", "seats": 2, "susp": 0.24, "bed": "tank"},
+	"longhaul": {"name": "Магистральный грузовик", "kind": "car", "cls": "truck", "price": 214000, "mass": 12500.0, "power": 41000.0, "top": 115.0, "grip": 1.1,
+		"drive": "rwd", "len": 11.8, "wid": 2.55, "hgt": 3.5, "wr": 0.52, "style": "truck", "sound": "engine_truck", "seats": 2, "susp": 0.24, "bed": "long"},
 	"bus": {"name": "Городской автобус", "kind": "car", "cls": "bus", "price": 90000, "mass": 11000.0, "power": 34000.0, "top": 105.0, "grip": 1.1,
 		"drive": "rwd", "len": 12.0, "wid": 2.55, "hgt": 3.1, "wr": 0.5, "style": "bus", "sound": "engine_truck", "seats": 2, "susp": 0.22},
 	"ebus": {"name": "Электробус «Волна»", "kind": "car", "cls": "bus", "price": 290000, "mass": 12500.0, "power": 38000.0, "top": 95.0, "grip": 1.1, "ev": true,
@@ -97,6 +105,7 @@ const TRAFFIC_RICH := ["kronos", "vesper", "strela", "grizzly", "volt", "bmw_m5"
 const TRAFFIC_POOR := ["bee", "mirado", "farmer", "courier", "bee", "bison", "chopper", "kia_rio", "skoda_fabia", "opel_corsa", "peugeot_208",
 	"renault_clio", "toyota_corolla", "nissan_370z", "mazda_mx5", "subaru_wrx", "ford_focus_rs", "toyota_hilux", "chevy_silverado", "renault_kangoo"]
 
+const CAB := 2.35                # the cab of an open lorry, metres
 static var _cache := {}
 
 ## fuel tank volume in litres (0 = no fuel: bicycles, boats and aircraft are not refuelled at pumps)
@@ -308,10 +317,18 @@ static func _car(s: Dictionary) -> Dictionary:
 	var glass := MeshBuilder.new()
 	var lights := MeshBuilder.new()
 	var belt: float = pr["belt"]
+	var open_bed: bool = String(s.get("bed", "")) in ["flat", "tank"]
+	if open_bed:
+		# a frame and the cab in front, nothing over it behind
+		var back := L * 0.5 - CAB
+		pr["lower"] = PackedVector2Array([Vector2(-L * 0.5, clearance), Vector2(L * 0.5, clearance), Vector2(L * 0.5, clearance + 0.42), Vector2(-L * 0.5, clearance + 0.42)])
+		pr["cabin"] = PackedVector2Array([Vector2(back, belt), Vector2(L * 0.5, belt), Vector2(L * 0.5 - 0.15, H), Vector2(back, H)])
 	# lower body
 	_part(paint, 0, false)
 	var start := paint.vcount()
 	_extrude(paint, pr["lower"], W, 0.0)
+	if open_bed:
+		paint.add_box(Vector3(-W * 0.5, clearance + 0.4, -L * 0.5), Vector3(W * 0.5, belt, -L * 0.5 + CAB))
 	if livery == "police" or livery == "ambulance":
 		for i in range(start, paint.vcount()):
 			var v := paint.verts[i]
@@ -335,7 +352,7 @@ static func _car(s: Dictionary) -> Dictionary:
 	if style in ["truck", "bus", "van"]:
 		# boxy: mostly painted with window band
 		_part(paint, 0, livery == "ambulance")
-		paint.add_box(Vector3(-W * 0.5, belt + (H - belt) * 0.7, -L * 0.5 + 0.02), Vector3(W * 0.5, H, L * 0.5 - (0.6 if style != "bus" else 0.1)))
+		paint.add_box(Vector3(-W * 0.5, belt + (H - belt) * 0.7, -L * 0.5 + 0.02), Vector3(W * 0.5, H, L * 0.5 - (0.6 if style != "bus" else 0.1) if not open_bed else -L * 0.5 + CAB))
 		if style == "truck":
 			_part(paint, 0, true)
 			match String(s.get("bed", "")):
@@ -357,6 +374,39 @@ static func _car(s: Dictionary) -> Dictionary:
 					paint.add_box(Vector3(-W * 0.5 + 0.05, clearance + 0.3, L * 0.5 - 1.2), Vector3(W * 0.5 - 0.05, H + 0.2, L * 0.5 + 0.1))
 					_part(paint, 0, false)
 					paint.add_box(Vector3(-W * 0.5 - 0.02, clearance + 0.9, -L * 0.5 + 2.6), Vector3(W * 0.5 + 0.02, clearance + 1.2, L * 0.5 - 1.3))
+				"flat":
+					# low boards round a platform; what it carries: planks, a pile of pipes, pallets of bricks under a net
+					var z0 := -L * 0.5 + CAB + 0.25
+					paint.add_box(Vector3(-W * 0.5, clearance + 0.42, z0), Vector3(W * 0.5, clearance + 0.62, L * 0.5))
+					for sd8: float in [-1.0, 1.0]:
+						paint.add_box(Vector3(sd8 * W * 0.5 - 0.03, clearance + 0.62, z0), Vector3(sd8 * W * 0.5 + 0.03, clearance + 1.0, L * 0.5))
+					paint.add_box(Vector3(-W * 0.5, clearance + 0.62, z0), Vector3(W * 0.5, clearance + 2.1, z0 + 0.08))
+					paint.add_box(Vector3(-W * 0.5, clearance + 0.62, L * 0.5 - 0.06), Vector3(W * 0.5, clearance + 1.0, L * 0.5))
+					for i8 in 3:
+						_part(paint, i8 % 2, i8 % 2 == 0)
+						var zz := lerpf(z0 + 0.3, L * 0.5 - 1.7, i8 / 2.0)
+						paint.add_box(Vector3(-W * 0.4, clearance + 0.64, zz), Vector3(W * 0.4, clearance + 1.7 - 0.25 * (i8 % 2), zz + 1.4))
+				"tank":
+					var y8 := clearance + 1.55
+					_part(paint, 0, true)
+					paint.add_cylinder(Vector3(0, y8, -L * 0.5 + CAB + 0.35), Vector3(0, y8, L * 0.5 - 0.1), 1.12, 1.12, 20, true)
+					_part(paint, 0, false)
+					for i9 in 4:
+						var z9 := lerpf(-L * 0.5 + CAB + 0.6, L * 0.5 - 0.45, i9 / 3.0)
+						paint.add_cylinder(Vector3(0, y8, z9), Vector3(0, y8, z9 + 0.12), 1.16, 1.16, 20, true)
+					_part(paint, 1)
+					paint.add_box(Vector3(-0.35, y8 + 1.05, -L * 0.5 + CAB + 0.8), Vector3(0.35, y8 + 1.2, L * 0.5 - 0.6))
+					paint.add_box(Vector3(-W * 0.5, clearance + 0.4, L * 0.5 - 0.9), Vector3(W * 0.5, clearance + 0.55, L * 0.5))
+				"cool", "long":
+					var top8 := H + (0.45 if String(s["bed"]) == "cool" else 0.55)
+					paint.add_box(Vector3(-W * 0.5, clearance + 0.1, -L * 0.5 + 2.4), Vector3(W * 0.5, top8, L * 0.5))
+					_part(paint, 1)
+					if String(s["bed"]) == "cool":
+						# the cooling machine over the cab
+						paint.add_box(Vector3(-0.85, H + 0.04, -L * 0.5 + 1.75), Vector3(0.85, top8 + 0.12, -L * 0.5 + 2.4))
+					for sd9: float in [-0.5, 0.5]:
+						paint.add_box(Vector3(sd9 * W * 0.9 - 0.03, clearance + 0.3, L * 0.5), Vector3(sd9 * W * 0.9 + 0.03, top8 - 0.1, L * 0.5 + 0.03))
+					paint.add_box(Vector3(-0.03, clearance + 0.3, L * 0.5), Vector3(0.03, top8 - 0.1, L * 0.5 + 0.03))
 				_:
 					paint.add_box(Vector3(-W * 0.5, clearance + 0.1, -L * 0.5 + 2.4), Vector3(W * 0.5, H + 0.4, L * 0.5))
 	# bumpers & trim
