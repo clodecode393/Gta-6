@@ -172,7 +172,7 @@ func _spawn_one() -> void:
 				p0.timer = 9999.0
 				p0.play("sit_ground" if _rng.randf() < 0.35 else ("sunbathe" if _rng.randf() < 0.5 else "idle"))
 			return
-		if d >= WorldGen.D.ISLE_AURORA and d != WorldGen.D.ISLE_WILD and d != WorldGen.D.ISLE_PRIVATE and d != WorldGen.D.ISLE_FROST:
+		if d >= WorldGen.D.ISLE_AURORA and d != WorldGen.D.ISLE_WILD and d != WorldGen.D.ISLE_PRIVATE and d != WorldGen.D.ISLE_FROST and d != WorldGen.D.ISLE_CORAL:
 			if _isle_walker(pos):
 				return
 		var key := Vector2i(floori(pos.x / WorldGen.GRID), floori(pos.z / WorldGen.GRID))

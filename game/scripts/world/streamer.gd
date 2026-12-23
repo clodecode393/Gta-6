@@ -441,7 +441,7 @@ func _forest(key: Vector2i) -> Array:
 					type = "cactus" if pick < 0.45 else ("dry_bush" if pick < 0.85 else "rock")
 				WorldGen.D.ISLE_AURORA, WorldGen.D.ISLE_NOVA:
 					dens = 0.16 if nz < 0.1 else 0.5
-				WorldGen.D.ISLE_SAPPHIRE, WorldGen.D.ISLE_PRIVATE:
+				WorldGen.D.ISLE_SAPPHIRE, WorldGen.D.ISLE_PRIVATE, WorldGen.D.ISLE_CORAL:
 					dens = 0.16 + nz * 0.1
 					type = "palm"
 				WorldGen.D.ISLE_PALMA:

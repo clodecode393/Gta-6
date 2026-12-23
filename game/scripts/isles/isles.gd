@@ -75,6 +75,8 @@ const LIST := [
 		"wob": [[3, 16.0, 0.9], [7, 9.0, 0.2]], "add": [], "cut": [], "town": [], "land": D.ISLE_ORION, "city": -1, "roads": [], "port": [Vector2(2200, -8300), Vector2(0, 1)]},
 	{"id": "frost", "name": "Белая гора", "town_name": "", "kind": "snow", "near": 4200.0, "far": 5600.0, "c": Vector2(-5900, -9700), "half": 1600.0, "r": Vector2(1190, 1090),
 		"wob": [[3, 40.0, 0.2], [5, 26.0, 1.7], [11, 12.0, 0.4]], "add": [], "cut": [], "town": [], "land": D.ISLE_FROST, "city": -1, "roads": [], "port": [Vector2(-5900, -8800), Vector2(0, 1)]},
+	{"id": "coral", "name": "Коралловая бухта", "town_name": "", "kind": "resort", "near": 3900.0, "far": 5300.0, "c": Vector2(-6600, 11400), "half": 1000.0, "r": Vector2(520, 460),
+		"wob": [[3, 22.0, 0.7], [5, 13.0, 2.1]], "add": [], "cut": [], "town": [], "land": D.ISLE_CORAL, "city": -1, "roads": [], "port": [Vector2(-6600, 11600), Vector2(0, 1)]},
 ]
 const VOLCANO := Vector2(11000, -10900)
 const VOLCANO_R := 1150.0
@@ -85,11 +87,11 @@ const CBD := Rect2i(-24, 88, 8, 6)
 const AURORA_PARK := [Vector2i(-21, 95), Vector2i(-20, 95), Vector2i(-21, 96), Vector2i(-20, 96), Vector2i(-21, 97), Vector2i(-20, 97)]
 ## level places without a road: [island, middle, radius]
 const PADS := [["wild", Vector2(-11720, -9800), 150.0], ["wild", Vector2(-10950, -10350), 55.0], ["wild", Vector2(-10180, -10700), 45.0], ["palma", Vector2(-11240, 420), 60.0],
-	["frost", Vector2(-5900, -9060), 130.0], ["orion", Vector2(2200, -8700), 370.0], ["fuego", Vector2(10560, -10930), 34.0], ["aurora", Vector2(-3620, 12350), 70.0]]
+	["frost", Vector2(-5900, -9060), 130.0], ["coral", Vector2(-6600, 11400), 175.0], ["orion", Vector2(2200, -8700), 370.0], ["fuego", Vector2(10560, -10930), 34.0], ["aurora", Vector2(-3620, 12350), 70.0]]
 ## the abandoned airstrip on the uninhabited island: middle, half the length, half the width
 const STRIP := [Vector2(-10480, -9330), 430.0, 26.0]
 
-const CLEAR := [[Vector2(-800, -2358), 50.0], [Vector2(-656, -1660), 48.0], [Vector2(-552, -1655), 44.0], [Vector2(-5900, -9060), 135.0], [Vector2(-1160, -8050), 34.0], [Vector2(-556, -1712), 30.0], [Vector2(2200, -8700), 420.0], [Vector2(-2400, 11580), 33.0], [Vector2(-11720, -9800), 92.0], [Vector2(-10950, -10350), 42.0], [Vector2(-10180, -10700), 26.0], [Vector2(-11240, 420), 48.0], [Vector2(-10700, 830), 26.0],
+const CLEAR := [[Vector2(-11605, -9745), 34.0], [Vector2(-11640, -9884), 16.0], [Vector2(-11790, -9705), 9.0], [Vector2(-10932, -10386), 9.0], [Vector2(-10158, -10732), 9.0], [Vector2(-10390, -9096), 34.0], [Vector2(-11330, -8990), 14.0], [Vector2(-6600, 11400), 170.0], [Vector2(-800, -2358), 50.0], [Vector2(-656, -1660), 48.0], [Vector2(-552, -1655), 44.0], [Vector2(-5900, -9060), 135.0], [Vector2(-1160, -8050), 34.0], [Vector2(-556, -1712), 30.0], [Vector2(2200, -8700), 420.0], [Vector2(-2400, 11580), 33.0], [Vector2(-11720, -9800), 92.0], [Vector2(-10950, -10350), 42.0], [Vector2(-10180, -10700), 26.0], [Vector2(-11240, 420), 48.0], [Vector2(-10700, 830), 26.0],
 	[Vector2(10560, -10930), 30.0], [Vector2(-3620, 12350), 26.0], [Vector2(12620, 300), 60.0], [Vector2(-520, 11520), 60.0], [Vector2(13560, -1540), 60.0], [Vector2(-12800, 840), 60.0],
 	[Vector2(9330, -9900), 60.0], [Vector2(-10350, -8860), 40.0]]
 
@@ -197,6 +199,8 @@ static func cleared(x: float, z: float) -> bool:
 		if q.distance_squared_to(c[0]) < float(c[1]) * float(c[1]):
 			return true
 	if x < -4700.0 and x > -7100.0 and z < -8600.0 and z > -10900.0 and Ski.on_run(q):
+		return true
+	if x < -10100.0 and z < -8900.0 and z > -10800.0 and NatPark.on_trail(q):
 		return true
 	var st: Vector2 = STRIP[0]
 	if absf(x - st.x) < float(STRIP[1]) + 20.0 and absf(z - st.y) < 62.0:
@@ -366,6 +370,45 @@ func _pads(s: Dictionary, a: PackedFloat32Array, m: int) -> void:
 	if String(s["id"]) == "wild":
 		var c2: Vector2 = STRIP[0]
 		_level(a, m, p, Rect2(c2 - Vector2(STRIP[1], STRIP[2]), Vector2(STRIP[1], STRIP[2]) * 2.0), WorldGen.CITY_Y + 1.0, 60.0, false)
+		for t: String in NatWays.WAYS:
+			_grade(a, m, p, NatPark.way(t))
+
+## a foot path through the mountains: cut into the slope and filled up where it would be steeper than one can walk
+static func _grade(a: PackedFloat32Array, m: int, p: Vector2, w: PackedVector2Array) -> void:
+	var ys := PackedFloat32Array()
+	for q: Vector2 in w:
+		var fx := (q.x - p.x) / STEP
+		var fz := (q.y - p.y) / STEP
+		var i := int(fx)
+		var j := int(fz)
+		ys.append(lerpf(lerpf(a[j * m + i], a[j * m + i + 1], fx - i), lerpf(a[(j + 1) * m + i], a[(j + 1) * m + i + 1], fx - i), fz - j))
+	for turn in 2500:
+		var worst := 0.0
+		for k in w.size() - 1:
+			var most := w[k].distance_to(w[k + 1]) * 0.4
+			var over := absf(ys[k + 1] - ys[k]) - most
+			if over > 0.05:
+				worst = maxf(worst, over)
+				var half := over * 0.5 * signf(ys[k + 1] - ys[k])
+				if k > 0:
+					ys[k] += half
+				if k + 1 < w.size() - 1:
+					ys[k + 1] -= half
+		if worst < 0.1:
+			break
+	var best := {}
+	for k2 in w.size() - 1:
+		var box := Rect2(w[k2], Vector2.ZERO).expand(w[k2 + 1]).grow(26.0)
+		for j2 in range(maxi(int((box.position.y - p.y) / STEP), 0), mini(int((box.end.y - p.y) / STEP) + 1, m - 1) + 1):
+			for i2 in range(maxi(int((box.position.x - p.x) / STEP), 0), mini(int((box.end.x - p.x) / STEP) + 1, m - 1) + 1):
+				var q2 := Vector2(p.x + i2 * STEP, p.y + j2 * STEP)
+				var c := Geometry2D.get_closest_point_to_segment(q2, w[k2], w[k2 + 1])
+				var d := q2.distance_to(c)
+				var id := j2 * m + i2
+				if d < 26.0 and (not best.has(id) or d < float(best[id][0])):
+					best[id] = [d, lerpf(ys[k2], ys[k2 + 1], w[k2].distance_to(c) / maxf(w[k2].distance_to(w[k2 + 1]), 0.1))]
+	for id2: int in best:
+		a[id2] = lerpf(float(best[id2][1]), a[id2], smoothstep(STEP * 0.9, 26.0, float(best[id2][0])))
 
 static func _level(a: PackedFloat32Array, m: int, p: Vector2, r: Rect2, y: float, band: float, round_: bool) -> void:
 	var g := r.grow(band + STEP)
@@ -525,4 +568,4 @@ func _save(path: String) -> void:
 
 ## changes with every change of the table above, so an old file is never taken for a new one
 static func _shape() -> int:
-	return hash(str(LIST) + str(PADS) + str(STRIP) + str(PrivateIsles.DATA)) & 0x7fffffff
+	return hash(str(LIST) + str(PADS) + str(STRIP) + str(PrivateIsles.DATA) + str(NatWays.WAYS)) & 0x7fffffff

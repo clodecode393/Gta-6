@@ -72,6 +72,10 @@ func _ready() -> void:
 			script = "res://scripts/core/sky_test.gd"
 		elif autotest.begins_with("cargo_"):
 			script = "res://scripts/core/cargo_test.gd"
+		elif autotest.begins_with("nat_"):
+			script = "res://scripts/core/natpark_test.gd"
+		elif autotest.begins_with("resort_"):
+			script = "res://scripts/core/resort_test.gd"
 		elif autotest.begins_with("manor_"):
 			script = "res://scripts/core/manor_test.gd"
 		elif autotest.begins_with("expo_"):

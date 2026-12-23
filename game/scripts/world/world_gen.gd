@@ -36,10 +36,10 @@ const MESAS := [[Vector2(-3700, -2300), 150.0, 40.0], [Vector2(-4120, -1300), 11
 	[Vector2(-3950, 2250), 150.0, 42.0], [Vector2(-3420, 2050), 95.0, 28.0], [Vector2(-4250, 900), 90.0, 26.0]]
 
 enum D {OCEAN, DOWNTOWN, BUSINESS, MIDTOWN, BEACH, HILLS, RUSTSIDE, SOUTHSIDE, PORT, AIRPORT, SUBURBS, MOUNTAINS, FARMLAND, RIVER, DESERT, TOWN, ISLAND, ISLE_TOWN,
-	ISLE_AURORA, AURORA_CITY, AURORA_CBD, ISLE_SAPPHIRE, SAPPHIRE_TOWN, ISLE_PALMA, PALMA_TOWN, ISLE_FUEGO, FUEGO_TOWN, ISLE_WILD, ISLE_PRIVATE, ISLE_NOVA, NOVA_CITY, ISLE_ORION, ISLE_FROST}
+	ISLE_AURORA, AURORA_CITY, AURORA_CBD, ISLE_SAPPHIRE, SAPPHIRE_TOWN, ISLE_PALMA, PALMA_TOWN, ISLE_FUEGO, FUEGO_TOWN, ISLE_WILD, ISLE_PRIVATE, ISLE_NOVA, NOVA_CITY, ISLE_ORION, ISLE_FROST, ISLE_CORAL}
 const DISTRICT_NAMES := ["Океан", "Даунтаун", "Деловой квартал", "Мидтаун", "Корал-Бич", "Эльдорадо-Хиллз", "Ржавый квартал",
 	"Саут-Сайд", "Порт Сан-Мирадо", "Аэропорт", "Палм-Вэлли", "Сьерра-Верде", "Северные фермы", "Река Мирадо", "Пустыня Аренас", "Пуэбло-Секо", "Остров Лагуна", "Лагуна-Бэй",
-	"Остров Аврора", "Аврора-Сити", "Полярис — деловой центр", "Остров Сапфир", "Сапфир-Бэй", "Остров Санта-Пальма", "Пальмейра", "Остров Фуэго", "Порто-Негро", "Остров Туманов", "Частный остров", "Остров Надежды", "Ваш город", "Остров Орион", "Белая гора"]
+	"Остров Аврора", "Аврора-Сити", "Полярис — деловой центр", "Остров Сапфир", "Сапфир-Бэй", "Остров Санта-Пальма", "Пальмейра", "Остров Фуэго", "Порто-Негро", "Остров Туманов", "Частный остров", "Остров Надежды", "Ваш город", "Остров Орион", "Белая гора", "Коралловая бухта"]
 
 enum RT {STREET, AVENUE, HIGHWAY, COUNTRY}
 const ROAD_WIDTH := [12.0, 17.0, 26.0, 9.0]

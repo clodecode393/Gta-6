@@ -42,6 +42,8 @@ var ski: SkiWorld
 var robo: RoboWorld
 var expo: ExpoWorld
 var manor: ManorWorld
+var resort: ResortWorld
+var natpark: NatParkWorld
 var rescue: RescueWorld
 var projectiles: Projectiles
 var metro: Metro
@@ -240,6 +242,14 @@ func build_world() -> void:
 	manor.name = "Manor"
 	add_child(manor)
 	manor.setup(self)
+	resort = ResortWorld.new()
+	resort.name = "Resort"
+	add_child(resort)
+	resort.setup(self)
+	natpark = NatParkWorld.new()
+	natpark.name = "NatPark"
+	add_child(natpark)
+	natpark.setup(self)
 	overview = Overview.new()
 	overview.name = "Overview"
 	add_child(overview)

@@ -47,6 +47,10 @@ static func open_page(arg: String) -> void:
 		_me.ui.push("Космос", PhoneSpace.at(_me.ui, _me.world).home)
 	elif _me != null and arg == "under":
 		_me.ui.push("Подземный город", PhoneUnder.at(_me.ui, _me.world).home)
+	elif _me != null and arg == "natpark":
+		_me.ui.push("Национальный парк", PhoneNatPark.at(_me.ui, _me.world).home)
+	elif _me != null and arg == "resort":
+		_me.ui.push("Курорт", PhoneResort.at(_me.ui, _me.world).home)
 	elif _me != null and arg == "manor":
 		_me.ui.push("Умный особняк", PhoneManor.at(_me.ui, _me.world).home)
 	elif _me != null and arg == "expo":
@@ -124,6 +128,8 @@ func _home() -> void:
 	ui.row("Спасательная служба", ("«%s» • машин: %d • вызовов сейчас: %d" % [Rescue.co()["name"], Rescue.units().size(), Rescue.calls().size()]) if Rescue.founded() else "Пожарные, спасатели, скорая: свои экипажи на вызовах города", func() -> void: ui.push("Спасательная служба", PhoneRescue.at(ui, world).home), "", Color(0.5, 0.12, 0.12))
 	ui.row("Спецтехника", "Пожарные, краны, экскаваторы, уборочные • коллекция %d из %d" % [Special.had().size(), Special.LIST.size()], func() -> void: ui.push("Спецтехника", PhoneRescue.at(ui, world).special), "", Color(0.45, 0.35, 0.08))
 	ui.section("Острова")
+	ui.row("Национальный парк", ("«%s» • гостей в день: %d • покой природы %d %%" % [NatPark.title(), int(NatPark.guests()), int(float(NatPark.st()["calm"]))]) if NatPark.has() else "Остров Туманов: тропы, вышки, кемпинг, звери", func() -> void: ui.push("Национальный парк", PhoneNatPark.at(ui, world).home), m(NatPark.net()) if NatPark.has() else m(NatPark.PRICE), Color(0.12, 0.35, 0.18))
+	ui.row("Курорт", ("«%s» • гостей: %s • номеров: %d" % [Resort.title(), Life.fmt(int(Resort.guests())), Resort.rooms()]) if Resort.has() else "Коралловая бухта: гостиницы, бассейны, концерты, экскурсии", func() -> void: ui.push("Курорт", PhoneResort.at(ui, world).home), m(Resort.net()) if Resort.has() else m(Resort.PRICE), Color(0.05, 0.4, 0.42))
 	ui.row("Умный особняк", ("«%s» • уют %d %%" % [Manor.title(), Manor.comfort()]) if Manor.has() else "Ворота, свет, шторы, камеры, гости: всё с телефона", func() -> void: ui.push("Умный особняк", PhoneManor.at(ui, world).home), "" if Manor.has() else m(Manor.PRICE), Color(0.25, 0.3, 0.2))
 	ui.row("Выставочный центр", ("«%s» • %s" % [Expo.title(), Lang.t(String(Expo.EVENTS[Expo.st()["now"]["k"]][0])) if Expo.running() else Lang.t("можно объявить выставку")]) if Expo.has() else "Автосалоны, премьеры, форумы: билеты, стенды, слава вашим моделям", func() -> void: ui.push("Выставочный центр", PhoneExpo.at(ui, world).home), "" if Expo.has() else m(Expo.PRICE), Color(0.1, 0.25, 0.5))
 	ui.row("Дизайнерская студия", ("Моделей: %d • в день %s" % [Atelier.models().size(), m(Atelier.net())]) if Atelier.has() else "Мотоциклы, автобусы, грузовики, самолёты, катера и яхты вашей марки", func() -> void: ui.push("Дизайнерская студия", PhoneAtelier.at(ui, world).home), "", Color(0.5, 0.15, 0.3))
