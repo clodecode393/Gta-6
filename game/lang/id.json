@@ -1,6 +1,6 @@
 {
-"n":7664,
-"k":"1ce24248b842d033f61231788993c560",
+"n":7663,
+"k":"150f67262b9a7f1b35f123d8458f0e64",
 "t":[
 "Pusat kota Loop",
 "Sprint Pesisir",
@@ -6537,7 +6537,6 @@
 "Pengembalian tiket kapal",
 "hari ini di {1}",
 "Besok pukul {1}",
-"hari {1}, %s",
 "Meja tiket pelabuhan: feri dan kapal pesiar",
 "Perahu ke jalan",
 "TIKET",

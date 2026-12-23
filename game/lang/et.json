@@ -1,6 +1,6 @@
 {
-"n":7664,
-"k":"1ce24248b842d033f61231788993c560",
+"n":7663,
+"k":"150f67262b9a7f1b35f123d8458f0e64",
 "t":[
 "Kesklinna silmus",
 "Ranniku sprint",
@@ -6537,7 +6537,6 @@
 "Laevapileti tagastamine",
 "täna kell {1}",
 "Homme kell {1}",
-"päev {1}, %s",
 "Sadama piletikassad: parvlaevad ja kruiisid",
 "Paat teedele",
 "PILETID",

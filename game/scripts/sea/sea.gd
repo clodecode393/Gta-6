@@ -545,4 +545,5 @@ static func sweep() -> void:
 
 static func when(t: float) -> String:
 	var d := int(floor(t / 24.0)) - Game.day
-	return (["сегодня в %s", "завтра в %s"][d] if d >= 0 and d < 2 else "день %d, %%s" % (int(floor(t / 24.0)))) % PhoneData.time_text(fposmod(t, 24.0))
+	var h := PhoneData.time_text(fposmod(t, 24.0))
+	return ["сегодня в %s", "завтра в %s"][d] % h if d >= 0 and d < 2 else "день %d, %s" % [int(floor(t / 24.0)), h]

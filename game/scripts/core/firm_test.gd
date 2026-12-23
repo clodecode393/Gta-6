@@ -561,6 +561,8 @@ func _firm_ui() -> void:
 		if place == "" and k2 == "strip":
 			PrivateIsles.hand_over("magellan", 0)
 			place = "magellan.11"
+		if place == "" and k2 in ["port", "yacht"]:
+			place = {"port": "quay1", "yacht": "club1"}[k2]
 		if place == "":
 			place = "farm2"
 			Land.st()[place] = {"kind": "", "land_paid": 0, "since": 1}

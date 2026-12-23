@@ -1,6 +1,6 @@
 {
-"n":7664,
-"k":"1ce24248b842d033f61231788993c560",
+"n":7663,
+"k":"150f67262b9a7f1b35f123d8458f0e64",
 "t":[
 "Hotell nära Downtown Loop",
 "Kustnära sprint",
@@ -6537,7 +6537,6 @@
 "Återbetalning av en fartygsbiljett",
 "idag vid {1}",
 "Imorgon kl {1}",
-"dag {1}, %s",
 "Hamnbiljettdiskar: färjor och kryssningar",
 "Båt till vägarna",
 "BILJETTER",
