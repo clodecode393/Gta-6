@@ -476,12 +476,15 @@ func _resc_lift() -> void:
 		Input.action_release("interact")
 		_check("scoop_%d" % i2, v2.rig.full, "tip %.1f from the heap, %s" % [_flat(v2.rig.tip(), heap), w.hud.prompt_l.text])
 		var lorry2: Vehicle = wk.duty["cars"][0]
-		var side := lorry2.global_transform * Vector3(-6.4, 0, 0.8)
-		await _put(v2, side, lorry2.rotation.y - PI * 0.5)
-		await _until(func() -> bool: return v2.rig.k > 0.95, 5.0)
-		Input.action_press("interact")
-		await _secs(1.5)
-		Input.action_release("interact")
+		for again in 2:          # (a passing car may push the loader aside)
+			var side := lorry2.global_transform * Vector3(-6.4, 0, 0.8)
+			await _put(v2, side, lorry2.rotation.y - PI * 0.5)
+			await _until(func() -> bool: return v2.rig.k > 0.95, 5.0)
+			Input.action_press("interact")
+			await _secs(1.5)
+			Input.action_release("interact")
+			if not v2.rig.full:
+				break
 		_check("tipped_%d" % i2, not v2.rig.full, "%s %s" % [lorry2.to_local(v2.rig.tip()), w.hud.prompt_l.text])
 	_check("paid_load", wk.duty.is_empty() and Game.funds() > m1, "+%d" % (Game.funds() - m1))
 

@@ -1155,6 +1155,10 @@ func _fun_cars() -> void:
 	_check("in_car", pl.vehicle == v, "")
 	_tp(c.strip + Vector3(0, 0.5, 0))
 	await _secs(1.0)
+	for i in 20:          # (the car has to come to rest first)
+		if "Драг" in _prompt_text():
+			break
+		await _secs(0.2)
 	_check("drag_prompt", "Драг" in _prompt_text(), _prompt_text())
 	# a jump start loses
 	c.start_drag()
