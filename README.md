@@ -195,6 +195,14 @@ race_test | race_abort | race_ui | race_pad | race_seat`.
 
 Проверка: `--autotest=sea_ways | sea_decks | sea_ferry | sea_cruise | sea_fleet | sea_yacht | sea_port | sea_club | sea_ui | sea_save`.
 
+## Белая гора, завод роботов, дизайнерская студия (4.4)
+
+Телефон → «Империя».
+- **Горнолыжный курорт** — остров `frost`: `scripts/ski/ski.gd` (трассы, подъёмники, гости, деньги), `ski_run.gd` (спуск на лыжах), `ski_world.gd` (гора вокруг игрока).
+- **Завод роботов** — `scripts/robo/robo.gd` (линии, склад, цены, заказы), `robo_world.gd` (здание у Фермерской дороги и цех внутри).
+- **Дизайнерская студия** — `scripts/atelier/atelier.gd` (чертежи, продажи), `atelier_build.gd` (корпуса самолётов, катеров, яхт, логотип на борту), `scripts/ui/atelier_panel.gd` (чертёжная доска).
+- Проверки: `--autotest=ski_num | ski_walk | ski_race | ski_sky | ski_ui | robo_num | robo_hall | robo_ui | atl_num | atl_road | atl_sea | atl_air | atl_ui`.
+
 ## Подземный город (4.3)
 
 Телефон → «Империя» → «Подземный город». Лифты — у дороги к пристани острова Надежды, второй въезд в тоннель — у Фермерской дороги.
