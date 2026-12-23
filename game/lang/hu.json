@@ -1,6 +1,6 @@
 {
-"n":9176,
-"k":"9c820fc7ad9b7a7e65cf4f834de401ab",
+"n":9178,
+"k":"7ad06efcc2c7d1294982027284c6ce64",
 "t":[
 "Belvárosi hurk",
 "Tengerparti Sprint",
@@ -8529,6 +8529,8 @@
 "jó",
 "kopott",
 "kopasz",
+"Szerver javítás",
+"A többjátékos szerver már nem lóg, ha a jelszót üres kóddal állítják helyre",
 "Együtt: többjátékos és mentőszolgálatok",
 "Multiplayer: közös világ a San Mirado térképén, akár 32 játékos egy csoportban. Látjátok egymást, autókat, helikoptereket és repülőgépeket; lovagolhattok egy barátjukkal, vagy elvihetitek az autójukat",
 "Csoportok: nyitott, kód és meghívásos alapon; keresés, kedvencek, szerepkörök, eltávolítás és kitiltás, csoport átadása",

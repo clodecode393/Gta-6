@@ -1,6 +1,6 @@
 {
-"n":9176,
-"k":"9c820fc7ad9b7a7e65cf4f834de401ab",
+"n":9178,
+"k":"7ad06efcc2c7d1294982027284c6ce64",
 "t":[
 "Pętla Śródmieścia",
 "Sprint przybrzeżny",
@@ -8529,6 +8529,8 @@
 "Dobrze",
 "Zużyty",
 "łysy",
+"Popraw naprawa serwera",
+"Serwer dla wielu graczy nie wisi już, gdy hasło zostanie odzyskany z pustym kodem",
 "Razem: usługi multiplayer i ratownictwo",
 "Multiplayer: wspólny świat na mapie San Mirado, do 32 graczy w grupie. Widzicie się, samochody, helikoptery i samoloty; możecie jeździć z przyjacielem lub wziąć jego samochód",
 "Grupy: otwarte, według kodu i tylko na zaproszenie; wyszukiwanie, ulubione, role, usuwanie i banowanie, przekazanie grupy",

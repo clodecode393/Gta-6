@@ -1,6 +1,6 @@
 {
-"n":9176,
-"k":"9c820fc7ad9b7a7e65cf4f834de401ab",
+"n":9178,
+"k":"7ad06efcc2c7d1294982027284c6ce64",
 "t":[
 "Loop u centru grada",
 "Obalni Sprint",
@@ -8529,6 +8529,8 @@
 "dobro",
 "istrošeno",
 "ćelavi",
+"Popravak poslužitelja",
+"Poslužitelj za više igrača više ne visi kada se lozinka oporavi praznim kodom",
 "Zajedno: multiplayer i spasilačke službe",
 "Multiplayer: zajednički svijet na karti San Mirada, do 32 igrača u grupi. Vidite jedni druge, automobile, helikoptere i avione; možete se voziti s prijateljem ili uzeti njihov automobil",
 "Grupe: otvorene, prema kodu i samo pozivnicom; pretraživanje, favoriti, uloge, uklanjanje i zabrana, predaja grupe",

@@ -1046,8 +1046,15 @@ func _fun_sport() -> void:
 		await _secs(0.2)
 		var id := "basket" if kind == "basket" else "penalty"
 		_check(id + "_starts", f.game == id and not pl.input_enabled, pr)
-		await _play_game(id, 60.0, func(ph: String) -> bool:
-			return (ph == "aim" and _mark_near("v", 0.62, 0.05)) or (ph == "dir" and (_mark_near("v", 0.12, 0.04) or _mark_near("v", 0.86, 0.04))) or (ph == "power" and _mark_near("p", 0.72, 0.06)))
+		for again in 2:          # (a goalkeeper may guess right every time)
+			await _play_game(id, 60.0, func(ph: String) -> bool:
+				return (ph == "aim" and _mark_near("v", 0.62, 0.05)) or (ph == "dir" and (_mark_near("v", 0.12, 0.04) or _mark_near("v", 0.86, 0.04))) or (ph == "power" and _mark_near("p", 0.72, 0.06)))
+			if again == 0 and f.game == "" and Progress.best(id) == 0:
+				await _secs(0.5)
+				await _key_use()
+				await _secs(0.2)
+			else:
+				break
 		_check(id + "_played", f.game == "" and pl.input_enabled and Progress.best(id) > 0, "record %d" % Progress.best(id))
 	# leaving in the middle; an attack ends the game
 	f.start_basket(0)

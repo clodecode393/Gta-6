@@ -1,6 +1,6 @@
 {
-"n":9176,
-"k":"9c820fc7ad9b7a7e65cf4f834de401ab",
+"n":9178,
+"k":"7ad06efcc2c7d1294982027284c6ce64",
 "t":[
 "Në qendër të qytetit Loop",
 "Sprint Bregdetar",
@@ -8529,6 +8529,8 @@
 "mirë",
 "veshur",
 "tullac",
+"Rregullimi i serverit",
+"Serveri multiplayer nuk varet më kur një fjalëkalim rikuperohet me një kod bosh",
 "Së bashku: shërbimet multiplayer dhe të shpëtimit",
 "Multiplayer: një botë e përbashkët në hartën e San Mirado, deri në 32 lojtarë në një grup. Ju shihni njëri-tjetrin, makinat, helikopterët dhe aeroplanët; ju mund të hipni me një mik ose të merrni makinën e tyre",
 "Grupet: të hapura, me kod dhe me ftesë vetëm; kërkimi, favoritët, rolet, heqja dhe ndalimi, dorëzimi i një grupi",

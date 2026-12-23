@@ -1,6 +1,6 @@
 {
-"n":9176,
-"k":"9c820fc7ad9b7a7e65cf4f834de401ab",
+"n":9178,
+"k":"7ad06efcc2c7d1294982027284c6ce64",
 "t":[
 "Kesklinna silmus",
 "Ranniku sprint",
@@ -8529,6 +8529,8 @@
 "hea",
 "kulunud",
 "kiilas",
+"Serveri parandus",
+"Mitme mängijaga server ei riku enam siis, kui parool taastatakse tühja koodiga",
 "Koos: mitme mängijaga ja päästeteenistused",
 "Multiplayer: jagatud maailm San Mirado kaardil, kuni 32 mängijat grupis. Näete üksteist, autosid, helikoptereid ja lennukeid; saate sõita koos sõbraga või võtta oma auto",
 "Rühmad: avatud, koodi ja ainult kutsega; otsing, lemmikud, rollid, eemaldamine ja keelamine, grupi üleandmine",

@@ -1,6 +1,6 @@
 {
-"n":9176,
-"k":"9c820fc7ad9b7a7e65cf4f834de401ab",
+"n":9178,
+"k":"7ad06efcc2c7d1294982027284c6ce64",
 "t":[
 "Hotell nära Downtown Loop",
 "Kustnära sprint",
@@ -8529,6 +8529,8 @@
 "bra",
 "sliten",
 "skallig",
+"Server fix",
+"Flerspelarservern hänger inte längre när ett lösenord återvinns med en tom kod",
 "Tillsammans: flerspelar- och räddningstjänster",
 "Multiplayer: en delad värld på kartan över San Mirado, upp till 32 spelare i en grupp. Du ser varandra, bilar, helikoptrar och flygplan; du kan rida med en vän eller ta deras bil",
 "Grupper: öppet, efter kod och endast inbjudan; sökning, favoriter, roller, avlägsnande och förbud, överlämnande av en grupp",

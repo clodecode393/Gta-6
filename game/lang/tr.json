@@ -1,6 +1,6 @@
 {
-"n":9176,
-"k":"9c820fc7ad9b7a7e65cf4f834de401ab",
+"n":9178,
+"k":"7ad06efcc2c7d1294982027284c6ce64",
 "t":[
 "Şehir merkezi Loop",
 "Kıyı Sprint",
@@ -8529,6 +8529,8 @@
 "İyi",
 "yıpranmış",
 "Kel",
+"Sunucu düzeltme",
+"Çok oyunculu sunucu artık bir şifre boş bir kodla kurtarıldığında asılı değildir",
 "Birlikte: Çok oyunculu ve kurtarma hizmetleri",
 "Multiplayer: San Mirado haritasında paylaşılan bir dünya, bir grupta 32 oyuncuya kadar. Birbirinizi, arabaları, helikopterleri ve uçakları görüyorsunuz; bir arkadaşınızla binebilir veya arabalarını alabilirsiniz",
 "Gruplar: açık, kod ve sadece davetiye ile; arama, favoriler, roller, kaldırma ve yasaklama, bir grubu teslim etmek",

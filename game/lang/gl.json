@@ -1,6 +1,6 @@
 {
-"n":9176,
-"k":"9c820fc7ad9b7a7e65cf4f834de401ab",
+"n":9178,
+"k":"7ad06efcc2c7d1294982027284c6ce64",
 "t":[
 "Bucle do centro",
 "Sprint costeiro",
@@ -8529,6 +8529,8 @@
 "ben",
 "desgastado",
 "calvo",
+"Fix",
+"O servidor multixogador xa non está colgado cando se recupera un contrasinal cun código baleiro",
 "Xuntos: servizos multixogador e salvamento",
 "Multixogador: un mundo compartido no mapa de San Mirado, ata 32 xogadores en grupo. Vémonos, coches, helicópteros e avións; podes montar cun amigo ou coller o seu coche",
 "Grupos: abertos, por código e só por invitación; busca, favoritos, roles, eliminación e prohibición, entregando un grupo",

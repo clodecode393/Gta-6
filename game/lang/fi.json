@@ -1,6 +1,6 @@
 {
-"n":9176,
-"k":"9c820fc7ad9b7a7e65cf4f834de401ab",
+"n":9178,
+"k":"7ad06efcc2c7d1294982027284c6ce64",
 "t":[
 "Downtown Loop -sinnäppi",
 "Rannikkosprinttä",
@@ -8529,6 +8529,8 @@
 "Hyvä",
 "kulunut",
 "kalju",
+"Palvelimen korjaus",
+"Moninpelipalvelin ei enää ripusta, kun salasana palautetaan tyhjällä koodilla",
 "Yhdessä: moninpeli- ja pelastuspalvelut",
 "Moninpeli: jaettu maailma San Miradon kartalla, jopa 32 pelaajaa ryhmässä. Näette toisianne, autoja, helikoptereita ja lentokoneita; voitte ajaa ystävän kanssa tai ottaa heidän autonsa",
 "Ryhmät: avoin, koodin ja vain kutsun mukaan; haku, suosikit, roolit, poistaminen ja kieltäminen, ryhmän luovuttaminen",

@@ -1,6 +1,6 @@
 {
-"n":9176,
-"k":"9c820fc7ad9b7a7e65cf4f834de401ab",
+"n":9178,
+"k":"7ad06efcc2c7d1294982027284c6ce64",
 "t":[
 "I nærheden af Downtown Loop",
 "Kystnære Sprint",
@@ -8529,6 +8529,8 @@
 "godt",
 "Bæret",
 "Skaldet",
+"Server fix",
+"Multiplayerserveren hænger ikke længere, når en adgangskode er genoprettet med en tom kode",
 "Sammen: multiplayer og redningstjenester",
 "Multiplayer: en fælles verden på kortet over San Mirado, op til 32 spillere i en gruppe. Du ser hinanden, biler, helikoptere og fly; du kan ride med en ven eller tage deres bil",
 "Grupper: åben, efter kode og kun ved invitation; søg, favoritter, roller, fjernelse og forbud, overdragelse af en gruppe",

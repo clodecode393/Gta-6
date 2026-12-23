@@ -1,6 +1,6 @@
 {
-"n":9176,
-"k":"9c820fc7ad9b7a7e65cf4f834de401ab",
+"n":9178,
+"k":"7ad06efcc2c7d1294982027284c6ce64",
 "t":[
 "Boucle du centre-ville",
 "Sprint côtier",
@@ -8529,6 +8529,8 @@
 "bien",
 "usée",
 "chauve",
+"Correction du serveur",
+"Le serveur multijoueur ne s'accroche plus lorsqu'un mot de passe est récupéré avec un code vide",
 "Ensemble: services multijoueurs et de secours",
 "Multijoueur: un monde partagé sur la carte de San Mirado, jusqu'à 32 joueurs dans un groupe. Vous vous voyez, des voitures, des hélicoptères et des avions; vous pouvez rouler avec un ami ou prendre leur voiture",
 "Groupes: ouvrir, par code et sur invitation seulement; recherche, favoris, rôles, supprimer et bannir, remettre un groupe",

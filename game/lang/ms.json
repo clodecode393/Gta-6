@@ -1,6 +1,6 @@
 {
-"n":9176,
-"k":"9c820fc7ad9b7a7e65cf4f834de401ab",
+"n":9178,
+"k":"7ad06efcc2c7d1294982027284c6ce64",
 "t":[
 "Pusat Bandar Loop",
 "Pecut Pantai",
@@ -8529,6 +8529,8 @@
 "Baik",
 "dipakai",
 "botak",
+"Pembaikan pelayan",
+"Pelayan berbilang tidak lagi tergantung apabila kata laluan dipulihkan dengan kod kosong",
 "Bersama-sama: perkhidmatan berbilang pemain dan penyelamatan",
 "Multiplayer: dunia kongsi di peta San Mirado, sehingga 32 pemain dalam satu kumpulan. Anda melihat satu sama lain, kereta, helikopter dan kapal terbang; anda boleh menunggang dengan rakan atau mengambil kereta mereka",
 "Kumpulan: terbuka, mengikut kod dan melalui jemputan sahaja; carian, kegemaran, peranan, mengeluarkan dan mengharamkan, menyerahkan kumpulan",

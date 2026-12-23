@@ -1,6 +1,6 @@
 {
-"n":9176,
-"k":"9c820fc7ad9b7a7e65cf4f834de401ab",
+"n":9178,
+"k":"7ad06efcc2c7d1294982027284c6ce64",
 "t":[
 "Centro de Loop",
 "Sprint Costeira",
@@ -8529,6 +8529,8 @@
 "bom",
 "usado",
 "careca",
+"Correção do servidor",
+"O servidor multiplayer não é mais pendurado quando uma senha é recuperada com um código vazio",
 "Juntos: serviços de multiplayer e resgate",
 "Multiplayer: um mundo compartilhado no mapa de San Mirado, até 32 jogadores em grupo. Vocês se veem, carros, helicópteros e aviões; vocês podem andar com um amigo ou levar seu carro",
 "Grupos: aberto, por código e apenas por convite; pesquisa, favoritos, papéis, remoção e proibição, entregando um grupo",

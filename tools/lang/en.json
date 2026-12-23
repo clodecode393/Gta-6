@@ -8526,6 +8526,8 @@
 "хорошие": "good",
 "изношенные": "worn",
 "лысые": "bald",
+"Исправление сервера": "Server fix",
+"Сервер мультиплеера больше не зависает, если восстанавливать пароль с пустым кодом": "The multiplayer server no longer hangs when a password is recovered with an empty code",
 "Вместе: мультиплеер и службы спасения": "Together: multiplayer and rescue services",
 "Мультиплеер: общий мир на карте Сан-Мирадо, до 32 игроков в группе. Видно друг друга, машины, вертолёты и самолёты; можно сесть пассажиром к другу или взять его машину": "Multiplayer: a shared world on the map of San Mirado, up to 32 players in a group. You see each other, cars, helicopters and planes; you can ride with a friend or take their car",
 "Группы: открытые, по коду и только по приглашению; поиск, избранное, роли, исключение и закрытие доступа, передача группы": "Groups: open, by code and by invitation only; search, favourites, roles, removing and banning, handing over a group",

@@ -1,6 +1,6 @@
 {
-"n":9176,
-"k":"9c820fc7ad9b7a7e65cf4f834de401ab",
+"n":9178,
+"k":"7ad06efcc2c7d1294982027284c6ce64",
 "t":[
 "Centrum města Loop",
 "Pobřežní sprint",
@@ -8529,6 +8529,8 @@
 "dobře",
 "opotřebované",
 "plešatý",
+"Oprava serveru",
+"Server pro více hráčů již nevisí, když je heslo obnoveno s prázdným kódem",
 "Společně: multiplayerové a záchranné služby",
 "Multiplayer: sdílený svět na mapě San Mirado, až 32 hráčů ve skupině. Vidíte se, auta, vrtulníky a letadla; můžete jezdit s kamarádem nebo si vzít jejich auto",
 "Skupiny: otevřít, kódem a pouze na pozvání; vyhledávání, oblíbené, role, odstranění a zákaz, předání skupiny",

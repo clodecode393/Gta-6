@@ -618,6 +618,7 @@ func _net_play() -> void:
 	Game.money = 77777
 	Game.save_game(1)
 	var single := FileAccess.get_md5(Settings.saves_dir + "/save_1.json")
+	var single0 := FileAccess.get_md5(Settings.saves_dir + "/save_0.json")
 	var home := OS.get_environment("XDG_DATA_HOME")
 	OS.set_environment("XDG_DATA_HOME", dir + "/home_b")
 	var bpid := _exe(["--", "--autotest=net_b", "--botdir=" + dir])
@@ -801,7 +802,7 @@ func _net_play() -> void:
 	_check("left_world", n.puppets.is_empty() and String(bm["mp"]) == "" and not bm["in"], str(bm))
 	bm = await _cmd("again", [gid])
 	_check("progress_returns", bm.get("ok", false) and int(bm["money"]) == int(wb["money"]), "%s / %s" % [bm, wb["money"]])
-	_check("single_save_untouched", FileAccess.get_md5(Settings.saves_dir + "/save_1.json") == single and not FileAccess.file_exists(Settings.saves_dir + "/save_0.json"), "%s %s" % [Settings.saves_dir, DirAccess.get_files_at(Settings.saves_dir)])
+	_check("single_save_untouched", FileAccess.get_md5(Settings.saves_dir + "/save_1.json") == single and FileAccess.get_md5(Settings.saves_dir + "/save_0.json") == single0, "%s %s" % [Settings.saves_dir, DirAccess.get_files_at(Settings.saves_dir)])
 	# the owner closes the game; the world goes on without them and is there when they return
 	var fund := n.fund
 	var money := Game.money

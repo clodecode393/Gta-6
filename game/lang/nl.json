@@ -1,6 +1,6 @@
 {
-"n":9176,
-"k":"9c820fc7ad9b7a7e65cf4f834de401ab",
+"n":9178,
+"k":"7ad06efcc2c7d1294982027284c6ce64",
 "t":[
 "Downtown Loop-staat",
 "Kustsprint",
@@ -8529,6 +8529,8 @@
 "goed",
 "gedragen",
 "Kaal",
+"Serverfix",
+"De multiplayerserver hangt niet meer wanneer een wachtwoord wordt hersteld met een lege code",
 "Samen: multiplayer en reddingsdiensten",
 "Multiplayer: een gedeelde wereld op de kaart van San Mirado, tot 32 spelers in een groep. Je ziet elkaar, auto’s, helikopters en vliegtuigen; je kunt met een vriend rijden of hun auto nemen",
 "Groepen: open, alleen op code en op uitnodiging; zoeken, favorieten, rollen, verwijderen en verbieden, een groep overhandigen",

@@ -1,6 +1,6 @@
 {
-"n":9176,
-"k":"9c820fc7ad9b7a7e65cf4f834de401ab",
+"n":9178,
+"k":"7ad06efcc2c7d1294982027284c6ce64",
 "t":[
 "El centro de Loop",
 "Sprint Costero",
@@ -8529,6 +8529,8 @@
 "¿Bien",
 "Desgastado",
 "Calvo",
+"Solución de servidor",
+"El servidor multijugador ya no se cuelgue cuando se recupera una contraseña con un código vacío",
 "Juntos: servicios multijugador y de rescate",
 "Multijugador: un mundo compartido en el mapa de San Mirado, hasta 32 jugadores en grupo. Se ven, coches, helicópteros y aviones; se puede viajar con un amigo o tomar su coche",
 "Grupos: abiertos, por código y solo por invitación; búsqueda, favoritos, roles, eliminación y prohibición, entrega de un grupo",

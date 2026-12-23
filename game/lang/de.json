@@ -1,6 +1,6 @@
 {
-"n":9176,
-"k":"9c820fc7ad9b7a7e65cf4f834de401ab",
+"n":9178,
+"k":"7ad06efcc2c7d1294982027284c6ce64",
 "t":[
 "Downtown Loop-Stadt",
 "Küstensprint",
@@ -8529,6 +8529,8 @@
 "Gut",
 "Getragen",
 "Kahl",
+"Serverfix",
+"Der Multiplayer-Server hängt nicht mehr, wenn ein Passwort mit einem leeren Code wiederhergert wird",
 "Gemeinsam: Multiplayer und Rettungsdienste",
 "Multiplayer: eine gemeinsame Welt auf der Karte von San Mirado, bis zu 32 Spieler in einer Gruppe. Sie sehen sich, Autos, Hubschrauber und Flugzeuge; Sie können mit einem Freund fahren oder ihr Auto nehmen",
 "Gruppen: Öffnen, nach Code und nur auf Einladung; Suche, Favoriten, Rollen, Entfernen und Verbieten, Übergabe einer Gruppe",

@@ -1,6 +1,6 @@
 {
-"n":9176,
-"k":"9c820fc7ad9b7a7e65cf4f834de401ab",
+"n":9178,
+"k":"7ad06efcc2c7d1294982027284c6ce64",
 "t":[
 "Downtown Loop",
 "Sprint costiero",
@@ -8529,6 +8529,8 @@
 "bene",
 "indossato",
 "calvo",
+"Correggio del server",
+"Il server multiplayer non si aggricca più quando una password viene recuperata con un codice vuoto",
 "Insieme: servizi multiplayer e di salvataggio",
 "Multiplayer: un mondo condiviso sulla mappa di San Mirado, fino a 32 giocatori in gruppo. Ci vedi, auto, elicotteri e aerei; puoi guidare con un amico o prendere la loro auto",
 "Gruppi: aperti, solo per codice e per invito; ricerca, preferiti, ruoli, rimozione e divieto, consegnando un gruppo",

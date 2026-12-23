@@ -1,6 +1,6 @@
 {
-"n":9176,
-"k":"9c820fc7ad9b7a7e65cf4f834de401ab",
+"n":9178,
+"k":"7ad06efcc2c7d1294982027284c6ce64",
 "t":[
 "Buclă din centru",
 "Sprintul de coastă",
@@ -8529,6 +8529,8 @@
 "Bun",
 "Purtat",
 "chelie",
+"Fixarea serverului",
+"Serverul multiplayer nu mai atârnă atunci când o parolă este recuperată cu un cod gol",
 "Împreună: servicii multiplayer și de salvare",
 "Multiplayer: o lume comună pe harta San Mirado, până la 32 de jucători într-un grup. Vă vedeți unul pe celălalt, mașini, elicoptere și avioane; puteți merge cu un prieten sau puteți lua mașina lor",
 "Grupuri: deschise, prin cod și numai prin invitație; căutare, favorite, roluri, eliminarea și interzicerea, predarea unui grup",

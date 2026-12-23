@@ -287,6 +287,9 @@ func _resc_tools() -> void:
 	Input.action_press("attack")
 	out = false
 	for i2 in 90:
+		if i2 % 25 == 24 and w.rescue.jet.hit.distance_to(s.tasks[0]["p"]) > 2.5:          # (a passing car stopped in the way: from another side)
+			var side := (s.at - w.player.global_position).slide(Vector3.UP).normalized().rotated(Vector3.UP, PI * 0.5)
+			w.player.global_position = s.at + side * 7.0 + Vector3(0, 0.6, 0)
 		_correct(s.tasks[0]["p"], w.player.global_position)
 		await _secs(0.25)
 		if s.over:

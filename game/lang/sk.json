@@ -1,6 +1,6 @@
 {
-"n":9176,
-"k":"9c820fc7ad9b7a7e65cf4f834de401ab",
+"n":9178,
+"k":"7ad06efcc2c7d1294982027284c6ce64",
 "t":[
 "Downtown Loop – reštaurácie v okolí",
 "Pobrežný Šprint",
@@ -8529,6 +8529,8 @@
 "Dobrý",
 "opotrebovaný",
 "Plešatý",
+"Oprava servera",
+"Server pre viacerých hráčov už nevesí, keď sa obnoví heslo s prázdnym kódom",
 "Spoločne: multiplayer a záchranné služby",
 "Multiplayer: zdieľaný svet na mape San Mirado, až 32 hráčov v skupine. Vidíte sa navzájom, autá, vrtuľníky a lietadlá; môžete jazdiť s priateľom alebo si vziať svoje auto",
 "Skupiny: otvorené, iba podľa kódu a len na pozvanie; vyhľadávanie, obľúbené, úlohy, odstránenie a zákaz, odovzdanie skupiny",

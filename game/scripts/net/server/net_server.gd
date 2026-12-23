@@ -482,6 +482,8 @@ func _secret(pw: String) -> Dictionary:
 	return {"salt": salt.hex_encode(), "n": n, "h": (await _hash(pw, salt, n)).hex_encode()}
 
 func _matches(pw: String, s: Dictionary) -> bool:
+	if pw == "":          # (an empty key is an error of the crypto library in every single step: the log alone took half a minute)
+		return false
 	if s.is_empty():
 		await _hash(pw, PackedByteArray([1, 2, 3, 4]), int(limits["iterations"]))      # (no such name takes just as long)
 		return false

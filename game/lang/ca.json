@@ -1,6 +1,6 @@
 {
-"n":9176,
-"k":"9c820fc7ad9b7a7e65cf4f834de401ab",
+"n":9178,
+"k":"7ad06efcc2c7d1294982027284c6ce64",
 "t":[
 "Centre de la ciutat Loop",
 "Esprint Costaner",
@@ -8529,6 +8529,8 @@
 "bona",
 "desgastat",
 "calb",
+"Fixer el servidor",
+"El servidor multijugador ja no penja quan es recupera una contrasenya amb un codi buit",
 "Junts: multijugador i serveis de rescat",
 "Multijugador: un món compartit en el mapa de San Mirado, fins a 32 jugadors en un grup. Et veus l'un a l'altre, cotxes, helicòpters i avions; es pot muntar amb un amic o agafar el seu cotxe",
 "Grups: obert, per codi i només per invitació; cerca, favorits, rols, eliminació i prohibició, lliurament d'un grup",

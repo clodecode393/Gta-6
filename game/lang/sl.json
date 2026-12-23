@@ -1,6 +1,6 @@
 {
-"n":9176,
-"k":"9c820fc7ad9b7a7e65cf4f834de401ab",
+"n":9178,
+"k":"7ad06efcc2c7d1294982027284c6ce64",
 "t":[
 "Središče mesta Loop",
 "Obalni sprint",
@@ -8529,6 +8529,8 @@
 "Dobro",
 "Obrabljena",
 "Plešastost",
+"Strežnik popraviti",
+"Večigralski strežnik ne visi več, ko je geslo obnovljeno s prazno kodo",
 "Skupaj: večigralske in reševalne službe",
 "Multiplayer: skupni svet na zemljevidu San Mirado, do 32 igralcev v skupini. Vidite se, avtomobile, helikopterje in letala; lahko se vozite s prijateljem ali vzamete njihov avto",
 "Skupine: odprte, po kodi in samo s povabilom; iskanje, favoriti, vloge, odstranjevanje in prepoved, predaja skupine",

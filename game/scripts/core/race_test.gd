@@ -287,6 +287,9 @@ func _race_go() -> void:
 		w.sky.wetness = 0.0
 		w.sky.next_change = 0.2        # (the race itself has to keep the rain away)
 		var r := await _ride(_cfg("race", cls, "gp" if cls != "gt" else "short", 2 if cls != "gt" else 3))
+		if cls == "road" and int(r.get("place", 9)) > 5:          # (pushed off by another car: one more try)
+			await _tidy("go_first_" + cls, at)
+			r = await _ride(_cfg("race", cls, "gp", 2))
 		var fin := 0
 		if r.has("cars"):
 			for c in r["cars"]:

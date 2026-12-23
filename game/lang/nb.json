@@ -1,6 +1,6 @@
 {
-"n":9176,
-"k":"9c820fc7ad9b7a7e65cf4f834de401ab",
+"n":9178,
+"k":"7ad06efcc2c7d1294982027284c6ce64",
 "t":[
 "Downtown Loop",
 "Kystsprint",
@@ -8529,6 +8529,8 @@
 "Bra",
 "slitt",
 "skallet",
+"Serverfikasjon",
+"Flerspillerserveren henger ikke lenger når et passord er gjenopprettet med en tom kode",
 "Sammen: flerspiller- og redningstjenester",
 "Multiplayer: en felles verden på kartet over San Mirado, opptil 32 spillere i en gruppe. Du ser hverandre, biler, helikoptre og fly; du kan kjøre med en venn eller ta bilen deres",
 "Grupper: åpne, etter kode og kun ved invitasjon; søk, favoritter, roller, fjerning og forbud, overlevering av en gruppe",

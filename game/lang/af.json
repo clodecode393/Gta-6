@@ -1,6 +1,6 @@
 {
-"n":9176,
-"k":"9c820fc7ad9b7a7e65cf4f834de401ab",
+"n":9178,
+"k":"7ad06efcc2c7d1294982027284c6ce64",
 "t":[
 "Downtown Loop Sorteer op",
 "Kus Naelloop",
@@ -8529,6 +8529,8 @@
 "goed",
 "gedra",
 "kaal",
+"Bediener fix",
+"Die multiplayer-bediener hang nie meer wanneer 'n wagwoord met 'n leë kode herstel word nie",
 "Saam: multiplayer en reddingsdienste",
 "Multiplayer: 'n gedeelde wêreld op die kaart van San Mirado, tot 32 spelers in 'n groep. Jy sien mekaar, motors, helikopters en vliegtuie; jy kan saam met 'n vriend ry of hul motor neem",
 "Groepe: oop, slegs per kode en op uitnodiging; soek, gunstelinge, rolle, verwydering en verbod, oorhandiging van 'n groep",
