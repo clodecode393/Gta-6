@@ -1046,6 +1046,8 @@ func _tick_builder(_dt: float) -> void:
 			if _hold_e("w%d" % pts.find(near), near["pos"], 2.2, [3.0, 3.5, 4.5][int(task["diff"])], String(near["text"]), false, "punch"):
 				pts.erase(near)
 				Audio.play("pickup", -10.0)
+		"to_supplier", "to_site" when not is_instance_valid(veh):          # (sunk, blown up or taken away)
+			_fail("Рабочий транспорт уничтожен")
 		"to_supplier":
 			var sp: Vector3 = task["sup"][1]
 			task["on_foot"] = world.player.vehicle != veh
