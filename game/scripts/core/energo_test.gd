@@ -4,7 +4,7 @@ extends "res://scripts/core/region_test.gd"
 const ENERGO := ["energo_num", "energo_ui", "energo_walk", "energo_tun", "energo_bridge"]
 
 func _groups() -> Array:
-	return ENERGO + ([mode] if mode in ["energo_shots", "energo_shots2", "energo_shots3", "energo_diag", "energo_bed"] else [])
+	return ENERGO + ([mode] if mode in ["energo_shots", "energo_shots2", "energo_shots3", "energo_shots4", "energo_diag", "energo_bed"] else [])
 
 func _say(t: String) -> void:
 	var a := 0.0
@@ -373,18 +373,6 @@ func _energo_shots3() -> void:
 		await _secs(4.0)
 		var d := (road[int(q[2]) + 1] - road[q[2]]).normalized()
 		await _view("%s_%d" % [q[0], q[2]], road[q[2]] - d * 12.0 + Vector3(0, 4.5, 0), road[int(q[2]) + 2], 75.0)
-	w.teleport(Vector3(-900, 40, -1700), 0.0)
-	await _secs(4.0)
-	for e in w.gen.edges.size():
-		var ed: Dictionary = w.gen.edges[e]
-		if String(ed.get("name", "")) == "Холмистая дорога":
-			var a: Vector3 = w.gen.nodes[ed["a"]]
-			var b: Vector3 = w.gen.nodes[ed["b"]]
-			if a.y > 12.0:
-				w.teleport(a + Vector3(0, 1.5, 0), 0.0)
-				await _secs(4.0)
-				await _view("hills", a - (b - a).normalized() * 12.0 + Vector3(0, 5, 0), b, 75.0)
-				break
 
 func _energo_diag() -> void:
 	var rng := RandomNumberGenerator.new()
@@ -405,3 +393,22 @@ func _energo_diag() -> void:
 			worst = maxf(worst, absf(float(h["position"].y) - y))
 			other = maxf(other, absf(float(h["position"].y) - w.gen.height_at(x, z)))
 		print("LINE %s: collision and surface_at differ %.3f, height_at %.3f" % [place, worst, other])
+
+func _energo_shots4() -> void:
+	Game.time_hours = 13.0
+	Game.life["phone"]["dnd"] = true
+	_quiet()
+	var got := 0
+	var last := Vector3.INF
+	for n in w.gen.nodes.size():
+		var p := w.gen.nodes[n]
+		if absf(p.x) > 3000.0 or absf(p.z) > 3000.0 or p.y < 14.0 or (w.gen.node_edges[n] as Array).size() < 2 or p.distance_to(last) < 500.0:
+			continue
+		last = p
+		w.teleport(p + Vector3(0, 1.5, 0), 0.0)
+		await _secs(3.0)
+		var d := w.gen.edge_dir(w.gen.node_edges[n][0], n)
+		await _view("%02d_hill" % got, p - d * 14.0 + Vector3(0, 6.5, 0), p + d * 25.0 + Vector3(0, 1.0, 0), 80.0)
+		got += 1
+		if got >= 6:
+			break

@@ -161,7 +161,7 @@ func _watchdog(v: Vehicle, dt: float) -> void:
 		_prog_t = 0.0
 		return
 	_prog_t += dt
-	if _prog_t < 15.0 or arrived or goal == Goal.STOP or _ghost != null:
+	if _prog_t < (8.0 if goal == Goal.GOTO else 15.0) or arrived or goal == Goal.STOP or _ghost != null:
 		return
 	_prog_t = 0.0
 	var fwd := -v.global_basis.z

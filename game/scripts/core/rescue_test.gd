@@ -305,6 +305,13 @@ func _resc_tools() -> void:
 	s = await _place("height")
 	d = s.sp["dir"]
 	v = await _wheel("ladder", s.at, atan2(-d.x, -d.z))
+	var high: Vector3 = (s.next_task(["ladder"], v.global_position) as Dictionary).get("p", s.at)
+	for near_ in 6:          # (a wide house: the place to park may be out of the ladder's reach, a driver goes nearer)
+		var gap := (high - v.global_position).slide(Vector3.UP)
+		if gap.length() < 20.0:
+			break
+		v.global_position += gap.normalized() * minf(gap.length() - 19.0, 3.0)
+		await _secs(0.3)
 	await _secs(0.5)
 	await _press_once("interact")
 	_check("ladder_up", v.rig.aim > 0.5, w.hud.prompt_l.text)

@@ -252,6 +252,7 @@ func _ski_road() -> void:
 	v.refuel_full()
 	await _enter(v)
 	var far := 0
+	var hp0 := v.health
 	for i2 in 3600:
 		var p := v.global_position
 		var k := 0
@@ -262,10 +263,43 @@ func _ski_road() -> void:
 				bd = d
 				k = j
 		far = maxi(far, k)
-		var to := road[(k + 2) % road.size()] - p
+		# a point 15 m farther along the road, in one's own lane (aiming farther cuts the bends: into those who come the other way)
+		var need := 15.0
+		var seg := (k - 1 + road.size()) % road.size()
+		var best := 1e9
+		for c2: int in [(k - 1 + road.size()) % road.size(), k]:
+			var near_ := Geometry3D.get_closest_point_to_segment(p, road[c2], road[(c2 + 1) % road.size()])
+			if near_.distance_to(p) < best:
+				best = near_.distance_to(p)
+				seg = c2
+		var from := Geometry3D.get_closest_point_to_segment(p, road[seg], road[(seg + 1) % road.size()])
+		while from.distance_to(road[(seg + 1) % road.size()]) < need:
+			need -= from.distance_to(road[(seg + 1) % road.size()])
+			seg = (seg + 1) % road.size()
+			from = road[seg]
+		var ln := (road[(seg + 1) % road.size()] - from).normalized()
+		var to := from + ln * need + Vector3(-ln.z, 0, ln.x) * 2.4 - p
 		var e := angle_difference(v.global_rotation.y, atan2(-to.x, -to.z))
 		Input.action_press("move_left", clampf(e * 1.8, 0.0, 1.0))
 		Input.action_press("move_right", clampf(-e * 1.8, 0.0, 1.0))
+		if OS.get_environment("TR") != "":
+			if v.health < hp0 - 1.0:
+				print("HIT %d me %s %.1f hp %.0f contacts %s" % [i2, p, v.speed, v.health, v._contacts.map(func(c: Array) -> String: return "%s %s %.1f" % [c[0].model_id, c[0].global_position, c[0].speed] if c[0] is Vehicle else str(c[0]))])
+			hp0 = v.health
+		# keep one's distance from whoever drives ahead
+		var ahead := w.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3(0, 0.8, 0), p + Vector3(0, 0.8, 0) - v.global_basis.z * 22.0, Layers.VEHICLE, [v.get_rid()]))
+		var car := ahead.get("collider") as Vehicle if not ahead.is_empty() else null
+		if car != null and car.speed < v.speed + 1.0:
+			Input.action_release("move_forward")
+			if v.speed > 1.0:
+				Input.action_press("move_back")
+			else:
+				Input.action_release("move_back")
+			if i2 % 120 == 0 and OS.get_environment("TR") != "":
+				print("AHEAD %s mode %d %s speed %.1f hp %.0f ai %s stuck %s" % [car.model_id, car.mode, car.global_position, car.speed, car.health, car.ai != null, car.ai._prog_t if car.ai != null else -1.0])
+			await get_tree().physics_frame
+			continue
+		Input.action_release("move_back")
 		if v.kmh() < 48.0:
 			Input.action_press("move_forward")
 		else:
@@ -274,7 +308,7 @@ func _ski_road() -> void:
 			var h := w.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3(0, 0.8, 0), p + Vector3(0, 0.8, 0) - v.global_basis.z * 5.0, 0xffffffff, [v.get_rid()]))
 			print("AT %d k %d %s v %.0f e %.2f hit %s %s" % [i2, k, p, v.kmh(), e, h.get("collider"), h.get("position")])
 		await get_tree().physics_frame
-	for a: String in ["move_left", "move_right", "move_forward"]:
+	for a: String in ["move_left", "move_right", "move_forward", "move_back"]:
 		Input.action_release(a)
 	_check("drove", far > 12 and v.health > v.max_health * 0.6 and pl.vehicle == v, "%d of %d points, health %.0f, at %s" % [far, road.size(), v.health, v.global_position])
 
