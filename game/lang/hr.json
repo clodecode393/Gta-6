@@ -1,6 +1,6 @@
 {
-"n":9382,
-"k":"d02d6483fc80b3c5f9883af6d1cc53f2",
+"n":9385,
+"k":"bd6395c9c44c06afd5973713080fa4a4",
 "t":[
 "Loop u centru grada",
 "Obalni Sprint",
@@ -8727,6 +8727,9 @@
 "dobro",
 "istrošeno",
 "ćelavi",
+"Nema više hrpe automobila",
+"Popravljeno: nakon sudara na rubniku novi automobili stalno su se pojavljivali na istom mjestu, ogromna hrpa je rasla i igra je postala spora",
+"Sada postoji ograničenje na napuštene automobile u blizini vas, razbijeni se oduzmu nakon dvije minute; automobil koji ste sami ostavili nije dotaknut",
 "Otok nade: 108 blokova uz ocean koji možete sami kupiti i izgraditi",
 "Gradski plan: ulice i putovi s mišem, vikendicama, stambenim blokovima, neboderima, trgovinama, uredima, tehnološkim parkovima, hotelima, školama, bolnicama, policiji, parkovima, stadionu",
 "Svaka zgrada pojavljuje se na svijetu: prvo gradilište s dizalicom, a zatim prave kuće; možete ući u trgovine, kafiće i bolnice",

@@ -1,6 +1,6 @@
 {
-"n":9382,
-"k":"d02d6483fc80b3c5f9883af6d1cc53f2",
+"n":9385,
+"k":"bd6395c9c44c06afd5973713080fa4a4",
 "t":[
 "Downtown Loop",
 "Coastal Sprint",
@@ -8727,6 +8727,9 @@
 "good",
 "worn",
 "bald",
+"No more heaps of cars",
+"Fixed: after a crash at the kerb new cars kept appearing in the same place, a huge heap grew and the game became slow",
+"There is now a limit on abandoned cars near you, smashed ones are taken away after two minutes; a car you have left yourself is not touched",
 "The Island of Hope: 108 blocks by the ocean that you can buy and build up yourself",
 "City plan: streets and avenues with the mouse, cottages, residential blocks, skyscrapers, shops, offices, technology parks, hotels, schools, hospitals, police, parks, a stadium",
 "Every building appears in the world: first a construction site with a crane, then real houses; you can walk into shops, cafés and hospitals",

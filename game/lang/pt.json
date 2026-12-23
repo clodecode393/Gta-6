@@ -1,6 +1,6 @@
 {
-"n":9382,
-"k":"d02d6483fc80b3c5f9883af6d1cc53f2",
+"n":9385,
+"k":"bd6395c9c44c06afd5973713080fa4a4",
 "t":[
 "Centro de Loop",
 "Sprint Costeira",
@@ -8727,6 +8727,9 @@
 "bom",
 "usado",
 "careca",
+"Não há mais montes de carros",
+"Corrigido: depois de um acidente no kerb novos carros continuaram aparecendo no mesmo lugar, um enorme monte cresceu e o jogo ficou lento",
+"Há agora um limite de carros abandonados perto de você, os esmagados são retirados depois de dois minutos; um carro que você deixou não é tocado",
 "A Ilha da Esperança: 108 quarteirões pelo oceano que você pode comprar e construir sozinho",
 "Plano da cidade: ruas e avenidas com o rato, casas de campo, blocos residenciais, arranha-céus, lojas, escritórios, parques tecnológicos, hotéis, escolas, hospitais, polícia, parques, um estádio",
 "Cada edifício aparece no mundo: primeiro um canteiro de obras com um guindaste, depois casas reais; você pode entrar em lojas, cafés e hospitais",

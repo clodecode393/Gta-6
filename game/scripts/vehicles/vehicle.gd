@@ -1102,6 +1102,7 @@ func knock(impulse: Vector3, by: Vehicle) -> void:
 		# (knocked traffic cars used to stay in the world for ever and pile up in chases)
 		if GameWorld.instance and GameWorld.instance.spawner:
 			GameWorld.instance.spawner.track_loose(self)
+			set_meta("hit_at", GameWorld.instance.spawner._clock)
 
 ## Cars and bikes in deep water (the sea, the river): the water brakes them hard, the engine fills
 ## with water and fades out, then stalls for good (until the vehicle is repaired); the body floats for

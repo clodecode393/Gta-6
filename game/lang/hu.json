@@ -1,6 +1,6 @@
 {
-"n":9382,
-"k":"d02d6483fc80b3c5f9883af6d1cc53f2",
+"n":9385,
+"k":"bd6395c9c44c06afd5973713080fa4a4",
 "t":[
 "Belvárosi hurk",
 "Tengerparti Sprint",
@@ -8727,6 +8727,9 @@
 "jó",
 "kopott",
 "kopasz",
+"Nincs több autó",
+"Javítva: a járdaszegélynél történt ütközés után az új autók ugyanazon a helyen jelentek meg, egy hatalmas halom nőtt, és a játék lassúvá vált",
+"Most van egy határ az elhagyott autók közelében, összetörteket két perc múlva elvisznek; egy autót, amelyet elhagytál, nem érintik meg",
 "A remény szigete: 108 háztömb az óceán mellett, amelyet megvásárolhat és felépíthet",
 "Városi terv: utcák és utak az egérrel, nyaralókkal, lakótömbökkel, felhőkarcolókkal, üzletekkel, irodákkal, technológiai parkokkal, szállodákkal, iskolákkal, kórházakkal, rendőrséggel, parkokkal, stadionokkal",
 "Minden épület megjelenik a világon: először egy építkezés egy daruval, majd valódi házak; besétálhat üzletekbe, kávézókba és kórházakba",

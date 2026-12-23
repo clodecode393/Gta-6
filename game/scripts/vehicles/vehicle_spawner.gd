@@ -62,6 +62,7 @@ func isle_clear(id: String) -> void:
 				(v as Vehicle).queue_free()
 			specials.erase(k)
 
+var rest := {}         # parking places nobody takes before this time (see _update_parked)
 var _clock := 0.0       # seconds of play (the pause menu and a slow or fast computer do not count)
 
 func _physics_process(delta: float) -> void:
@@ -80,6 +81,7 @@ func _physics_process(delta: float) -> void:
 	_update_specials(c, pl)
 	_cleanup_loose(c, pl)
 	_sweep_wrecks(pl)
+	_thin_out(c, pl)
 	_orphan_t -= 0.6
 	if _orphan_t <= 0.0:
 		_orphan_t = 5.0
@@ -97,6 +99,9 @@ func _update_parked(c: Vector3) -> void:
 	var limit := int(Settings.car_count() * 0.6) + 4
 	var cam := get_viewport().get_camera_3d()
 	# despawn far ones
+	for k0 in rest.keys():
+		if _clock > float(rest[k0]):
+			rest.erase(k0)
 	for k in parked.keys():
 		var v_v: Variant = parked[k]
 		if not is_instance_valid(v_v):
@@ -104,8 +109,14 @@ func _update_parked(c: Vector3) -> void:
 			continue
 		var v: Vehicle = v_v
 		if v.mode != Vehicle.Mode.PARKED:
+			# hit, or driven away: nobody takes the place for a while. (A new car used to be put there within a second,
+			# into the one that was hit: they pushed each other apart, the place was free again, and so on: where there
+			# are few places, a heap of hundreds of cars grew out of one crash.)
 			parked.erase(k)
+			rest[k] = _clock + 180.0
 			track_loose(v)
+			if v.driver == null and v.mode == Vehicle.Mode.WRECK:
+				v.set_meta("hit_at", _clock)
 			continue
 		if v.global_position.distance_to(c) > 170.0:
 			v.queue_free()
@@ -123,7 +134,7 @@ func _update_parked(c: Vector3) -> void:
 			break
 		var pos: Vector3 = s[0]
 		var key := "%d_%d" % [roundi(pos.x * 2.0), roundi(pos.z * 2.0)]
-		if parked.has(key) or on_race(pos):
+		if parked.has(key) or rest.has(key) or on_race(pos):
 			continue
 		var d := pos.distance_to(c)
 		if d < 35.0:
@@ -131,7 +142,10 @@ func _update_parked(c: Vector3) -> void:
 		if cam and d < 90.0 and (pos - cam.global_position).normalized().dot(-cam.global_basis.z) > 0.4:
 			continue
 		if _rng.randf() < 0.45:
-			parked[key] = null
+			rest[key] = _clock + 90.0          # (this one stays empty)
+			continue
+		if not spot_clear(pos, 5.5):
+			rest[key] = _clock + 20.0          # (somebody stands there or lies there)
 			continue
 		var model: String = VehicleCatalog.TRAFFIC_COMMON[_rng.randi() % VehicleCatalog.TRAFFIC_COMMON.size()]
 		var dist := WorldGen.district_at(pos.x, pos.z)
@@ -325,13 +339,46 @@ func _sweep_wrecks(pl: Player) -> void:
 		if not seen:
 			_remove_wreck(v)
 		elif age > (WRECK_GONE_S if broken else SMASHED_GONE_S) + 20.0 and not v.has_meta("sinking"):
-			v.set_meta("sinking", true)
-			v.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
-			v.freeze = true
-			v.collision_layer = 0
-			var tw := v.create_tween()
-			tw.tween_property(v, "global_position", v.global_position - Vector3(0, 2.6, 0), 2.5)
-			tw.tween_callback(_remove_wreck.bind(v))
+			_sink(v)
+
+## However it came about: never more than so many abandoned cars round the player. The oldest go first, out of sight if
+## there are such, else they sink away before one's eyes. Own, driven, mission and called cars are not counted.
+func most_loose() -> int:
+	return 10 + int(Settings.car_count() * 0.25)
+
+func _thin_out(c: Vector3, pl: Player) -> void:
+	var l: Array = []
+	for v in loose:
+		if is_instance_valid(v) and not v.is_queued_for_deletion() and v.driver == null and v != pl.vehicle and v.owned_id < 0 and not v.has_meta("mission") \
+				and not v.has_meta("net_id") and not v.has_meta("sinking") and v.ai == null and not v.npc_driver and v.global_position.distance_to(c) < 300.0:
+			l.append(v)
+	var cam := get_viewport().get_camera_3d()
+	var unseen := func(q: Vehicle) -> bool: return cam == null or not cam.is_position_in_frustum(q.global_position) or cam.global_position.distance_to(q.global_position) > 120.0
+	# cars that were run into are towed away after two minutes; what the player himself left standing stays the longest
+	for v0: Vehicle in l.duplicate():
+		if v0.has_meta("hit_at") and _clock - float(v0.get_meta("hit_at")) > 120.0 and unseen.call(v0) and v0.global_position.distance_to(c) > 20.0:
+			l.erase(v0)
+			_remove_wreck(v0)
+	var over := l.size() - most_loose()
+	if over <= 0:
+		return
+	l = l.filter(func(q3: Vehicle) -> bool: return q3.has_meta("hit_at")) + l.filter(func(q4: Vehicle) -> bool: return not q4.has_meta("hit_at"))
+	var hidden := l.filter(unseen)
+	for v2: Vehicle in hidden.slice(0, over):
+		_remove_wreck(v2)
+	over -= hidden.size()
+	if over > 0:
+		for v3: Vehicle in l.filter(func(q2: Vehicle) -> bool: return not hidden.has(q2)).slice(0, mini(over, 3)):
+			_sink(v3)
+
+func _sink(v: Vehicle) -> void:
+	v.set_meta("sinking", true)
+	v.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+	v.freeze = true
+	v.collision_layer = 0
+	var tw := v.create_tween()
+	tw.tween_property(v, "global_position", v.global_position - Vector3(0, 2.6, 0), 2.5)
+	tw.tween_callback(_remove_wreck.bind(v))
 
 func _remove_wreck(v: Vehicle) -> void:
 	if not is_instance_valid(v) or v.is_queued_for_deletion():

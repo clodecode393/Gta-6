@@ -521,6 +521,7 @@ func explode(pos: Vector3, radius: float, dmg: float, src: Node) -> void:
 			v.set_mode(Vehicle.Mode.WRECK)
 			v.npc_driver = false
 			spawner.track_loose(v)
+			v.set_meta("hit_at", spawner._clock)
 		v.damage(dmg * 4.0 * f2 * f2 + 40.0, "explosion")
 		if not v.freeze:
 			var push := (v.global_position - pos).normalized() + Vector3(0, 0.8, 0)
@@ -562,6 +563,7 @@ func on_carjack(v: Vehicle, _p: Player) -> void:
 		Game.stats["cars_stolen"] = int(Game.stats["cars_stolen"]) + 1
 
 func on_vehicle_left(v: Vehicle) -> void:
+	v.remove_meta("hit_at")
 	spawner.track_loose(v)
 
 func on_ped_killed(_p: Ped) -> void:

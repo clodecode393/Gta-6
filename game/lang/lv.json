@@ -1,6 +1,6 @@
 {
-"n":9382,
-"k":"d02d6483fc80b3c5f9883af6d1cc53f2",
+"n":9385,
+"k":"bd6395c9c44c06afd5973713080fa4a4",
 "t":[
 "Downtown Loop",
 "Piekrastes sprints",
@@ -8727,6 +8727,9 @@
 "labi",
 "nēsāts",
 "kails",
+"Vairs nekādu kaudžu automašīnu",
+"Fiksēts: pēc avārijas pie ietves jaunas automašīnas turpināja parādīties tajā pašā vietā, milzīga kaudze pieauga un spēle kļuva lēna",
+"Tagad pie jums ir noteikts ierobežojums pamestām automašīnām, pēc divām minūtēm tiek atņemtas sagrautas automašīnas; automašīna, kuru esat atstājis pats, nav pieskāries",
 "Cerības sala: 108 bloki pie okeāna, ka jūs varat iegādāties un veidot sevi",
 "Pilsētas plāns: ielas un avēnijas ar peli, mājiņas, dzīvojamie bloki, debesskrāpji, veikali, biroji, tehnoloģiju parki, viesnīcas, skolas, slimnīcas, policija, parki, stadions",
 "Katra ēka parādās pasaulē: vispirms būvlaukums ar celtni, tad īstas mājas; jūs varat ieiet veikalos, kafejnīcās un slimnīcās",

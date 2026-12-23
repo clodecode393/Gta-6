@@ -1,6 +1,6 @@
 {
-"n":9382,
-"k":"d02d6483fc80b3c5f9883af6d1cc53f2",
+"n":9385,
+"k":"bd6395c9c44c06afd5973713080fa4a4",
 "t":[
 "Centre de la ciutat Loop",
 "Esprint Costaner",
@@ -8727,6 +8727,9 @@
 "bona",
 "desgastat",
 "calb",
+"No més cotxes",
+"Fix: després d'un accident a la vora cotxes nous va seguir apareixent en el mateix lloc, un enorme munt va créixer i el joc es va tornar lent",
+"Ara hi ha un límit en els cotxes abandonats a prop teu, els destrossats es treuen després de dos minuts; un cotxe que t'has deixat no es toca",
 "L'illa de l'esperança: 108 blocs al costat de l'oceà que vostè pot comprar i construir vostè mateix",
 "Pla de la ciutat: carrers i avingudes amb el ratolí, cases rurals, blocs residencials, gratacels, botigues, oficines, parcs tecnològics, hotels, escoles, hospitals, policia, parcs, un estadi",
 "Cada edifici apareix al món: primer un lloc de construcció amb una grua, després cases reals; es pot entrar a botigues, cafès i hospitals",

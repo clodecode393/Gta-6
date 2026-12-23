@@ -1,6 +1,6 @@
 {
-"n":9382,
-"k":"d02d6483fc80b3c5f9883af6d1cc53f2",
+"n":9385,
+"k":"bd6395c9c44c06afd5973713080fa4a4",
 "t":[
 "Boucle du centre-ville",
 "Sprint côtier",
@@ -8727,6 +8727,9 @@
 "bien",
 "usée",
 "chauve",
+"Plus de tas de voitures",
+"Correction: après un crash aux nouvelles voitures de kerb continué à apparaître au même endroit, un énorme tas a augmenté et le jeu est devenu lent",
+"Il y a maintenant une limite sur les voitures abandonnées près de chez vous, les fracassés sont emportés après deux minutes; une voiture que vous vous êtes laissée n'est pas touchée",
 "L'île de l'espoir: 108 blocs au bord de l'océan que vous pouvez acheter et construire vous-même",
 "Plan de la ville: rues et avenues avec la souris, chalets, blocs résidentiels, gratte-ciel, magasins, bureaux, parcs technologiques, hôtels, écoles, hôpitaux, police, parcs, un stade",
 "Chaque bâtiment apparaît dans le monde: d'abord un chantier avec une grue, puis de vraies maisons; vous pouvez entrer dans les magasins, les cafés et les hôpitaux",

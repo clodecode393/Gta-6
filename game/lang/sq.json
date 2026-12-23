@@ -1,6 +1,6 @@
 {
-"n":9382,
-"k":"d02d6483fc80b3c5f9883af6d1cc53f2",
+"n":9385,
+"k":"bd6395c9c44c06afd5973713080fa4a4",
 "t":[
 "Në qendër të qytetit Loop",
 "Sprint Bregdetar",
@@ -8727,6 +8727,9 @@
 "mirë",
 "veshur",
 "tullac",
+"Nuk ka më shumë makina",
+"Fixed: pas një përplasje në kerb makina të reja të mbajtura duke u shfaqur në të njëjtin vend, një grumbull i madh u rrit dhe loja u bë e ngadaltë",
+"Tani ka një kufi për makinat e braktisura pranë jush, ato të copëtuara janë marrë larg pas dy minutash; një makinë që ju e keni lënë veten nuk është prekur",
 "Ishulli i Shpresës: 108 blloqe buzë oqeanit që mund t’i blini dhe ndërtoni veten",
 "Plani i qytetit: rrugë dhe rrugë me miun, vilët, blloqet e banimit, rrokaqiejt, dyqanet, zyrat, parqet e teknologjisë, hotelet, shkollat, spitalet, policia, parqet, një stadium",
 "Çdo ndërtesë shfaqet në botë: së pari një kantier ndërtimi me një vinç, pastaj shtëpi të vërteta; ju mund të ecni në dyqane, kafene dhe spitale",

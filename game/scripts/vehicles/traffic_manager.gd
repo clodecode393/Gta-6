@@ -35,6 +35,11 @@ func max_cars() -> int:
 		return roundi(Settings.car_count() * rush * OwnCity.crowd())      # (an empty city has empty streets)
 	return maxi(4, roundi(Settings.car_count() * rush))
 
+## abandoned cars near the player take the places of new ones: after a big crash the traffic does not keep pouring in
+func _left_cars() -> int:
+	var w := GameWorld.instance
+	return maxi((w.spawner.loose.size() if w != null and w.spawner != null else 0) - 4, 0)
+
 func radius() -> float:
 	return 260.0 + Settings.car_count() * 4.0
 
@@ -65,7 +70,7 @@ func _physics_process(delta: float) -> void:
 	spawn_timer -= delta
 	if spawn_timer <= 0.0:
 		spawn_timer = 0.25
-		if cars.size() < max_cars():
+		if cars.size() < max_cars() - _left_cars():
 			_try_spawn()
 	_tick += 1
 	_obs_t -= 1
