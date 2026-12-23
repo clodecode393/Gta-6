@@ -1,6 +1,6 @@
 {
-"n":8327,
-"k":"f6818e94d34ecc93017979651f7af134",
+"n":8328,
+"k":"b7e92c64d7ca2a21637be7a1c298ee4d",
 "t":[
 "Miðbæ Loop",
 "Strandsvæði Sprint",
@@ -2712,6 +2712,7 @@
 "VIÐGERÐIR",
 "Gera við alla vörubíla í garðinum: $ {1}",
 "Allir bílar í garðinum eru í góðu lagi",
+"Vörubílar lagfærðir: {1}",
 "Fylltu upp fyrir frjáls",
 "Eldsneytisgeymir í fullri lengd.",
 "Kaffi og kaka",

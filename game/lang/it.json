@@ -1,6 +1,6 @@
 {
-"n":8327,
-"k":"f6818e94d34ecc93017979651f7af134",
+"n":8328,
+"k":"b7e92c64d7ca2a21637be7a1c298ee4d",
 "t":[
 "Downtown Loop",
 "Sprint costiero",
@@ -2712,6 +2712,7 @@
 "RIPARAZIONI",
 "Ripara tutti i camion nel cantiere: ${1}",
 "Tutti i camion in cortile sono in buon ordine",
+"Camioni riparati: {1}",
 "Riempiti gratuitamente",
 "Serbatoio pieno di carburante.",
 "Caffè e torta",

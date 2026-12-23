@@ -1,6 +1,6 @@
 {
-"n":8327,
-"k":"f6818e94d34ecc93017979651f7af134",
+"n":8328,
+"k":"b7e92c64d7ca2a21637be7a1c298ee4d",
 "t":[
 "Në qendër të qytetit Loop",
 "Sprint Bregdetar",
@@ -2712,6 +2712,7 @@
 "RIPARIMET",
 "Riparoni të gjitha kamionët në oborr: {1} dollarë",
 "Të gjithë kamionët në oborr janë në rregull të mirë",
+"Riparohen kamionët: {1}",
 "Plotësoni falas",
 "Rezervuar i plotë i karburantit.",
 "Kafe dhe tortë",

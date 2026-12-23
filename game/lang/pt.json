@@ -1,6 +1,6 @@
 {
-"n":8327,
-"k":"f6818e94d34ecc93017979651f7af134",
+"n":8328,
+"k":"b7e92c64d7ca2a21637be7a1c298ee4d",
 "t":[
 "Centro de Loop",
 "Sprint Costeira",
@@ -2712,6 +2712,7 @@
 "REPARAÇÕES",
 "Reparar todos os caminhões no quintal: ${1}",
 "Todos os caminhões no quintal estão em boa ordem",
+"Caminhões reparados: {1}",
 "Encha-se gratuitamente",
 "Tanque de combustível cheio.",
 "Café e bolo",

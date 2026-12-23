@@ -1,6 +1,6 @@
 {
-"n":8327,
-"k":"f6818e94d34ecc93017979651f7af134",
+"n":8328,
+"k":"b7e92c64d7ca2a21637be7a1c298ee4d",
 "t":[
 "Centre de la ciutat Loop",
 "Esprint Costaner",
@@ -2712,6 +2712,7 @@
 "REPARACIONS",
 "Reparació de tots els camions al pati: $ {1}",
 "Tots els camions del pati estan en bon estat",
+"Camions reparats: {1}",
 "Omple de forma gratuïta",
 "Tanc de combustible complet.",
 "Cafè i pastís",

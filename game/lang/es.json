@@ -1,6 +1,6 @@
 {
-"n":8327,
-"k":"f6818e94d34ecc93017979651f7af134",
+"n":8328,
+"k":"b7e92c64d7ca2a21637be7a1c298ee4d",
 "t":[
 "El centro de Loop",
 "Sprint Costero",
@@ -2712,6 +2712,7 @@
 "REPARACIONES",
 "Repare todos los camiones en el patio: ${1}",
 "Todos los camiones en el patio están en buen estado",
+"Camiones reparados: {1}",
 "¡Rellena gratis",
 "Depósito de combustible completo.",
 "Café y pastel",

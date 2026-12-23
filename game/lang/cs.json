@@ -1,6 +1,6 @@
 {
-"n":8327,
-"k":"f6818e94d34ecc93017979651f7af134",
+"n":8328,
+"k":"b7e92c64d7ca2a21637be7a1c298ee4d",
 "t":[
 "Centrum města Loop",
 "Pobřežní sprint",
@@ -2712,6 +2712,7 @@
 "OPRAVY",
 "Opravte všechny nákladní automobily na dvoře: $ {1}",
 "Všechny kamiony na dvoře jsou v dobrém pořádku",
+"Opravené nákladní vozy: {1}",
 "Naplňte se zdarma",
 "Plná palivová nádrž.",
 "Káva a koláč",
