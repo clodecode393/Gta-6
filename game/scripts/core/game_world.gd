@@ -30,6 +30,7 @@ var empire: EmpireWorld
 var race: RaceWorld
 var isle: IsleWorld
 var air: AirWorld
+var sea: SeaWorld
 var overview: Overview
 var railway: Railway
 var projectiles: Projectiles
@@ -185,6 +186,10 @@ func build_world() -> void:
 	air.process_priority = -10
 	add_child(air)
 	air.setup(self)
+	sea = SeaWorld.new()
+	sea.name = "Sea"
+	add_child(sea)
+	sea.setup(self)
 	overview = Overview.new()
 	overview.name = "Overview"
 	add_child(overview)
@@ -688,6 +693,8 @@ func store_player_pos() -> void:
 		Game.player_yaw = interactions._return_yaw
 	elif air != null and air.flight != null:
 		Game.player_pos = air.flight.save_place()
+	elif sea != null and sea.voyage != null:
+		Game.player_pos = sea.voyage.save_place()
 	elif player.vehicle:
 		Game.player_pos = player.vehicle.exit_position()
 	else:

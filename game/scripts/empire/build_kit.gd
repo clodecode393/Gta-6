@@ -20,9 +20,9 @@ static func mat(name: String) -> Material:
 	var k := "kit_" + name
 	if Mats._cache.has(k):
 		return Mats._cache[k]
-	if name == "hall":
+	if name in ["hall", "ship_in"]:
 		var h := ShaderMaterial.new()
-		h.shader = load("res://shaders/hall.gdshader")
+		h.shader = load("res://shaders/%s.gdshader" % name)
 		Mats._cache[k] = h
 		return h
 	var m := StandardMaterial3D.new()
@@ -50,7 +50,11 @@ func _init(frame: Transform3D, collider: StaticCollider) -> void:
 	col = collider
 	root.transform = frame
 
+var indoor := false           # the rooms of a ship: matte and gloss with their own light
+
 func mb(name: String) -> MeshBuilder:
+	if indoor and name in ["matte", "gloss"]:
+		name = "ship_in"
 	if not parts.has(name):
 		parts[name] = MeshBuilder.new()
 	return parts[name]
@@ -225,7 +229,7 @@ func finish(far := 0.0) -> Node3D:
 		var mi := MeshInstance3D.new()
 		mi.mesh = b.commit(null, mat(k))
 		mi.set_meta("kit", k)
-		if k in ["glass", "glow", "hall"]:
+		if k in ["glass", "glow", "hall", "ship_in"]:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if far > 0.0:
 			mi.visibility_range_end = far
