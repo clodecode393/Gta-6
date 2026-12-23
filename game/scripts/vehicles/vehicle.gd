@@ -70,6 +70,7 @@ var fire: GPUParticles3D
 var _blink := 0.0
 var _siren_phase := 0.0
 var ai: VehicleAI = null
+var net_driven := false         # another player of the group is at the wheel (NetWorld moves it)
 var seat_node: Node3D
 var passengers: Array = []
 var fuel_use := 1.0
@@ -1168,7 +1169,7 @@ func refuel_full() -> void:
 	_empty_warned = false
 
 func damage(amount: float, _source := "") -> void:
-	if health <= 0.0:
+	if health <= 0.0 or net_driven:      # (the game of whoever drives it knows what it takes)
 		return
 	if cheat_god and driver != null:
 		return
@@ -1382,7 +1383,7 @@ func _update_sounds(delta: float) -> void:
 	if _snd_timer <= 0.0:
 		_snd_timer = 0.5
 		var near := _near_camera(70.0 if driver == null else 1000.0)
-		var running := (mode == Mode.DRIVEN or mode == Mode.TRAFFIC) and health > 0.0 and not flooded and (driver != null or npc_driver or ai != null)
+		var running := (mode == Mode.DRIVEN or mode == Mode.TRAFFIC) and health > 0.0 and not flooded and (driver != null or npc_driver or ai != null or net_driven)
 		if near and running and engine_snd == null:
 			engine_snd = Audio.make_emitter(self, String(spec.get("sound", "engine_car")), -6.0 if driver == null else -2.0, 70.0)
 			engine_snd.play(randf() * 0.5)

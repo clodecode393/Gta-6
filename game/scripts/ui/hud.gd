@@ -749,6 +749,8 @@ func markers() -> Array:
 		out.append_array((world.life.city as CityLife).map_markers())
 	if world.rescue != null:
 		out.append_array(world.rescue.markers())
+	if Net.world != null:
+		out.append_array(Net.world.markers())
 	_markers_cache = out
 	return out
 
@@ -844,7 +846,7 @@ func _open_overlay(pause_tree: bool) -> Control:
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overlay.process_mode = Node.PROCESS_MODE_ALWAYS
 	root.add_child(overlay)
-	get_tree().paused = pause_tree
+	get_tree().paused = pause_tree and not Net.in_session()      # (a shared world does not stop for one player)
 	world.player.input_enabled = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -1119,7 +1121,7 @@ func open_pause() -> void:
 	o.add_child(v)
 	v.add_child(UIStyle.label("ПАУЗА", 52, UIStyle.ACCENT, true, 8))
 	v.add_child(UIStyle.label(WorldGen.DISTRICT_NAMES[WorldGen.district_at(world.map_pos().x, world.map_pos().z)] + "  •  " + Game.time_string(), 22))
-	for b in [["Продолжить", _close_overlay], ["Карта", func() -> void: open_map()], ["Сохранить игру", func() -> void:
+	for b in ([["Продолжить", _close_overlay], ["Моя группа", func() -> void: Net.world.hud.open_group()]] if Net.world != null else [["Продолжить", _close_overlay]]) + [["Карта", func() -> void: open_map()], ["Сохранить игру", func() -> void:
 				get_tree().paused = false
 				open_save_menu()],
 			["Настройки", func() -> void:
@@ -1136,7 +1138,7 @@ func open_pause() -> void:
 				_close_overlay()
 				get_tree().paused = false
 				get_tree().call_group("main", "return_to_menu")],
-			["Выйти из игры", func() -> void: get_tree().quit()]]:
+			["Выйти из игры", func() -> void: get_tree().call_group("main", "quit_game")]]:
 		var cb: Callable = b[1]
 		var btn := UIStyle.button(String(b[0]), cb, 24)
 		btn.custom_minimum_size = Vector2(320, 44)

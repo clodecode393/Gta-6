@@ -285,7 +285,7 @@ func _adopt_orphans(c: Vector3) -> void:
 			managed[v] = true
 	for n in get_tree().get_nodes_in_group("vehicles"):
 		var v := n as Vehicle
-		if v == null or managed.has(v) or loose.has(v) or v.driver != null or v.owned_id >= 0:
+		if v == null or v.net_driven or v.has_meta("net_id") or managed.has(v) or loose.has(v) or v.driver != null or v.owned_id >= 0:
 			continue
 		if v.mode != Vehicle.Mode.PARKED and v.mode != Vehicle.Mode.WRECK:
 			continue

@@ -400,7 +400,10 @@ func shoot(shooter: Node, from: Vector3, dir: Vector3, range: float, dmg: float)
 	if not hit.is_empty():
 		end = hit["position"]
 		var col: Object = hit["collider"]
-		if col is Ped:
+		if col is NetPuppet and shooter == player:
+			(col as NetPuppet).net_hit(dmg, Game.current_weapon)
+			Blood.player_hit(get_tree(), end, dmg * 0.5)
+		elif col is Ped:
 			var p := col as Ped
 			p.take_hit(dmg, from, shooter == player)
 			if shooter == player and p.mission_tag != "event_thief":
@@ -422,6 +425,8 @@ func shoot(shooter: Node, from: Vector3, dir: Vector3, range: float, dmg: float)
 			Effects.dust(get_tree(), end)
 			Audio.play_at("bullet_impact", end, -8.0, randf_range(0.9, 1.3))
 	_tracer(from, end)
+	if Net.world != null and shooter == player:
+		Net.world.shot(end)
 
 ## bullet tracers from a small pool sharing one mesh and material (each shot used to build a new
 ## ImmediateMesh + material + node and free them 50 ms later)
@@ -459,6 +464,13 @@ func _tracer(a: Vector3, b: Vector3) -> void:
 			o.visible = false)
 
 func melee_hit(attacker: Node, pos: Vector3, range: float, dmg: float) -> void:
+	if Net.world != null and attacker == player:
+		Net.world.shot(pos)
+		for o: Node in get_tree().get_nodes_in_group("net_players"):
+			if (o as Node3D).visible and (o as Node3D).global_position.distance_to(pos - Vector3(0, 1, 0)) < range:
+				(o as NetPuppet).net_hit(dmg, Game.current_weapon)
+				Audio.play_at("punch", pos, 0.0)
+				return
 	var p := peds.nearest_ped(pos, range)
 	if p:
 		p.take_hit(dmg, attacker.global_position if attacker is Node3D else pos, attacker == player)
@@ -473,6 +485,8 @@ func melee_hit(attacker: Node, pos: Vector3, range: float, dmg: float) -> void:
 func explode(pos: Vector3, radius: float, dmg: float, src: Node) -> void:
 	Effects.explosion(get_tree(), pos)
 	Audio.play_at("explosion", pos, 8.0, randf_range(0.9, 1.05), 700.0)
+	if Net.world != null and src == player:
+		Net.world.shot(pos)
 	var by_player := src == player
 	var victims := 0
 	for pd in get_tree().get_nodes_in_group("peds"):

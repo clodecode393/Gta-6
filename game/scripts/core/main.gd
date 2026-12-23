@@ -21,6 +21,14 @@ var autotest := ""
 
 func _ready() -> void:
 	add_to_group("main")
+	if OS.get_cmdline_user_args().has("--server"):
+		var srv := NetServer.new()      # (the online server: the same program without a picture)
+		srv.name = "NetServer"
+		add_child(srv)
+		get_tree().auto_accept_quit = false
+		if not srv.start(OS.get_cmdline_user_args()):
+			get_tree().quit(1)
+		return
 	get_tree().root.theme = UIStyle.theme()
 	var lowend_arg := false
 	for a in OS.get_cmdline_user_args():
@@ -66,6 +74,8 @@ func _ready() -> void:
 			script = "res://scripts/core/cargo_test.gd"
 		elif autotest.begins_with("resc_"):
 			script = "res://scripts/core/rescue_test.gd"
+		elif autotest.begins_with("net_"):
+			script = "res://scripts/core/net_test.gd"
 		elif autotest.begins_with("bus_"):
 			script = "res://scripts/core/street_test.gd"
 		elif autotest.begins_with("rail_"):
@@ -157,16 +167,20 @@ void fragment() {
 	var btns := [["Новая игра", _new_game]]
 	if has_save:
 		btns.insert(0, ["Продолжить", func() -> void: _continue(Game.latest_slot())])
+	btns.append(["Мультиплеер", open_multiplayer])
 	btns.append(["Загрузить", _load_menu])
 	btns.append(["Обновления", _updates])
 	btns.append(["Настройки", _open_settings])
 	btns.append(["Управление", _controls])
 	btns.append(["Об игре", _about])
-	btns.append(["Выход", func() -> void: get_tree().quit()])
+	btns.append(["Выход", quit_game])
 	for b in btns:
 		var cb: Callable = b[1]
-		var btn := UIStyle.button(String(b[0]), cb, 23)      # (eight of them fit on a 720 px screen)
-		btn.custom_minimum_size = Vector2(360, 46)
+		var btn := UIStyle.button(String(b[0]), cb, 23)      # (nine of them fit on a 720 px screen)
+		btn.custom_minimum_size = Vector2(360, 42)
+		if String(b[0]) == "Мультиплеер":
+			btn.add_theme_color_override("font_color", UIStyle.ACCENT2)
+			btn.add_theme_font_size_override("font_size", 26)
 		v.add_child(btn)
 	var info := UIStyle.label("Версия %s  •  Графика: %s  •  %s" % [UpdatesPanel.version(), Settings.PRESET_NAMES.get(Settings.g("preset"), "?"), RenderingServer.get_video_adapter_name()], 16, Color(1, 1, 1, 0.7))
 	info.anchor_top = 1.0
@@ -364,7 +378,98 @@ func _on_loading(f: float, text: String) -> void:
 		load_bar.value = f
 		load_label.text = text
 
+# ------------------------------------------------------------------ multiplayer
+func open_multiplayer(page := "") -> NetMenu:
+	var m := NetMenu.new()
+	m.first = page
+	_show_window(m)
+	return m
+
+## into the shared world of a group: with the character that belongs there, or a new one
+func net_enter(gid: String, code := "") -> Dictionary:
+	if Game.playing or is_instance_valid(world) or Net.in_session():
+		return {"err": "busy", "d": {}}
+	var r := await Net.enter(gid, code)
+	if r.has("err"):
+		return r
+	var singles := []
+	for slot in 6:
+		var d := Game.read_save(slot)
+		if not d.is_empty():
+			singles.append([slot, d])
+	NetProgress.open(gid)
+	if await NetProgress.fetch(gid) and Game.load_game(0):
+		_net_start(r)
+		return r
+	if not is_instance_valid(menu):
+		show_menu()
+	var p := _text_panel("ВАШ ПЕРСОНАЖ В ЭТОЙ ГРУППЕ", ["Прогресс в группе хранится отдельно. Одиночные сохранения не изменяются: если выбрать одно из них, игра возьмёт его копию."])
+	var v := p.get_child(0) as VBoxContainer
+	var last := v.get_child(v.get_child_count() - 1)
+	v.remove_child(last)
+	last.queue_free()
+	v.add_child(UIStyle.button("Новый персонаж", _net_new.bind(r)))
+	for q: Array in singles:
+		var slot2 := int(q[0])
+		v.add_child(UIStyle.button(tr("Копия сохранения: %s • $%s") % [tr("автосохранение") if slot2 == 0 else tr("слот %d") % slot2, Life.fmt(int(q[1].get("money", 0)))], func() -> void:
+			DirAccess.copy_absolute(Settings.saves_dir + "/save_%d.json" % slot2, NetProgress.file(gid))
+			if Game.load_game(0):
+				_net_start(r), 20))
+	v.add_child(UIStyle.button("Не входить", func() -> void:
+		p.queue_free()
+		NetProgress.close()
+		Net.leave_world()))
+	return r
+
+func _net_new(r: Dictionary) -> void:
+	_clear_menu()
+	var cc := CharCreator.new()
+	add_child(cc)
+	cc.cancelled.connect(func() -> void:
+		cc.queue_free()
+		NetProgress.close()
+		Net.leave_world()
+		show_menu())
+	cc.done.connect(func(a: Dictionary, o: Dictionary) -> void:
+		cc.queue_free()
+		Game.reset_new_game(a, o)
+		_net_start(r))
+
+func _net_start(r: Dictionary) -> void:
+	Game.is_new_game = false       # (the story is for the single game; missions can be started by hand)
+	Net.ask("activity", {"k": "group"})
+	await start_game()
+	if not is_instance_valid(world):
+		return
+	if not Net.in_session():       # (thrown out while the city was being built)
+		net_thrown_out(Net.why)
+		return
+	var n := NetWorld.new()
+	world.add_child(n)
+	n.setup(world, r)
+
+func net_thrown_out(code: String) -> void:
+	if is_instance_valid(world):
+		await return_to_menu()
+	else:
+		NetProgress.close()
+	if is_instance_valid(menu):
+		_text_panel("ВЫ ВЫШЛИ ИЗ ГРУППЫ", [NetProto.text(code)])
+
+func _net_leave() -> void:
+	if Net.in_session():
+		if Net.world != null:
+			Net.world.save_progress()
+		await Net.leave_world()
+	NetProgress.close()
+
+func quit_game() -> void:
+	await _net_leave()
+	Net.goodbye()
+	get_tree().quit()
+
 func return_to_menu() -> void:
+	await _net_leave()
 	Game.playing = false
 	Engine.time_scale = 1.0
 	get_tree().paused = false

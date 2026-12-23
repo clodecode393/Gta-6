@@ -33,6 +33,8 @@ var _radio_clock := 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	if OS.get_cmdline_user_args().has("--server"):
+		return               # (the online server makes no sound)
 	for i in 10:
 		var p := AudioStreamPlayer.new()
 		p.bus = "SFX"

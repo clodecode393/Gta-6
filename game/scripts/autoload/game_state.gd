@@ -323,8 +323,10 @@ func is_night() -> bool:
 	return time_hours < 6.0 or time_hours > 20.5
 
 # ----------------------------------------------------------- save/load
+var mp_dir := ""      # in the world of a group: the folder of the player's progress there (NetProgress)
+
 func save_path(slot: int) -> String:
-	return Settings.saves_dir + "/save_%d.json" % slot
+	return (mp_dir if mp_dir != "" else Settings.saves_dir) + "/save_%d.json" % slot
 
 func to_dict() -> Dictionary:
 	return {
@@ -351,7 +353,7 @@ func save_game(slot: int) -> bool:
 	if not ok or DirAccess.rename_absolute(tmp, save_path(slot)) != OK:
 		notify.emit("Ошибка сохранения!", 3.0)
 		return false
-	if Settings.base_dir != "user://" and not Settings.testing():
+	if mp_dir == "" and Settings.base_dir != "user://" and not Settings.testing():
 		SaveTransfer.mirror(slot, Settings.saves_dir, Settings.base_dir, Settings.game_version())
 	notify.emit("Игра сохранена (слот %d)" % slot, 3.0)
 	return true

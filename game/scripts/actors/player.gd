@@ -538,6 +538,8 @@ func try_enter_vehicle() -> void:
 	var v := nearest_vehicle()
 	if v == null or v.health <= 0.0:
 		return
+	if Net.world != null and Net.world.on_enter(v):
+		return
 	if v.npc_driver or v.mode == Vehicle.Mode.TRAFFIC:
 		# carjacking
 		GameWorld.instance.on_carjack(v, self)

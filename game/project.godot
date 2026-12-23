@@ -19,6 +19,7 @@ run/max_fps=0
 Settings="*res://scripts/autoload/settings.gd"
 Game="*res://scripts/autoload/game_state.gd"
 Audio="*res://scripts/autoload/audio_manager.gd"
+Net="*res://scripts/net/net_client.gd"
 
 [display]
 window/size/viewport_width=1280

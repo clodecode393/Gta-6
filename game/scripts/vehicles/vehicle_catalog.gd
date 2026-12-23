@@ -152,6 +152,10 @@ static func spec(id: String) -> Dictionary:
 	var a := all()
 	return a.get(id, a["mirado"])
 
+## the models every copy of this version has (without the ones the player made)
+static func base_ids() -> Array:
+	return all().keys().filter(func(id: String) -> bool: return not (_all[id] as Dictionary).has("own"))
+
 static func ids() -> Array:
 	return all().keys()
 
