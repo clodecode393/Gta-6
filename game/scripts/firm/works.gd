@@ -70,7 +70,7 @@ static func boost(key: String) -> float:
 	for k: String in t:
 		if TREE.has(k):
 			s += float((TREE[k][4] as Dictionary).get(key, 0.0))
-	return s
+	return s + Robo.help(key)
 
 static func is_maker(b: Dictionary) -> bool:
 	return String(b.get("kind", "")) in MAKERS

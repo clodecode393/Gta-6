@@ -94,6 +94,7 @@ func skip_hours(hours: float) -> void:
 			Cosmos.tick(_life_h)
 			UnderCity.tick(_life_h)
 			Ski.tick(_life_h)
+			Robo.tick(_life_h)
 			CarMarket.tick_ads(_life_h)
 			_life_h = 0.0
 	time_changed.emit(time_hours)
@@ -118,6 +119,7 @@ func _new_day() -> void:
 	Cosmos.daily()
 	UnderCity.daily()
 	Ski.daily()
+	Robo.daily()
 	SkyWorld.daily()
 	Parking.daily()
 	Estate.daily()
