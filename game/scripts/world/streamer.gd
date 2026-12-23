@@ -269,7 +269,7 @@ func _gen_props(key: Vector2i) -> Dictionary:
 
 func _edge_props(e: int, lists: Dictionary, lamps: Array, slots: Array, rng: RandomNumberGenerator) -> void:
 	var ed: Dictionary = gen.edges[e]
-	if ed["tunnel"] or gen.under_rail(e):
+	if ed["tunnel"] or gen.under_rail(e) or SkiWorld.TUNNEL.has_point(Vector2((gen.nodes[ed["a"]].x + gen.nodes[ed["b"]].x) * 0.5, (gen.nodes[ed["a"]].z + gen.nodes[ed["b"]].z) * 0.5)):
 		return   # under the railway the viaduct's columns, stairs and lights take the sidewalks
 	var a: Vector3 = gen.nodes[ed["a"]]
 	var b: Vector3 = gen.nodes[ed["b"]]
@@ -474,6 +474,8 @@ func _forest(key: Vector2i) -> Array:
 			if _near_road(Vector2(x, z), key) or gen.on_plot(x, z):
 				continue
 			if (dd >= WorldGen.D.ISLE_AURORA or dd == WorldGen.D.FARMLAND) and Isles.cleared(x, z):
+				continue
+			if EnergoWorld.AREA.has_point(Vector2(x, z)):
 				continue
 			out.append([type, _xf_rand(Vector3(x, h - 0.2, z), rng, 0.8, 1.5)])
 	return out

@@ -224,8 +224,9 @@ func add_grid(x0: float, z0: float, step: float, nx: int, nz: int, heights: Pack
 			var b := a + 1
 			var c := a + nx + 1
 			var d := c + 1
-			# clockwise when seen from above (+Y)
-			idx.append_array([a, b, d, a, d, c])
+			# clockwise when seen from above (+Y); cut from b to c like the ground of the physics (WorldGen.surface_at):
+			# with the other diagonal feet and wheels sank into slopes and the ground poked through the roads
+			idx.append_array([a, b, c, b, d, c])
 
 func transform_from(start_vertex: int, t: Transform3D) -> void:
 	for i in range(start_vertex, verts.size()):

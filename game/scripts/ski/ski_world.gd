@@ -111,6 +111,7 @@ func _build(sig: String) -> void:
 	if own:
 		_houses(k, o, pt)
 	_town(k)
+	_tunnel(k)
 	for l: String in Ski.LORDER:
 		if own and (Ski.st()["lifts"] as Array).has(l):
 			_lift(k, l, pt)
@@ -461,3 +462,112 @@ func _people(p: Vector3) -> void:
 			if is_instance_valid(x):
 				world.peds.recycle(x)
 		(site["ped"] as Array).clear()
+
+# ------------------------------------------------------------------ the road tunnel on the north side of the mountain
+const TUNNEL := Rect2(-5985, -10610, 270, 100)          # (no poles and trees here)
+const TX := [-5722.0, -5974.0]
+
+## a point of the mountain road at this x on its north side
+func _road_at(road: PackedVector3Array, x: float) -> Vector3:
+	for i in road.size() - 1:
+		if road[i].z < -10400.0 and road[i].x >= x and road[i + 1].x <= x and road[i].x > road[i + 1].x:
+			return road[i].lerp(road[i + 1], (road[i].x - x) / (road[i].x - road[i + 1].x))
+	return Vector3.ZERO
+
+func _tunnel(k: BuildKit) -> void:
+	var road: PackedVector3Array = []
+	for r: Dictionary in gen.isles.paths.get(Ski.ID, []):
+		road = r["pts"]
+	if road.size() < 3:
+		return
+	const W := 7.4
+	const H := 6.4
+	var snow := Color(0.9, 0.93, 0.97)
+	var wall := Color(0.62, 0.62, 0.6)
+	var n := 21
+	var pts := []
+	for i in n + 1:
+		pts.append(_road_at(road, lerpf(TX[0], TX[1], float(i) / n)))
+	var ribs := []
+	for i2 in n + 1:
+		var c: Vector3 = pts[i2]
+		var d: Vector3 = ((pts[mini(i2 + 1, n)] as Vector3) - (pts[maxi(i2 - 1, 0)] as Vector3))
+		d.y = 0.0
+		d = d.normalized()
+		var up_ := Vector3(d.z, 0, -d.x)          # uphill
+		if up_.z < 0.0:
+			up_ = -up_
+		var rib := []
+		for q: Array in [[38.0, -99.0], [22.0, 13.5], [8.4, 9.4], [-8.4, 8.6], [-15.0, 4.0], [-21.0, -99.0]]:
+			var p := c + up_ * float(q[0])
+			var g := gen.surface_at(p.x, p.z)
+			p.y = g - 0.6 if float(q[1]) < -50.0 else maxf(c.y + float(q[1]), g - 0.6)
+			rib.append(p)
+		ribs.append([c, d, up_, rib])
+	var b := k.mb("matte")
+	for i3 in n:
+		var a: Array = ribs[i3]
+		var e: Array = ribs[i3 + 1]
+		var ca: Vector3 = a[0]
+		var ce: Vector3 = e[0]
+		var v := ce - ca
+		var bs := Basis.looking_at(v.normalized(), Vector3.UP)
+		var m := (ca + ce) * 0.5
+		var sd := bs.x
+		for s2: float in [-1.0, 1.0]:
+			k.box_t(Transform3D(bs, m + sd * s2 * (W + 0.4) + Vector3(0, H * 0.5 - 0.5, 0)), Vector3(0.8, H + 1.0, v.length() + 0.5), wall, true)
+			k.box_t(Transform3D(bs, m + sd * s2 * (W - 0.03) + Vector3(0, 1.0, 0)), Vector3(0.05, 0.35, v.length() + 0.1), Color(0.95, 0.75, 0.2))
+		k.box_t(Transform3D(bs, m + Vector3(0, H + 0.45, 0)), Vector3(W * 2.0 + 1.6, 0.9, v.length() + 0.5), wall.darkened(0.25), true)
+		k.box_t(Transform3D(bs, m + Vector3(0, H - 0.06, 0)), Vector3(0.5, 0.1, v.length() * 0.6), Color(1.0, 0.92, 0.72), false, "glow")
+		if i3 % 3 == 1:
+			k.lamp(m + Vector3(0, H - 0.9, 0), 20.0, 1.5, Color(1.0, 0.88, 0.62))
+		# the snow above: from the slope over the roof down to the outside
+		for j in 5:
+			var p0: Vector3 = a[3][j]
+			var p1: Vector3 = a[3][j + 1]
+			var p2: Vector3 = e[3][j + 1]
+			var p3: Vector3 = e[3][j]
+			var nr := (p1 - p0).cross(p3 - p0).normalized()
+			b.col = snow if j != 4 else snow.darkened(0.06)
+			if nr.y < 0.0:
+				nr = -nr
+				b.add_quad(p3, p2, p1, p0, nr)
+			else:
+				b.add_quad(p0, p1, p2, p3, nr)
+			var mid4 := (p0 + p1 + p2 + p3) * 0.25
+			var ax := ((p3 + p2) - (p0 + p1)).normalized()
+			var zz := nr
+			var bs2 := Basis(ax, zz, ax.cross(zz)).orthonormalized()
+			k.col.add_box(Transform3D(bs2, mid4 - zz * 0.35), Vector3(((p3 + p2) - (p0 + p1)).length() * 0.5 + 0.3, 0.7, ((p1 + p2) - (p0 + p3)).length() * 0.5 + 0.3))
+	# the two mouths
+	for end in [0, n]:
+		var r2: Array = ribs[end]
+		var c2: Vector3 = r2[0]
+		var out_: Vector3 = (r2[1] as Vector3) * (-1.0 if end == 0 else 1.0)
+		var up2: Vector3 = r2[2]
+		var face := Basis(out_.cross(Vector3.UP).normalized() * -1.0, Vector3.UP, out_)
+		var stone := Color(0.72, 0.71, 0.68)
+		k.box_t(Transform3D(face, c2 + out_ * 0.3 + Vector3(0, H + 2.0, 0)), Vector3(W * 2.0 + 4.0, 3.6, 1.4), stone, true)
+		for s3: float in [-1.0, 1.0]:
+			k.box_t(Transform3D(face, c2 + out_ * 0.3 + up2 * s3 * (W + 1.1) + Vector3(0, H * 0.5 - 0.5, 0)), Vector3(1.9, H + 1.6, 1.4), stone, true)
+		k.text("Тоннель «Белый»", c2 + out_ * 1.05 + Vector3(0, H + 2.1, 0), 1.3, Color(0.12, 0.25, 0.4), atan2(out_.x, out_.z), 200.0, false, 15.0)
+		# the snow bank is closed with stone beside the mouth
+		var rib2: Array = r2[3]
+		b.col = stone.darkened(0.1)
+		for j2 in 5:
+			var t0: Vector3 = rib2[j2]
+			var t1: Vector3 = rib2[j2 + 1]
+			var g0 := Vector3(t0.x, minf(c2.y, t0.y) - 3.0, t0.z)
+			var g1 := Vector3(t1.x, minf(c2.y, t1.y) - 3.0, t1.z)
+			if j2 == 2:          # the opening itself
+				g0.y = c2.y + H
+				g1.y = c2.y + H
+			var o2 := out_ * 0.05
+			if (t1 - t0).cross(g0 - t0).dot(out_) > 0.0:
+				b.add_quad(t0 + o2, t1 + o2, g1 + o2, g0 + o2, out_)
+			else:
+				b.add_quad(g0 + o2, g1 + o2, t1 + o2, t0 + o2, out_)
+			if j2 != 2:
+				var mm := (t0 + t1) * 0.5
+				var hh := maxf(mm.y - c2.y + 3.0, 0.5)
+				k.col.add_box(Transform3D(face, Vector3(mm.x, mm.y - hh * 0.5 - 0.5, mm.z) - out_ * 0.4), Vector3(Vector2(t0.x, t0.z).distance_to(Vector2(t1.x, t1.z)), maxf(hh - 1.0, 0.4), 0.6))

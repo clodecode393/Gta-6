@@ -234,7 +234,7 @@ static func energy(b: Dictionary) -> int:
 	for l in b["lines"]:
 		if bool(l["on"]) and String(l["m"]) != "":
 			t += 700.0 + 900.0 * int(l["tech"])
-	return int(t * (0.15 if has(b, "solar") else 1.0) * (1.5 if bool(b["night"]) else 1.0))
+	return int(t * (0.15 if has(b, "solar") else 1.0) * (1.5 if bool(b["night"]) else 1.0) * Energo.own_price())
 
 static func costs(b: Dictionary) -> int:
 	return wages(b) + energy(b) + int(size_row(b)[6])

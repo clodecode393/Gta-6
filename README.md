@@ -195,6 +195,13 @@ race_test | race_abort | race_ui | race_pad | race_seat`.
 
 Проверка: `--autotest=sea_ways | sea_decks | sea_ferry | sea_cruise | sea_fleet | sea_yacht | sea_port | sea_club | sea_ui | sea_save`.
 
+## Энергокомпания, тоннель, мост (4.6)
+
+- **Энергокомпания** — `scripts/energo/energo.gd` (спрос по часам, погода, накопители, подстанции, тариф, износ и аварии), `energo_world.gd` (энергопарк у Шоссе Пуэбло), `scripts/ui/phone_energo.gd`. Связана с `Firm.upkeep`, `Factory.energy`, `Transit.energy` и `OwnCity.now()`.
+- **Тоннель «Белый»** — `SkiWorld._tunnel`; **вантовый мост** — `CoastWorld._bridge`.
+- **Дороги на склонах** — `WorldBuilder._road_cloth`: полотно лежит по рельефу; `MeshBuilder.add_grid` режет клетки по той же диагонали, что `WorldGen.surface_at` и физика.
+- Проверки: `--autotest=energo_num | energo_ui | energo_walk | energo_tun | energo_bridge`.
+
 ## Особняк, курорт, национальный парк, центр управления (4.5)
 
 Телефон → «Империя».

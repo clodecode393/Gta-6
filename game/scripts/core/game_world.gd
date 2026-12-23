@@ -45,6 +45,7 @@ var manor: ManorWorld
 var resort: ResortWorld
 var natpark: NatParkWorld
 var coast: CoastWorld
+var energo: EnergoWorld
 var rescue: RescueWorld
 var projectiles: Projectiles
 var metro: Metro
@@ -255,6 +256,10 @@ func build_world() -> void:
 	coast.name = "Coast"
 	add_child(coast)
 	coast.setup(self)
+	energo = EnergoWorld.new()
+	energo.name = "Energo"
+	add_child(energo)
+	energo.setup(self)
 	overview = Overview.new()
 	overview.name = "Overview"
 	add_child(overview)

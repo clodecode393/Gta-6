@@ -599,7 +599,9 @@ static func upkeep(id: String, b: Dictionary) -> int:
 	if i != "" and String(b["kind"]) != "power":
 		var g := grid(i)
 		u += cost(b) * DIESEL * clampf(1.0 - g.x / maxf(g.y, 1.0), 0.0, 1.0)
-	return int(u)
+	elif i == "" and String(b["kind"]) != "power":
+		u -= used(b) * Energo.BASE * (1.0 - Energo.own_price())          # (current from one's own network)
+	return maxi(int(u), 0)
 
 static func gross(id: String, b: Dictionary) -> float:
 	if String(b["kind"]) == "power":
@@ -774,7 +776,7 @@ static func books() -> Array:
 	for q2: Array in [d, f, z]:
 		if int(q2[1]) > 0:
 			out.append(q2)
-	return out + Wings.book() + Rotor.book() + Fleet.book() + Rail.book() + Transit.book() + Haul.book() + Rescue.book() + OwnCity.book() + Cosmos.book() + UnderCity.book() + Ski.book() + Robo.book() + Atelier.book() + Expo.book() + Resort.book() + NatPark.book()
+	return out + Energo.book() + Wings.book() + Rotor.book() + Fleet.book() + Rail.book() + Transit.book() + Haul.book() + Rescue.book() + OwnCity.book() + Cosmos.book() + UnderCity.book() + Ski.book() + Robo.book() + Atelier.book() + Expo.book() + Resort.book() + NatPark.book()
 
 static func _heads(b: Dictionary) -> int:
 	var c := 0
@@ -784,7 +786,7 @@ static func _heads(b: Dictionary) -> int:
 
 ## everything the player has, in dollars
 static func worth() -> int:
-	var t := Game.funds() + Land.total_value() + Wings.worth() + Rotor.worth() + Fleet.worth() + Harbour.worth() + Rail.worth() + Transit.worth() + Haul.worth() + Rescue.worth() + OwnCity.worth() + Cosmos.worth() + UnderCity.worth() + Ski.worth() + Robo.worth() + Atelier.total_worth() + Expo.worth() + Manor.worth() + Resort.worth() + NatPark.worth() + Hq.worth() + Regions.worth()
+	var t := Game.funds() + Land.total_value() + Energo.worth() + Wings.worth() + Rotor.worth() + Fleet.worth() + Harbour.worth() + Rail.worth() + Transit.worth() + Haul.worth() + Rescue.worth() + OwnCity.worth() + Cosmos.worth() + UnderCity.worth() + Ski.worth() + Robo.worth() + Atelier.total_worth() + Expo.worth() + Manor.worth() + Resort.worth() + NatPark.worth() + Hq.worth() + Regions.worth()
 	for i: String in PrivateIsles.st():
 		t += int(PrivateIsles.st()[i].get("paid", 0))
 	for p in Game.owned_properties:

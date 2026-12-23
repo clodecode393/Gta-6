@@ -408,7 +408,7 @@ static func buy_plug() -> String:
 
 ## what a kilowatt-hour costs: half as much from the player's own power station
 static func energy() -> float:
-	return 0.5 if Firm.has_kind("power") else 1.0
+	return 0.5 if Firm.has_kind("power") else Energo.own_price()
 
 static func robo_models() -> Array:
 	var out := ROBO.keys()

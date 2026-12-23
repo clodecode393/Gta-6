@@ -391,7 +391,7 @@ static func now() -> Dictionary:
 	var n := {}
 	var hands := pop * 0.52
 	n["jobs"] = clampf(jobs / maxf(hands, 1.0), 0.0, 1.0)
-	n["power"] = clampf(_sum("power", func(q2: Dictionary) -> float: return 4000.0 * LV[int(q2["l"]) - 1]) / maxf(pop + jobs * 0.25, 1.0), 0.0, 1.0)
+	n["power"] = clampf((Energo.city_people() + _sum("power", func(q2: Dictionary) -> float: return 4000.0 * LV[int(q2["l"]) - 1])) / maxf(pop + jobs * 0.25, 1.0), 0.0, 1.0)
 	n["shops"] = _cover(homes, SERVE["shops"], 3, pop)
 	for t: String in ["school", "clinic", "police", "fire"]:
 		n[t] = _cover(homes, {t: NEEDS[t][3]}, int(NEEDS[t][2]), pop)

@@ -48,6 +48,8 @@ func build(k: BuildKit) -> void:
 		_port(k, Coast.lv("port"))
 	if Coast.lv("sea") > 0:
 		_sea(k, Coast.lv("sea"))
+	if Coast.lv("bridge") > 0:
+		_bridge(k, Coast.lv("bridge"))
 	if Coast.lv("grand") > 0:
 		_grand(k, Coast.lv("grand"))
 
@@ -270,3 +272,99 @@ func _grand(k: BuildKit, lv: int) -> void:
 		Game.heal(200.0)
 		world.hud.notify("Доброе утро! Весь берег у ваших ног."))
 	folk(c + Vector3(0, 0, 17), [[Vector3(-3, 0.1, 0), 0.5, "talk", "guest"], [Vector3(-2, 0.1, 1), 3.6, "talk", "guest"], [Vector3(4, 0.1, 0), 3.1, "idle", "guard"]])
+
+# ------------------------------------------------------------------ the bridge to the island with the lighthouse
+const BX := -1120.0
+const SPAN := 190.0
+var wheel: FirmRides.Ride
+
+func _foot() -> Vector3:
+	return on(BX, shore(BX, 2.8) - 14.0)
+
+func isle_mid() -> Vector3:
+	var a := _foot()
+	return Vector3(a.x, 2.8, a.z + SPAN + 30.0)
+
+func _bridge(k: BuildKit, lv: int) -> void:
+	var a := _foot()
+	var c := isle_mid()
+	var n := 38
+	var last := a
+	for i in n + 1:
+		var t := float(i) / n
+		var p := Vector3(a.x, lerpf(a.y, c.y, t) + 9.0 * sin(PI * t) + 0.06, a.z + SPAN * t)
+		if i > 0:
+			var v := p - last
+			k.box_t(Transform3D(Basis.looking_at(v.normalized(), Vector3.UP), (last + p) * 0.5 - Vector3(0, 0.3, 0)), Vector3(10.0, 0.6, v.length() + 0.3), Color(0.25, 0.26, 0.29), true)
+			for s: float in [-1.0, 1.0]:
+				k.box_t(Transform3D(Basis.looking_at(v.normalized(), Vector3.UP), (last + p) * 0.5 + Vector3(s * 4.9, 0.5, 0)), Vector3(0.18, 1.0, v.length() + 0.3), WHITE, true)
+			if i % 2 == 0:
+				k.box_t(Transform3D(Basis.looking_at(v.normalized(), Vector3.UP), (last + p) * 0.5 + Vector3(0, 0.02, 0)), Vector3(0.18, 0.03, 2.6), WHITE)
+		last = p
+	# two pylons and their cables
+	for q: float in [0.3, 0.7]:
+		var z := a.z + SPAN * q
+		var y := lerpf(a.y, c.y, q) + 9.0 * sin(PI * q)
+		for s2: float in [-1.0, 1.0]:
+			k.beam(Vector3(a.x + s2 * 7.4, -9.0, z), Vector3(a.x + s2 * 5.6, y + 34.0, z), 1.5, WHITE, "matte")
+			k.col.add_box(Transform3D(Basis(), Vector3(a.x + s2 * 6.6, y + 4.0, z)), Vector3(1.8, 26.0, 1.8))
+			for m in 6:
+				for d: float in [-1.0, 1.0]:
+					var zz := z + d * (8.0 + m * 5.4)
+					var tt := clampf((zz - a.z) / SPAN, 0.0, 1.0)
+					k.beam(Vector3(a.x + s2 * 5.7, y + 33.0 - m * 2.2, z), Vector3(a.x + s2 * 4.9, lerpf(a.y, c.y, tt) + 9.0 * sin(PI * tt) + 0.9, zz), 0.09, Color(0.85, 0.87, 0.9))
+		k.box(Vector3(a.x - 6.6, y + 31.6, z - 0.6), Vector3(a.x + 6.6, y + 33.0, z + 0.6), WHITE, false)
+		k.ball(Vector3(a.x, y + 35.0, z), Vector3(0.4, 0.4, 0.4), Color(1.0, 0.25, 0.2), "glow")
+		k.lamp(Vector3(a.x, y + 8.0, z), 34.0, 1.4, Color(0.8, 0.9, 1.0))
+	# the island
+	k.cyl(Vector3(c.x, -14.0, c.z), c, 33.0, STONE, "matte", 40, true)
+	k.cyl(c, c + Vector3(0, 0.05, 0), 31.0, Color(0.36, 0.55, 0.28), "matte", 40)
+	k.flat(Rect2(c.x - 5.0, c.z - 32.6, 10.0, 34.0), c.y + 0.09, STONE.lightened(0.1), "matte", 0.04)
+	for i2 in 36:
+		var g := i2 * TAU / 36.0
+		if absf(angle_difference(g, -PI * 0.5)) > 0.2:
+			var g2 := g + TAU / 36.0
+			var pa := c + Vector3(cos(g), 0, sin(g)) * 32.4
+			k.beam(pa + Vector3(0, 1.0, 0), c + Vector3(cos(g2), 0, sin(g2)) * 32.4 + Vector3(0, 1.0, 0), 0.09, WHITE)
+			k.beam(pa, pa + Vector3(0, 1.0, 0), 0.09, WHITE)
+	# the lighthouse
+	var h := c + Vector3(-14.0, 0, 8.0)
+	for f in 6:
+		k.cyl(h + Vector3(0, f * 6.0, 0), h + Vector3(0, f * 6.0 + 6.0, 0), 3.6 - f * 0.22, WHITE if f % 2 == 0 else Color(0.85, 0.2, 0.16), "matte", 20, f < 2)
+	k.col.add_box(Transform3D(Basis(), h + Vector3(0, 24.0, 0)), Vector3(4.2, 24.0, 4.2))
+	k.cyl(h + Vector3(0, 36.0, 0), h + Vector3(0, 36.4, 0), 5.2, DARK, "matte", 24, true)
+	for i3 in 18:
+		var e := i3 * TAU / 18.0
+		k.beam(h + Vector3(cos(e) * 5.0, 36.4, sin(e) * 5.0), h + Vector3(cos(e) * 5.0, 37.5, sin(e) * 5.0), 0.07, WHITE)
+		k.beam(h + Vector3(cos(e) * 5.0, 37.5, sin(e) * 5.0), h + Vector3(cos(e + TAU / 18.0) * 5.0, 37.5, sin(e + TAU / 18.0) * 5.0), 0.07, WHITE)
+		k.col.add_box(Transform3D(Basis(Vector3.UP, -e), h + Vector3(cos(e) * 5.0, 37.0, sin(e) * 5.0)), Vector3(0.1, 1.2, 1.9))
+	k.cyl(h + Vector3(0, 36.4, 0), h + Vector3(0, 40.0, 0), 1.6, Color(1.0, 0.95, 0.7), "glow", 14, true)
+	k.cyl(h + Vector3(0, 40.0, 0), h + Vector3(0, 41.8, 0), 2.2, Color(0.85, 0.2, 0.16), "matte", 14)
+	k.lamp(h + Vector3(0, 38.0, 3.0), 40.0, 2.0, Color(1.0, 0.95, 0.75))
+	k.box(h + Vector3(-0.8, 0, 3.5), h + Vector3(0.8, 2.3, 3.66), DARK, false)
+	spot("lamp_up", h + Vector3(0, 0.1, 5.0), 2.6, "Подняться на маяк", lift.bind(h + Vector3(0, 36.9, 3.4), PI))
+	spot("lamp_down", h + Vector3(0, 36.4, 3.4), 2.4, "Спуститься с маяка", lift.bind(h + Vector3(0, 0.4, 5.4), PI))
+	folk(c, [[Vector3(4, 0.1, -9), 0.3, "talk", "guest"], [Vector3(5, 0.1, -8), 3.4, "talk", "guest"], [Vector3(-3, 0.1, 17), 0.0, "phone", "guest"]])
+	if lv < 2:
+		k.box(c + Vector3(8, 0, -6), c + Vector3(20, 0.35, 6), STONE)
+
+func alive(n: Node3D) -> void:
+	wheel = null
+	if Coast.lv("bridge") < 2:
+		return
+	var o := isle_mid() + Vector3(12.0, 0.05, -2.0)
+	wheel = ResortWorld.make_wheel(n, up["col"], o)
+	spot("wheel", o + Vector3(0, 0.6, 4.6), 3.6, func() -> String: return wheel.prompt() if wheel != null else "", func() -> void:
+		if wheel != null:
+			wheel.board())
+
+func work(d: float) -> void:
+	if wheel != null:
+		wheel.step(minf(d, 0.1))
+		if wheel.rider != null:
+			wheel.rider.update(d)
+
+func gone() -> void:
+	if wheel != null and wheel.rider != null:
+		wheel.rider.stop()
+	wheel = null

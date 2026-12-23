@@ -141,6 +141,21 @@ func can_go() -> bool:
 	return ride == null and pl.ride == null and pl.train_car == null and pl.vehicle == null and not pl.dead and not world.interactions.busy() and world.interactions.inside == null and pl.input_enabled
 
 
+## a lift: up or down in the blink of an eye
+func lift(to: Vector3, yaw: float) -> void:
+	var it := world.interactions
+	if it.busy():
+		return
+	it.set_busy(true)
+	await world.hud.fade(1.0, 0.25)
+	if not world.player.dead and not world.respawning:
+		world.player.global_position = to
+		world.player.velocity = Vector3.ZERO
+		world.player.yaw = yaw
+	await world.hud.fade(0.0, 0.3)
+	it.set_busy(false)
+
+
 ## a journey along a line in a seat that moves by itself: a boat round the island, a balloon, a cable car
 class Tour extends RefCounted:
 	var pl: Player

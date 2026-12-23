@@ -46,6 +46,7 @@ static func companies() -> Array:
 	put.call(NatPark.book(), "rest", "natpark", NatPark.worth(), NatPark.net() if NatPark.has() else 0, _last(NatPark.st()["last"]) if NatPark.has() else {})
 	put.call(Expo.book(), "rest", "expo", Expo.worth(), int(_last(Expo.st()["last"]).get("profit", 0)) if Expo.has() else 0, _last(Expo.st()["last"]) if Expo.has() else {})
 	put.call(Cosmos.book(), "make", "space", Cosmos.worth(), int(Cosmos.income()) - Cosmos.upkeep() if Cosmos.has() else 0, _last(Cosmos.co().get("last", {})) if Cosmos.has() else {})
+	put.call(Energo.book(), "make", "energo", Energo.worth(), Energo.net(), _last(Energo.st()["last"]) if Energo.has() else {})
 	put.call(Robo.book(), "make", "robo", Robo.worth(), Robo.net() if Robo.has() else 0, _last(Robo.st()["last"]) if Robo.has() else {})
 	put.call(Atelier.book(), "make", "atelier", Atelier.total_worth(), Atelier.net() if Atelier.has() else 0, _last(Atelier.st()["last"]) if Atelier.has() else {})
 	for id: String in Firm.owned():
@@ -161,6 +162,14 @@ static func alerts() -> Array:
 		out.append([Lang.t("Курорт работает в убыток"), "resort", 2])
 	if NatPark.has() and float(NatPark.st()["calm"]) < 45.0:
 		out.append([Lang.t("Парк: звери прячутся, нужны лесники"), "natpark", 1])
+	if Energo.has():
+		for z: String in Energo.st()["lines"]:
+			if Energo.down(z) > 0.0:
+				out.append([Lang.t("Авария на подстанции: %s без света") % Lang.t(String(Energo.LINES[z][0])), "energo", 3])
+		if float(Energo.st()["fed"]) < 0.8:
+			out.append([Lang.t("Энергокомпании не хватает мощности"), "energo", 2])
+		if int(Energo.st()["men"]) < Energo.need_men():
+			out.append([Lang.t("Энергокомпания: мало инженеров"), "energo", 1])
 	if Expo.has() and not Expo.running():
 		out.append([Lang.t("Выставочный центр пустует"), "expo", 1])
 	if Resort.has() and Resort.can_show() == "":
@@ -200,6 +209,10 @@ static func tidy(duty: Dictionary) -> int:
 		if Expo.has() and int(Expo.st()["men"]) < 4 + int(Expo.st()["lv"]) * 4:
 			Expo.hire(4 + int(Expo.st()["lv"]) * 4 - int(Expo.st()["men"]))
 			_note(Lang.t("Продавцы выставочного центра наняты."))
+			n += 1
+		if Energo.has() and int(Energo.st()["men"]) < Energo.need_men():
+			Energo.hire(Energo.need_men() - int(Energo.st()["men"]))
+			_note(Lang.t("Инженеры энергокомпании наняты."))
 			n += 1
 		for id: String in Firm.owned():
 			var b := Firm.rec(id)

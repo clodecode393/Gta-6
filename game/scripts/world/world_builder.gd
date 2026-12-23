@@ -573,6 +573,9 @@ func _road_edge(mb: MeshBuilder, deco: MeshBuilder, col: StaticCollider, e: int)
 	if _edge_sloped(ed):
 		segs = maxi(1, int(length / 10.0))
 	var hw := w * 0.5
+	if segs > 1 and not WorldGen.is_city(WorldGen.district_at((a.x + b.x) * 0.5, (a.z + b.z) * 0.5)):
+		_road_cloth(mb, p0, p1, right, _mitre(int(ed["a"]), e, right), _mitre(int(ed["b"]), e, right), hw, length)
+		segs = 0
 	for s in segs:
 		var t0 := float(s) / segs
 		var t1 := float(s + 1) / segs
@@ -580,10 +583,12 @@ func _road_edge(mb: MeshBuilder, deco: MeshBuilder, col: StaticCollider, e: int)
 		var c1 := p0.lerp(p1, t1)
 		c0.y = road_y(ed, c0) + 0.03
 		c1.y = road_y(ed, c1) + 0.03
-		var l0 := c0 - right * hw
-		var r0 := c0 + right * hw
-		var l1 := c1 - right * hw
-		var r1 := c1 + right * hw
+		var m0 := _mitre(int(ed["a"]), e, right) if s == 0 else right
+		var m1 := _mitre(int(ed["b"]), e, right) if s == segs - 1 else right
+		var l0 := c0 - m0 * hw
+		var r0 := c0 + m0 * hw
+		var l1 := c1 - m1 * hw
+		var r1 := c1 + m1 * hw
 		var n := (c1 - c0).cross(right).normalized()
 		if n.y < 0:
 			n = -n
@@ -605,6 +610,49 @@ func _road_edge(mb: MeshBuilder, deco: MeshBuilder, col: StaticCollider, e: int)
 			for sd: float in [-1.0, 1.0]:
 				var o := right * (hw + 0.4) * sd
 				_wall_strip(deco, Vector3(p0.x, road_y(ed, a), p0.z) + o, Vector3(p1.x, road_y(ed, b), p1.z) + o, 0.12, 0.75, 0.45)
+
+## which way a road is cut off at its end: in a gentle bend halfway to the next piece, so that no gap gapes on the outside
+func _mitre(n: int, e: int, right: Vector3) -> Vector3:
+	var all: Array = gen.node_edges[n]
+	if all.size() != 2 or gen.node_radius(n) > 0.0:
+		return right
+	var o: int = all[1] if int(all[0]) == e else all[0]
+	var ed: Dictionary = gen.edges[o]
+	if ed["bridge"] or absf(float(ed["width"]) - float(gen.edges[e]["width"])) > 0.1:
+		return right
+	var d := gen.edge_dir(o, n)
+	var r2 := Vector3(-d.z, 0, d.x)
+	if r2.dot(right) < 0.0:
+		r2 = -r2
+	var m := (r2 + right).normalized()
+	return m / maxf(m.dot(right), 0.5)
+
+## a country road on hilly ground: a fine net that lies on it everywhere (in long flat pieces the bumps came through)
+func _road_cloth(mb: MeshBuilder, p0: Vector3, p1: Vector3, right: Vector3, m0: Vector3, m1: Vector3, hw: float, length: float) -> void:
+	var rows := maxi(1, ceili(length / 3.0))
+	const ACROSS := 4
+	var pts := PackedVector3Array()
+	for i in rows + 1:
+		var c := p0.lerp(p1, float(i) / rows)
+		for j in ACROSS + 1:
+			var p := c + (m0 if i == 0 else (m1 if i == rows else right)) * (float(j) / ACROSS * 2.0 - 1.0) * hw
+			p.y = gen.surface_at(p.x, p.z) + 0.07
+			pts.append(p)
+	for i2 in rows:
+		for j2 in ACROSS:
+			var k := i2 * (ACROSS + 1) + j2
+			var l0 := pts[k]
+			var r0 := pts[k + 1]
+			var l1 := pts[k + ACROSS + 1]
+			var r1 := pts[k + ACROSS + 2]
+			var n := (l1 - l0).cross(r0 - l0).normalized()
+			if n.y < 0.0:
+				n = -n
+			var u0 := float(j2) / ACROSS * hw * 2.0
+			var u1 := float(j2 + 1) / ACROSS * hw * 2.0
+			var v0 := float(i2) / rows * length
+			var v1 := float(i2 + 1) / rows * length
+			mb.add_quad(l0, r0, r1, l1, n, Vector2(u0, v0), Vector2(u1, v0), Vector2(u1, v1), Vector2(u0, v1))
 
 ## a thin wall/barrier strip from a to b (base at a.y/b.y), optional raised gap
 func _wall_strip(mb: MeshBuilder, a: Vector3, b: Vector3, thick: float, hgt: float, lift := 0.0) -> void:
@@ -641,10 +689,18 @@ func _road_node(mb: MeshBuilder, n: int) -> void:
 		# octagon patch for bends / non-grid junctions
 		var rr := r * 1.12
 		var c := Vector3(p.x, y, p.z)
+		var hill := absf(p.y - WorldGen.CITY_Y) > 0.05 and not WorldGen.is_city(WorldGen.district_at(p.x, p.z))
+		if hill:
+			c.y = gen.surface_at(p.x, p.z) + 0.085
 		for k in 8:
 			var a0 := TAU * k / 8.0
 			var a1 := TAU * (k + 1) / 8.0
-			mb.add_tri(c, c + Vector3(cos(a0), 0, sin(a0)) * rr, c + Vector3(cos(a1), 0, sin(a1)) * rr, Vector3.UP,
+			var q0 := c + Vector3(cos(a0), 0, sin(a0)) * rr
+			var q1 := c + Vector3(cos(a1), 0, sin(a1)) * rr
+			if hill:
+				q0.y = gen.surface_at(q0.x, q0.z) + 0.085
+				q1.y = gen.surface_at(q1.x, q1.z) + 0.085
+			mb.add_tri(c, q0, q1, Vector3.UP,
 				Vector2(rr, rr), Vector2(rr + cos(a0) * rr, rr + sin(a0) * rr), Vector2(rr + cos(a1) * rr, rr + sin(a1) * rr))
 
 # ----------------------------------------------------------------- sidewalks / slabs

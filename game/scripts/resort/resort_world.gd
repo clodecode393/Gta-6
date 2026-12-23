@@ -241,23 +241,14 @@ func _beach(k: BuildKit) -> void:
 		world.hud.notify("Час под солнцем: вы отдохнули."))
 	folk(b, [[Vector3(4, 0.1, 2), 0.3, "sunbathe", "guest"], [Vector3(-3, 0.1, 1), 2.0, "idle", "guest"], [Vector3(-4.2, 0.1, 1.6), 5.2, "talk", "guest"]])
 
-func alive(n: Node3D) -> void:
-	wheel = null
-	if Resort.lv("fun") < 1:
-		return
-	# the big wheel turns, one may get on
-	var o := Vector3(Resort.C.x + 104.0, at(Vector2.ZERO).y, Resort.C.y + 6.0)
-	var k := BuildKit.new(Transform3D(), up["col"])
+## the big wheel with twelve seats: builds it into n, returns the ride (the seaside of the own city has one too)
+static func make_wheel(n: Node3D, col: StaticCollider, o: Vector3) -> FirmRides.Ride:
+	var k := BuildKit.new(Transform3D(), col)
 	for sx: float in [-1.0, 1.0]:
 		k.beam(o + Vector3(sx * 9.0, 0, -2.2), o + Vector3(0, 20.0, -2.2), 0.6, WHITE)
 		k.beam(o + Vector3(sx * 9.0, 0, 2.2), o + Vector3(0, 20.0, 2.2), 0.6, WHITE)
 	k.beam(o + Vector3(0, 20, -2.6), o + Vector3(0, 20, 2.6), 0.8, TEAL)
 	k.box(o + Vector3(-3, 0, 2.6), o + Vector3(3, 0.5, 6), Color(0.85, 0.85, 0.83))
-	if Resort.lv("fun") > 1:
-		k.box(o + Vector3(-34, 0, -10), o + Vector3(-14, 6.0, 6), Color(0.4, 0.2, 0.55))
-		k.text("Игровой зал", o + Vector3(-24, 4.6, 6.1), 1.4, Color(1.0, 0.85, 0.3), 0.0, 130.0, true, 18.0)
-		for j in 5:
-			k.glow(o + Vector3(-33 + j * 4.0, 0.5, 6.0), o + Vector3(-30.4 + j * 4.0, 3.4, 6.06), Color.from_hsv(fmod(j * 0.2, 1.0), 0.6, 1.0))
 	n.add_child(k.finish())
 	var hub := Node3D.new()
 	n.add_child(hub)
@@ -279,10 +270,10 @@ func alive(n: Node3D) -> void:
 		var arm := Node3D.new()
 		n.add_child(arm)
 		var ck := BuildKit.new(Transform3D(), null)
-		var col := Color.from_hsv(c / 12.0, 0.6, 0.95)
-		ck.box(Vector3(-1.1, -2.6, -1.0), Vector3(1.1, -2.4, 1.0), col, false)
-		ck.box(Vector3(-1.1, -2.4, -1.0), Vector3(1.1, -1.6, -0.92), col, false)
-		ck.box(Vector3(-1.1, -2.4, 0.92), Vector3(1.1, -1.6, 1.0), col, false)
+		var hue := Color.from_hsv(c / 12.0, 0.6, 0.95)
+		ck.box(Vector3(-1.1, -2.6, -1.0), Vector3(1.1, -2.4, 1.0), hue, false)
+		ck.box(Vector3(-1.1, -2.4, -1.0), Vector3(1.1, -1.6, -0.92), hue, false)
+		ck.box(Vector3(-1.1, -2.4, 0.92), Vector3(1.1, -1.6, 1.0), hue, false)
 		ck.box(Vector3(-1.2, -0.3, -1.1), Vector3(1.2, -0.1, 1.1), WHITE, false)
 		for q: Vector2 in [Vector2(-1, -0.9), Vector2(1, -0.9), Vector2(-1, 0.9), Vector2(1, 0.9)]:
 			ck.beam(Vector3(q.x, -1.6, q.y), Vector3(q.x, -0.2, q.y), 0.07, WHITE)
@@ -292,7 +283,22 @@ func alive(n: Node3D) -> void:
 	r.eye = Vector3(0, -1.0, 0)
 	r.exit = o + Vector3(0, 0.7, 5.0)
 	r.step(0.0)
-	wheel = r
+	return r
+
+func alive(n: Node3D) -> void:
+	wheel = null
+	if Resort.lv("fun") < 1:
+		return
+	# the big wheel turns, one may get on
+	var o := Vector3(Resort.C.x + 104.0, at(Vector2.ZERO).y, Resort.C.y + 6.0)
+	var k := BuildKit.new(Transform3D(), up["col"])
+	if Resort.lv("fun") > 1:
+		k.box(o + Vector3(-34, 0, -10), o + Vector3(-14, 6.0, 6), Color(0.4, 0.2, 0.55))
+		k.text("Игровой зал", o + Vector3(-24, 4.6, 6.1), 1.4, Color(1.0, 0.85, 0.3), 0.0, 130.0, true, 18.0)
+		for j in 5:
+			k.glow(o + Vector3(-33 + j * 4.0, 0.5, 6.0), o + Vector3(-30.4 + j * 4.0, 3.4, 6.06), Color.from_hsv(fmod(j * 0.2, 1.0), 0.6, 1.0))
+	n.add_child(k.finish())
+	wheel = make_wheel(n, up["col"], o)
 	spot("wheel", o + Vector3(0, 0.6, 4.6), 3.6, func() -> String: return wheel.prompt() if wheel != null else "", func() -> void:
 		if wheel != null:
 			wheel.board())
