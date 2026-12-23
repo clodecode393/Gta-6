@@ -4,6 +4,8 @@ extends RefCounted
 
 const STEMS := ["хуй", "хуе", "хуё", "хуя", "пизд", "ебат", "ебал", "ебан", "ёбан", "еблан", "ебну", "заеб", "уеб", "бляд", "блят", "мудак", "мудил", "гандон", "пидор", "пидар",
 	"долбоеб", "долбоёб", "шлюх", "сука ", "fuck", "shit", "bitch", "cunt", "nigger", "nigga", "faggot", "whore", "asshole", "kurwa", "chuj", "jeban", "jebac", "pierdol", "pizda", "huesos"]
+const RESERVED := ["admin", "system", "server", "sanmirado", "админ", "сервер", "система"]
+const WEAK := ["password1", "qwerty123", "12345678a", "пароль123", "qwerty12345", "1q2w3e4r", "1q2w3e4r5t"]
 const SAME := {"a": "а", "e": "е", "o": "о", "p": "р", "c": "с", "x": "х", "y": "у", "0": "о", "3": "з", "6": "б", "@": "а"}
 
 ## the same text in small letters, look-alike Latin letters inside Russian words made Russian

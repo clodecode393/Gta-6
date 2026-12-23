@@ -2,7 +2,7 @@
 """Collects every Russian text the game shows: string literals of the scripts, comments and tests left out."""
 import os, re, json, sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'game')
-SKIP = ('lang_pack.gd', 'autotest.gd', 'life_test.gd', 'qa_test.gd', 'empire_test.gd', 'news_test.gd')
+SKIP = ('net_filter.gd', 'lang_pack.gd', 'autotest.gd', 'life_test.gd', 'qa_test.gd', 'empire_test.gd', 'news_test.gd')
 CYR = re.compile('[А-Яа-яЁё]')
 
 def literals(src):

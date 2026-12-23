@@ -99,7 +99,7 @@ static func name_error(n: String) -> String:
 	for ch in n:
 		if not (ch.to_lower() != ch.to_upper() or ch.is_valid_int() or ch in "._-"):
 			return "name_short"
-	return "name_bad" if NetFilter.bad(n) or n.to_lower() in ["admin", "system", "server", "sanmirado", "админ", "сервер", "система"] else ""
+	return "name_bad" if NetFilter.bad(n) or n.to_lower() in NetFilter.RESERVED else ""
 
 static func password_error(p: String, n: String) -> String:
 	if p == "":
@@ -113,7 +113,7 @@ static func password_error(p: String, n: String) -> String:
 		kinds[0] = kinds[0] or not ch.is_valid_int()
 		kinds[1] = kinds[1] or ch.is_valid_int() or ch.to_lower() == ch.to_upper()
 	if p.length() > 200 or seen.size() < 5 or not kinds[0] or not kinds[1] or p.to_lower() == n.to_lower() \
-			or p.to_lower() in ["password1", "qwerty123", "12345678a", "пароль123", "qwerty12345", "1q2w3e4r", "1q2w3e4r5t"]:
+			or p.to_lower() in NetFilter.WEAK:
 		return "pw_weak"
 	return ""
 
