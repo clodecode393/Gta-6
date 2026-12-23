@@ -58,7 +58,7 @@ static func use(c: String) -> void:
 	if c != DEFAULT:
 		var p := LangPack.new()
 		p.locale = loc
-		p.right_to_left = c in ["ar", "fa", "he", "ug", "ur"]
+		p.right_to_left = c in ["ar", "fa", "he", "ps", "sd", "ug", "ur"]
 		var keys: Array = JSON.parse_string(FileAccess.get_file_as_string("res://lang/keys.json"))
 		if c.begins_with("own_"):
 			_read_own(p, c, keys)
