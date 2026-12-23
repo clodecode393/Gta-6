@@ -33,8 +33,10 @@ const DEFS := {
 		"desc": "Объезжайте мусорные контейнеры по маршруту и сдайте мусор на базе."},
 	"heli": {"name": "Пилот экскурсий", "icon": "heli", "color": Color(0.55, 0.85, 1.0), "vehicle": "kolibri",
 		"desc": "Пролетите с туристами над достопримечательностями и аккуратно приземлитесь."},
+	"rescue": {"name": "Спасатель", "icon": "medical", "color": Color(1.0, 0.55, 0.2), "vehicle": "h145",
+		"desc": "Летите к попавшим в беду, зависните над ними, поднимите лебёдкой и доставьте на крышу больницы."},
 }
-const ORDER := ["taxi", "courier", "trucker", "mechanic", "bus", "food", "builder", "tow", "paramedic", "doctor", "police", "garbage", "heli"]
+const ORDER := ["taxi", "courier", "trucker", "mechanic", "bus", "food", "builder", "tow", "paramedic", "doctor", "police", "garbage", "heli", "rescue"]
 const LEVELS := ["Стажёр", "Работник", "Опытный", "Профи", "Мастер"]
 const LEVEL_AT := [0, 4, 10, 20, 35]          # completed tasks needed for each level
 const LEVEL_BONUS := [0, 300, 800, 2000, 5000]
@@ -153,6 +155,8 @@ func start(id: String, use_vehicle: Vehicle = null) -> bool:
 	world.hud.notify("Смена начата: %s — %s. %s [%s] — закончить смену." % [d["name"], level_name(id), d["desc"], Settings.binding_text("cancel_job")], 6.0, d["color"])
 	Audio.play("notify", -4.0)
 	_next_t = 1.2
+	if id == "rescue" and world.player.global_position.y < veh.global_position.y - 5.0:
+		world.air.heli.lift("hosp", true)          # the helicopter stands on the roof
 	return true
 
 func _spawn_job_vehicle(id: String) -> Vehicle:
@@ -167,6 +171,13 @@ func _spawn_job_vehicle(id: String) -> Vehicle:
 		for v in get_tree().get_nodes_in_group("vehicles"):
 			if v != world.player.vehicle and (v as Node3D).global_position.distance_to(pos) < 8.0 and (v as Vehicle).driver == null:
 				(v as Node).queue_free()
+	elif id == "rescue":
+		var hp := Rotor.pad("hosp")
+		pos = (hp["pos"] as Vector3) + Vector3(0, 0.3, 0)
+		yaw = float(hp["yaw"])
+		for v2 in get_tree().get_nodes_in_group("vehicles"):
+			if v2 != world.player.vehicle and (v2 as Node3D).global_position.distance_to(pos) < 9.0 and (v2 as Vehicle).driver == null:
+				(v2 as Node).queue_free()
 	else:
 		var rr := _road_near(at, 1.0)
 		pos = rr[0]
@@ -181,6 +192,7 @@ func _spawn_job_vehicle(id: String) -> Vehicle:
 		"farmer": c1 = Color(0.95, 0.7, 0.1)
 		"skat": c1 = Color(0.9, 0.4, 0.1)
 		"kolibri": c1 = Color(0.2, 0.5, 0.85)
+		"h145": c1 = Color(0.93, 0.42, 0.08)
 		"vw_passat": c1 = Color(0.93, 0.95, 0.96)
 	var v := world.spawner.spawn(model, pos, yaw, Vehicle.Mode.DRIVEN, c1)
 	v.refuel_full()
@@ -1543,3 +1555,160 @@ func _tick_heli(_dt: float) -> void:
 		if _flat_dist(veh.global_position, pad) < 14.0 and veh.global_position.y - pad.y < 3.0 and veh.linear_velocity.length() < 2.0:
 			var k := clampf(1.0 - int(task["bumps"]) * 0.2, 0.4, 1.0)
 			_complete((100.0 + 60.0 * [2, 3, 5][int(task["diff"])]) * k, "экскурсия%s" % ("" if int(task["bumps"]) == 0 else ", туристы недовольны тряской"))
+
+# =================================================================== 14. rescue by helicopter
+const HOVER := 26.0                # the rope of the winch is that long
+
+func _gen_rescue() -> void:
+	task = _new_task_base("rescue")
+	var dfi := int(task["diff"])
+	var from: Vector3 = Rotor.pad("hosp")["pos"]
+	var q := _trouble(from, [500.0, 1200.0, 2200.0][dfi], [1500.0, 2600.0, 4200.0][dfi])
+	var pos: Vector3 = q[0]
+	task["ppos"] = pos
+	task["sea"] = q[1]
+	task["cond"] = 100.0
+	task["drain"] = [0.22, 0.32, 0.42][dfi]
+	task["stage"] = "reach"
+	task["rope"] = 0.0
+	task["markers"] = [_marker(pos, "+", "Пострадавший")]
+	var n := Node3D.new()
+	world.add_child(n)
+	n.global_position = pos
+	(task["nodes"] as Array).append(n)
+	if bool(q[1]):
+		var body := StaticBody3D.new()
+		body.collision_layer = Layers.WORLD
+		body.collision_mask = 0
+		var cs := CollisionShape3D.new()
+		var sh := CylinderShape3D.new()
+		sh.radius = 1.5
+		sh.height = 0.4
+		cs.shape = sh
+		cs.position.y = -0.2
+		body.add_child(cs)
+		n.add_child(body)
+		var ring := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 1.15
+		tm.outer_radius = 1.65
+		var mt := StandardMaterial3D.new()
+		mt.albedo_color = Color(1.0, 0.42, 0.05)
+		tm.material = mt
+		ring.mesh = tm
+		n.add_child(ring)
+		var flo := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 1.3
+		cm.bottom_radius = 1.3
+		cm.height = 0.08
+		var mt2 := StandardMaterial3D.new()
+		mt2.albedo_color = Color(0.15, 0.17, 0.2)
+		cm.material = mt2
+		flo.mesh = cm
+		flo.position.y = -0.04
+		n.add_child(flo)
+	var rope := MeshInstance3D.new()
+	var rm := CylinderMesh.new()
+	rm.top_radius = 0.025
+	rm.bottom_radius = 0.025
+	rm.height = 1.0
+	rm.radial_segments = 5
+	var rmt := StandardMaterial3D.new()
+	rmt.albedo_color = Color(0.1, 0.1, 0.1)
+	rm.material = rmt
+	rope.mesh = rm
+	rope.visible = false
+	n.add_child(rope)
+	task["line"] = rope
+	task["pat"] = _spawn_ped(pos + Vector3(0, 0.02, 0), Humanoid.random_look(_rng), "wave", _rng.randf() * TAU)
+	world.hud.notify(["Вызов 911: турист сорвался на склоне.", "Сигнал SOS: человек на спасательном плоту."][int(bool(q[1]))], 4.0, DEFS["rescue"]["color"])
+
+## a place where people get into trouble: [position, is it at sea]
+func _trouble(from: Vector3, min_d: float, max_d: float) -> Array:
+	var g := world.gen
+	var sea := _rng.randf() < 0.5
+	for k in 400:
+		if k == 200:
+			sea = not sea
+		var a := _rng.randf() * TAU
+		var d := _rng.randf_range(min_d, max_d)
+		var x := from.x + cos(a) * d
+		var z := from.z + sin(a) * d
+		if absf(x) > WorldGen.HALF - 150.0 or absf(z) > WorldGen.HALF - 150.0:
+			continue
+		var h := g.height_at(x, z)
+		if sea and h < -5.0:
+			var free := true
+			for i in 8:
+				free = free and g.height_at(x + cos(i * PI * 0.25) * 60.0, z + sin(i * PI * 0.25) * 60.0) < -2.5
+			if free:
+				return [Vector3(x, 0.32, z), true]
+		elif not sea and h > 45.0 and not WorldGen.is_city(WorldGen.district_at(x, z)):
+			var steep := maxf(absf(g.height_at(x + 3.0, z) - h), absf(g.height_at(x, z + 3.0) - h)) / 3.0
+			if steep < 0.4 and (g.nearest_road_point(Vector3(x, h, z))[2] as Vector3).distance_to(Vector3(x, h, z)) > 45.0:
+				return [Vector3(x, h, z), false]
+	return [_sidewalk(from, min_d, max_d), false]
+
+func _tick_rescue(dt: float) -> void:
+	task["cond"] = float(task["cond"]) - float(task["drain"]) * dt
+	if float(task.get("hp_last", veh.health)) - veh.health > 20.0:
+		task["cond"] = float(task["cond"]) - 8.0
+	task["hp_last"] = veh.health
+	if float(task["cond"]) <= 0.0:
+		_fail("помощь пришла слишком поздно")
+		return
+	var cond := "  ♥ %d%%" % int(task["cond"])
+	if String(task["stage"]) == "reach":
+		var p: Vector3 = task["ppos"]
+		if not _client_ok(task["pat"], p):
+			_fail("пострадавший погиб")
+			return
+		var at := veh.global_position
+		var up := at.y - p.y
+		_set_beacons([[p, 3.0, 40.0, DEFS["rescue"]["color"]]])
+		var rope: MeshInstance3D = task["line"]
+		var over := _flat_dist(at, p) < 7.0 and up > 4.0 and up < HOVER and veh.linear_velocity.length() < 5.0
+		task["rope"] = clampf(float(task["rope"]) + dt * (0.28 if over else -0.5), 0.0, 1.0)
+		var r: float = task["rope"]
+		if over:
+			_objective("Держитесь на месте: лебёдка работает" + cond, p)
+			_show_progress("Лебёдка", r)
+		elif _flat_dist(at, p) < 60.0:
+			_objective(("Зависните над человеком, высота от 4 до %d м (сейчас %d)" % [int(HOVER), int(up)]) + cond, p)
+		else:
+			_objective("Летите к пострадавшему" + cond, p)
+		# down with the rope, up with the man
+		var pat := task["pat"] as Ped
+		var down := minf(r * 2.0, 1.0)
+		var lift := clampf(r * 2.0 - 1.0, 0.0, 1.0)
+		var foot := lerpf(up - 0.4, 1.9, down) if lift <= 0.0 else lerpf(1.9, up - 0.6, lift)
+		rope.visible = r > 0.01 and up > 2.0
+		if rope.visible:
+			var top := at + Vector3(0, 0.6, 0)
+			var low := Vector3(p.x, p.y + foot, p.z)
+			rope.global_position = (top + low) * 0.5
+			var v := top - low
+			rope.global_basis = Basis(Quaternion(Vector3.UP, v.normalized())) * Basis.from_scale(Vector3(1, maxf(v.length(), 0.1), 1))
+		if lift > 0.0:
+			pat.global_position = p + Vector3(0, foot - 1.9, 0)
+			pat.velocity = Vector3.ZERO
+		if r >= 1.0:
+			world.peds.recycle(pat)
+			(task["npcs"] as Array).erase(pat)
+			for n in task["nodes"]:
+				if is_instance_valid(n):
+					(n as Node).queue_free()
+			(task["nodes"] as Array).clear()
+			task["cond"] = minf(100.0, float(task["cond"]) + 20.0)
+			task["stage"] = "hospital"
+			task["markers"] = [_marker(Rotor.pad("hosp")["pos"], "+", "Крыша больницы")]
+			Audio.play("pickup", -6.0)
+			world.hud.notify("Пострадавший на борту. На крышу больницы, скорее!", 3.0)
+	else:
+		var pad: Vector3 = Rotor.pad("hosp")["pos"]
+		_objective("Посадите вертолёт на крышу больницы" + cond, pad)
+		_set_beacons([[pad, 9.0, 2.0, DEFS["rescue"]["color"]]])
+		if absf(veh.global_position.y - pad.y) < 2.5 and _stop_at("roof", pad, 9.0, 1.5, "Передача пациента врачам…"):
+			Progress.count("rescued")
+			_complete(260.0 + 140.0 * int(task["diff"]) + float(task["cond"]) * 1.6 + _flat_dist(task["ppos"], pad) * 0.05, "человек спасён (состояние %d%%)" % int(task["cond"]))

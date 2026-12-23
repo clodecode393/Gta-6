@@ -2,7 +2,7 @@ extends "res://scripts/core/isle_test.gd"
 ## Tests of the own airline, private jets, VIP terminals, the hangar and the car park of the airport:
 ## --autotest=sky_line | sky_place | sky_jet | sky_park | sky_ui | sky_save | sky_all; sky_shots takes pictures
 
-const SKY := ["sky_line", "sky_place", "sky_jet", "sky_park", "sky_ui", "sky_save"]
+const SKY := ["sky_line", "sky_place", "sky_jet", "sky_park", "sky_ui", "sky_save", "sky_heli", "sky_fly"]
 
 func _groups() -> Array:
 	return SKY + (["sky_shots"] if mode == "sky_shots" else [])
@@ -522,6 +522,213 @@ func _sky_save() -> void:
 	_check("line_again", (Wings.fleet()[0]["legs"] as Array).size() >= 2)
 	await _secs(1.0)
 
+# ------------------------------------------------------------------ the helicopter company
+func _heli_co() -> void:
+	Game.money = 2000000000
+	_check("heli_found", Rotor.found("Стрекоза") == "" and Rotor.founded(), "")
+	for r: String in Rotor.ROOFS:
+		_check("roof_" + r, Rotor.rent_roof(r) == "" and Rotor.open_pad(r))
+
+func _sky_heli() -> void:
+	_check("none", not Rotor.founded() and Rotor.book().is_empty() and Rotor.worth() == 0 and Rotor.estimate() == 0)
+	Rotor.tick(1.0)
+	Rotor.daily()
+	_check("untouched", not Game.life.has("sky"))
+	var all := Rotor.pads()
+	_check("pads", all.size() == 13, str(all.keys()))
+	for id: String in all:
+		var p: Vector3 = all[id]["pos"]
+		if String(all[id]["kind"]) in ["roof", "hosp"]:
+			var st_ := w.air.heli.street(id)
+			_check("street_" + id, absf(st_.y - w.gen.height_at(st_.x, st_.z)) < 1.2 and p.y - st_.y > 20.0, "%s roof %.0f" % [st_, p.y])
+	_heli_co()
+	_check("no_heli", Rotor.assign(1, "tour", "port:") != "")
+	for t: String in ["kolibri", "h145", "aw139", "aw139", "kolibri", "h145", "aw139"]:
+		_check("buy_" + t, Rotor.buy(t) == "")
+	var us := Rotor.units()
+	_check("small_duty", Rotor.assign(int(us[0]["id"]), "duty", "hosp") != "")
+	_check("tour", Rotor.assign(int(us[0]["id"]), "tour", "r_ori") == "")
+	_check("duty", Rotor.assign(int(us[1]["id"]), "duty", "hosp") == "")
+	_check("line1", Rotor.assign(int(us[2]["id"]), "line", "port:", "r_mer") == "")
+	_check("line2", Rotor.assign(int(us[3]["id"]), "line", "r_mer", "r_pol") == "", "wait %.2f" % float(us[3]["wait"]))
+	_check("vip", Rotor.assign(int(us[4]["id"]), "vip", "r_atl") == "")
+	_check("line3", Rotor.assign(int(us[5]["id"]), "line", "port2:", "port:palma") == "")
+	_check("line4", Rotor.assign(int(us[6]["id"]), "line", "port2:", "port:sapphire") == "")
+	_check("taken", Rotor.assign(int(us[4]["id"]), "tour", "hosp") != "")
+	_check("roof_used", Rotor.rent_roof("r_mer") != "")
+	for u: Dictionary in us:
+		print("LINE %s %s %s-%s ph %.2f flights %d %.2f h load %.2f guess %d" % [u["t"], u["work"], u["a"], u["b"], float(u["ph"]), Rotor.flights(u), Rotor.hours(u) if String(u["work"]) != "duty" else 0.0, Rotor.load_of(u) if String(u["work"]) in ["line", "tour"] else 0.0, Rotor.guess(u)])
+		_check("pays_%d" % int(u["id"]), Rotor.guess(u) > 0)
+	# never two on one pad, no jumps in the air, nothing inside a hill or a tower
+	var last := {}
+	var clash := ""
+	var jump := 0.0
+	var low := 1e9
+	var into := ""
+	var tall := []
+	for b: Dictionary in w.gen.buildings:
+		if float(b["h"]) > 30.0:
+			tall.append([b["rect"], float(b["y0"]) + float(b["h"])])
+	var h := 7.5
+	while h < 22.0:
+		var on := {}
+		for u2: Dictionary in us:
+			u2["from"] = 0.0
+			var q := Rotor.now(u2, h)
+			var id2 := int(u2["id"])
+			if q.is_empty():
+				last.erase(id2)
+				continue
+			var at: Vector3 = q["p"]
+			if String(q.get("on", "")) != "":
+				if on.has(q["on"]):
+					clash = "%s at %.2f" % [q["on"], h]
+				on[q["on"]] = true
+			else:
+				if float(q["sp"]) > 20.0:
+					low = minf(low, at.y - maxf(w.gen.height_at(at.x, at.z), 0.0))
+				for r2: Array in tall:
+					if (r2[0] as Rect2).grow(2.0).has_point(Vector2(at.x, at.z)) and at.y < float(r2[1]) - 0.5:
+						into = "%s %s at %s" % [u2["work"], u2["a"], at]
+			if last.has(id2):
+				jump = maxf(jump, (last[id2] as Vector3).distance_to(at))
+			last[id2] = at
+		h += 0.005
+	_check("one_on_a_pad", clash == "", clash)
+	_check("smooth", jump < 60.0, "%.1f m in 0.6 s" % jump)
+	_check("clear", low > 35.0 and into == "", "%.0f m above the ground; %s" % [low, into])
+	# a week
+	var est := Rotor.estimate()
+	Rotor.st()["auto"] = true
+	for i in 7:
+		Game.skip_hours(24.0)
+	var lg: Array = Rotor.st()["log"]
+	print("LINE log ", lg[0], " rep ", Rotor.st()["rep"], " guess ", est)
+	_check("week", lg.size() == 7 and int(lg[0]["profit"]) > 0 and int(lg[0]["n"]) > 10, "")
+	_check("like_guess", absf(float(lg[1]["profit"]) - est * (1.0 - Firm.TAX)) < absf(est) * 0.6, "%d / %d" % [int(lg[1]["profit"]), est])
+	_check("book", int(Rotor.book()[0][1]) == 7 and Rotor.worth() > 1000000)
+	Game.save_game(9)
+	Game.life.erase("sky")
+	_check("gone", not Rotor.founded())
+	_check("load", Game.load_game(9) and Rotor.founded() and Rotor.units().size() == 7 and Rotor.open_pad("r_pol"))
+	for k in 6:
+		Rotor.unit(int(Rotor.units()[0]["id"]))["cond"] = 100.0
+		_check("sell_%d" % k, Rotor.sell(int(Rotor.units()[0]["id"])) == "")
+	_check("loss", Rotor.estimate() < 100000)
+	await _secs(0.5)
+
+## in the world: the pads, the lifts, as a passenger, a private flight, at the controls; the pages of the telephone
+func _sky_fly() -> void:
+	Game.time_hours = 7.2
+	var hw := w.air.heli
+	_heli_co()
+	for t: String in ["kolibri", "aw139", "h145"]:
+		Rotor.buy(t)
+	var us := Rotor.units()
+	_check("a1", Rotor.assign(int(us[1]["id"]), "line", "r_mer", "port:") == "")
+	_check("a2", Rotor.assign(int(us[2]["id"]), "duty", "hosp") == "")
+	for id: String in Rotor.pads():
+		var k := String(Rotor.pad(id)["kind"])
+		if k in ["roof", "hosp"]:
+			w.teleport(hw.street(id) + Vector3(0, 0.2, 0), 0.0)
+			await _secs(1.6)
+			var g := w.player.global_position
+			_check("street_free_" + id, g.distance_to(hw.street(id)) < 1.6, "%s / %s" % [g, hw.street(id)])
+			await hw.lift(id, true)
+			await _secs(1.0)
+			_check("lift_" + id, absf(w.player.global_position.y - (Rotor.pad(id)["pos"] as Vector3).y) < 1.2 and w.player.global_position.distance_to(Rotor.pad(id)["pos"]) < 9.0, "%s / %s" % [w.player.global_position, Rotor.pad(id)["pos"]])
+		else:
+			w.teleport((Rotor.pad(id)["pos"] as Vector3) + Vector3(5, 0.4, 0), 0.0)
+			await _secs(1.6)
+			_check("pad_" + id, absf(w.player.global_position.y - (Rotor.pad(id)["pos"] as Vector3).y) < 0.3, "%.2f %.2f" % [w.player.global_position.y, (Rotor.pad(id)["pos"] as Vector3).y])
+		var near := ""
+		for v in get_tree().get_nodes_in_group("vehicles"):
+			if (v as Node3D).global_position.distance_to(Rotor.pad(id)["pos"]) < 9.0:
+				near = String((v as Vehicle).model_id)
+		_check("pad_free_" + id, near == "" or k == "own", near)
+	# the regular flight from the roof to the airport
+	await hw.lift("r_mer", true)
+	Game.time_hours = Rotor.OPEN + float(us[1]["ph"]) + Rotor.DWELL - 0.06
+	us[1]["from"] = 0.0
+	await _secs(1.2)
+	_check("stands", hw.birds.has(int(us[1]["id"])) and hw.here("r_mer") == us[1], str(hw.birds.keys()))
+	hw.menu("r_mer")
+	await _frames(3)
+	_check("menu", w.hud.menu_open())
+	w.hud.close_menu()
+	hw.join("r_mer", us[1], "port:")
+	_check("aboard", hw.ride != null and w.player.ride == hw.ride)
+	var top := 0.0
+	var bad := 0.0
+	var prev := w.player.global_position
+	for i in 60 * 260:
+		await _frames(1)
+		if hw.ride == null:
+			break
+		top = maxf(top, w.player.global_position.y)
+		bad = maxf(bad, prev.distance_to(w.player.global_position))
+		prev = w.player.global_position
+		if i == 400:
+			hw.ride.next_camera()
+		if i == 700:
+			hw.ride.menu()
+			await _frames(2)
+			_check("ride_menu", w.hud.menu_open())
+			w.hud.close_menu()
+	_check("arrived", hw.ride == null and w.player.ride == null and w.player.global_position.distance_to(Rotor.pad("port:")["pos"]) < 9.0, "%s top %.0f" % [w.player.global_position, top])
+	_check("even_ride", bad < 4.0, "%.2f m a frame" % bad)
+	# to an island on his own, the time passes
+	_check("private", hw.fly("port:", "port:palma", "h145", 100, true))
+	await _secs(6.0)
+	await hw.ride.skip()
+	await _secs(1.0)
+	_check("palma", hw.ride == null and w.player.global_position.distance_to(Rotor.pad("port:palma")["pos"]) < 9.0, str(w.player.global_position))
+	await _secs(1.0)
+	_check("ground", absf(w.player.global_position.y - (Rotor.pad("port:palma")["pos"] as Vector3).y) < 0.5, "%.2f" % w.player.global_position.y)
+	# at the controls
+	hw.pilot("port:palma", us[0])
+	await _secs(1.0)
+	var v2 := w.player.vehicle
+	_check("pilot", v2 != null and v2.model_id == "kolibri" and bool(us[0]["out"]))
+	var y0 := v2.global_position.y
+	for i2 in 60 * 9:
+		v2.lift_input = 1.0
+		await get_tree().physics_frame
+		Input.action_press("heli_up") if InputMap.has_action("heli_up") else null
+	if InputMap.has_action("heli_up"):
+		Input.action_release("heli_up")
+	print("LINE climbed ", v2.global_position.y - y0)
+	v2.global_position = (Rotor.pad("port:palma")["pos"] as Vector3) + Vector3(0, 0.4, 0)
+	v2.linear_velocity = Vector3.ZERO
+	await _secs(1.0)
+	_check("hand_point", hw._own_flown())
+	hw.hand_in()
+	await _frames(3)
+	_check("handed", w.player.vehicle == null and not bool(us[0]["out"]))
+	# the types fly
+	for t2: String in Rotor.ORDER + ["police_heli"]:
+		var hv := w.spawner.spawn(t2, (Rotor.pad("port:palma")["pos"] as Vector3) + Vector3(0, 0.4, 0), 0.0, Vehicle.Mode.DRIVEN)
+		await _secs(2.0)
+		_check("stands_" + t2, absf(hv.global_position.y - (Rotor.pad("port:palma")["pos"] as Vector3).y) < 0.35 and hv.global_basis.y.y > 0.98, "%.2f" % (hv.global_position.y - (Rotor.pad("port:palma")["pos"] as Vector3).y))
+		hv.queue_free()
+		await _frames(2)
+	# the telephone
+	w.hud.open_phone("firm", "heli")
+	await _frames(4)
+	var ph: PhoneUI = w.hud.overlay.get_child(0)
+	var f := PhoneSky.on(ph, w)
+	for p: Array in [["heli", f.heli], ["heli_shop", f.heli_shop], ["pads", f.pads], ["heli_look", f.heli_look], ["bird", f.bird.bind(int(us[1]["id"]))], ["bird2", f.bird.bind(int(us[0]["id"]))]]:
+		ph.push(String(p[0]), p[1])
+		await _frames(4)
+		_check("ui_" + String(p[0]), ph.body.get_child_count() >= 3 and _wide(ph) == "", "%d %s" % [ph.body.get_child_count(), _wide(ph)])
+		if String(p[0]) != "pads":
+			for b in _pressable(ph.body).slice(0, 7):
+				if is_instance_valid(b):
+					(b as BaseButton).pressed.emit()
+					await _frames(1)
+		ph.back()
+	w.hud.close_all()
+
 # ------------------------------------------------------------------ pictures: ONLY=vip,hangar,park,out,in
 func _sky_shots() -> void:
 	Game.money = 2000000000
@@ -562,6 +769,8 @@ func _sky_shots() -> void:
 		_cam(f * (views[k][0] as Vector3), f * (views[k][1] as Vector3), views[k][2])
 		await _secs(2.6)
 		await _shot(k)
+	if want.call("heli") or want.call("ride"):
+		await _heli_shots()
 	if want.call("out") or want.call("in"):
 		for i2 in 4:
 			var j: Dictionary = jl[i2]
@@ -601,3 +810,46 @@ func _sky_shots() -> void:
 					await _shot("%s_in_%s" % [t, s[0]])
 				n.cabin_off()
 	w.player.visible = true
+
+func _heli_shots() -> void:
+	_heli_co()
+	for t: String in Rotor.ORDER:
+		Rotor.buy(t)
+	var us := Rotor.units()
+	us[2]["cond"] = 100.0
+	Rotor.assign(int(us[0]["id"]), "tour", "port:")
+	Rotor.assign(int(us[1]["id"]), "duty", "hosp")
+	Rotor.assign(int(us[2]["id"]), "line", "r_mer", "port:aurora")
+	for u: Dictionary in us:
+		u["from"] = 0.0
+	w.player.visible = false
+	var n := 0
+	for q: Array in [] if OS.get_environment("ONLY") == "ride" else [["port:", us[0]], ["hosp", us[1]], ["r_mer", us[2]]]:
+		var u: Dictionary = q[1]
+		Game.time_hours = Rotor.OPEN + float(u["ph"]) + 0.1
+		var p: Vector3 = Rotor.pad(q[0])["pos"]
+		w.teleport(p + Vector3(7, 0.3, 7), 0.0)
+		await _secs(7.0)
+		for c: Array in [["", Vector3(-9, 4.5, -11), 55.0], ["_side", Vector3(12, 2.6, 1.0), 55.0], ["_far", Vector3(24, 16, 26), 60.0]]:
+			_cam(p + (c[1] as Vector3), p + Vector3(0, 1.6, 0), c[2])
+			await _secs(1.2)
+			await _shot("heli_%s%s" % [["r44", "h145", "aw139"][n], c[0]])
+		n += 1
+	w.teleport((Rotor.pad("r_mer")["pos"] as Vector3) + Vector3(5, 0.3, 4), 0.0)
+	await _secs(5.0)
+	Game.time_hours = Rotor.OPEN + float(us[2]["ph"]) + Rotor.DWELL - 0.04
+	await _secs(1.0)
+	w.air.heli.join("r_mer", us[2], "port:aurora")
+	await _secs(1.0)
+	if w.air.heli.ride != null:
+		w.player.camera.make_current()
+		for s_: float in [6.0, 14.0]:
+			await _secs(s_)
+			await _shot("heli_ride_%d" % int(s_))
+		w.player.yaw = -1.2
+		await _secs(1.0)
+		await _shot("heli_ride_side")
+		w.player.yaw = 0.0
+		w.air.heli.ride.next_camera()
+		await _secs(2.0)
+		await _shot("heli_ride_out")

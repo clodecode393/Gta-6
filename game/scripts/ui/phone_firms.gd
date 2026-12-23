@@ -27,6 +27,8 @@ static func open_page(arg: String) -> void:
 		_me.ui.push(String(Land.site(id).get("name", Land.plot_name(id))), _me._firm.bind(id))
 	elif _me != null and arg == "sky":
 		_me.ui.push("Авиация", PhoneSky.on(_me.ui, _me.world).home)
+	elif _me != null and arg == "heli":
+		_me.ui.push("Вертолётная компания", PhoneSky.on(_me.ui, _me.world).heli)
 	elif _me != null and arg == "auction":
 		PhoneMore.on(_me.ui, _me.world).page("auction", "")
 	elif _me != null and (arg.begins_with("works_") or arg.begins_with("courses_")):
@@ -77,6 +79,7 @@ func _home() -> void:
 	ui.row("Построить новое", "Свободные участки: %d" % _free().size(), func() -> void: ui.push("Где строить", _where))
 	ui.section("Транспорт")
 	ui.row("Авиация", ("«%s» • самолётов: %d • джетов: %d" % [Wings.al()["name"], Wings.fleet().size(), Wings.jets().size()]) if Wings.founded() else "Своя авиакомпания и частные самолёты", func() -> void: ui.push("Авиация", PhoneSky.on(ui, world).home), m(Wings.estimate()) if Wings.founded() else "", GREEN if Wings.founded() and Wings.estimate() >= 0 else Color(0.15, 0.35, 0.6))
+	ui.row("Вертолётная компания", ("«%s» • вертолётов: %d • площадок на крышах: %d" % [Rotor.st()["name"], Rotor.units().size(), (Rotor.st()["roofs"] as Dictionary).size()]) if Rotor.founded() else "Линии, экскурсии, частные перелёты, спасатели", func() -> void: ui.push("Вертолётная компания", PhoneSky.on(ui, world).heli), m(Rotor.estimate()) if Rotor.founded() else "", GREEN if Rotor.founded() and Rotor.estimate() >= 0 else Color(0.15, 0.35, 0.6))
 	ui.section("Острова")
 	for i: String in PrivateIsles.ORDER:
 		var own := PrivateIsles.owned(i)

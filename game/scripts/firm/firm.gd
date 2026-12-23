@@ -730,7 +730,7 @@ static func books() -> Array:
 	for q2: Array in [d, f, z]:
 		if int(q2[1]) > 0:
 			out.append(q2)
-	return out + Wings.book()
+	return out + Wings.book() + Rotor.book()
 
 static func _heads(b: Dictionary) -> int:
 	var c := 0
@@ -740,7 +740,7 @@ static func _heads(b: Dictionary) -> int:
 
 ## everything the player has, in dollars
 static func worth() -> int:
-	var t := Game.funds() + Land.total_value() + Wings.worth()
+	var t := Game.funds() + Land.total_value() + Wings.worth() + Rotor.worth()
 	for i: String in PrivateIsles.st():
 		t += int(PrivateIsles.st()[i].get("paid", 0))
 	for p in Game.owned_properties:

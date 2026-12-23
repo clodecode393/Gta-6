@@ -19,6 +19,7 @@ var _t := 0.0
 var _hit := 0.0
 var _task := -1
 var _cab_task := -1
+var heli: HeliWorld              # the player's helicopter company, pads on the roofs
 var sky: SkyWorld                # the player's private jets, VIP terminals, his hangar
 
 func setup(w: GameWorld) -> void:
@@ -34,6 +35,10 @@ func setup(w: GameWorld) -> void:
 	sky.name = "Sky"
 	add_child(sky)
 	sky.setup(self)
+	heli = HeliWorld.new()
+	heli.name = "Heli"
+	add_child(heli)
+	heli.setup(world)
 	# saved in the air: he has landed meanwhile
 	for t: Dictionary in Air.tickets():
 		if String(t["state"]) == "flying":

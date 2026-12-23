@@ -1241,6 +1241,15 @@ func _job_step(id: String, J: Jobs) -> void:
 			else:
 				await _drive(v, T["base"])
 				await _secs(4.0)
+		"rescue":
+			await _enter(v)
+			var goal: Vector3 = (T["ppos"] as Vector3) + Vector3(0, 14, 0) if stage == "reach" else (Rotor.pad("hosp")["pos"] as Vector3) + Vector3(0, 0.4, 0)
+			for i in 5 if stage == "reach" else 1:
+				v.global_position = goal
+				v.global_basis = Basis()
+				v.linear_velocity = Vector3.ZERO
+				v.angular_velocity = Vector3.ZERO
+				await _secs(0.25 if stage == "reach" else 2.5)
 		"heli":
 			await _enter(v)
 			if stage == "fly":

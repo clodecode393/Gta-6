@@ -190,25 +190,7 @@ func livery(k: String) -> void:
 		else:
 			Wings.jet_look(id, key, v)
 	for q: Array in [["body", "Фюзеляж"], ["tail", "Хвост"], ["line", "Полоса и знак"]]:
-		ui.info(q[1], 16)
-		var f := HFlowContainer.new()
-		f.add_theme_constant_override("h_separation", 6)
-		f.add_theme_constant_override("v_separation", 6)
-		ui.body.add_child(f)
-		for c: String in Wings.COLORS:
-			var b := Button.new()
-			b.custom_minimum_size = Vector2(46, 34)
-			for st: String in ["normal", "hover", "pressed", "focus"]:
-				var sb := StyleBoxFlat.new()
-				sb.bg_color = Color(c)
-				sb.set_corner_radius_all(7)
-				sb.set_border_width_all(3 if String(o[q[0]]) == c or st == "focus" else 1)
-				sb.border_color = Color(1.0, 0.85, 0.4) if String(o[q[0]]) == c else Color(1, 1, 1, 0.25 if st == "normal" else 0.8)
-				b.add_theme_stylebox_override(st, sb)
-			b.pressed.connect(func() -> void:
-				set_.call(q[0], c)
-				ui.refresh())
-			f.add_child(b)
+		_palette(q[1], String(o[q[0]]), func(c: String) -> void: set_.call(q[0], c))
 	ui.info("Знак", 16)
 	var h := HFlowContainer.new()
 	h.add_theme_constant_override("h_separation", 6)
@@ -235,6 +217,28 @@ func livery(k: String) -> void:
 			return
 		set_.call("name", t3)
 		ui.act("", "Название изменено"), DARK)
+
+## a choice of colours
+func _palette(title: String, now_: String, pick: Callable) -> void:
+	ui.info(title, 16)
+	var f := HFlowContainer.new()
+	f.add_theme_constant_override("h_separation", 6)
+	f.add_theme_constant_override("v_separation", 6)
+	ui.body.add_child(f)
+	for c: String in Wings.COLORS:
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(46, 34)
+		for st: String in ["normal", "hover", "pressed", "focus"]:
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = Color(c)
+			sb.set_corner_radius_all(7)
+			sb.set_border_width_all(3 if now_ == c or st == "focus" else 1)
+			sb.border_color = Color(1.0, 0.85, 0.4) if now_ == c else Color(1, 1, 1, 0.25 if st == "normal" else 0.8)
+			b.add_theme_stylebox_override(st, sb)
+		b.pressed.connect(func() -> void:
+			pick.call(c)
+			ui.refresh())
+		f.add_child(b)
 
 # ------------------------------------------------------------------ the fleet
 func fleet() -> void:
@@ -356,3 +360,128 @@ func jet(id: int) -> void:
 		if e == "":
 			ui.back()
 		ui.act(e, "Самолёт продан"), RED)
+
+# ------------------------------------------------------------------ the helicopter company
+func heli() -> void:
+	if not Rotor.founded():
+		ui.info("Вертолёты возят пассажиров с крыши на крышу и на острова, катают туристов, дежурят у спасателей — и ждут вас: летите пассажиром или садитесь за штурвал.", 15)
+		if _heli_name == "":
+			_heli_name = Lang.t(String(Rotor.NAMES[randi() % Rotor.NAMES.size()]))
+		_field(_heli_name, 18, func(t: String) -> void: _heli_name = t)
+		ui.button("Основать компанию: %s" % m(Rotor.START), func() -> void: ui.act(Rotor.found(_heli_name), "Лицензия получена"), GREEN)
+		return
+	var s := Rotor.st()
+	var est := Rotor.estimate()
+	ui.info("«%s»" % s["name"], 20, Color(0.92, 0.95, 1.0))
+	ui.info("Прогноз %s в день" % m(est), 20, UIStyle.MONEY if est >= 0 else Color(1.0, 0.55, 0.45))
+	ui.gauge("Репутация", float(s["rep"]), 100, GOLD, "%d" % int(float(s["rep"])))
+	ui.info("Перевезено пассажиров: %s • спасено людей: %d" % [Life.fmt(int(s["pax"])), int(s["saved"])], 15, GREY)
+	ui.section("Вертолёты")
+	for u: Dictionary in Rotor.units():
+		var g := Rotor.guess(u)
+		ui.row(String(VehicleCatalog.spec(u["t"])["name"]), "%s • состояние %d %%" % [_work(u), int(float(u["cond"]))], func() -> void: ui.push(String(VehicleCatalog.spec(u["t"])["name"]), bird.bind(int(u["id"]))), m(g), GREEN if g >= 0 else RED)
+	if Rotor.units().size() < Rotor.MAX_UNITS:
+		ui.row("Купить вертолёт", "На базе: %d из %d" % [Rotor.units().size(), Rotor.MAX_UNITS], func() -> void: ui.push("Купить вертолёт", heli_shop), "", Color(0.15, 0.4, 0.3))
+	ui.row("Площадки", "На крышах, в аэропортах, на ваших островах", func() -> void: ui.push("Площадки", pads), "%d" % Rotor.pads().keys().filter(func(p: String) -> bool: return Rotor.open_pad(p)).size(), Color(0.15, 0.35, 0.6))
+	ui.row("Цвета и название", "", func() -> void: ui.push("Цвета и название", heli_look))
+	ui.apps._steps("Тарифы", s, "k", 0.6, 1.8, "от обычных; дороже — меньше пассажиров")
+	ui.row("Обслуживать вертолёты сами", "Механики не ждут приказа: ремонт, когда состояние ниже 60 %", func() -> void:
+		s["auto"] = not bool(s["auto"])
+		ui.refresh(), "ДА" if bool(s["auto"]) else "нет", GREEN if bool(s["auto"]) else DARK)
+	ui.section("Последние дни")
+	ui.info("Прибыль за всё время: %s" % m(int(s["total"])), 16)
+	if (s["log"] as Array).is_empty():
+		ui.info("Первый итог будет в полночь.")
+	for d: Dictionary in s["log"]:
+		ui.info("День %d: рейсов %d, пассажиров %s, выручка %s − полёты %s − люди %s − аренда крыш %s − налог %s, итог %s" % [int(d["d"]), int(d["n"]), Life.fmt(int(d["pax"])), m(int(d["rev"])), m(int(d["cost"])), m(int(d["wage"])), m(int(d["rent"])), m(int(d["tax"])), m(int(d["profit"]))], 14,
+			Color(0.7, 0.95, 0.7) if int(d["profit"]) >= 0 else Color(1.0, 0.6, 0.55))
+
+var _heli_name := ""
+var _from := {}                  # helicopter id -> the pad chosen for it
+
+func _work(u: Dictionary) -> String:
+	if bool(u["out"]):
+		return Lang.t("летаете вы")
+	match String(u["work"]):
+		"": return Lang.t("без работы")
+		"line": return "%s — %s" % [Lang.t(Rotor.pad_name(u["a"])), Lang.t(Rotor.pad_name(u["b"]))]
+	return "%s: %s" % [Lang.t(String(Rotor.WORK[u["work"]])), Lang.t(Rotor.pad_name(u["a"]))]
+
+func heli_shop() -> void:
+	for t: String in Rotor.ORDER:
+		var q: Dictionary = Rotor.TYPES[t]
+		ui.section(String(VehicleCatalog.spec(t)["name"]))
+		ui.info("%s • пассажиров %d • %d км/ч • пилотов %d" % [Lang.t(String(q["text"])), int(q["seats"]), roundi(float(q["v"]) * 3.6), int(q["crew"])], 14, GREY)
+		ui.row("Купить", "", func() -> void: ui.act(Rotor.buy(t), "Вертолёт на базе: дайте ему работу"), m(Rotor.price(t)))
+
+func pads() -> void:
+	ui.info("Площадки аэропортов, больницы и ваших островов открыты всегда. Крыши небоскрёбов сдаются: чем их больше, тем больше частных заказов. Наверх ведёт лифт с улицы.", 15, GREY)
+	for id: String in Rotor.pads():
+		var p := Rotor.pad(id)
+		if Rotor.ROOFS.has(id):
+			var on_ := Rotor.open_pad(id)
+			var r: Array = Rotor.ROOFS[id]
+			ui.row(String(p["name"]), "Ваша • аренда %s в день" % m(int(r[3])) if on_ else "Аренда %s в день" % m(int(r[3])), func() -> void: ui.act(Rotor.rent_roof(id), "Площадка ваша" if not on_ else "Аренда закончена"), "✔" if on_ else m(int(r[2])), GREEN if on_ else Color(0.12, 0.13, 0.18))
+			if on_:
+				ui.button("Маршрут к лифту", func() -> void: ui.go_to(world.air.heli.street(id), String(p["name"])), DARK)
+		else:
+			ui.row(String(p["name"]), "", func() -> void: ui.go_to(world.air.heli.street(id) if String(p["kind"]) == "hosp" else p["pos"], String(p["name"])), "GPS")
+
+func heli_look() -> void:
+	var s := Rotor.st()
+	_palette("Корпус", String(s["body"]), func(c: String) -> void: s["body"] = c)
+	_palette("Второй цвет", String(s["line"]), func(c: String) -> void: s["line"] = c)
+	ui.section("Название")
+	var nm := [String(s["name"])]
+	_field(nm[0], 18, func(t: String) -> void: nm[0] = t)
+	ui.button("Сохранить название", func() -> void:
+		var t2 := String(nm[0]).strip_edges()
+		if t2.length() < 2:
+			ui.act("Слишком короткое название.", "")
+			return
+		s["name"] = t2
+		ui.act("", "Название изменено"), DARK)
+
+func bird(id: int) -> void:
+	var u := Rotor.unit(id)
+	if u.is_empty():
+		ui.info("Этого вертолёта больше нет.")
+		return
+	var spec := VehicleCatalog.spec(u["t"])
+	ui.info("%s • %s" % [spec["name"], _work(u)], 17)
+	ui.info("Налёт %.0f ч • заработал %s" % [float(u["hrs"]), m(int(u["sum"]))], 15, GREY)
+	ui.gauge("Состояние", float(u["cond"]), 100, Color(0.5, 0.9, 0.55) if float(u["cond"]) > 40.0 else WARN, "%d %%" % int(float(u["cond"])))
+	if float(u["cond"]) < 20.0:
+		ui.info("Вертолёт не допущен к полётам: нужен ремонт.", 16, WARN)
+	if Rotor.fix_cost(u) > 0:
+		ui.row("Обслужить", "", func() -> void: ui.act(Rotor.fix(id), "Вертолёт обслужен"), m(Rotor.fix_cost(u)))
+	if String(u["work"]) in ["line", "tour"]:
+		ui.info("Рейсов в день: %d • заполнен на %d %%" % [Rotor.flights(u), roundi(Rotor.load_of(u) * 100.0)], 15)
+	if String(u["work"]) != "":
+		ui.button("Снять с работы", func() -> void: ui.act(Rotor.assign(id, ""), "Вертолёт свободен"), DARK)
+	var open := Rotor.pads().keys().filter(func(p: String) -> bool: return Rotor.open_pad(p))
+	var a := String(_from.get(id, u["a"] if String(u["a"]) != "" else open[0]))
+	if not a in open:
+		a = open[0]
+	ui.section("Откуда")
+	ui.row(Rotor.pad_name(a), "Нажмите, чтобы выбрать другую площадку", func() -> void:
+		_from[id] = open[(open.find(a) + 1) % open.size()]
+		ui.refresh(), "%d / %d" % [open.find(a) + 1, open.size()], Color(0.15, 0.35, 0.6))
+	ui.section("Работа")
+	for w: String in ["tour", "vip", "duty"]:
+		var can: bool = w != "duty" or int(Rotor.TYPES[u["t"]]["duty"]) > 0
+		var on_: bool = String(u["work"]) == w and String(u["a"]) == a
+		var g := Rotor.guess_for(u, w, a) if can else 0
+		ui.row(String(Rotor.WORK[w]), String({"tour": "Круг над городом и берегом для туристов", "vip": "Клиенты летят, куда захотят: больше крыш — больше заказов", "duty": "Город платит за готовность круглые сутки" if can else "Нужен вертолёт с лебёдкой: H145 или AW139"}[w]), func() -> void: ui.act(Rotor.assign(id, w, a), "Вертолёт взялся за работу"), ("✔ " if on_ else "") + m(g) if can else "", GREEN if on_ else Color(0.12, 0.13, 0.18), can)
+	ui.section("Линия")
+	for b: String in open:
+		if b == a:
+			continue
+		var on2: bool = String(u["work"]) == "line" and (String(u["a"]) == a and String(u["b"]) == b or String(u["a"]) == b and String(u["b"]) == a)
+		var g2 := Rotor.guess_for(u, "line", a, b)
+		ui.row(Rotor.pad_name(b), "%s в пути • билет %s" % [PhoneData.time_text(float(Rotor.path(a, b, u["t"])["total"]) / 120.0), m(int(Rotor.fare(a, b) * float(Rotor.st()["k"])))], func() -> void: ui.act(Rotor.assign(id, "line", a, b), "Вертолёт вышел на линию"), ("✔ " if on2 else "") + m(g2), GREEN if on2 else Color(0.12, 0.13, 0.18))
+	ui.button("Продать за %s" % m(Rotor.resale(u)), func() -> void:
+		var e := Rotor.sell(id)
+		if e == "":
+			ui.back()
+		ui.act(e, "Вертолёт продан"), RED)

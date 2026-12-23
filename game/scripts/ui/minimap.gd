@@ -80,6 +80,31 @@ func _to_screen(p: Vector3, center_map: Vector2, rot: float) -> Vector2:
 	var m := MapRenderer.world_to_map(p)
 	return ((m - center_map) * zoom).rotated(rot) + size * 0.5
 
+var _sky: Array = []
+var _sky_t := -99999
+
+## [place, icon, colour, name] of everything that flies; made anew every few seconds
+func _sky_marks() -> Array:
+	if Time.get_ticks_msec() - _sky_t < 4000 or world.air == null or world.air.heli == null:
+		return _sky
+	_sky_t = Time.get_ticks_msec()
+	_sky = []
+	for id: String in Rotor.pads():
+		var p := Rotor.pad(id)
+		if String(p["kind"]) == "own":
+			continue
+		var mine: bool = Rotor.ROOFS.has(id) and Rotor.open_pad(id)
+		if Rotor.ROOFS.has(id) and not mine:
+			continue
+		_sky.append([world.air.heli.street(id) if String(p["kind"]) != "port" else p["pos"], "heli", Color(0.3, 1.0, 0.4) if mine else Color(0.65, 0.88, 1.0), tr("Вертолётная площадка") + ": " + tr(String(p["name"]))])
+	for a: String in Air.PORTS:
+		_sky.append([PhoneSky.vip_pos(a), "plane", Color(1.0, 0.85, 0.4), "VIP-терминал"])
+	var fr: Transform3D = Air.airport("")["frame"]
+	_sky.append([fr * Vector3(-320, 0, -36), "P", Color(0.55, 0.7, 0.95), "Крытая парковка аэропорта"])
+	if Wings.hangar() > 0:
+		_sky.append([fr * Vector3(-332, 0, 160), "plane", Color(0.3, 1.0, 0.4), "Частный ангар"])
+	return _sky
+
 func _draw() -> void:
 	if world == null or tex == null or world.player == null:
 		return
@@ -192,6 +217,17 @@ func _draw() -> void:
 			_hits.append([s1, at, nm])
 			if s1.distance_to(mouse) < 11.0:
 				hover_text = nm + "  — клик: проложить маршрут"
+	# the sky: pads of helicopters, the private terminal, the hangar, the car park
+	if not full_map or zoom >= 0.3:
+		for a: Array in _sky_marks():
+			var s3 := _to_screen(a[0], center, rot)
+			if not full_map and (a[0] as Vector3).distance_to(ppos) > vis_r or not Rect2(Vector2.ZERO, size).grow(10).has_point(s3):
+				continue
+			_icon(s3, a[1], a[2], 8.5 if full_map else 8.0)
+			if full_map:
+				_hits.append([s3, a[0], a[3]])
+				if s3.distance_to(mouse) < 11.0:
+					hover_text = String(a[3]) + "  — клик: проложить маршрут"
 	# activity & mission markers
 	for m in world.hud.markers():
 		var s2 := _to_screen(m[0], center, rot)

@@ -813,6 +813,8 @@ func _building(mb: MeshBuilder, deco: MeshBuilder, pools: MeshBuilder, col: Stat
 			var s := Vector3(rng.randf_range(1.5, 4.0), rng.randf_range(1.0, 2.5), rng.randf_range(1.5, 4.0))
 			var px := rng.randf_range(top_rect.position.x + 2.0, maxf(top_rect.end.x - 2.0 - s.x, top_rect.position.x + 2.0))
 			var pz := rng.randf_range(top_rect.position.y + 2.0, maxf(top_rect.end.y - 2.0 - s.z, top_rect.position.y + 2.0))
+			if b.get("helipad", false) and Rect2(px, pz, s.x, s.z).grow(9.0).has_point(top_rect.get_center()):
+				continue                                      # (the pad stays free)
 			deco.col = Color(0.55, 0.56, 0.58) if k % 2 == 0 else Color(0.4, 0.42, 0.45)
 			deco.add_box(Vector3(px, top_y, pz), Vector3(px + s.x, top_y + s.y, pz + s.z))
 		if rng.randf() < 0.25 and style in [WorldGen.BS.APARTMENT, WorldGen.BS.BRICK, WorldGen.BS.SHOP]:

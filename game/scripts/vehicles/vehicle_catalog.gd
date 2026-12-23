@@ -64,9 +64,14 @@ const MODELS := {
 		"len": 8.0, "wid": 2.7, "hgt": 1.6, "style": "boat", "sound": "engine_boat", "seats": 2, "livery": "police", "siren": true},
 	# --- air ---
 	"kolibri": {"name": "Вертолёт «Колибри»", "kind": "heli", "cls": "heli", "price": 380000, "mass": 1500.0, "power": 1.0, "top": 260.0,
-		"len": 9.0, "wid": 2.2, "hgt": 2.8, "style": "heli", "sound": "engine_heli", "seats": 2},
+		"len": 9.0, "wid": 1.9, "hgt": 3.2, "style": "heli", "sound": "engine_heli", "seats": 4, "heli": {"w": 0.92, "h": 0.86, "l": 1.75, "y": 1.35, "boom": 4.9, "r": 5.0, "n": 2, "mast": 0.7}},
 	"police_heli": {"name": "Полицейский вертолёт", "kind": "heli", "cls": "heli", "price": 0, "mass": 1600.0, "power": 1.0, "top": 260.0,
-		"len": 9.5, "wid": 2.3, "hgt": 2.9, "style": "heli", "sound": "engine_heli", "seats": 2, "livery": "police"},
+		"len": 9.5, "wid": 2.3, "hgt": 2.9, "style": "heli", "sound": "engine_heli", "seats": 5, "livery": "police", "heli": {"w": 1.05, "h": 0.98, "l": 2.1, "y": 1.5, "boom": 5.0, "r": 5.3, "n": 4, "mast": 0.35, "eng": true}},
+	# (body: half width, half height, half length of the cabin, its middle height; boom: length, rotor radius, blades)
+	"h145": {"name": "Airbus H145", "kind": "heli", "cls": "heli", "price": 980000, "mass": 3600.0, "power": 1.0, "top": 268.0,
+		"len": 11.7, "wid": 2.4, "hgt": 3.9, "style": "heli", "sound": "engine_heli", "seats": 9, "heli": {"w": 1.2, "h": 1.15, "l": 2.7, "y": 1.75, "boom": 5.2, "r": 5.5, "n": 5, "mast": 0.3, "eng": true, "fan": true}},
+	"aw139": {"name": "Leonardo AW139", "kind": "heli", "cls": "heli", "price": 1650000, "mass": 6400.0, "power": 1.0, "top": 306.0,
+		"len": 13.8, "wid": 2.9, "hgt": 4.4, "style": "heli", "sound": "engine_heli", "seats": 14, "heli": {"w": 1.45, "h": 1.25, "l": 3.7, "y": 1.95, "boom": 6.4, "r": 6.9, "n": 5, "mast": 0.35, "eng": true, "wheels": true}},
 	"albatros": {"name": "Самолёт «Альбатрос»", "kind": "plane", "cls": "plane", "price": 650000, "mass": 1100.0, "power": 9500.0, "top": 320.0,
 		"len": 9.0, "wid": 11.0, "hgt": 2.8, "style": "plane", "sound": "engine_plane", "seats": 2},
 }
@@ -207,7 +212,7 @@ static func build(id: String) -> Dictionary:
 		"car": res = CustomCar.build(s) if s.has("own") else _car(s)
 		"bike": res = _bike(s)
 		"boat": res = _boat(s)
-		"heli": res = _heli(s)
+		"heli": res = _heli(s) if not s.has("heli") else _rotorcraft(s)
 		"plane": res = _plane(s)
 	_cache["m_" + id] = res
 	return res
@@ -867,6 +872,111 @@ static func _heli(s: Dictionary) -> Dictionary:
 	return {"body": mesh, "wheels": [], "seat": Vector3(-0.35, 0.95, -0.4), "exit": Vector3(-1.8, 0.2, 0.0), "size": Vector3(2.0, 2.0, 4.0),
 		"center_y": 1.2, "lod": mesh, "rotor": rotor.commit(null, paint_mat()), "rotor_pos": Vector3(0, 2.75, 0.3),
 		"tail_rotor": tail.commit(null, paint_mat()), "tail_pos": Vector3(0.15, 2.0, 6.5), "head_y": 1.0}
+
+## a helicopter by its measures: cabin, doors with windows, engines, tail boom, fin and rotors
+static func _rotorcraft(s: Dictionary) -> Dictionary:
+	var q: Dictionary = s["heli"]
+	var w: float = q["w"]
+	var h: float = q["h"]
+	var l: float = q["l"]
+	var y: float = q["y"]
+	var boom: float = q["boom"]
+	var mb := MeshBuilder.new()
+	var glass := MeshBuilder.new()
+	var lights := MeshBuilder.new()
+	# the cabin: rings from the nose to the tail, [z, half width, half height, middle]
+	var rings := [[-l * 1.12, 0.06, 0.05, y - h * 0.42], [-l * 1.04, w * 0.42, h * 0.36, y - h * 0.4], [-l * 0.86, w * 0.76, h * 0.66, y - h * 0.24], [-l * 0.55, w * 0.98, h * 0.94, y - h * 0.04], [-l * 0.2, w, h, y],
+		[l * 0.45, w, h, y], [l * 0.78, w * 0.8, h * 0.78, y + h * 0.18], [l * 1.06, w * 0.42, h * 0.46, y + h * 0.4]]
+	var ring := func(a: Array, g: float) -> Vector3:
+		var c := cos(g)
+		var sn := sin(g)
+		return Vector3(signf(c) * pow(absf(c), 0.72) * float(a[1]), float(a[3]) + signf(sn) * pow(absf(sn), 0.72) * float(a[2]), a[0])
+	var skin := func(m: MeshBuilder, a: Array, b: Array, g0: float, g1: float, n: int, off: float) -> void:
+		for k in n:
+			var u0 := lerpf(g0, g1, float(k) / n)
+			var u1 := lerpf(g0, g1, float(k + 1) / n)
+			var p := [ring.call(a, u0), ring.call(a, u1), ring.call(b, u1), ring.call(b, u0)]
+			var mid := (u0 + u1) * 0.5
+			var nn := Vector3(cos(mid) * h, sin(mid) * w, 0).normalized()
+			for t in 4:
+				p[t] = (p[t] as Vector3) + nn * off
+			if ((p[1] as Vector3) - p[0]).cross((p[2] as Vector3) - p[0]).dot(nn) > 0.0:
+				p.reverse()
+			m.add_quad(p[0], p[1], p[2], p[3], nn)
+	for i in rings.size() - 1:
+		_part(mb, 0)
+		skin.call(mb, rings[i], rings[i + 1], -0.35, PI + 0.35, 12, 0.0)
+		_part(mb, 0, true)                          # (the belly in the second colour)
+		skin.call(mb, rings[i], rings[i + 1], PI + 0.35, TAU - 0.35, 6, 0.0)
+	# the windscreen over the nose and the windows of the doors
+	for i2: int in [1, 2]:
+		skin.call(glass, rings[i2], rings[i2 + 1], 0.22, PI - 0.22, 8, 0.012)
+	var nw := maxi(int(l * 1.0 / 0.9), 1)
+	for sd: float in [-1.0, 1.0]:
+		for k2 in nw + 1:
+			var z0 := lerpf(-l * 0.5, l * 0.5, float(k2) / (nw + 1)) + 0.07
+			var z1 := lerpf(-l * 0.5, l * 0.5, float(k2 + 1) / (nw + 1)) - 0.07
+			var a0 := [z0, w, h, y]
+			var a1 := [z1, w, h, y]
+			var g2 := [0.14, 0.62] if sd > 0.0 else [PI - 0.62, PI - 0.14]
+			skin.call(glass, a0, a1, g2[0], g2[1], 2, 0.014)
+	# the engines on the roof and the mast
+	_part(mb, 0, true)
+	if q.get("eng", false):
+		mb.add_sphere(Vector3(0, y + h * 0.95, l * 0.28), Vector3(w * 0.66, h * 0.42, l * 0.72), 12, 6)
+		_part(mb, 1)
+		for sd2: float in [-1.0, 1.0]:
+			mb.add_cylinder(Vector3(sd2 * w * 0.42, y + h * 1.0, l * 0.7), Vector3(sd2 * w * 0.5, y + h * 1.05, l * 1.05), 0.17, 0.2, 8)
+	_part(mb, 1)
+	var top := y + h * (1.32 if q.get("eng", false) else 0.95) + float(q["mast"])
+	mb.add_cylinder(Vector3(0, y + h * 0.8, 0.05), Vector3(0, top, 0.05), 0.13, 0.1, 8)
+	# the tail
+	var by := y + h * 0.4
+	var ze := l + boom
+	_part(mb, 0)
+	mb.add_cylinder(Vector3(0, by, l * 0.85), Vector3(0, by + 0.16, ze), h * 0.42, 0.14, 10)
+	_part(mb, 0, true)
+	mb.add_box(Vector3(-0.06, by, ze - 0.75), Vector3(0.06, by + 1.35, ze + 0.1))
+	mb.add_box(Vector3(-w * 1.05, by + 0.02, ze - 1.75), Vector3(w * 1.05, by + 0.09, ze - 1.2))
+	var tp := Vector3(0.16, by + 0.72, ze - 0.05)
+	if q.get("fan", false):
+		_part(mb, 1)
+		mb.add_cylinder(Vector3(-0.17, by + 0.42, ze + 0.12), Vector3(0.17, by + 0.42, ze + 0.12), 0.66, 0.66, 16)
+		tp = Vector3(0.2, by + 0.42, ze + 0.12)
+	# skids or wheels
+	_part(mb, 1)
+	var low := y - h
+	if q.get("wheels", false):
+		for wh: Vector3 in [Vector3(0, 0, -l * 0.72), Vector3(-w * 1.02, 0, l * 0.62), Vector3(w * 1.02, 0, l * 0.62)]:
+			mb.add_cylinder(wh + Vector3(-0.11, 0.24, 0), wh + Vector3(0.11, 0.24, 0), 0.24, 0.24, 12)
+			mb.add_box(wh + Vector3(-0.05, 0.24, -0.06), Vector3(wh.x + 0.05, low + 0.35, wh.z + 0.06))
+	else:
+		for sd3: float in [-1.0, 1.0]:
+			mb.add_cylinder(Vector3(sd3 * w * 1.02, 0.07, -l * 0.85), Vector3(sd3 * w * 1.02, 0.07, l * 0.75), 0.055, 0.055, 7)
+			mb.add_cylinder(Vector3(sd3 * w * 1.02, 0.07, -l * 0.85), Vector3(sd3 * w * 1.02, 0.2, -l * 1.0), 0.055, 0.045, 7)
+			for zz: float in [-l * 0.42, l * 0.42]:
+				mb.add_cylinder(Vector3(sd3 * w * 1.02, 0.07, zz), Vector3(sd3 * w * 0.55, low + 0.12, zz), 0.045, 0.045, 6)
+	lights.col = Color(1, 0, 0)
+	lights.add_sphere(Vector3(0, by + 1.4, ze - 0.3), Vector3(0.08, 0.08, 0.08), 6, 3)
+	lights.add_sphere(Vector3(0, low - 0.02, 0.3), Vector3(0.1, 0.06, 0.1), 6, 3)
+	var mesh := mb.commit(null, paint_mat())
+	glass.commit(mesh, glass_mat())
+	lights.commit(mesh, lights_mat())
+	var rr: float = q["r"]
+	var rotor := MeshBuilder.new()
+	_part(rotor, 1)
+	for k3 in int(q["n"]):
+		var a2 := TAU * k3 / int(q["n"])
+		rotor.add_box_t(Transform3D(Basis(Vector3.UP, a2), Vector3(cos(a2) * rr * 0.5, 0, -sin(a2) * rr * 0.5)), Vector3(rr, 0.045, 0.24))
+	rotor.add_cylinder(Vector3(0, -0.1, 0), Vector3(0, 0.12, 0), 0.24, 0.2, 10)
+	var tail := MeshBuilder.new()
+	_part(tail, 1)
+	var tr := 0.55 if q.get("fan", false) else 0.8
+	tail.add_box(Vector3(-0.03, -tr, -0.07), Vector3(0.03, tr, 0.07))
+	tail.add_box(Vector3(-0.03, -0.07, -tr), Vector3(0.03, 0.07, tr))
+	return {"body": mesh, "wheels": [], "seat": Vector3(-w * 0.42, y - h * 0.42, -l * 0.42), "exit": Vector3(-w - 0.95, 0.2, 0.0), "size": Vector3(w * 2.0, y + h * 0.85, l * 2.0),
+		"center_y": (y + h * 0.85) * 0.5 + 0.03, "lod": mesh, "rotor": rotor.commit(null, paint_mat()), "rotor_pos": Vector3(0, top, 0.05),
+		"tail_rotor": tail.commit(null, paint_mat()), "tail_pos": tp, "head_y": y - h * 0.05}
 
 static func _plane(s: Dictionary) -> Dictionary:
 	var mb := MeshBuilder.new()

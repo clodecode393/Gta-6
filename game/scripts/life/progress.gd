@@ -144,6 +144,12 @@ static func defs() -> Array:
 		["tester", "Испытатель", "Испытайте на полигоне 5 машин или настроек", 5, func() -> int: return (Game.life["race"]["tests"] as Array).size(), 5000, 300],
 		["firm_1", "Открытие", "Постройте отель, торговый центр, музей или парк", 1, func() -> int: return Firm.owned().size(), 5000, 300],
 		["firm_10", "Строитель империи", "Управляйте 10 крупными предприятиями", 10, func() -> int: return Firm.owned().size(), 250000, 3000],
+		["line_5", "Крылья империи", "5 самолётов вашей авиакомпании на линиях", 5, func() -> int: return (Wings.fleet() if Wings.founded() else []).filter(func(u: Dictionary) -> bool: return not (u["line"] as Array).is_empty()).size(), 300000, 2500],
+		["jet_1", "Свой борт", "Купите частный самолёт", 1, func() -> int: return Wings.jets().size(), 50000, 700],
+		["jet_fly", "Выше облаков", "Слетайте на своём самолёте 5 раз", 5, _jet_flights, 80000, 900],
+		["heli_1", "Вертикальный взлёт", "Откройте вертолётную компанию и купите вертолёт", 1, func() -> int: return Rotor.units().size() if Rotor.founded() else 0, 15000, 400],
+		["heli_roofs", "Крыши мира", "Арендуйте 4 площадки на небоскрёбах", 4, func() -> int: return (Rotor.st()["roofs"] as Dictionary).size() if Rotor.founded() else 0, 60000, 900],
+		["rescued_5", "Ангел-хранитель", "Спасите 5 человек на вертолёте", 5, func() -> int: return counter("rescued"), 12000, 700],
 		["isle_1", "Свой остров", "Купите частный остров", 1, func() -> int: return PrivateIsles.st().size(), 50000, 800],
 		["isle_4", "Архипелаг", "Купите все четыре частных острова", 4, func() -> int: return PrivateIsles.st().size(), 500000, 4000],
 		["museum_20", "Хранитель", "20 машин в залах вашего музея", 20, _exhibits, 40000, 900],
@@ -167,6 +173,12 @@ static func defs() -> Array:
 		["season", "Круглый год", "Застаньте все 4 времени года", 4, func() -> int: return places("season"), 1000, 250],
 		["skill_10", "Предел", "Доведите навык до 10", 10, _best_skill, 5000, 600],
 	]
+
+static func _jet_flights() -> int:
+	var n := 0
+	for j: Dictionary in Wings.jets():
+		n += int(j["n"])
+	return n
 
 static func _exhibits() -> int:
 	var n := 0

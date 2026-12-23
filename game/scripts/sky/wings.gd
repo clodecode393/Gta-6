@@ -175,7 +175,7 @@ static func fix(id: int, told := true) -> String:
 	return ""
 
 static func hangar() -> int:
-	return int((st()["hangar"] as Dictionary).get("lv", 0))
+	return int((st()["hangar"] as Dictionary).get("lv", 0)) if Game.life.has("sky") else 0
 
 const HANGAR := 1900000
 static func build_hangar() -> String:
