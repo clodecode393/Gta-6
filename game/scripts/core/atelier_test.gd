@@ -103,6 +103,12 @@ func _atl_road() -> void:
 		await _secs(0.8)
 		v.refuel_full()
 		await _enter(v)
+		# the long straight of the test ground: in a street a parked car or a tree stood in the way now and then
+		var lane := Vector3(Autodrome.STRIP_X0 - 60.0, 4.8, Autodrome.STRIP_Z)
+		v.global_transform = Transform3D(Basis(Vector3.UP, PI * 0.5), lane)
+		v.linear_velocity = Vector3.ZERO
+		v.angular_velocity = Vector3.ZERO
+		await _secs(1.5)
 		Input.action_press("move_forward")
 		var top := 0.0
 		for i in 420:
