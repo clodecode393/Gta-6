@@ -36,10 +36,10 @@ const MESAS := [[Vector2(-3700, -2300), 150.0, 40.0], [Vector2(-4120, -1300), 11
 	[Vector2(-3950, 2250), 150.0, 42.0], [Vector2(-3420, 2050), 95.0, 28.0], [Vector2(-4250, 900), 90.0, 26.0]]
 
 enum D {OCEAN, DOWNTOWN, BUSINESS, MIDTOWN, BEACH, HILLS, RUSTSIDE, SOUTHSIDE, PORT, AIRPORT, SUBURBS, MOUNTAINS, FARMLAND, RIVER, DESERT, TOWN, ISLAND, ISLE_TOWN,
-	ISLE_AURORA, AURORA_CITY, AURORA_CBD, ISLE_SAPPHIRE, SAPPHIRE_TOWN, ISLE_PALMA, PALMA_TOWN, ISLE_FUEGO, FUEGO_TOWN, ISLE_WILD, ISLE_PRIVATE}
+	ISLE_AURORA, AURORA_CITY, AURORA_CBD, ISLE_SAPPHIRE, SAPPHIRE_TOWN, ISLE_PALMA, PALMA_TOWN, ISLE_FUEGO, FUEGO_TOWN, ISLE_WILD, ISLE_PRIVATE, ISLE_NOVA, NOVA_CITY}
 const DISTRICT_NAMES := ["Океан", "Даунтаун", "Деловой квартал", "Мидтаун", "Корал-Бич", "Эльдорадо-Хиллз", "Ржавый квартал",
 	"Саут-Сайд", "Порт Сан-Мирадо", "Аэропорт", "Палм-Вэлли", "Сьерра-Верде", "Северные фермы", "Река Мирадо", "Пустыня Аренас", "Пуэбло-Секо", "Остров Лагуна", "Лагуна-Бэй",
-	"Остров Аврора", "Аврора-Сити", "Полярис — деловой центр", "Остров Сапфир", "Сапфир-Бэй", "Остров Санта-Пальма", "Пальмейра", "Остров Фуэго", "Порто-Негро", "Остров Туманов", "Частный остров"]
+	"Остров Аврора", "Аврора-Сити", "Полярис — деловой центр", "Остров Сапфир", "Сапфир-Бэй", "Остров Санта-Пальма", "Пальмейра", "Остров Фуэго", "Порто-Негро", "Остров Туманов", "Частный остров", "Остров Надежды", "Ваш город"]
 
 enum RT {STREET, AVENUE, HIGHWAY, COUNTRY}
 const ROAD_WIDTH := [12.0, 17.0, 26.0, 9.0]
@@ -157,7 +157,7 @@ static func district_at(x: float, z: float) -> int:
 
 static func is_city(d: int) -> bool:
 	return d in [D.DOWNTOWN, D.BUSINESS, D.MIDTOWN, D.RUSTSIDE, D.SOUTHSIDE, D.SUBURBS, D.HILLS, D.PORT, D.TOWN, D.ISLE_TOWN,
-		D.AURORA_CITY, D.AURORA_CBD, D.SAPPHIRE_TOWN, D.PALMA_TOWN, D.FUEGO_TOWN]
+		D.AURORA_CITY, D.AURORA_CBD, D.SAPPHIRE_TOWN, D.PALMA_TOWN, D.FUEGO_TOWN, D.NOVA_CITY]
 
 func mountain_mask(x: float, z: float) -> float:
 	var a := minf(-1080.0 - x, -720.0 - z)
@@ -2055,7 +2055,7 @@ var home_edges := 0
 func edges_here(p: Vector3) -> Array:
 	var l := Isles.land(p)
 	var r: Vector2i = isle_edges.get(l, Vector2i(0, home_edges))
-	return range(r.x, r.y)
+	return range(r.x, r.y).filter(live_edge) if l == OwnCity.ID else range(r.x, r.y)
 
 var isle_edges := {}          # island -> Vector2i(first road, end)
 

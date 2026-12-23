@@ -139,8 +139,17 @@ void fragment() {
 			"wild": look.merge({"low": Vector3(0.33, 0.45, 0.32), "high": Vector3(0.5, 0.5, 0.47), "top": Vector3(0.62, 0.62, 0.6)})
 		var r := Rect2((i["c"] as Vector2) - Vector2.ONE * hf, Vector2.ONE * hf * 2.0)
 		var v := _picture(gen, id, r, ImageTexture.create_from_image(img), sh, look)
-		isles.append({"id": id, "rect": r, "tex": v.get_texture(), "name": i["name"]})
+		isles.append({"id": id, "rect": r, "tex": v.get_texture(), "name": i["name"], "view": v})
 	return texture
+
+func redraw(id: String) -> void:
+	for q: Dictionary in isles:
+		if String(q["id"]) == id:
+			var v: SubViewport = q["view"]
+			for c in v.get_children():
+				if c is Painter:
+					(c as Painter).queue_redraw()
+			v.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 func _picture(gen: WorldGen, id: String, r: Rect2, height_tex: Texture2D, sh: Shader, look: Dictionary) -> SubViewport:
 	var v := SubViewport.new()

@@ -221,7 +221,7 @@ func _terrain_lowered(x: float, z: float) -> bool:
 	var d := WorldGen.district_at(x, z)
 	if not WorldGen.is_city(d):
 		return false
-	return gen.cells.has(Vector2i(floori(x / WorldGen.GRID), floori(z / WorldGen.GRID)))
+	return d == WorldGen.D.NOVA_CITY or gen.cells.has(Vector2i(floori(x / WorldGen.GRID), floori(z / WorldGen.GRID)))
 
 func _build_terrain() -> void:
 	var mat := Mats.get_mat("terrain")
@@ -653,6 +653,8 @@ func _ground_kind(cell: Dictionary) -> int:
 		"park": return 2
 		"parking", "gas": return 5
 		"containers", "yard": return 4
+	if String(cell.get("own", "")) in ["shops", "mall", "office", "sky", "works", "station", "clinic", "police", "fire"]:
+		return 1
 	var d: int = cell["district"]
 	match d:
 		WorldGen.D.SUBURBS, WorldGen.D.HILLS, WorldGen.D.PALMA_TOWN: return 2

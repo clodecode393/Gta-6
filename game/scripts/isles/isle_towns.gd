@@ -87,7 +87,10 @@ static func build(gen: WorldGen, isles: Isles) -> void:
 	for s: Dictionary in Isles.LIST:
 		if not (s["town"] as Array).is_empty():
 			var first := gen.edges.size()
-			_streets(gen, isles, s)
+			if String(s["id"]) == OwnCity.ID:
+				CityGround.define(gen, isles, s)
+			else:
+				_streets(gen, isles, s)
 			gen.isle_edges[String(s["id"])] = Vector2i(first, gen.edges.size())
 		else:
 			gen.isle_edges[String(s["id"])] = Vector2i.ZERO
@@ -97,7 +100,9 @@ static func build(gen: WorldGen, isles: Isles) -> void:
 	for s: Dictionary in Isles.LIST:
 		var id := String(s["id"])
 		gen.isle_specials[id] = []
-		if not (s["town"] as Array).is_empty():
+		if id == OwnCity.ID:
+			CityGround.define_blocks(gen)
+		elif not (s["town"] as Array).is_empty():
 			_town(gen, s)
 		if s.has("air"):
 			var a := Isles.airport(s)
@@ -157,10 +162,12 @@ static func _join(gen: WorldGen, n0: int, e0: int) -> void:
 	gen.node_signal.resize(gen.nodes.size())
 	for n in range(n0, gen.nodes.size()):
 		var p := gen.nodes[n]
-		gen.node_signal[n] = 1 if (gen.node_edges[n] as Array).size() >= 3 and WorldGen.district_at(p.x, p.z) in [D.AURORA_CITY, D.AURORA_CBD] else 0
+		gen.node_signal[n] = 1 if (gen.node_edges[n] as Array).size() >= 3 and WorldGen.district_at(p.x, p.z) in [D.AURORA_CITY, D.AURORA_CBD, D.NOVA_CITY] else 0
 		if not (gen.node_edges[n] as Array).is_empty():
 			gen.astar.add_point(n, p)
 	for e in range(e0, gen.edges.size()):
+		if not gen.live_edge(e):
+			continue
 		gen.astar.connect_points(int(gen.edges[e]["a"]), int(gen.edges[e]["b"]), true)
 
 # ------------------------------------------------------------------ blocks
@@ -265,6 +272,7 @@ static func fill(gen: WorldGen, cell: Dictionary, r: RandomNumberGenerator) -> v
 ## how high and in which style the houses of a street are
 static func street(d: int, r: RandomNumberGenerator) -> Array:
 	match d:
+		D.NOVA_CITY: return CityGround.storeys(r)
 		D.AURORA_CITY: return [r.randi_range(5, 14) if r.randf() < 0.75 else r.randi_range(15, 24), BS.SHOP if r.randf() < 0.45 else (BS.APARTMENT if r.randf() < 0.7 else BS.OFFICE)]
 		D.SAPPHIRE_TOWN: return [r.randi_range(3, 7) if r.randf() < 0.8 else r.randi_range(9, 16), BS.SHOP if r.randf() < 0.5 else BS.APARTMENT]
 		D.PALMA_TOWN: return [r.randi_range(1, 3), BS.SHOP if r.randf() < 0.45 else BS.PLAIN]
@@ -273,6 +281,7 @@ static func street(d: int, r: RandomNumberGenerator) -> Array:
 
 static func palette(d: int, r: RandomNumberGenerator) -> Color:
 	match d:
+		D.NOVA_CITY: return CityGround.paint(r)
 		D.AURORA_CBD: return [Color(0.42, 0.56, 0.68), Color(0.3, 0.42, 0.55), Color(0.62, 0.72, 0.78), Color(0.25, 0.36, 0.42), Color(0.5, 0.66, 0.68)][r.randi() % 5]
 		D.AURORA_CITY: return [Color(0.86, 0.89, 0.91), Color(0.72, 0.79, 0.84), Color(0.93, 0.9, 0.84), Color(0.66, 0.74, 0.72), Color(0.82, 0.74, 0.66), Color(0.95, 0.96, 0.97)][r.randi() % 6]
 		D.SAPPHIRE_TOWN: return [Color(0.99, 0.98, 0.95), Color(0.9, 0.97, 0.98), Color(0.99, 0.93, 0.84), Color(0.84, 0.94, 0.95), Color(1.0, 0.97, 0.9)][r.randi() % 5]

@@ -310,7 +310,7 @@ func _edge_props(e: int, lists: Dictionary, lamps: Array, slots: Array, rng: Ran
 		return
 	# street trees
 	var tree_d := [WorldGen.D.MIDTOWN, WorldGen.D.SOUTHSIDE, WorldGen.D.SUBURBS, WorldGen.D.HILLS, WorldGen.D.RUSTSIDE, WorldGen.D.DOWNTOWN, WorldGen.D.BUSINESS,
-		WorldGen.D.AURORA_CITY, WorldGen.D.AURORA_CBD, WorldGen.D.SAPPHIRE_TOWN, WorldGen.D.PALMA_TOWN, WorldGen.D.FUEGO_TOWN]
+		WorldGen.D.AURORA_CITY, WorldGen.D.AURORA_CBD, WorldGen.D.SAPPHIRE_TOWN, WorldGen.D.PALMA_TOWN, WorldGen.D.FUEGO_TOWN, WorldGen.D.NOVA_CITY]
 	if d in tree_d and (type == WorldGen.RT.AVENUE or d != WorldGen.D.DOWNTOWN):
 		var ts := ra + 7.0
 		var step := 15.0 if d != WorldGen.D.RUSTSIDE else 30.0
@@ -396,7 +396,7 @@ func _near_road(p: Vector2, key: Vector2i) -> bool:
 			return true
 	return false
 
-const NO_FOREST := {WorldGen.D.AURORA_CITY: true, WorldGen.D.AURORA_CBD: true, WorldGen.D.SAPPHIRE_TOWN: true, WorldGen.D.PALMA_TOWN: true, WorldGen.D.FUEGO_TOWN: true}
+const NO_FOREST := {WorldGen.D.AURORA_CITY: true, WorldGen.D.AURORA_CBD: true, WorldGen.D.SAPPHIRE_TOWN: true, WorldGen.D.PALMA_TOWN: true, WorldGen.D.FUEGO_TOWN: true, WorldGen.D.NOVA_CITY: true}
 
 func _forest(key: Vector2i) -> Array:
 	var out := []
@@ -439,7 +439,7 @@ func _forest(key: Vector2i) -> Array:
 					dens = 0.09 + 0.06 * nz
 					var pick := rng.randf()
 					type = "cactus" if pick < 0.45 else ("dry_bush" if pick < 0.85 else "rock")
-				WorldGen.D.ISLE_AURORA:
+				WorldGen.D.ISLE_AURORA, WorldGen.D.ISLE_NOVA:
 					dens = 0.16 if nz < 0.1 else 0.5
 				WorldGen.D.ISLE_SAPPHIRE, WorldGen.D.ISLE_PRIVATE:
 					dens = 0.16 + nz * 0.1

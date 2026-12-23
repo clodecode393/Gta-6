@@ -68,6 +68,9 @@ const LIST := [
 		"wob": [[4, 24.0, 0.8], [9, 10.0, 0.0]], "add": [], "cut": [], "town": [], "land": D.ISLE_PRIVATE, "city": -1, "roads": [], "price": 24000000},
 	{"id": "magellan", "name": "Остров Магеллана", "town_name": "", "kind": "private", "c": Vector2(9600, -4800), "half": 1200.0, "r": Vector2(720, 650),
 		"wob": [[3, 30.0, 2.3], [6, 20.0, 0.6], [11, 10.0, 0.0]], "add": [], "cut": [], "town": [], "land": D.ISLE_PRIVATE, "city": -1, "roads": [], "price": 38000000},
+	{"id": "nova", "name": "Остров Надежды", "town_name": "Новый город", "kind": "own", "near": 3900.0, "far": 5300.0, "c": Vector2(-1200, -8700), "half": 1600.0, "r": Vector2(1020, 800),
+		"wob": [[4, 26.0, 0.5], [9, 14.0, 1.4]], "add": [], "cut": [], "town": [-16, -4, -77, -68], "land": D.ISLE_NOVA, "city": D.NOVA_CITY,
+		"roads": [["Дорога к пристани", RT.COUNTRY, 40.0, [Vector2(-1200, -8160), Vector2(-1200, -7950)]]], "port": [Vector2(-1200, -7960), Vector2(0, 1)]},
 ]
 const VOLCANO := Vector2(11000, -10900)
 const VOLCANO_R := 1150.0

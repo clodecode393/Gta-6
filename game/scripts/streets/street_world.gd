@@ -225,6 +225,8 @@ func aboard(key: String) -> bool:
 
 # ------------------------------------------------------------------ called by the traffic
 func on_stop(c: Dictionary, stop: int) -> void:
+	if c.has("mybus"):
+		return
 	if c.has("load"):
 		world.cargo.on_stop(c)
 		return
@@ -240,6 +242,8 @@ func on_stop(c: Dictionary, stop: int) -> void:
 
 ## he runs for it: the driver waits a little; an ordered car waits for its passenger
 func holds(c: Dictionary) -> bool:
+	if c.has("mybus"):
+		return false
 	if c.has("load"):
 		return false
 	if not cab.is_empty() and cab["c"] == c:

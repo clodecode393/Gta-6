@@ -31,6 +31,8 @@ func setup(g: WorldGen) -> void:
 	_rng.randomize()
 
 func max_cars() -> int:
+	if Isles.land(center) == OwnCity.ID:
+		return roundi(Settings.car_count() * rush * OwnCity.crowd())      # (an empty city has empty streets)
 	return maxi(4, roundi(Settings.car_count() * rush))
 
 func radius() -> float:

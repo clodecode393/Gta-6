@@ -860,6 +860,20 @@ func _close_overlay() -> void:
 	get_tree().paused = false
 	_release_player()
 
+## the plan of the player's own city
+func open_city() -> void:
+	if not OwnCity.has():
+		open_phone("firm", "city")
+		return
+	var o := _open_overlay(false)
+	var p := CityPanel.new()
+	o.add_child(p)
+	p.setup(world, _close_overlay)
+
+## the picture of an island on the map after something was built there
+func redraw_isle(id: String) -> void:
+	map_renderer.redraw(id)
+
 func open_map() -> void:
 	var o := _open_overlay(true)
 	o.set_meta("map", true)

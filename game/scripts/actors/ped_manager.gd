@@ -188,6 +188,7 @@ func _spawn_one() -> void:
 			WorldGen.D.AURORA_CBD: dens = 1.3
 			WorldGen.D.PALMA_TOWN: dens = 0.8
 			WorldGen.D.FUEGO_TOWN: dens = 0.55
+			WorldGen.D.NOVA_CITY: dens = 1.3 * OwnCity.crowd()
 		if _rng.randf() > dens * 0.8:
 			continue
 		var p := _get_ped()

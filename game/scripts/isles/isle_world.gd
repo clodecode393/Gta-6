@@ -77,9 +77,9 @@ func _process(_delta: float) -> void:
 		var hf: float = s["half"]
 		var d := Vector2(maxf(absf(eye.x - c.x) - hf, 0.0), maxf(absf(eye.z - c.y) - hf, 0.0)).length()
 		if up.has(id):
-			if d > FAR and not world.is_there(id):
+			if d > float(s.get("far", FAR)) and not world.is_there(id):
 				_drop(id)
-		elif d < bd:
+		elif d < minf(bd, float(s.get("near", NEAR))):
 			bd = d
 			best = s
 	if not best.is_empty() and _job.is_empty() and world.ready_done:
@@ -300,7 +300,7 @@ func _paint(s: Dictionary, x: float, z: float, y: float) -> Color:
 			return _sandy(Color(1, 0, 0, 0.1), 3.4 - y, 95.0 - d) if rd > 9.0 else Color(0.35, 0.5, 0, 0.5)
 		"tropic": return _sandy(Color(1, 0, 0, 0.1), 3.4 - y, 95.0 - d)
 		"resort": return _sandy(c, 3.6 - y, 130.0 - d)
-		"city": return _sandy(c, 3.0 - y, 70.0 - d)
+		"city", "own": return _sandy(c, 3.0 - y, 70.0 - d)
 		"wild":
 			var rk := smoothstep(110.0, 210.0, y)
 			c = _sandy(Color(1.0 - rk, 0, rk, 0.25), 3.0 - y, 40.0 - d)

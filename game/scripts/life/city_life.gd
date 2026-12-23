@@ -77,7 +77,7 @@ static func crowd(d: int, h := -1.0, day := -1) -> float:
 			return _curve(CROWD_WORK, hh) * (0.55 if free else 1.0)
 		WorldGen.D.DOWNTOWN, WorldGen.D.AURORA_CBD:
 			return maxf(_curve(CROWD_WORK, hh), _curve(CROWD_FUN, hh) * 0.8) * (0.85 if free else 1.0)
-		WorldGen.D.SUBURBS, WorldGen.D.HILLS, WorldGen.D.TOWN, WorldGen.D.PALMA_TOWN, WorldGen.D.FUEGO_TOWN:
+		WorldGen.D.SUBURBS, WorldGen.D.HILLS, WorldGen.D.TOWN, WorldGen.D.PALMA_TOWN, WorldGen.D.FUEGO_TOWN, WorldGen.D.NOVA_CITY:
 			return _curve(CROWD_HOME, hh)
 		WorldGen.D.MIDTOWN, WorldGen.D.SOUTHSIDE, WorldGen.D.BEACH, WorldGen.D.ISLE_TOWN, WorldGen.D.AURORA_CITY, WorldGen.D.SAPPHIRE_TOWN:
 			return maxf(_curve(CROWD_FUN, hh), _curve(CROWD_WORK, hh) * 0.9)
@@ -115,7 +115,7 @@ func setup(w: GameWorld) -> void:
 			world.traffic.centre = p["pos"]
 	_make_people("", PEOPLE, 90210)
 	for s: Dictionary in Isles.LIST:      # (after everybody of San Mirado, whose numbers are in the saves)
-		if not (s["town"] as Array).is_empty():
+		if not (s["town"] as Array).is_empty() and String(s["id"]) != OwnCity.ID:
 			_make_people(String(s["id"]), 14 if String(s["id"]) == "aurora" else 7, hash(String(s["id"])) & 0xffff)
 	for k2 in by_cell:      # (houses torn down for building land; the people were chosen with them, as in older saves)
 		by_cell[k2] = (by_cell[k2] as Array).filter(func(i: int) -> bool: return not gen.buildings[i].has("gone"))
