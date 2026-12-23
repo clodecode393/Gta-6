@@ -1111,7 +1111,7 @@ func _net_shots() -> void:
 		for z in range(-3000, 3000, 60):
 			var hs := []
 			for q: Vector2 in [Vector2(-30, 0), Vector2(30, 0), Vector2(0, 0), Vector2(0, -40), Vector2(25, -40), Vector2(-25, -40)]:
-				hs.append(GameWorld.ground_at(Vector3(x + q.x, 60, z + q.y)))
+				hs.append(w.gen.height_at(x + q.x, z + q.y))
 			if open_at == Vector3.ZERO and float(hs.min()) > 1.0 and float(hs.max()) - float(hs.min()) < 0.4 and Vector2(w.gen.nearest_road_point(Vector3(x, 0, z))[2].x - x, w.gen.nearest_road_point(Vector3(x, 0, z))[2].z - z).length() > 60.0:
 				open_at = Vector3(x, float(hs[2]), z)
 	print("open ground ", open_at)

@@ -30,7 +30,16 @@ var _find := {"q": "", "owner": "", "access": "", "region": "", "mode": "", "sor
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	theme = UIStyle.theme()
+	theme = UIStyle.theme().duplicate()
+	for st in ["normal", "focus", "read_only"]:          # (the fields of the common style melt into this dark page)
+		var fs := StyleBoxFlat.new()
+		fs.bg_color = Color(0.14, 0.15, 0.22)
+		fs.border_color = UIStyle.ACCENT2 if st == "focus" else Color(0.36, 0.42, 0.55)
+		fs.set_border_width_all(1)
+		fs.set_corner_radius_all(4)
+		fs.set_content_margin_all(6)
+		fs.draw_center = st != "focus"
+		theme.set_stylebox(st, "LineEdit", fs)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var bg := ColorRect.new()

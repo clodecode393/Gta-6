@@ -532,7 +532,7 @@ func _w_fund(uid: String, a: Dictionary) -> Dictionary:
 	if sum < 1 or sum > 5_000_000 or not s.allow("fund", uid, 20, 60):
 		return NetServer.err("limit")
 	_fund(sum)
-	_say("%s кладёт в общую кассу $%s", [s.acc(uid)["name"], str(sum)])
+	_say("%s кладёт в общую кассу $%s", [s.acc(uid)["name"], Life.fmt(sum)])
 	return {}
 
 func _income() -> void:

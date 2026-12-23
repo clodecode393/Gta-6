@@ -118,6 +118,14 @@ func _unhandled_input(e: InputEvent) -> void:
 
 func put_here() -> Dictionary:
 	var p := _ghost.global_position
+	var a: Array = NetProto.BUILD[placing]
+	if a.size() > 3:          # (a house needs even ground: on a slope one side would hang in the air)
+		for i in 8:
+			var q := p + Vector3(cos(i * PI / 4.0), 0, sin(i * PI / 4.0)) * float(a[2])
+			var g := GameWorld.ground_at(q + Vector3(0, 4, 0))
+			if absf((g if not is_nan(g) else net.world.gen.height_at(q.x, q.z)) - p.y) > 1.0:
+				_tell({}, "Здесь слишком неровно")
+				return {"err": "slope"}
 	var r := await Net.ask("w_place", {"k": placing, "x": p.x, "y": p.y, "z": p.z, "r": _ghost.global_rotation.y})
 	if r.has("err"):
 		_tell(r, "")
