@@ -902,9 +902,6 @@ func _odd(rng: RandomNumberGenerator, keep: Array, deep := 0) -> Variant:
 			return d
 
 func _net_fuzz() -> void:
-	var src := ""
-	for f in ["net_server", "net_groups", "net_session"]:
-		src += FileAccess.get_file_as_string("res://scripts/net/server/%s.gd" % f)
 	var srv := await _serve({"rate": 100000})
 	var p := await _pair(["Bad", "Good"])
 	var bad: Node = p[0]
@@ -914,24 +911,16 @@ func _net_fuzz() -> void:
 	var gid := String(r["g"]["id"])
 	r = await bad.enter(gid)
 	await bad.ask("w_ready", {})
-	var cmds := []
-	var rc := RegEx.create_from_string("\"([a-z_0-9]+)\": _c_")
-	for m0 in rc.search_all(src):
-		cmds.append(m0.get_string(1))
-	rc = RegEx.create_from_string("\"([a-z_0-9]+)\": _(?!c_)[a-z]")
-	for m1 in rc.search_all(FileAccess.get_file_as_string("res://scripts/net/server/net_groups.gd")):
-		cmds.append(m1.get_string(1))
-	cmds.append_array(NetSession.COMMANDS)
-	print("  ", cmds)
+	var ns := NetServer.new()
+	ns._commands()
+	var cmds: Array = ns._cmd.keys()
+	ns.free()
 	_check("list_of_commands", cmds.size() > 60, str(cmds.size()))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(OS.get_environment("SEED")) if OS.has_environment("SEED") else 7
 	var keep := [gid, String(bad.me["id"]), String(good.me["id"]), "cone", "cafe", "all", "friends"]
-	var re := RegEx.create_from_string("a(?:\\.get\\(|\\[)\"([a-z_0-9]+)\"")
-	var names := {}
-	for m in re.search_all(src):
-		names[m.get_string(1)] = 1
-	var ks := names.keys()
+	var ks: Array = NetServer.YES_NO + NetServer.NUMBERS + ["about", "access", "avatar", "by", "c1", "c2", "code", "data", "desc", "dev", "g", "gone", "gun", "id", "k", "likes", "look", "m", "mode",
+		"name", "old", "opts", "own", "owner", "p", "priv", "pw", "pw2", "q", "region", "role", "sort", "status", "text", "token", "up", "ver", "what", "who", "why"]
 	var sent := 0
 	for turn in 14:
 		for c: String in cmds:
