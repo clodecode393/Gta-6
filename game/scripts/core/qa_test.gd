@@ -1083,6 +1083,9 @@ func _play_job(id: String) -> void:
 	if id == "police":
 		goal = 3
 		J.force_kinds = ["thief", "pursuit", "patrol"]
+	elif id == "rescue":
+		goal = 2
+		J.force_kinds = ["sea", "hill"]
 	elif id == "builder":
 		goal = 2
 		J.force_kinds = ["materials", "site"]

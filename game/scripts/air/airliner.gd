@@ -22,7 +22,10 @@ var _t := 0.0
 static var _cache := {}
 
 ## the colours of an airline have changed: its meshes are made anew
+static var _news := 0
+
 static func forget(airline: String) -> void:
+	_news += 1                       # (a mesh being worked out right now may still have the old colours)
 	for k: String in _cache.keys():
 		if k.trim_prefix(k.left(-airline.length())) == airline and Air.TYPES.has(k.left(-airline.length())):
 			_cache.erase(k)
@@ -45,8 +48,11 @@ static func prepare(t: String, airline: String) -> void:
 	var k := t + airline
 	if _cache.has(k):
 		return
+	var now := _news
 	var s := Shape.new(t, airline)
-	_cache[k] = {"body": s.body(false), "far": s.body(true), "gear": s.gear(), "fan": s.fan(), "leaf": s.leaf(), "mesh": false}
+	var parts := {"body": s.body(false), "far": s.body(true), "gear": s.gear(), "fan": s.fan(), "leaf": s.leaf(), "mesh": false}
+	if now == _news:
+		_cache[k] = parts
 
 static func skin() -> StandardMaterial3D:
 	if Mats._cache.has("airliner"):
@@ -618,6 +624,17 @@ class Shape:
 					for i3 in 6:
 						var q := PI * (i3 + 0.1) / 5.4 - 0.15
 						mb.add_tri(at.call(0.08, 0.2), at.call(0.08 + cos(q) * 0.95, 0.2 + sin(q) * 0.7), at.call(0.08 + cos(q + 0.3) * 0.6, 0.2 + sin(q + 0.3) * 0.6), n)
+				"logo":
+					var k := 0
+					for q: Array in BrandLogo.polys(li["logo"]):
+						k += 1
+						var pg: PackedVector2Array = q[0]
+						mb.col = q[1]
+						var ids := Geometry2D.triangulate_polygon(pg)
+						var up := Vector3(sd * k * 0.012, 0, 0)
+						for t in ids.size() / 3:
+							var v: Array = [pg[ids[t * 3]] * 1.15, pg[ids[t * 3 + 1]] * 1.15, pg[ids[t * 3 + 2]] * 1.15]
+							mb.add_tri(at.call(v[0].x, v[0].y) + up, at.call(v[1].x, v[1].y) + up, at.call(v[2].x, v[2].y) + up, n)
 				"peak":
 					mb.add_quad(at.call(-0.95, -0.6), at.call(-0.22, 0.42), at.call(0.22, 0.42), at.call(0.95, -0.6), n)
 					mb.col = Color(1.0, 0.55, 0.15)

@@ -86,6 +86,12 @@ class Livery extends Control:
 				draw_line(p + Vector2(0, r), p + Vector2(0, -r * 0.3), c, 2.2)
 				for a: float in [-2.7, -2.1, -1.0, -0.45]:
 					draw_line(p + Vector2(0, -r * 0.3), p + Vector2(0, -r * 0.3) + Vector2.from_angle(a) * r, c, 2.4)
+			"logo":
+				for q: Array in BrandLogo.polys(Wings.logo_of(look)):
+					var pg := PackedVector2Array()
+					for v: Vector2 in q[0]:
+						pg.append(p + Vector2(v.x, -v.y) * r * 1.2)
+					draw_colored_polygon(pg, q[1])
 			_:
 				draw_colored_polygon(PackedVector2Array([p + Vector2(-r, r * 0.7), p + Vector2(0, -r * 0.9), p + Vector2(r, r * 0.7)]), c)
 
@@ -201,6 +207,8 @@ func livery(k: String) -> void:
 			ui.refresh(), 15)
 		b2.disabled = String(o["mark"]) == mk
 		h.add_child(b2)
+	if String(o["mark"]) == "logo":
+		_logo(o, set_)
 	if k != "MY":
 		ui.section("Салон")
 		for t: String in Wings.TRIMS:
@@ -217,6 +225,32 @@ func livery(k: String) -> void:
 			return
 		set_.call("name", t3)
 		ui.act("", "Название изменено"), DARK)
+
+## the owner's logo: put together here or taken from his car make
+func _logo(o: Dictionary, set_: Callable) -> void:
+	var l := Wings.logo_of(o)
+	var big := BrandLogo.new()
+	big.logo = l
+	big.custom_minimum_size = Vector2(0, 110)
+	ui.body.add_child(big)
+	var put := func(key: String, v: String) -> void:
+		l[key] = v
+		set_.call("logo", l)
+		ui.refresh()
+	for q: Array in [["shape", "Основа", BrandLogo.SHAPES], ["sign", "Рисунок", BrandLogo.SIGNS]]:
+		var at := 0
+		var all: Array = q[2]
+		for i in all.size():
+			if String(all[i][0]) == String(l[q[0]]):
+				at = i
+		ui.row("%s: %s" % [Lang.t(String(q[1])), Lang.t(String(all[at][1])).to_lower()], "Нажмите, чтобы выбрать другой вариант", func() -> void: put.call(q[0], String(all[(at + 1) % all.size()][0])), "%d / %d" % [at + 1, all.size()])
+	_palette("Цвет рисунка", String(l["c1"]), func(c: String) -> void: put.call("c1", c))
+	_palette("Цвет основы", String(l["c2"]), func(c: String) -> void: put.call("c2", c))
+	var own: Dictionary = AutoBrand.brand().get("logo", {})
+	if not own.is_empty() and AutoBrand.has_brand():
+		ui.button("Взять логотип марки «%s»" % AutoBrand.brand()["name"], func() -> void:
+			set_.call("logo", own.duplicate())
+			ui.refresh(), DARK)
 
 ## a choice of colours
 func _palette(title: String, now_: String, pick: Callable) -> void:

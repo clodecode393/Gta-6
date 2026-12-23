@@ -1610,12 +1610,12 @@ func _gen_rescue() -> void:
 		n.add_child(flo)
 	var rope := MeshInstance3D.new()
 	var rm := CylinderMesh.new()
-	rm.top_radius = 0.025
-	rm.bottom_radius = 0.025
+	rm.top_radius = 0.05
+	rm.bottom_radius = 0.05
 	rm.height = 1.0
 	rm.radial_segments = 5
 	var rmt := StandardMaterial3D.new()
-	rmt.albedo_color = Color(0.1, 0.1, 0.1)
+	rmt.albedo_color = Color(0.95, 0.8, 0.2)
 	rm.material = rmt
 	rope.mesh = rm
 	rope.visible = false
@@ -1628,11 +1628,13 @@ func _gen_rescue() -> void:
 func _trouble(from: Vector3, min_d: float, max_d: float) -> Array:
 	var g := world.gen
 	var sea := _rng.randf() < 0.5
+	if not force_kinds.is_empty():
+		sea = String(force_kinds.pop_front()) == "sea"
 	for k in 400:
-		if k == 200:
+		if k == 300:
 			sea = not sea
 		var a := _rng.randf() * TAU
-		var d := _rng.randf_range(min_d, max_d)
+		var d := _rng.randf_range(min_d, max_d + 12.0 * (k % 300))          # (farther and farther until there is a place)
 		var x := from.x + cos(a) * d
 		var z := from.z + sin(a) * d
 		if absf(x) > WorldGen.HALF - 150.0 or absf(z) > WorldGen.HALF - 150.0:
@@ -1672,6 +1674,7 @@ func _tick_rescue(dt: float) -> void:
 		task["rope"] = clampf(float(task["rope"]) + dt * (0.28 if over else -0.5), 0.0, 1.0)
 		var r: float = task["rope"]
 		if over:
+			_set_beacons([])
 			_objective("Держитесь на месте: лебёдка работает" + cond, p)
 			_show_progress("Лебёдка", r)
 		elif _flat_dist(at, p) < 60.0:
@@ -1692,7 +1695,6 @@ func _tick_rescue(dt: float) -> void:
 			rope.global_basis = Basis(Quaternion(Vector3.UP, v.normalized())) * Basis.from_scale(Vector3(1, maxf(v.length(), 0.1), 1))
 		if lift > 0.0:
 			pat.global_position = p + Vector3(0, foot - 1.9, 0)
-			pat.velocity = Vector3.ZERO
 		if r >= 1.0:
 			world.peds.recycle(pat)
 			(task["npcs"] as Array).erase(pat)

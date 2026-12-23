@@ -447,6 +447,8 @@ func _follow(v: Vehicle, fr: Transform3D, way: Array) -> String:
 # ------------------------------------------------------------------ the pages of the telephone
 func _sky_ui() -> void:
 	Game.money = 2000000000
+	AutoBrand.brand()["name"] = "Мирадо"
+	AutoBrand.brand()["logo"] = BrandLogo.standard()
 	w.hud.open_phone("firm", "sky")
 	await _frames(4)
 	var ph: PhoneUI = w.hud.overlay.get_child(0)
@@ -456,6 +458,7 @@ func _sky_ui() -> void:
 		Wings.buy(q[0], q[1])
 		Wings.assign(int(Wings.fleet()[-1]["id"]), q[2], q[3])
 	Wings.buy_jet("g700", "used")
+	Wings.jet_look(int(Wings.jets()[0]["id"]), "mark", "logo")
 	Game.skip_hours(30.0)
 	var f := PhoneSky.on(ph, w)
 	var u := int(Wings.fleet()[0]["id"])
@@ -744,7 +747,7 @@ func _sky_shots() -> void:
 	for t: String in Air.JET_ORDER:
 		Wings.buy_jet(t, "new")
 	var jl := Wings.jets()
-	for q: Array in [[1, "tail", "c62828"], [1, "mark", "sun"], [2, "body", "14284f"], [2, "line", "f9c22e"], [2, "tail", "f9c22e"], [3, "tail", "1b1c20"]]:
+	for q: Array in [[1, "tail", "c62828"], [1, "mark", "sun"], [2, "body", "14284f"], [2, "line", "f9c22e"], [2, "tail", "f9c22e"], [3, "tail", "1b1c20"], [0, "mark", "logo"], [3, "mark", "logo"], [3, "logo", {"shape": "wings", "sign": "plane", "text": "", "c1": "f9c22e", "c2": "7a1020"}]]:
 		Wings.jet_look(int(jl[q[0]]["id"]), q[1], q[2])
 	var trims := ["ocean", "night", "cream", "ruby"]
 	for i in 4:
@@ -769,10 +772,12 @@ func _sky_shots() -> void:
 		_cam(f * (views[k][0] as Vector3), f * (views[k][1] as Vector3), views[k][2])
 		await _secs(2.6)
 		await _shot(k)
+	if want.call("rescue"):
+		await _rescue_shots()
 	if want.call("heli") or want.call("ride"):
 		await _heli_shots()
 	if want.call("out") or want.call("in"):
-		for i2 in 4:
+		for i2: int in ([0, 3] if want.call("tail") else [0, 1, 2, 3]):
 			var j: Dictionary = jl[i2]
 			var id := int(j["id"])
 			var t := String(j["t"])
@@ -786,7 +791,7 @@ func _sky_shots() -> void:
 			var l := float(n.spec["l"])
 			var g := n.global_transform
 			if want.call("out"):
-				for v: Array in [["front", Vector3(-l * 0.5, 3.4, -l * 0.85), Vector3(0, 2.4, 0), 50.0], ["side", Vector3(-l * 0.95, 3.0, 0), Vector3(0, 2.6, 0.06 * l), 55.0], ["back", Vector3(-l * 0.5, 6, l * 0.95), Vector3(0, 3, 0), 52.0], ["door", Airliner.foot(t) + Vector3(-5, 1.9, -3.4), Airliner.foot(t) + Vector3(1.6, 1.6, 0), 60.0]]:
+				for v: Array in [["front", Vector3(-l * 0.5, 3.4, -l * 0.85), Vector3(0, 2.4, 0), 50.0], ["side", Vector3(-l * 0.95, 3.0, 0), Vector3(0, 2.6, 0.06 * l), 55.0], ["back", Vector3(-l * 0.5, 6, l * 0.95), Vector3(0, 3, 0), 52.0], ["tail", Vector3(-l * 0.32, 6.5, l * 0.66), Vector3(0, 5.6, l * 0.42), 40.0], ["door", Airliner.foot(t) + Vector3(-5, 1.9, -3.4), Airliner.foot(t) + Vector3(1.6, 1.6, 0), 60.0]]:
 					_cam(g * (v[1] as Vector3), g * (v[2] as Vector3), v[3])
 					await _secs(0.6)
 					await _shot("%s_%s" % [t, v[0]])
@@ -853,3 +858,37 @@ func _heli_shots() -> void:
 		w.air.heli.ride.next_camera()
 		await _secs(2.0)
 		await _shot("heli_ride_out")
+
+func _rescue_shots() -> void:
+	var J := w.jobs
+	for k: String in ["sea", "hill"]:
+		J.force_kinds = [k]
+		if w.player.vehicle != null:
+			w.player.exit_vehicle(true)
+		w.teleport((J.start_poi("rescue")["pos"] as Vector3) + Vector3(0, 0.3, 0), 0.0)
+		await _secs(2.0)
+		J.start("rescue")
+		await _secs(4.0)
+		w.player.enter_vehicle(J.veh)
+		while J.task.is_empty():
+			await _secs(0.5)
+		var p: Vector3 = J.task["ppos"]
+		var pose := func(h: float) -> void:
+			J.veh.global_position = p + Vector3(0, h, 0)
+			J.veh.global_basis = Basis()
+			J.veh.linear_velocity = Vector3.ZERO
+			J.veh.angular_velocity = Vector3.ZERO
+		pose.call(40.0)
+		await _secs(0.5)
+		w.builder.force_load(p)
+		J.task["rope"] = 0.0
+		for i in 4:
+			for n in 45 if i < 3 else 10:
+				pose.call(13.0)
+				await get_tree().physics_frame
+			_cam(p + Vector3(13, 6, 16), p + Vector3(0, 5.5, 0), 60.0)
+			pose.call(13.0)
+			await _shot("rescue_%s_%d" % [k, i])
+		print("LINE ", k, " ", p, " ", J.task.get("stage", ""), " rope ", J.task.get("rope", 0.0))
+		J.end_job("", true)
+		await _secs(1.0)

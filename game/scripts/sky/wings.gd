@@ -9,7 +9,7 @@ const OFFICE := 5200               # a day
 const USED := 0.02                 # a machine out of the desert store costs so much of a new one
 const LEASE := 90.0                # the lease a day: the price of a used one divided by this
 const MAX_FLEET := 12
-const MARKS := {"sun": "Солнце", "star": "Звезда", "gem": "Кристалл", "palm": "Пальма", "peak": "Вершина"}
+const MARKS := {"sun": "Солнце", "star": "Звезда", "gem": "Кристалл", "palm": "Пальма", "peak": "Вершина", "logo": "Свой логотип"}
 const NAMES := ["Крылья Мирадо", "Золотой Маршрут", "Южный Экспресс", "Альбатрос", "Бриз Эйр", "Небесный Мост", "Океан Эйр", "Вектор"]
 const COLORS := ["f2f2f4", "1b1c20", "c62828", "ef6c00", "f9c22e", "2e8b57", "00a3a3", "1e62c8", "14284f", "6a3fb5", "d81b7a", "8d99a6"]
 ## [name, dollars a passenger, what the name gains, what the traveller gets]
@@ -86,10 +86,14 @@ static func code_of(t: String) -> String:
 	return out if not ["MR", "AJ", "SF", "PC", "VL"].has(out) else out.left(1) + "Q"
 
 static func _latin(c: String) -> String:
-	const M := {"А": "A", "Б": "B", "В": "V", "Г": "G", "Д": "D", "Е": "E", "Ё": "E", "Ж": "J", "З": "Z", "И": "I", "Й": "Y", "К": "K", "Л": "L", "М": "M", "Н": "N", "О": "O", "П": "P", "Р": "R",
-		"С": "S", "Т": "T", "У": "U", "Ф": "F", "Х": "H", "Ц": "C", "Ч": "C", "Ш": "W", "Щ": "W", "Ы": "Y", "Э": "E", "Ю": "U", "Я": "Y", "І": "I", "Ї": "I", "Є": "E", "Ґ": "G"}
-	if M.has(c):
-		return M[c]
+	const ABC := "ABVGDEJZIYKLMNOPRSTUFHCCWW Y EUY"             # (for the 32 letters from U+0410 on)
+	var n := c.unicode_at(0) if c.length() == 1 else 0
+	if n >= 0x410 and n < 0x430:
+		return ABC[n - 0x410].strip_edges()
+	match n:
+		0x401, 0x404: return "E"
+		0x406, 0x407: return "I"
+		0x490: return "G"
 	return c if c.length() == 1 and c >= "A" and c <= "Z" else ""
 
 ## the entry among the airlines (Air.LINES) follows from the record
@@ -99,12 +103,21 @@ static func paint() -> void:
 	if a.is_empty():
 		Air.LINES.erase("MY")
 	else:
-		Air.LINES["MY"] = {"name": a["name"], "body": Color(String(a["body"])), "tail": Color(String(a["tail"])), "line": Color(String(a["line"])), "k": float(a["k"]), "mark": a["mark"], "text": "ваша авиакомпания", "code": a["code"]}
+		Air.LINES["MY"] = {"name": a["name"], "body": Color(String(a["body"])), "tail": Color(String(a["tail"])), "line": Color(String(a["line"])), "k": float(a["k"]), "mark": a["mark"], "text": "ваша авиакомпания", "code": a["code"], "logo": logo_of(a)}
 	for k: String in Air.LINES.keys():
 		if k.begins_with("J") and k.length() > 1 and k.substr(1).is_valid_int() and jet(int(k.substr(1))).is_empty():
 			Air.LINES.erase(k)
 	for j: Dictionary in jets():
-		Air.LINES["J%d" % int(j["id"])] = {"name": j["name"], "body": Color(String(j["body"])), "tail": Color(String(j["tail"])), "line": Color(String(j["line"])), "k": 1.0, "mark": j["mark"], "text": "ваш частный самолёт"}
+		Air.LINES["J%d" % int(j["id"])] = {"name": j["name"], "body": Color(String(j["body"])), "tail": Color(String(j["tail"])), "line": Color(String(j["line"])), "k": 1.0, "mark": j["mark"], "text": "ваш частный самолёт", "logo": logo_of(j)}
+
+## the owner's own sign: what he made for this aeroplane, else the badge of his car make
+static func logo_of(o: Dictionary) -> Dictionary:
+	var l: Dictionary = o.get("logo", {})
+	if l.is_empty():
+		l = AutoBrand.brand().get("logo", {})
+	if l.is_empty():
+		l = {"shape": "circle", "sign": "crown", "text": "", "c1": String(o["line"]), "c2": String(o["tail"])}
+	return l.duplicate()
 
 static func set_look(key: String, v: Variant) -> void:
 	al()[key] = v
