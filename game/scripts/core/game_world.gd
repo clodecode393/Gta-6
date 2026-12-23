@@ -41,6 +41,7 @@ var under: UnderWorld
 var ski: SkiWorld
 var robo: RoboWorld
 var expo: ExpoWorld
+var manor: ManorWorld
 var rescue: RescueWorld
 var projectiles: Projectiles
 var metro: Metro
@@ -235,6 +236,10 @@ func build_world() -> void:
 	expo.name = "Expo"
 	add_child(expo)
 	expo.setup(self)
+	manor = ManorWorld.new()
+	manor.name = "Manor"
+	add_child(manor)
+	manor.setup(self)
 	overview = Overview.new()
 	overview.name = "Overview"
 	add_child(overview)

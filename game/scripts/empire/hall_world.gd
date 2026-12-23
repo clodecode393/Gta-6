@@ -11,7 +11,7 @@ var col: StaticCollider
 var kit: BuildKit
 var _t := 0.0
 var _sig := ""
-var _folk: Array = []
+var leaves: Array = []
 
 func setup(w: GameWorld) -> void:
 	world = w
@@ -65,6 +65,10 @@ func door() -> Array:
 func busy_now() -> bool:
 	return false
 
+## the building is being looked at from afar
+func keep_site() -> bool:
+	return false
+
 func work(_delta: float) -> void:
 	pass
 
@@ -80,6 +84,8 @@ func _process(delta: float) -> void:
 		return
 	if inside():
 		work(delta)
+	if not leaves.is_empty() and world.interactions.inside == null:
+		_doors(delta)
 	_t -= delta
 	if _t > 0.0:
 		return
@@ -94,7 +100,7 @@ func _process(delta: float) -> void:
 		if out.is_empty() or String(out["sig"]) != sig:
 			_drop_site()
 			_make_site(sig)
-	elif d > 480.0:
+	elif d > 480.0 and not keep_site():
 		_drop_site()
 
 func _drop_site() -> void:
@@ -109,6 +115,7 @@ func _drop_site() -> void:
 	if is_instance_valid(out["node"]):
 		(out["node"] as Node).queue_free()
 	out = {}
+	leaves = []
 
 func _make_site(sig: String) -> void:
 	var cl := world.builder.new_collider(self)
@@ -127,6 +134,15 @@ func _make_site(sig: String) -> void:
 	for l: OmniLight3D in k.lamps:
 		l.visible = true
 	out["node"] = n
+	leaves = k.doors
+
+## leaves of doors and gates slide aside for whoever comes near
+func _doors(delta: float) -> void:
+	var p := world.player.global_position
+	for d: Dictionary in leaves:
+		var n: Node3D = d["node"]
+		if is_instance_valid(n):
+			n.position = n.position.move_toward(d["open"] if p.distance_to(d["at"]) < float(d["r"]) + absf(world.player.vehicle.speed if world.player.vehicle != null else 0.0) * 0.8 else d["shut"], delta * 4.5)
 
 ## a place outside with an action (in the frame of the building)
 func spot(k: BuildKit, id: String, p: Vector3, r: float, txt: Variant, act: Callable) -> void:
@@ -142,6 +158,8 @@ func go() -> void:
 	Audio.play("door_open", -6.0)
 	await world.hud.fade(1.0, 0.3)
 	if not world.respawning and not world.player.dead:
+		if it.inside != null:          # (from one room of the house into another)
+			it.leave_interior(true)
 		_free_room()
 		var npcs := []
 		_build(npcs)
@@ -199,9 +217,9 @@ func _free_room() -> void:
 	root = null
 
 ## walls, floor, ceiling and lamps of a plain hall
-func shell(k: BuildKit, l: float, b: float, h: float, floor_c: Color, wall_c: Color, light: Color, power := 1.4) -> void:
+func shell(k: BuildKit, l: float, b: float, h: float, floor_c: Color, wall_c: Color, light: Color, power := 1.4, ceil_c := Color(0.25, 0.27, 0.32)) -> void:
 	k.box(Vector3(-l, -0.3, -b), Vector3(l, 0.0, b), floor_c)
-	k.box(Vector3(-l, h, -b), Vector3(l, h + 0.3, b), Color(0.25, 0.27, 0.32), false)
+	k.box(Vector3(-l, h, -b), Vector3(l, h + 0.3, b), ceil_c, false)
 	for s: float in [-1.0, 1.0]:
 		k.box(Vector3(-l, 0, minf(s * b, s * (b + 0.4))), Vector3(l, h, maxf(s * b, s * (b + 0.4))), wall_c)
 		k.box(Vector3(minf(s * l, s * (l + 0.4)), 0, -b), Vector3(maxf(s * l, s * (l + 0.4)), h, b), wall_c)
