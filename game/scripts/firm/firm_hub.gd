@@ -224,9 +224,14 @@ func _bay(z1: float) -> void:
 		for u: Dictionary in Haul.trucks():
 			c += Haul.fix_cost(u) if Haul.idle(u) else 0
 		return "Починить все грузовики на стоянке: $%s" % Life.fmt(c) if c > 0 else "Все грузовики на стоянке исправны", func() -> void:
+		var done := 0
+		var err := ""
 		for u2: Dictionary in Haul.trucks():
 			if Haul.idle(u2) and Haul.fix_cost(u2) > 0:
-				Haul.fix(int(u2["id"])))
+				var e := Haul.fix(int(u2["id"]))
+				err = e if e != "" else err
+				done += 1 if e == "" else 0
+		GameWorld.instance.hud.notify(err if err != "" else ("Отремонтировано грузовиков: %d" % done if done > 0 else "Все грузовики на стоянке исправны"), 2.5))
 
 func _pumps(z1: float) -> void:
 	var q := Vector3(-hw + 13.0, 0, z1 + 9.0)
