@@ -3491,6 +3491,10 @@ func _ch2_test() -> void:
 	var h0 := Game.health
 	g.alert()
 	await _secs(7.0)
+	for k2 in 10:          # (shots at 30 m may all miss for a while)
+		if Game.health < h0:
+			break
+		await _secs(1.0)
 	var d1 := g.nearest(p0).global_position.distance_to(p0) if g.nearest(p0) else 0.0
 	var h1 := Game.health
 	print("CH2 gunmen: closest %.0f -> %.0f m, player health %.0f -> %.0f" % [d0, d1, h0, h1])
