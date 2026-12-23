@@ -15,6 +15,7 @@ NAMES = set('Marcus Elena Dave Carmen Ollie Rita Samir Greta Tony Louise Victor 
     'Nina Ortega', 'Victor Kane', 'Felix Arroyo', 'Domingo Rivas', 'Ray Castillo', 'Alcantara', 'San Mirado', 'SAN MIRADO', 'Castillo Customs', 'Pueblo Seco', 'Laguna', 'Castillo', 'Vesper GT', 'Neon FM 101.5', 'Beat City 98.7',
     'Sol Latino 105.2', 'Chill Wave 89.1', 'Rock Highway 94.3', 'Synthwave', 'Hip-hop', 'Laguna Bay', 'Sierra Verde', 'Eldorado Hills', 'Mirado Express', 'GLONASS'}
 
+TAG = {}                    # code of the game -> tag of the second engine where they differ
 HINTS = dict(l.rstrip('\n').split('=', 1) for l in open(os.path.join(H, 'hints.txt'), encoding='utf-8') if '=' in l)
 RULES = [(re.compile(a), b) for a, b in [(r'\bSpeedway\b', 'Autodrome'), (r'\bspeedway\b', 'autodrome'), (r'\bSPEEDWAY\b', 'AUTODROME'), (r'\b([Tt])est driver\b', r'\1est pilot'), (r'\bstands with spectators\b', 'grandstands full of spectators'),
     (r'\bspeed straight\b', 'high-speed straight road'), (r'\bSpeed [Ss]traight\b', 'High-speed straight road'), (r'\bSPEED STRAIGHT\b', 'HIGH-SPEED STRAIGHT ROAD'), (r'\b([Tt])ime attacks?\b', r'\1imed race'),
@@ -191,6 +192,13 @@ if __name__ == '__main__':
         m = mt.load('en-' + lang, int(os.environ.get('THREADS', '1')))
         run(lang, en, lambda t: mt.tr(m, t) if t else [])
         sys.exit()
+    if sys.argv[1] == 'mad':       # languages of the second engine, one after the other; «put» puts them in place at once (new ones)
+        sys.path.insert(0, H); import mad
+        m = mad.Mad(int(os.environ.get('THREADS', '4')))
+        for lang in [a for a in sys.argv[2:] if a != 'put']:
+            run(lang, en, lambda t: m.tr(TAG.get(lang, lang), t))
+            if 'put' in sys.argv: os.replace(os.path.join(OUT, lang + '.json.new'), os.path.join(OUT, lang + '.json'))
+        sys.exit()
     # all of them, or nothing: the files share one list of units
     import subprocess, concurrent.futures as cf
     langs = sorted(d[3:] for d in os.listdir(os.path.join(MT, 'models')) if d.startswith('en-') and d != 'en-no')
@@ -198,6 +206,9 @@ if __name__ == '__main__':
         codes = list(ex.map(lambda l: subprocess.run([os.path.join(MT, 'v310/bin/python'), __file__, 'one', l]).returncode, langs))
     if any(codes):
         sys.exit('failed: ' + ' '.join(l for l, c in zip(langs, codes) if c))
+    more = [x[0] for x in json.load(open(os.path.join(OUT, 'list.json'), encoding='utf-8')) if x[0] not in langs + ['ru', 'en'] and os.path.exists(os.path.join(OUT, x[0] + '.json'))]
+    if more and subprocess.run([os.path.join(os.environ['MAD_HOME'], 've/bin/python'), __file__, 'mad'] + more).returncode: sys.exit('failed: the second engine')
+    langs += more
     save('en', list(en), {r: numbered(e) for r, e in en.items()})
     for l in langs + ['en']:
         os.replace(os.path.join(OUT, l + '.json.new'), os.path.join(OUT, l + '.json'))

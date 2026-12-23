@@ -387,3 +387,45 @@ func _mega_shots2() -> void:
 	await get_tree().create_timer(0.7, true).timeout
 	await _shot("ph_cam")
 	w.hud._close_overlay()
+
+## how much work the new places are against the middle of the city (relative numbers: this machine has no graphics card)
+func _mega_shots_speed() -> void:
+	Game.time_hours = 15.0
+	Game.life["phone"]["dnd"] = true
+	Game.money = 2000000000
+	Game.weather = "clear"
+	_quiet()
+	_full()
+	_coast_all()
+	_tower_on("down", BIG)
+	_ok(Corp.found("Мирадо Групп"))
+	for d: String in Corp.DORDER:
+		_ok(Corp.grow(d))
+	_ok(Corp.set_hq("down"))
+	CityGrow.hold("music", "mid4")
+	var road: PackedVector3Array = w.gen.isles.paths[Ski.ID][0]["pts"]
+	var fr := Land.frame("down")
+	var hd := float(Land.place("down")["d"]) * 0.5
+	var top := Vector3(0, Tower.height(Land.site("down")) + 1.2, -hd + 20.0)
+	for q: Array in [["reference: downtown street", Vector3(200, 5, 60), 0.6], ["reference: midtown", Vector3(1260, 5, 180), 0.6], ["energy park gate", w.energo.at(Vector2(0, 120), 1.0), 0.0], ["energy park substation", w.energo.at(Vector2(-60, 82), 1.0), 0.0],
+			["mountain road", road[69] + Vector3(0, 1, 0), 1.5], ["own city shore", w.coast._foot() + Vector3(0, 1, -10), PI], ["own city shore along", w.coast.on(-1240.0, w.coast.shore(-1240.0, 2.6) - 10.0, 1.0), 1.4],
+			["skyscraper from the street", fr * Vector3(0, 0.6, hd - 4.0), fr.basis.get_euler().y], ["roof of the skyscraper", fr * top, fr.basis.get_euler().y + 2.2], ["festival", Land.frame("mid4") * Vector3(0, 0.6, float(Land.place("mid4")["d"]) * 0.5 - 6.0), Land.frame("mid4").basis.get_euler().y]]:
+		if OS.get_environment("ONLY") != "" and not String(q[0]).contains(OS.get_environment("ONLY")):
+			continue
+		w.isle.ensure(q[1])
+		w.teleport(q[1], q[2])
+		await _secs(6.0)
+		pl.yaw = q[2]
+		pl.pitch = -0.05
+		await _secs(0.5)
+		var dc := 0.0
+		var pr := 0.0
+		var ms := 0.0
+		var ph := 0.0
+		for i in 40:
+			await get_tree().process_frame
+			dc += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+			pr += Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
+			ms += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+			ph += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+		print("SPEED %-28s calls %5d  triangles %4dk  scripts %.1f ms  physics %.1f ms  at %s" % [q[0], dc / 40, pr / 40000.0, ms / 40.0, ph / 40.0, pl.global_position.round()])
