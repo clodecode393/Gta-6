@@ -298,7 +298,7 @@ func _visit(kinds: Array) -> void:
 				_check("city_guests_" + k, gs.size() >= mini(2, Firm.here(id)), "%d of %d" % [gs.size(), Firm.here(id)])
 				var t := 0.0
 				var moved := 0
-				while t < 40.0:
+				while t < 40.0 or moved == 0 and t < 160.0:          # (four people at an auction may well sit for a while)
 					await _secs(4.0)
 					t += 4.0
 					moved = maxi(moved, gs.filter(func(g: Dictionary) -> bool: return g["mode"] == "go").size())

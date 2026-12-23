@@ -154,7 +154,7 @@ func update(v: Vehicle, dt: float) -> void:
 
 ## how near to the edge of the road a car dares to go beside another one: the faster, the less
 func _edge(sp: float) -> float:
-	return 1.4 + clampf((sp - 35.0) * 0.04, 0.0, 1.6)
+	return 1.4 + clampf((sp - 35.0) * 0.04, 0.0, 1.6) + clampf((sp - 75.0) * 0.05, 0.0, 1.4)
 
 ## a point of the line some metres ahead
 func _aim(_v: Vehicle, dist: float) -> Vector3:
@@ -162,7 +162,8 @@ func _aim(_v: Vehicle, dist: float) -> Vector3:
 	var a := track._ix(i + int(f))
 	var b := track._ix(i + int(f) + 1)
 	var p := track.line[a].lerp(track.line[b], f - int(f))
-	if absf(side) > 0.05:
+	# (beyond 270 km/h the line itself is too near to the grass: a prototype that ran wide there was lost)
+	if absf(side) > 0.05 or absf(_v.speed) > 75.0:
 		var lm := maxf(track.half[a] - _edge(absf(_v.speed)), 0.0)
 		var o := clampf(track.off[a] + side, -lm, lm)
 		p = track.c[a] + track.rt[a] * o + (track.c[b] - track.c[a]) * (f - int(f))
@@ -204,6 +205,9 @@ func _others(_v: Vehicle, dt: float, _p: Vector3, at: float, sp: float, want: fl
 		var oat := track.side(op, oi)
 		var osp := maxf(ov.speed, 0.0)
 		gap = track.fwd(i).dot(op - _p) if absf(gap) < 40.0 else gap
+		# right behind him, whatever is planned: at speed a touch on his tail throws both off the road
+		if sp > 32.0 and gap > 4.0 and absf(oat - at) < 2.2 and gap < 20.0:
+			want = minf(want, maxf(osp + (gap - 6.3) * 1.2, 4.0))
 		if absf(gap) < 5.5:
 			# side by side: leave him a car's width
 			if absf(oat - at) < 2.9:

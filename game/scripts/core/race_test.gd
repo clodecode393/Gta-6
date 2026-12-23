@@ -69,6 +69,8 @@ func _race_laps() -> void:
 	var out := {}
 	for q in [["gp", ["bmw_m3", "audi_r8", "vw_golf", "toyota_supra", "bee"]], ["short", ["audi_r8", "bmw_m3", "toyota_supra", "vw_golf", "bee"]], ["gp", ["works_5", "works_2", "works_3"]]]:
 		var id: String = q[0]
+		if OS.get_environment("LAPS") != "" and String(q[1][0]) != OS.get_environment("LAPS"):
+			continue
 		var t := Autodrome.track(id)
 		# (a real race holds its weather too: on slicks in the rain that came on by itself these cars were lost)
 		w.sky.set_weather("clear", true)
@@ -102,6 +104,16 @@ func _race_laps() -> void:
 				a["e"]["i"] = i2
 				if (a["ai"] as RaceAI).off_t > 0.0:
 					a["off"] = float(a["off"]) + dt
+				if OS.get_environment("LAPS") + OS.get_environment("TRACE") != "":
+					var av: Vehicle = a["v"]
+					var ra: RaceAI = a["ai"]
+					var sg := "%s|%d" % [ra.off_t > 0.0, int(av.health)]
+					if sg != String(a.get("sg", "")):
+						a["sg"] = sg
+						var o := []
+						for b in ais:
+							if b != a: o.append("%s %.0fm side %.1f v %.0f" % [(b["v"] as Vehicle).model_id, float(int(b["e"]["i"]) - ra.i) * t.ds, t.side((b["v"] as Vehicle).global_position, int(b["e"]["i"])), (b["v"] as Vehicle).speed])
+						print("T %.2f %s i %d lap %d side %.1f/%.1f half %.1f v %.0f lim %.0f hp %d want_side %.1f off %s | %s" % [tt, av.model_id, ra.i, a["laps"], t.side(av.global_position, ra.i), t.off[ra.i], t.half[ra.i], av.speed, ra.lim[ra.i], int(av.health), ra.side, ra.off_t > 0.0, "; ".join(o)])
 				if int(a["old"]) > t.size() * 3 / 4 and i2 < t.size() / 4:
 					a["laps"] = int(a["laps"]) + 1
 					a["last"] = a["t"]
