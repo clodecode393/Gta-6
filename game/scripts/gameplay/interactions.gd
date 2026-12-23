@@ -126,6 +126,8 @@ func _process(delta: float) -> void:
 			current = {"text": "Спуститься на лифте", "action": "roof_down", "poi": gen.poi_by_id["kane_tower"]}
 		if current.is_empty() and world().life != null:
 			current = world().life.prompt(p, pl.vehicle == null)
+		if current.is_empty() and pl.vehicle == null and world().streets != null:
+			current = world().streets.prompt(p)
 		# talk to pedestrians
 		if current.is_empty() and pl.vehicle == null and not pl.aiming:
 			var ped := world().peds.nearest_ped(p, 2.0)

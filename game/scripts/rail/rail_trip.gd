@@ -665,6 +665,8 @@ func _end() -> void:
 	if _over:
 		return
 	_over = true
+	if _busy:
+		world.hud.fade(0.0, 0.3)        # (he was gone while the screen was black)
 	tr.erase("hand")
 	if not t.is_empty() and String(t["state"]) == "aboard":
 		t["state"] = "used"

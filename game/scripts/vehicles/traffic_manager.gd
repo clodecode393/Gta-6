@@ -82,7 +82,10 @@ func _physics_process(delta: float) -> void:
 		else:
 			var v: Vehicle = cv
 			var d2 := v.global_position.distance_squared_to(center)
-			if d2 > (R + 60.0) * (R + 60.0):
+			if int(c.get("hop", 0)) > 0:
+				c["hop"] = int(c["hop"]) - 1         # (just put somewhere else: the physics learns of it a step later)
+				_update_car(c, delta)
+			elif d2 > (R + 60.0) * (R + 60.0):
 				_remove(i, true)
 			elif d2 > 160.0 * 160.0:
 				# far cars: half update rate
@@ -108,7 +111,7 @@ func _collect_obstacles() -> void:
 			dyn_obstacles.append([p.vehicle.global_position, maxf(sz.x, 2.0), false, p.vehicle.linear_velocity.length()])
 			if p.vehicle.siren_on:
 				sirens.append([p.vehicle.global_position, -p.vehicle.global_basis.z])
-		else:
+		elif p.train_car == null:         # (a passenger is not in the way of his own bus)
 			dyn_obstacles.append([p.global_position, 0.8, false, 0.0])
 	for b in blocks:
 		dyn_obstacles.append([b[0], b[1], true, 0.0])
@@ -159,6 +162,8 @@ func _pick_model(p: Vector3) -> String:
 	var r := _rng.randf()
 	if r < 0.03:
 		return "bus"
+	if r < 0.03 + minf(Transit.robos().size() * 0.006, 0.12):
+		return String((Transit.robos()[_rng.randi() % Transit.robos().size()] as Dictionary)["m"])     # (the player's robotaxis)
 	if r < 0.06 and d in [WorldGen.D.PORT, WorldGen.D.RUSTSIDE, WorldGen.D.FARMLAND]:
 		return "hauler"
 	if r < 0.09:
@@ -221,7 +226,7 @@ func _spawn(e: int, from: int, lane: int, s: float, model: String) -> Dictionary
 	var c := {"v": v, "e": e, "from": from, "lane": lane, "s": s, "spd": float(ed["speed"]) * 0.7, "turn": false,
 		"pers": _rng.randf_range(0.8, 1.12), "len": (v.data["size"] as Vector3).z, "stuck": 0.0, "honked": false,
 		"off": 0.0, "off_t": 0.0, "pass": 0.0, "near": true, "slew": 0.0}
-	if model == "bus":
+	if model in ["bus", "ebus", "ebus_l", "eshuttle"]:
 		c["bus"] = {"e": -1, "wait": 0.0}
 	cars.append(c)
 	_lane_add(c)
@@ -336,7 +341,7 @@ func _update_car(c: Dictionary, dt: float) -> void:
 				if st == 0.0 or (st == 0.5 and dist_end > spd * 1.2):
 					must_stop = true
 			if not c.has("next"):
-				c["next"] = _choose_next(e, to_node)
+				c["next"] = _next_of(c, e, to_node)
 			if not must_stop:
 				# don't block the junction if the next lane entry is occupied
 				var nkey := _key(int(c["next"]), to_node)
@@ -356,7 +361,7 @@ func _update_car(c: Dictionary, dt: float) -> void:
 				if ahead2 > -4.0 and ahead2 < 60.0:
 					gap = minf(gap, maxf(ahead2 * 0.5 - 6.0, 0.0))
 		if c.has("bus"):
-			gap = minf(gap, _bus_stop(c, ed, s, L, dt))
+			gap = minf(gap, _bus_stop(c, ed, s, L, dt) if not c.has("plan") else _plan_stop(c, s, L, dt))
 	# player / dynamic obstacles ahead
 	var fwd := -v.global_basis.z
 	var block: Array = []
@@ -492,7 +497,7 @@ func _go_round(c: Dictionary, ed: Dictionary, ahead: float) -> void:
 			c["off_t"] = 0.0
 			c["lane"] = nl
 			return
-	if lane != 0 or c.has("bus"):
+	if lane != 0 or (c.has("bus") and not (c.has("plan") and float(c["stuck"]) > 8.0)):
 		return
 	var e: int = c["e"]
 	var to_node := gen.edge_other(e, int(c["from"]))
@@ -531,6 +536,70 @@ func _clear_at(c: Dictionary, side: float, ahead: float) -> bool:
 			return false
 	return true
 
+## the next street: by the plan of a bus line or an ordered car, or wherever it likes
+func _next_of(c: Dictionary, e: int, node: int) -> int:
+	if c.has("plan"):
+		var es: Array = c["plan"]["edges"]
+		var k := int(c["k"]) + 1
+		if k < es.size() or bool(c["plan"].get("round", true)):
+			var n := int(es[k % es.size()])
+			if gen.live_edge(n) and n in gen.node_edges[node]:
+				return n
+		drop_plan(c)
+	return _choose_next(e, node)
+
+## from now on an ordinary car
+func drop_plan(c: Dictionary) -> void:
+	for key: String in ["plan", "bus", "k", "done", "wait"]:
+		c.erase(key)
+
+## the stops of a line (or the place where an ordered car is awaited)
+func _plan_stop(c: Dictionary, s: float, L: float, dt: float) -> float:
+	var at: Dictionary = c["plan"]["at"]
+	if bool(c.get("done", false)) or not at.has(int(c["k"])):
+		return 1e6
+	var left := float((c["plan"].get("halt", {}) as Dictionary).get(int(c["k"]), L * 0.5)) - s
+	if left < -5.0:
+		return 1e6
+	if left > 3.0 or float(c["spd"]) > 0.6:
+		return maxf(left - 0.5, 0.0) + 1.0
+	var st: StreetWorld = GameWorld.instance.streets if GameWorld.instance != null else null
+	if float(c.get("wait", 0.0)) <= 0.0:
+		c["wait"] = Transit.DWELL
+		if st != null:
+			st.on_stop(c, int(at[int(c["k"])]))
+			if not c.has("plan"):
+				return 1e6               # (the passenger is out, an ordinary car again)
+	c["wait"] = float(c["wait"]) - dt
+	if st != null and st.holds(c):
+		c["wait"] = maxf(float(c["wait"]), 1.0)
+	if float(c["wait"]) <= 0.0:
+		c["done"] = true
+		return 1e6
+	return 0.0
+
+## puts a car somewhere else along its plan (behind a black screen)
+func jump(c: Dictionary, k: int, s: float) -> void:
+	_lane_remove(c)
+	c["k"] = k
+	c["e"] = int(c["plan"]["edges"][k])
+	c["from"] = int(c["plan"]["from"][k])
+	c["lane"] = int(gen.edges[int(c["e"])]["lanes"]) - 1
+	c["s"] = s
+	c["turn"] = false
+	c["done"] = false
+	c["wait"] = 0.0
+	c["spd"] = 6.0
+	c["off"] = 0.0
+	c["off_t"] = 0.0
+	c["pass"] = 0.0
+	c.erase("next")
+	_lane_add(c)
+	_apply_pose(c, 0.016)
+	c["hop"] = 5
+	var v: Vehicle = c["v"]
+	PhysicsServer3D.body_set_state(v.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, v.global_transform)
+
 ## a city bus calls at the stops of its street: gap to the stop, 0 while people get on and off
 func _bus_stop(c: Dictionary, ed: Dictionary, s: float, L: float, dt: float) -> float:
 	var bus: Dictionary = c["bus"]
@@ -562,6 +631,10 @@ func _advance(c: Dictionary, ds: float, dt: float) -> void:
 			c["e"] = c["next"]
 			c["from"] = c["node"]
 			c.erase("next")
+			if c.has("plan"):
+				c["k"] = (int(c["k"]) + 1) % (c["plan"]["edges"] as Array).size()
+				c["done"] = false
+				c["wait"] = 0.0
 			var ed: Dictionary = gen.edges[int(c["e"])]
 			c["lane"] = int(ed["lanes"]) - 1 if c.has("bus") else mini(int(c["lane"]), int(ed["lanes"]) - 1)
 			c["s"] = gen.node_radius(int(c["from"])) + 0.5
@@ -576,7 +649,7 @@ func _advance(c: Dictionary, ds: float, dt: float) -> void:
 		c["s"] = float(c["s"]) + ds
 		if float(c["s"]) >= s_end:
 			if not c.has("next"):
-				c["next"] = _choose_next(e, to_node)
+				c["next"] = _next_of(c, e, to_node)
 			_start_turn(c, to_node)
 	_apply_pose(c, dt)
 

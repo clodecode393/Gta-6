@@ -698,6 +698,12 @@ func _map() -> void:
 		row("Маршрут: " + (hud.waypoint_name if hud.waypoint_name != "" else "метка"), "%d м по прямой" % int(world.map_pos().distance_to(hud.waypoint)), func() -> void:
 			hud.cancel_route()
 			refresh(), "отменить", Color(0.3, 0.18, 0.4))
+		button("Вызвать роботакси до метки", func() -> void:
+			var er := world.streets.call_cab(hud.waypoint)
+			if er == "":
+				hud.close_all()
+			else:
+				act(er, ""), Color(0.1, 0.42, 0.45))
 		button("Вызвать такси до метки", func() -> void: hud._phone_taxi(), Color(0.6, 0.48, 0.05))
 	button("Большая карта", func() -> void: hud.open_map(), Color(0.16, 0.18, 0.25))
 	section("Ближайшие места")
