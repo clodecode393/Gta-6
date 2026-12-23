@@ -2,7 +2,8 @@ class_name Railway
 extends Node3D
 ## High-speed railway (WorldGen.HSR_PTS) on its own viaduct, never above a street: from Пуэбло-Секо in the
 ## desert past the airport, out over the sea along the south and east coasts and across the strait to the
-## island Лагуна. Two sharp-nosed bullet trains (up to 350 km/h) shuttle back and forth on their own tracks.
+## island Лагуна. Sharp-nosed bullet trains (up to 350 km/h) go round: out on the right-hand track, back on the
+## other one, changing over before or behind the last platforms. Two are the city's, up to four the player's (Rail).
 ## On a platform the player can wait for a train, ride it and get off at another station - or hang on to
 ## the outside of a car like a train surfer (and very likely slip off).
 
@@ -24,11 +25,15 @@ const DWELL_END := 35.0
 const STAIR_SLOPE := 0.6             # ~34°, walkable
 const STAIR_W := 2.0
 const PIER_STEP := 40.0
+const PLACES := 6                    # so many trains fit into the timetable at even distances
+const X_NEAR := 92.0                 # the cross-over: so far from the middle of the last platforms
+const X_FAR := 262.0
 
 var world: GameWorld
 var gen: WorldGen
 var col: StaticCollider
-var trains: Array = []      # {cars, track, offset, s, v, stop, snd}
+var trains: Array = []      # {cars, slot, offset, s, v, stop, seg, snd, own, look, kinds, hand}
+var trip: RailTrip = null   # the player's ride
 var clock := 0.0
 var cycle := 0.0
 var length := 0.0
@@ -38,9 +43,11 @@ var _cum := PackedFloat32Array()
 var _st_s: Array[float] = []
 var _st_c: Array[Vector2] = []
 var _names: Array[String] = []
-var _ride := {}             # {train: Dictionary, car: Node3D}
 var _hang := {}             # train surfing: {train, car, local, grip, jolt_in, jolt_left}
 var _mat: ShaderMaterial
+var _rev := -1
+var _tick_n := 0
+var _boards: Array = []     # [Label3D, station, side]
 var _station_npcs: Array = []
 var _npc_t := 0.0
 
@@ -58,8 +65,10 @@ func setup(w: GameWorld) -> void:
 	_build_schedule()
 	_build_viaduct()
 	_build_stations()
-	for k in TRACKS.size():
-		trains.append(_make_train(k, cycle * 0.5 * k + 9.0))
+	_build_switches()
+	for k in 2:
+		trains.append(_make_train(k * PLACES / 2))
+	_sync_own()
 	_physics_process(0.0)
 
 # ------------------------------------------------------------------ the track
@@ -120,11 +129,35 @@ func project(p: Vector2) -> float:
 			best = _cum[i] + _pts[i].distance_to(q)
 	return best
 
-## world transform of a point on a track (local +z = direction of travel along the line)
-func track_xf(s: float, track: int, y := DECK_Y) -> Transform3D:
+## world transform of a point on a track (local +z = direction of travel along the line); `f` 0 … 1: between the tracks
+func track_xf(s: float, f: float, y := DECK_Y, turn := 0.0) -> Transform3D:
 	var d := dir_at(s)
-	var p := at(s) + Vector2(-d.y, d.x) * float(TRACKS[track])
-	return Transform3D(Basis(Vector3.UP, atan2(d.x, d.y)), Vector3(p.x, y, p.y))
+	var p := at(s) + Vector2(-d.y, d.x) * lerpf(TRACKS[0], TRACKS[1], f)
+	return Transform3D(Basis(Vector3.UP, atan2(d.x, d.y) - turn), Vector3(p.x, y, p.y))
+
+# ------------------------------------------------------------------ which track
+## the platform of a last station where trains of this parity stop: every other one changes over before it, the
+## others behind it, so that both platforms are served
+func end_track(si: int, par: int) -> float:
+	return float(par) if si == 0 else 1.0 - par
+
+## on which track a train on this part of its round is at s: 0, 1, or on its way from one to the other
+func track_at(sg: int, par: int, s: float) -> float:
+	var q: Array = _segs[sg]
+	var last := _st_s.size() - 1
+	if int(q[4]) >= 0:
+		return end_track(q[4], par) if int(q[4]) in [0, last] else _way_of(sg)
+	var f := _way_of(sg)
+	for e: int in [0, last]:
+		var d := absf(s - _st_s[e])
+		if (float(q[2]) == _st_s[e] or float(q[3]) == _st_s[e]) and d < X_FAR:
+			f = lerpf(end_track(e, par), f, smoothstep(X_NEAR, X_FAR, d))
+	return f
+
+## the right-hand track of the way a train goes (or will go, while it stands)
+func _way_of(sg: int) -> float:
+	var q: Array = _segs[sg] if int(_segs[sg][4]) < 0 else _segs[(sg + 1) % _segs.size()]
+	return 1.0 if float(q[3]) > float(q[2]) else 0.0
 
 # ------------------------------------------------------------------ timetable
 ## A train runs station to station with a trapezoid speed profile and waits at each; one cycle is the trip
@@ -166,62 +199,185 @@ func _run_at(d: float, t: float) -> Vector2:
 		return Vector2(d - 0.5 * ACC * tr * tr, ACC * tr)
 	return Vector2(0.5 * ACC * ta * ta + vpk * (t - ta), vpk)
 
-## [s, signed speed, station index while standing (else -1), seconds of standing left]
+## [s, signed speed, station index while standing (else -1), seconds of standing left, which part of the round]
 func state_at(t: float) -> Array:
 	var tt := fposmod(t, cycle)
-	for sg in _segs:
+	for i in _segs.size():
+		var sg: Array = _segs[i]
 		var t0: float = sg[0]
 		var dur: float = sg[1]
 		if tt < t0 + dur:
 			var s0: float = sg[2]
 			var s1: float = sg[3]
 			if int(sg[4]) >= 0:
-				return [s0, 0.0, int(sg[4]), t0 + dur - tt]
+				return [s0, 0.0, int(sg[4]), t0 + dur - tt, i]
 			var r := _run_at(absf(s1 - s0), tt - t0)
 			var sgn := signf(s1 - s0)
-			return [s0 + sgn * r.x, sgn * r.y, -1, 0.0]
-	return [_st_s[0], 0.0, 0, 0.0]
+			return [s0 + sgn * r.x, sgn * r.y, -1, 0.0, i]
+	return [_st_s[0], 0.0, 0, 0.0, 0]
 
-## clock time (from now) until the train on `track` next stands at station `si`
+## clock time (from now) until a train next stands at station `si` on `track`
 func wait_for(track: int, si: int) -> float:
-	var off: float = trains[track]["offset"]
-	var tt := fposmod(clock + off, cycle)
 	var best := 1e9
-	for sg in _segs:
-		if int(sg[4]) == si:
-			best = minf(best, fposmod(float(sg[0]) - tt, cycle))
+	for d: Dictionary in departures(si, 0.0):
+		if int(d["track"]) == track:
+			best = minf(best, float(d["in"]))
 	return best
+
+## the trains that stop at a station: {in (seconds until it is there), out (until it leaves), to, track, tr}
+func departures(si: int, within := 900.0) -> Array:
+	var out := []
+	for tr: Dictionary in trains:
+		var tt := fposmod(clock + float(tr["offset"]), cycle)
+		for i in _segs.size():
+			var sg: Array = _segs[i]
+			if int(sg[4]) != si:
+				continue
+			var to := _st_s.size() - 1 if _way_of(i) > 0.5 else 0
+			var w := fposmod(float(sg[0]) - tt, cycle)
+			var o := fposmod(float(sg[0]) + float(sg[1]) - tt, cycle)
+			out.append({"in": 0.0 if o < w else w, "out": o, "to": to, "track": roundi(track_at(i, int(tr["slot"]) % 2, sg[2])), "tr": tr})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["out"]) < float(b["out"]))
+	return out if within <= 0.0 else out.filter(func(q: Dictionary) -> bool: return float(q["out"]) < within)
+
+## the train that stands at a platform now ({}: none)
+func train_at(si: int, track: int) -> Dictionary:
+	for tr: Dictionary in trains:
+		if int(tr["stop"]) == si and roundi(float(tr["f"])) == track:
+			return tr
+	return {}
+
+## which way it goes on: 1 to the last station, -1 to the first
+func heading(tr: Dictionary) -> int:
+	return 1 if _way_of(int(tr["seg"])) > 0.5 else -1
+
+## the station where it stops next (while standing: the one after this)
+func next_stop(tr: Dictionary) -> int:
+	var i := int(tr["seg"])
+	return int(_segs[(i + (2 if int(_segs[i][4]) >= 0 else 1)) % _segs.size()][4])
+
+## seconds until it stands there
+func time_to_next(tr: Dictionary) -> float:
+	var i := int(tr["seg"])
+	var j := (i + (2 if int(_segs[i][4]) >= 0 else 1)) % _segs.size()
+	return fposmod(float(_segs[j][0]) - (clock + float(tr["offset"])), cycle)
+
+func slot_offset(slot: int) -> float:
+	return cycle / PLACES * slot + 9.0
 
 func _physics_process(delta: float) -> void:
 	clock += delta
-	for tr in trains:
+	_tick_n += 1
+	if Rail.rev != _rev:
+		_sync_own()
+	var eye := world.player.global_position if world.player != null else Vector3.ZERO
+	for k in trains.size():
+		var tr: Dictionary = trains[k]
 		var st := state_at(clock + float(tr["offset"]))
+		if tr.has("hand"):
+			st = _by_hand(tr, st, delta)
 		var was: int = tr["stop"]
 		tr["s"] = st[0]
 		tr["v"] = st[1]
 		tr["stop"] = st[2]
+		tr["seg"] = st[4]
+		var par := int(tr["slot"]) % 2
+		tr["f"] = track_at(st[4], par, st[0])
+		# far away a train jumps ten times a second: nobody sees it
+		var hp := at(float(st[0]))
+		var far := Vector2(eye.x, eye.z).distance_to(hp) > 2700.0
+		if far and delta > 0.0 and (_tick_n + k) % 6 != 0:
+			continue
 		var cars: Array = tr["cars"]
 		for i in cars.size():
 			var si: float = float(st[0]) + (i - (CARS - 1) * 0.5) * (CAR_LEN + CAR_GAP)
-			(cars[i] as AnimatableBody3D).global_transform = track_xf(si, int(tr["track"]))
+			var f0 := track_at(st[4], par, si - 9.0)
+			var f1 := track_at(st[4], par, si + 9.0)
+			(cars[i] as AnimatableBody3D).global_transform = track_xf(si, (f0 + f1) * 0.5, DECK_Y, (f1 - f0) * (float(TRACKS[1]) - float(TRACKS[0])) / 18.0)
 		var snd: AudioStreamPlayer3D = tr["snd"]
 		if snd:
 			var sp := absf(float(st[1]))
 			snd.volume_db = lerpf(-30.0, 3.0, clampf(sp / 30.0, 0.0, 1.0))
 			snd.pitch_scale = 0.6 + 0.9 * clampf(sp / VMAX, 0.0, 1.0)
-		if was >= 0 and int(st[2]) < 0:
-			var hp := at(float(st[0]))
+		if was >= 0 and int(st[2]) < 0 and not far:
 			if world.player and world.player.global_position.distance_to(Vector3(hp.x, DECK_Y, hp.y)) < 500.0:
 				Audio.play_at(_horn_sound(), Vector3(hp.x, DECK_Y + 3.0, hp.y), 3.0, 1.0, 700.0)
 		if was < 0 and int(st[2]) >= 0:
-			_passengers_change(int(st[2]), int(tr["track"]))
+			_passengers_change(int(st[2]), roundi(float(tr["f"])))
 	_hang_update(delta)
+
+## the player's own trains: one for each that runs, in the place the dispatcher gave it
+func _sync_own() -> void:
+	_rev = Rail.rev
+	var want := {}
+	for u: Dictionary in Rail.fleet():
+		if bool(u["on"]):
+			want[int(u["id"])] = u
+	for i in range(trains.size() - 1, 1, -1):
+		var tr: Dictionary = trains[i]
+		var u2: Dictionary = want.get(int(tr["own"]), {})
+		var same: bool = not u2.is_empty() and String(tr["key"]) == _own_key(u2)
+		if same or (trip != null and trip.tr == tr and not u2.is_empty()):
+			want.erase(int(tr["own"]))      # (repainted once he has got off)
+			if not same:
+				_rev = -1
+			continue
+		if not _hang.is_empty() and _hang["train"] == tr:
+			_let_go(false)
+		if trip != null and trip.tr == tr:
+			trip.leave(true)
+		for c: Node in tr["cars"]:
+			c.queue_free()
+		trains.remove_at(i)
+	for id: int in want:
+		var u3: Dictionary = want[id]
+		var l := Rail.look()
+		l["nm"] = u3["nm"]
+		var tr3 := _make_train(int(u3["slot"]), l, Rail.TYPES[u3["t"]]["cars"])
+		tr3["own"] = id
+		tr3["key"] = _own_key(u3)
+		trains.append(tr3)
+
+func _own_key(u: Dictionary) -> String:
+	return "%d%s%s%s" % [int(u["slot"]), u["t"], u["nm"], hash(str(Rail.look()))]
+
+# ------------------------------------------------------------------ the player at the controls
+const HAND_LATE := 22.0              # seconds behind the timetable: the dispatcher takes over
+## a train the player drives: {s, v, u (lever −1 … 1), goal, done}; it is still bound to the timetable
+func _by_hand(tr: Dictionary, st: Array, delta: float) -> Array:
+	var h: Dictionary = tr["hand"]
+	var dir := float(h["dir"])
+	var v := float(h["v"])
+	var u := float(h["u"])
+	if bool(h.get("stood", false)):
+		# at the platform: until the timetable stands there too
+		if int(st[2]) == int(h["goal"]):
+			tr.erase("hand")
+			return st
+		return [h["s"], 0.0, int(h["goal"]), 0.0, h["seg"]]
+	if u > 0.0:
+		v += ACC * 1.3 * u * (1.0 - 0.45 * v / VMAX) * delta
+	elif u < 0.0:
+		v += 3.0 * u * delta
+	v = clampf(v - 0.012 * delta * (1.0 + v * 0.05), 0.0, VMAX * 1.04)
+	h["v"] = v
+	h["s"] = clampf(float(h["s"]) + v * dir * delta, 0.5 * CARS * CAR_LEN, length - 0.5 * CARS * CAR_LEN)
+	return [h["s"], v * dir, -1, 0.0, h["seg"]]
+
+func hand_limit(tr: Dictionary) -> float:
+	var h: Dictionary = tr["hand"]
+	var last := _st_s.size() - 1
+	for e: int in [0, last]:
+		if absf(float(h["s"]) - _st_s[e]) < X_FAR + 90.0:
+			return 42.0
+	return VMAX
 
 func _process(delta: float) -> void:
 	_npc_t -= delta
 	if _npc_t <= 0.0:
 		_npc_t = 2.0
 		_update_station_npcs()
+		_write_boards()
 
 func _horn_sound() -> String:
 	return "train_horn" if ResourceLoader.exists("res://assets/audio/train_horn.ogg") else "horn_truck"
@@ -296,9 +452,7 @@ func _platform_of(p: Vector3) -> Array:
 	return []
 
 func riding() -> bool:
-	if not _ride.is_empty() and world.player.train_car == null:
-		_ride = {}   # the ride ended some other way (death, teleport)
-	return not _ride.is_empty()
+	return trip != null
 
 func hanging() -> bool:
 	if not _hang.is_empty() and world.player.train_car == null:
@@ -312,27 +466,27 @@ func prompt_text() -> String:
 	if hanging():
 		return "Отпустить поезд"
 	if riding():
-		var tr: Dictionary = _ride["train"]
-		var si: int = tr["stop"]
-		if si >= 0:
-			return "Выйти: вокзал «%s»" % _names[si]
-		return ""
+		return "Выйти: вокзал «%s»" % _names[int(trip.tr["stop"])] if int(trip.tr["stop"]) >= 0 else ""
 	var pf := _platform_of(pl.global_position)
 	if pf.is_empty():
 		return ""
-	var tr2: Dictionary = trains[int(pf[1])]
-	if int(tr2["stop"]) == int(pf[0]):
+	if _at_desk(pf):
+		return "Билеты и расписание"
+	var tr2 := train_at(pf[0], pf[1])
+	if not tr2.is_empty():
 		return "Сесть в скоростной поезд — %s   ([%s] — зацепиться снаружи)" % [_direction_text(tr2, int(pf[0])), Settings.binding_text("enter_vehicle")]
 	var wt := wait_for(int(pf[1]), int(pf[0]))
 	return "Поезд через %d:%02d — подождать" % [int(wt) / 60, int(wt) % 60]
 
-func _direction_text(tr: Dictionary, si: int) -> String:
-	var off: float = tr["offset"]
-	var st := state_at(clock + off + float(state_at(clock + off)[3]) + 2.0)
-	var dir := signf(float(st[1]))
-	if dir == 0.0:
-		dir = 1.0 if si == 0 else -1.0
-	return "до «%s»" % (_names[0] if dir < 0.0 else _names[_names.size() - 1])
+func _at_desk(pf: Array) -> bool:
+	return desk(pf[0], signf(world.player.global_position.z - _st_c[int(pf[0])].y)).distance_to(world.player.global_position) < 1.9
+
+## the ticket machine of a platform
+func desk(k: int, sd: float) -> Vector3:
+	return Vector3(_st_c[k].x + PLAT_HALF - 14.0, PLAT_TOP, _st_c[k].y + sd * (PLAT_OUT - 0.75))
+
+func _direction_text(tr: Dictionary, _si: int) -> String:
+	return "до «%s»" % (_names[_names.size() - 1] if heading(tr) > 0 else _names[0])
 
 func interact() -> void:
 	var pl := world.player
@@ -340,33 +494,18 @@ func interact() -> void:
 		_let_go(false)
 		return
 	if riding():
-		var tr: Dictionary = _ride["train"]
-		var si: int = tr["stop"]
-		if si < 0:
-			return
-		var car: Node3D = _ride["car"]
-		var c := _st_c[si]
-		var side := signf(car.global_position.z - c.y)
-		_ride = {}
-		pl.leave_train(Vector3(clampf(car.global_position.x, c.x - PLAT_HALF + 4.0, c.x + PLAT_HALF - 4.0), PLAT_TOP + 0.2, c.y + side * (PLAT_IN + 1.8)),
-			PI * 0.5 if side < 0.0 else -PI * 0.5)
-		world.hud.notify("Вокзал «%s»" % _names[si], 2.5)
+		if int(trip.tr["stop"]) >= 0:
+			trip.leave()
 		return
 	var pf := _platform_of(pl.global_position)
 	if pf.is_empty():
 		return
-	var tr2: Dictionary = trains[int(pf[1])]
-	if int(tr2["stop"]) == int(pf[0]):
-		var best: Node3D = null
-		var bd := 1e9
-		for c2 in tr2["cars"]:
-			var d := (c2 as Node3D).global_position.distance_to(pl.global_position)
-			if d < bd:
-				bd = d
-				best = c2
-		_ride = {"train": tr2, "car": best}
-		pl.board_train(best)
-		world.hud.notify("Вы в скоростном поезде (до 350 км/ч). На вокзалах: [%s] — выйти" % Settings.binding_text("interact"), 3.5)
+	if _at_desk(pf):
+		desk_menu(pf[0])
+		return
+	var tr2 := train_at(pf[0], pf[1])
+	if not tr2.is_empty():
+		board(tr2)
 		return
 	if world.interactions.busy():
 		return
@@ -378,6 +517,54 @@ func interact() -> void:
 	_physics_process(0.0)
 	await world.hud.fade(0.0, 0.35)
 	world.interactions.set_busy(false)
+
+func board(tr: Dictionary) -> void:
+	trip = RailTrip.new()
+	trip.name = "RailTrip"
+	add_child(trip)
+	trip.begin(self, tr)
+
+## where one stands after getting off a car at a station
+func off_at(car: Node3D, si: int, z := 0.0) -> Transform3D:
+	var c := _st_c[si]
+	var side := signf(car.global_position.z - c.y)
+	var x := (car.global_transform * Vector3(0, 0, z)).x
+	return Transform3D(Basis(Vector3.UP, PI * 0.5 if side < 0.0 else -PI * 0.5), Vector3(clampf(x, c.x - PLAT_HALF + 4.0, c.x + PLAT_HALF - 4.0), PLAT_TOP + 0.2, c.y + side * (PLAT_IN + 1.8)))
+
+## tickets at the machine: every station, every class
+func desk_menu(si: int) -> void:
+	var items := []
+	for d: Dictionary in departures(si, 700.0).slice(0, 4):
+		items.append({"text": "%s → %s, путь %d" % [_in(d), _names[int(d["to"])], int(d["track"]) + 1], "disabled": true, "act": func() -> void: pass})
+	for j in _st_c.size():
+		if j == si:
+			continue
+		for cls: String in Rail.CLS:
+			var c := Rail.fare(si, j, cls)
+			items.append({"text": "Билет до «%s», %s" % [_names[j], Lang.t(String(Rail.CLS[cls][0])).to_lower()], "price": c, "act": func() -> void:
+				var e := Rail.buy(si, j, cls)
+				world.hud.close_menu()
+				world.hud.notify(e if e != "" else "Билет куплен. Он действует сегодня и завтра в любом поезде.", 4.0)})
+	items.append({"text": "Закрыть", "act": func() -> void: world.hud.close_menu()})
+	world.hud.open_menu("Вокзал «%s»" % _names[si], items)
+
+func _in(d: Dictionary) -> String:
+	return "стоит" if float(d["in"]) <= 0.0 else "%d:%02d" % [int(d["in"]) / 60, int(d["in"]) % 60]
+
+func _write_boards() -> void:
+	var p := world.player.global_position if world.player != null else Vector3.ZERO
+	for b: Array in _boards:
+		var l: Label3D = b[0]
+		if l.global_position.distance_to(p) > 90.0:
+			continue
+		var t := ""
+		for d: Dictionary in departures(int(b[1]), 900.0).filter(func(q: Dictionary) -> bool: return _side_of(int(b[1]), int(q["track"])) == int(b[2])).slice(0, 3):
+			var own := int(d["tr"]["own"]) >= 0
+			t += "%s   %s%s\n" % [Lang.t(_in(d)), Lang.t(_names[int(d["to"])]), " • " + String(d["tr"]["look"]["name"]) if own else ""]
+		l.text = t if t != "" else Lang.t("Поездов нет")
+
+func _side_of(si: int, track: int) -> int:
+	return int(signf(float(TRACKS[track]) * signf(dir_at(_st_s[si]).x)))
 
 # ------------------------------------------------------------------ train surfing
 ## a train car whose side the player is standing right next to (or on top of): [train, car, local point]
@@ -490,10 +677,11 @@ func _let_go(slipped: bool) -> void:
 		Game.notify.emit("Спрыгнули с поезда на %d км/ч" % int(sp * 3.6), 2.5)
 
 # ------------------------------------------------------------------ trains
-func _make_train(track: int, offset: float) -> Dictionary:
+func _make_train(slot: int, look := {}, kinds: Array = Rail.TYPES["panorama"]["cars"]) -> Dictionary:
+	var track := slot
 	var cars: Array = []
-	var cab := _car_mesh(true)
-	var mid := _car_mesh(false)
+	var cab := _car_mesh(true, look)
+	var mid := _car_mesh(false, look)
 	for i in CARS:
 		var b := AnimatableBody3D.new()
 		b.name = "HSR%d_%d" % [track, i]
@@ -527,12 +715,39 @@ func _make_train(track: int, offset: float) -> Dictionary:
 		# modelled with the nose at -z; the last car looks the other way
 		mi.rotation.y = PI if i == CARS - 1 else 0.0
 		mi.visibility_range_end = 2400.0
+		mi.name = "Shell"
 		b.add_child(mi)
+		if not look.is_empty():
+			_letters(b, look, i)
 		add_child(b)
 		cars.append(b)
 	var snd := Audio.make_emitter(cars[CARS / 2], "train_loop" if ResourceLoader.exists("res://assets/audio/train_loop.ogg") else "engine_truck", -30.0, 450.0)
 	snd.play()
-	return {"cars": cars, "track": track, "offset": offset, "s": 0.0, "v": 0.0, "stop": -1, "snd": snd}
+	return {"cars": cars, "slot": slot, "offset": slot_offset(slot), "s": 0.0, "v": 0.0, "stop": -1, "seg": 0, "f": 0.0, "snd": snd, "own": -1, "look": look, "kinds": kinds, "key": ""}
+
+## the name of the company along the roof, the name of the train at its ends
+func _letters(b: Node3D, look: Dictionary, i: int) -> void:
+	if not i in [0, 2, 3, CARS - 1]:
+		return
+	var body := Color(String(look["body"]))
+	var c := Color(String(look["band"]))
+	if absf(c.get_luminance() - body.get_luminance()) < 0.18:
+		c = Color(0.08, 0.09, 0.12) if body.get_luminance() > 0.5 else Color.WHITE
+	for sd: float in [-1.0, 1.0]:
+		var l := Label3D.new()
+		UIStyle.theme()
+		l.font = UIStyle.title_font
+		l.text = String(look["name"] if i in [2, 3] else look["nm"]).to_upper()
+		l.font_size = 96
+		l.pixel_size = 0.0062
+		l.outline_size = 0
+		l.modulate = c
+		l.shaded = true
+		l.double_sided = false
+		l.position = Vector3(sd * 1.73, 1.98, 0.0 if i in [2, 3] else (4.5 if i == 0 else -4.5))
+		l.rotation.y = sd * PI * 0.5
+		l.visibility_range_end = 180.0
+		b.add_child(l)
 
 static var _gangway: ArrayMesh
 ## the dark folded bellows between two cars
@@ -565,8 +780,21 @@ func _ring(z: float, sx: float, sy: float, ymid: float) -> PackedVector3Array:
 
 ## colour of the band between profile points i and i+1 (both sides): white body, red waist stripe,
 ## a dark window band that lights up at night (COLOR.a 0, see train.gdshader), grey skirt
-func _band_col(i: int, n: int, nose: bool) -> Color:
+func _band_col(i: int, n: int, nose: bool, look := {}) -> Color:
 	var j := i if i < PROFILE.size() - 1 else n - 1 - i
+	if not look.is_empty():
+		match j:
+			1, 2:
+				return Color(0.1, 0.12, 0.16) if nose else Color(String(look["body"]))
+			3:
+				return Color(String(look["nose"])) if nose else Color(0.12, 0.15, 0.2, 0.0)
+			4:
+				return Color(String(look["nose"])) if nose else Color(String(look["body"])).lerp(Color.WHITE, 0.1)
+			5:
+				return Color(String(look["band"]))
+			6:
+				return Color(0.3, 0.32, 0.36)
+		return Color(String(look["body"]))
 	match j:
 		1, 2:
 			return Color(0.1, 0.12, 0.16) if nose else Color(0.96, 0.96, 0.95)    # the cockpit glass on the nose
@@ -578,7 +806,7 @@ func _band_col(i: int, n: int, nose: bool) -> Color:
 			return Color(0.62, 0.64, 0.68)
 	return Color(0.96, 0.96, 0.95)
 
-func _loft(mb: MeshBuilder, rings: Array, nose_from: int) -> void:
+func _loft(mb: MeshBuilder, rings: Array, nose_from: int, look := {}) -> void:
 	for k in rings.size() - 1:
 		var a: PackedVector3Array = rings[k]
 		var b: PackedVector3Array = rings[k + 1]
@@ -597,12 +825,12 @@ func _loft(mb: MeshBuilder, rings: Array, nose_from: int) -> void:
 			var ctr := Vector3(0, 2.5, (p0.z + p2.z) * 0.5)
 			if nr.dot((p0 + p2) * 0.5 - ctr) < 0.0:
 				nr = -nr
-			mb.col = _band_col(i, n, k < nose_from)
+			mb.col = _band_col(i, n, k < nose_from, look)
 			mb.add_quad(p0, p1, p2, p3, nr)
 
 ## one car modelled along z; the cab car has a long, very sharp nose at -z (a duck-bill wedge with the
 ## windscreen on top, like the fastest Chinese trains)
-func _car_mesh(cab: bool) -> ArrayMesh:
+func _car_mesh(cab: bool, look := {}) -> ArrayMesh:
 	var mb := MeshBuilder.new()
 	var hl := CAR_LEN * 0.5
 	var rings: Array = []
@@ -620,7 +848,7 @@ func _car_mesh(cab: bool) -> ArrayMesh:
 	else:
 		rings.append(_ring(-hl, 1.0, 1.0, 2.5))
 	rings.append(_ring(hl, 1.0, 1.0, 2.5))
-	_loft(mb, rings, nose_rings)
+	_loft(mb, rings, nose_rings, look)
 	# end caps (gangway faces)
 	mb.col = Color(0.25, 0.25, 0.27)
 	mb.add_box(Vector3(-1.0, 1.1, hl - 0.05), Vector3(1.0, 3.7, hl + 0.4))
@@ -650,7 +878,46 @@ func _car_mesh(cab: bool) -> ArrayMesh:
 		for wz: float in [-1.0, 1.0]:
 			for wx: float in [-0.78, 0.78]:
 				mb.add_cylinder(Vector3(wx - 0.08, 0.45, bz + wz), Vector3(wx + 0.08, 0.45, bz + wz), 0.45, 0.45, 10)
+	if look.has("logo"):
+		# the badge of the company at both ends of a car
+		for sd3: float in [-1.0, 1.0]:
+			var i := 0
+			for q: Array in BrandLogo.polys(look["logo"]):
+				i += 1
+				mb.col = q[1]
+				var pg: PackedVector2Array = q[0]
+				var ids := Geometry2D.triangulate_polygon(pg)
+				for t in range(0, ids.size(), 3):
+					var v := []
+					for o in 3:
+						var pt := pg[ids[t + o]]
+						v.append(Vector3(sd3 * (1.725 + 0.004 * i), 1.95 + pt.y * 0.36, hl - 5.4 - pt.x * 0.36 * sd3))
+					mb.add_tri(v[0], v[1], v[2], Vector3(sd3, 0, 0))
 	return mb.commit(null, null)
+
+## rails across from one track to the other before the last platforms
+func _build_switches() -> void:
+	var mb := MeshBuilder.new()
+	mb.col = Color(0.45, 0.43, 0.42)
+	for e: int in [0, _st_s.size() - 1]:
+		var sg := 1.0 if e == 0 else -1.0
+		for from: float in [0.0, 1.0]:
+			var pr := Vector3.INF
+			var d := X_NEAR
+			var last := []
+			while d <= X_FAR + 0.1:
+				var f := lerpf(from, 1.0 - from, smoothstep(X_NEAR, X_FAR, d))
+				var x := track_xf(_st_s[e] + sg * d, f, DECK_Y + 0.21)
+				var now := [x * Vector3(-0.75, 0, 0), x * Vector3(0.75, 0, 0)]
+				if pr != Vector3.INF:
+					for i in 2:
+						var a: Vector3 = last[i]
+						var b: Vector3 = now[i]
+						mb.add_box_t(Transform3D(Basis.looking_at((b - a).normalized(), Vector3.UP), (a + b) * 0.5), Vector3(0.1, 0.17, a.distance_to(b) + 0.05))
+				pr = x.origin
+				last = now
+				d += 10.0
+	_flush(mb, _mat, 500.0, false)
 
 # ------------------------------------------------------------------ viaduct
 func _near_station(s: float, r: float) -> int:
@@ -798,6 +1065,30 @@ func _build_stations() -> void:
 			_solid(conc, Vector3(cx + PLAT_HALF - 9.0, DECK_Y - 1.2, minf(zl0, zl1)), Vector3(cx + PLAT_HALF - 3.0, PLAT_TOP, maxf(zl0, zl1)))
 			_stairs(conc, cx + PLAT_HALF - 3.0, cz + sd * (PLAT_OUT + STAIR_W * 0.5 + 0.5))
 			_sign(Vector3(cx - 20.0, PLAT_TOP + 2.8, cz + sd * (PLAT_OUT - 0.1)), _names[k], 130, false)
+			# the ticket machine and the boards with the next trains
+			var dk := desk(k, sd)
+			deco.col = Color(0.12, 0.3, 0.55)
+			deco.add_box(dk + Vector3(-0.45, 0, -0.25), dk + Vector3(0.45, 1.9, 0.25))
+			col.add_aabb(dk + Vector3(-0.45, 0, -0.25), dk + Vector3(0.45, 1.9, 0.25))
+			deco.col = Color(0.55, 0.85, 1.0, 0.5)
+			deco.add_box(dk + Vector3(-0.32, 1.05, -0.27), dk + Vector3(0.32, 1.65, 0.27))
+			for bx2: float in [-40.0, 30.0]:
+				deco.col = Color(0.05, 0.06, 0.08)
+				deco.add_box(Vector3(cx + bx2 - 0.06, PLAT_TOP + 2.35, cz + sd * 5.9 - 1.5), Vector3(cx + bx2 + 0.06, PLAT_TOP + 3.3, cz + sd * 5.9 + 1.5))
+				for fc: float in [-1.0, 1.0]:
+					var bl := Label3D.new()
+					bl.font_size = 40
+					bl.pixel_size = 0.0055
+					bl.outline_size = 0
+					bl.modulate = Color(1.0, 0.75, 0.25)
+					bl.double_sided = false
+					bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+					bl.width = 500.0
+					bl.position = Vector3(cx + bx2 + fc * 0.07, PLAT_TOP + 2.83, cz + sd * 5.9)
+					bl.rotation.y = fc * PI * 0.5
+					bl.visibility_range_end = 60.0
+					add_child(bl)
+					_boards.append([bl, k, int(sd)])
 			var foot := cx + PLAT_HALF - 3.0 + (PLAT_TOP - (gen.height_at(cx + PLAT_HALF + 10.0, cz + sd * 10.0) + 0.15)) / tan(STAIR_SLOPE)
 			_sign(Vector3(foot + 2.5, gen.height_at(foot, cz + sd * 10.6) + 4.0, cz + sd * 10.6), "Вокзал «%s»\nскоростной поезд" % _names[k], 90, true)
 		var mi := MeshInstance3D.new()

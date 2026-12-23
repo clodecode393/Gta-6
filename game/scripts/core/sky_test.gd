@@ -86,7 +86,11 @@ func _sky_line() -> void:
 	print("LINE day ", "\nLINE day ".join(sums), "\nLINE estimate ", Wings.estimate())
 	var lg2: Dictionary = Wings.al()["log"][0]
 	_check("days", int(lg2["n"]) == Wings.legs().size() and int(lg2["pax"]) > 500, sums[-1])
-	_check("estimate", absf(float(Wings.estimate() - int(lg2["profit"]) - int(lg2["tax"]))) < maxf(absf(float(lg2["profit"])), 40000.0) * 0.35, "%d / %d + %d" % [Wings.estimate(), lg2["profit"], lg2["tax"]])
+	# (repairs come in lumps: the average of the full days)
+	var avg := 0.0
+	for q3: Dictionary in Wings.al()["log"].slice(0, 3):
+		avg += float(int(q3["profit"]) + int(q3["tax"])) / 3.0
+	_check("estimate", absf(float(Wings.estimate()) - avg) < maxf(absf(avg), 40000.0) * 0.35, "%d / %d" % [Wings.estimate(), avg])
 	_check("balance", int(lg2["profit"]) > 0 and int(lg2["profit"]) < 1500000, str(lg2["profit"]))
 	_check("rep", float(Wings.al()["rep"]) > 40.0, "%.1f" % Wings.al()["rep"])
 	# dearer: fewer fly; the reputation, the service and the advertisement bring them

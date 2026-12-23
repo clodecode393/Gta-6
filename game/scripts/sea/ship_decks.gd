@@ -74,7 +74,7 @@ static var _wood := Color(0.62, 0.45, 0.29)
 
 func _init(t: String, look: Dictionary) -> void:
 	type = t
-	sp = Sea.TYPES[t]
+	sp = Sea.TYPES.get(t, {"kind": ""})
 	walk = Walk.new()
 	walk.free_all()
 	kit = BuildKit.new(Transform3D(), walk)

@@ -31,6 +31,8 @@ static func open_page(arg: String) -> void:
 		_me.ui.push("Вертолётная компания", PhoneSky.on(_me.ui, _me.world).heli)
 	elif _me != null and arg == "sea":
 		_me.ui.push("Море", PhoneSea.at(_me.ui, _me.world).home)
+	elif _me != null and arg == "rail":
+		_me.ui.push("Поезда и метро", PhoneRail.at(_me.ui, _me.world).home)
 	elif _me != null and arg == "trade":
 		_me.ui.push("Порт", PhoneSea.at(_me.ui, _me.world).trade)
 	elif _me != null and arg == "auction":
@@ -85,6 +87,7 @@ func _home() -> void:
 	ui.row("Авиация", ("«%s» • самолётов: %d • джетов: %d" % [Wings.al()["name"], Wings.fleet().size(), Wings.jets().size()]) if Wings.founded() else "Своя авиакомпания и частные самолёты", func() -> void: ui.push("Авиация", PhoneSky.on(ui, world).home), m(Wings.estimate()) if Wings.founded() else "", GREEN if Wings.founded() and Wings.estimate() >= 0 else Color(0.15, 0.35, 0.6))
 	ui.row("Вертолётная компания", ("«%s» • вертолётов: %d • площадок на крышах: %d" % [Rotor.st()["name"], Rotor.units().size(), (Rotor.st()["roofs"] as Dictionary).size()]) if Rotor.founded() else "Линии, экскурсии, частные перелёты, спасатели", func() -> void: ui.push("Вертолётная компания", PhoneSky.on(ui, world).heli), m(Rotor.estimate()) if Rotor.founded() else "", GREEN if Rotor.founded() and Rotor.estimate() >= 0 else Color(0.15, 0.35, 0.6))
 	ui.row("Море", ("«%s» • кораблей: %d • яхт: %d" % [Fleet.co()["name"], Fleet.fleet().size(), Fleet.yachts().size()]) if Fleet.founded() else "Паромы, круизы, свои корабли, яхты, порт", func() -> void: ui.push("Море", PhoneSea.at(ui, world).home), m(Fleet.estimate()) if Fleet.founded() else "", GREEN if Fleet.founded() and Fleet.estimate() >= 0 else Color(0.15, 0.35, 0.6))
+	ui.row("Поезда и метро", ("«%s» • поездов: %d • линий метро: %d" % [Rail.co()["name"], Rail.fleet().size(), Rail.metro().size()]) if Rail.founded() else "Билеты, свои скоростные поезда, линии метро", func() -> void: ui.push("Поезда и метро", PhoneRail.at(ui, world).home), m(Rail.estimate()) if Rail.founded() else "", GREEN if Rail.founded() and Rail.estimate() >= 0 else Color(0.15, 0.35, 0.6))
 	ui.section("Острова")
 	for i: String in PrivateIsles.ORDER:
 		var own := PrivateIsles.owned(i)

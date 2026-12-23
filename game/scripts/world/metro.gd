@@ -257,7 +257,8 @@ static func build_interior(o: Vector3, root: Node3D, col2: StaticCollider, poi: 
 	var gen2 := GameWorld.instance.gen
 	var k: int = poi.get("metro", 0)
 	var e: Dictionary = gen2.metro[k] if k < gen2.metro.size() else {"name": "?", "color": Color.RED, "line": 0}
-	var lc: Color = e["color"]
+	var lc: Color = Rail.metro_color(int(e["line"]))
+	var own := Rail.metro_own(int(e["line"]))
 	var mb := MeshBuilder.new()
 	var glow := MeshBuilder.new()
 	var L := 64.0
@@ -318,9 +319,9 @@ static func build_interior(o: Vector3, root: Node3D, col2: StaticCollider, poi: 
 		Interiors._light(root, o + lp, Color(1.0, 0.95, 0.85), 2.2, 26.0)
 	# signs
 	var line_name: String = WorldGen.METRO_LINES[int(e["line"])][0]
-	_label(root, o + Vector3(0, 3.6, 6.7), "%s\n%s" % [e["name"], line_name], 150, lc, PI)
+	_label(root, o + Vector3(0, 3.6, 6.7), "%s\n%s" % [e["name"], line_name + (" • %s" % (Rail.co()["name"] if Rail.founded() else Lang.t("ваша линия")) if own else "")], 150, lc, PI)
 	_label(root, o + Vector3(-27.0, 3.2, -8.7), "↑ Выход в город", 90, Color.WHITE, 0.0)
-	_label(root, o + Vector3(-17.0, 3.2, -8.7), "Жетон — $%d. Любая станция" % FARE, 70, Color(1.0, 0.95, 0.7), 0.0)
+	_label(root, o + Vector3(-17.0, 3.2, -8.7), "Жетон — $%d. Любая станция" % (FARE if not own else int(Rail.metro()[str(int(e["line"]))]["fare"])), 70, Color(1.0, 0.95, 0.7), 0.0)
 	var mi := MeshInstance3D.new()
 	mi.mesh = mb.commit(null, Mats.get_mat("vcolor"))
 	root.add_child(mi)
@@ -347,7 +348,7 @@ static func build_interior(o: Vector3, root: Node3D, col2: StaticCollider, poi: 
 	for i in 3:
 		npcs.append([car_o + Vector3(rng.randf_range(-7.0, 7.0), 0.0, rng.randf_range(-0.3, 0.3)), PI * 0.5, "idle", "metro"])
 	var points := [
-		{"pos": o + Vector3(-17.0, 0.0, -5.5), "text": "Купить жетон ($%d) и выбрать станцию" % FARE, "action": "metro"},
+		{"pos": o + Vector3(-17.0, 0.0, -5.5), "text": "Купить жетон ($%d) и выбрать станцию" % FARE if not own else "Служебный проход: выбрать станцию", "action": "metro"},
 		{"pos": o + Vector3(-28.0, 0.0, -7.5), "text": "Выход в город", "action": "exit"},
 	]
 	return {"root": root, "spawn": o + Vector3(-26.5, 0.1, -6.0), "exit": o + Vector3(-28.0, 0.0, -7.5), "points": points, "npcs": npcs,
@@ -506,6 +507,7 @@ func open_menu() -> void:
 		return
 	var here: int = (it["poi"] as Dictionary).get("metro", 0)
 	var items := []
+	var fare := Rail.metro_fare(int(gen.metro[here]["line"]))
 	for k in gen.metro.size():
 		if k == here:
 			continue
@@ -513,8 +515,8 @@ func open_menu() -> void:
 		var line_name: String = WorldGen.METRO_LINES[int(e["line"])][0]
 		var dur := ride_time(here, k)
 		var kk := k
-		items.append({"text": "%s — %s (%d с)" % [e["name"], line_name, int(dur)], "price": FARE, "act": func() -> void:
-			if Game.spend(FARE, "Жетон метро"):
+		items.append({"text": "%s — %s (%d с)" % [e["name"], line_name, int(dur)], "price": fare, "act": func() -> void:
+			if fare == 0 or Game.spend(fare, "Жетон метро"):
 				world.hud.close_menu()
 				start_ride(here, kk)})
 	world.hud.open_menu("Метро: куда едем?", items)

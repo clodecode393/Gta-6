@@ -316,7 +316,7 @@ func _life_cars() -> void:
 	r3["upgrades"]["turbo"] = 3
 	_check("car_value", CarMarket.value(r2) < v0 and CarMarket.value(r3) > v0, "%d, damaged %d, turbo %d" % [v0, CarMarket.value(r2), CarMarket.value(r3)])
 	# a bid on the ad, sold through the message
-	CarMarket.advertise(int(rec["id"]), int(v0 * 0.9))
+	CarMarket.advertise(int(rec["id"]), int(CarMarket.value(rec) * 0.9))
 	var got := 0
 	for i in 40:
 		got += CarMarket.tick_ads(0.5)

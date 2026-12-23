@@ -2781,7 +2781,7 @@ func _train_test() -> void:
 	var from_x := pl.global_position.x
 	var t2 := 0.0
 	var vmax := 0.0
-	var tr: Dictionary = rw._ride.get("train", {})
+	var tr: Dictionary = rw.trip.tr
 	Engine.time_scale = 3.0
 	# (boarding at the start of the stop the ride took a little over 300 s: the cap is the whole cycle)
 	while t2 < 600.0 and rw.riding():
@@ -3090,7 +3090,7 @@ func _train_shots() -> void:
 	var nose: Node3D = cars[0]
 	var np: Vector3 = nose.global_transform * Vector3(0, 0, -Railway.CAR_LEN * 0.5)
 	var c: Vector2 = rw._st_c[1]
-	var side := -1.0 if float(Railway.TRACKS[0]) * signf(rw.dir_at(rw._st_s[1]).x) < 0.0 else 1.0
+	var side := -1.0 if rw._side_of(1, int(rw.heading(tr) < 0)) < 0 else 1.0
 	var standp := Vector3(np.x - 14.0, Railway.PLAT_TOP + 0.3, c.y + side * 6.5)
 	w.teleport(standp, 0.0)
 	_train_to(rw._st_s[1], false)
@@ -4684,7 +4684,7 @@ func _suspects() -> void:
 		var pf := w.railway._platform_of(pl.global_position)
 		# make sure the train is not there yet
 		for i in 40:
-			if pf.is_empty() or int(w.railway.trains[int(pf[1])]["stop"]) != int(pf[0]):
+			if pf.is_empty() or w.railway.train_at(pf[0], pf[1]).is_empty():
 				break
 			w.railway.clock += 10.0
 			await _frames(2)
@@ -4693,7 +4693,7 @@ func _suspects() -> void:
 		await _secs(0.12)
 		_tap("interact")
 		await _secs(1.5)
-		_check("sus_wait_twice", not pf.is_empty() and int(w.railway.trains[int(pf[1])]["stop"]) == int(pf[0]) and not w.railway.riding(), "platform %s, train at station %s, riding %s" % [str(pf), str(w.railway.trains[int(pf[1])]["stop"]) if not pf.is_empty() else "-", str(w.railway.riding())])
+		_check("sus_wait_twice", not pf.is_empty() and not w.railway.train_at(pf[0], pf[1]).is_empty() and not w.railway.riding(), "platform %s, riding %s" % [str(pf), str(w.railway.riding())])
 	if run.call("station"):
 		Audio.radio_station = 4
 		var bar := _poi_of("bar")
