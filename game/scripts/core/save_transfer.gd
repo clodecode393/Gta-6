@@ -198,6 +198,11 @@ static func take_config(src_base: String, base: String) -> void:
 		if FileAccess.file_exists(_dir(src_base) + f) and not FileAccess.file_exists(_dir(base) + f):
 			DirAccess.make_dir_recursive_absolute((_dir(base) + f).get_base_dir())
 			DirAccess.copy_absolute(_dir(src_base) + f, _dir(base) + f)
+	# the pictures of the phone's camera (the album in the save knows only their names)
+	for f3 in DirAccess.get_files_at(_dir(src_base) + "photos") if DirAccess.dir_exists_absolute(_dir(src_base) + "photos") else PackedStringArray():
+		if f3.begins_with("mirado_") and f3.ends_with(".jpg") and not FileAccess.file_exists(_dir(base) + "photos/" + f3):
+			DirAccess.make_dir_recursive_absolute(_dir(base) + "photos")
+			DirAccess.copy_absolute(_dir(src_base) + "photos/" + f3, _dir(base) + "photos/" + f3)
 	var da := DirAccess.open(_dir(src_base) + "lang")
 	if da != null:
 		DirAccess.make_dir_recursive_absolute(_dir(base) + "lang")

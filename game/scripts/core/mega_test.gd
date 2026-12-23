@@ -273,6 +273,9 @@ func _mega_photo() -> void:
 	_check("sight", PhotoMode.shot().size() == 1, str(PhotoMode.shot()))
 	await p.snap()
 	_check("sight_once", PhotoMode.shot().size() == 1 and PhotoMode.list().size() == 2, "")
+	var there := OS.get_user_data_dir() + "/moved/"
+	SaveTransfer.take_config(Settings.base_dir, there)
+	_check("moves", FileAccess.file_exists(there + "photos/" + String(PhotoMode.list()[0]["f"])), there)
 	p.selfie = true
 	await _secs(0.3)
 	_check("selfie", p.cam.global_position.distance_to(pl.global_position + Vector3(0, 1.6, 0)) > 0.8, "")
