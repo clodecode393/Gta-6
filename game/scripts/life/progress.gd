@@ -179,6 +179,8 @@ static func defs() -> Array:
 		["rescue_own", "Служба спасения", "Соберите десять спасательных машин", 10, func() -> int: return Rescue.units().size(), 200000, 2500],
 		["rescue_100", "Сто спасённых", "Ваша служба спасла сто человек", 100, func() -> int: return int(Rescue.co().get("saved", 0)) if Rescue.founded() else 0, 300000, 3500],
 		["machines_10", "Мастер машин", "Выполните десять заказов на строительной технике", 10, func() -> int: return counter("machine_jobs"), 25000, 900],
+		["places_30", "Весь мир", "Найдите все интересные места пяти регионов", 30, func() -> int: return counter("places_seen"), 2000000, 8000],
+		["region_5", "Гордость страны", "Доведите один регион до высшего уровня", 5, func() -> int: return Regions.ORDER.reduce(func(a: int, r: String) -> int: return maxi(a, Regions.lv(r)), 0), 1000000, 5000],
 		["coast_6", "Морской фасад", "Постройте всё побережье своего города", 6, func() -> int: return Coast.ORDER.reduce(func(a: int, x: String) -> int: return a + (1 if Coast.lv(x) > 0 else 0), 0) if OwnCity.has() else 0, 500000, 3000],
 		["rival_1", "Поглощение", "Купите компанию конкурента", 1, func() -> int: return counter("rivals_bought"), 500000, 3000],
 		["park_5", "Фотограф природы", "Снимите всех зверей национального парка", 5, func() -> int: return counter("park_photos"), 200000, 1500],

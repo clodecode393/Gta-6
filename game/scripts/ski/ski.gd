@@ -145,7 +145,7 @@ static func guests() -> float:
 	var fair := 38.0 + open_runs().size() * 9.0
 	var price := clampf(1.55 - float(st()["fee"]) / fair * 0.62, 0.05, 1.35)
 	var g := pull * season() * price * (0.75 + float(st()["fame"]) / 130.0) * (1.0 + 0.1 * lv("light") + 0.07 * lv("rent") + 0.09 * lv("food") + 0.12 * lv("hotel"))
-	return minf(g, room)
+	return minf(g * Regions.k("snow"), room)
 
 static func tickets() -> float:
 	return guests() * float(st()["fee"])

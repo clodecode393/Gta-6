@@ -54,6 +54,8 @@ static func open_page(arg: String) -> void:
 		_me.ui.push("Космос", PhoneSpace.at(_me.ui, _me.world).home)
 	elif _me != null and arg == "under":
 		_me.ui.push("Подземный город", PhoneUnder.at(_me.ui, _me.world).home)
+	elif _me != null and arg == "regions":
+		_me.ui.push("Регионы", PhoneRegions.at(_me.ui, _me.world).home)
 	elif _me != null and arg == "hq":
 		_me.ui.push("Центр управления", PhoneHq.at(_me.ui, _me.world).home)
 	elif _me != null and arg == "natpark":
@@ -119,6 +121,7 @@ func _home() -> void:
 	if not bad.is_empty():
 		ui.info("Работают в убыток: %s" % ", ".join(bad.map(func(i: String) -> String: return "«%s»" % Firm.rec(i)["name"])), 15, WARN)
 	ui.row("Центр управления", "Все компании, деньги, проблемы, директор, конкуренты", func() -> void: ui.push("Центр управления", PhoneHq.at(ui, world).home), "", Color(0.45, 0.32, 0.05))
+	ui.row("Регионы", "Пять краёв мира: развитие, места, праздники, дорога туда", func() -> void: ui.push("Регионы", PhoneRegions.at(ui, world).home), "", Color(0.12, 0.35, 0.42))
 	ui.section("Мои предприятия")
 	if Firm.owned().is_empty():
 		ui.info("Пока ничего. Постройте отель, торговый центр, музей или парк на своём участке или купите целый остров.")

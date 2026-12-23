@@ -546,6 +546,7 @@ static func want(id: String, b: Dictionary) -> float:
 		w *= 0.45
 	if int(b.get("fed", 0)) > Game.day:
 		w *= 1.08       # (well supplied by one's own trucks)
+	w *= Regions.k(Regions.of_site(id))
 	return w * float((st()["market"] as Dictionary).get(b["kind"], 1.0)) * (1.1 if Progress.has_perk("business") else 1.0)
 
 ## money a day when so many come (without the costs)
@@ -783,7 +784,7 @@ static func _heads(b: Dictionary) -> int:
 
 ## everything the player has, in dollars
 static func worth() -> int:
-	var t := Game.funds() + Land.total_value() + Wings.worth() + Rotor.worth() + Fleet.worth() + Harbour.worth() + Rail.worth() + Transit.worth() + Haul.worth() + Rescue.worth() + OwnCity.worth() + Cosmos.worth() + UnderCity.worth() + Ski.worth() + Robo.worth() + Atelier.total_worth() + Expo.worth() + Manor.worth() + Resort.worth() + NatPark.worth() + Hq.worth()
+	var t := Game.funds() + Land.total_value() + Wings.worth() + Rotor.worth() + Fleet.worth() + Harbour.worth() + Rail.worth() + Transit.worth() + Haul.worth() + Rescue.worth() + OwnCity.worth() + Cosmos.worth() + UnderCity.worth() + Ski.worth() + Robo.worth() + Atelier.total_worth() + Expo.worth() + Manor.worth() + Resort.worth() + NatPark.worth() + Hq.worth() + Regions.worth()
 	for i: String in PrivateIsles.st():
 		t += int(PrivateIsles.st()[i].get("paid", 0))
 	for p in Game.owned_properties:

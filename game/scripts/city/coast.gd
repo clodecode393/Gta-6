@@ -47,7 +47,7 @@ static func income() -> float:
 	var s := 0.0
 	for p: String in ORDER:
 		s += float(PARTS[p][3]) * [0.0, 1.0, 1.75][lv(p)]
-	return s * pull() * (1.0 + 0.05 * maxi(_n() - 1, 0))          # (together they are worth more)
+	return s * Regions.k("port") * pull() * (1.0 + 0.05 * maxi(_n() - 1, 0))          # (together they are worth more)
 
 static func _n() -> int:
 	return ORDER.reduce(func(a: int, p: String) -> int: return a + (1 if lv(p) > 0 else 0), 0)

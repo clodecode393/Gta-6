@@ -130,6 +130,7 @@ func _new_day() -> void:
 	Manor.daily()
 	Resort.daily()
 	NatPark.daily()
+	Regions.daily()
 	Hq.daily()
 	SkyWorld.daily()
 	Parking.daily()

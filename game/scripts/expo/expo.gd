@@ -142,7 +142,7 @@ static func guests() -> float:
 	var e: Array = EVENTS[n["k"]]
 	var price := clampf(1.7 - 0.7 * float(n["fee"]) / float(e[5]), 0.04, 1.45)
 	var men := clampf(float(st()["men"]) / (4.0 + int(st()["lv"]) * 4.0), 0.35, 1.0)
-	return float(e[4]) * float(LEVELS[int(st()["lv"])][2]) * float(ADS[int(n["ads"])][2]) * quality() * price * (0.6 + 0.4 * men)
+	return Regions.k("metro") * float(e[4]) * float(LEVELS[int(st()["lv"])][2]) * float(ADS[int(n["ads"])][2]) * quality() * price * (0.6 + 0.4 * men)
 
 ## what the stands let to other firms bring a day
 static func stands() -> float:

@@ -203,7 +203,8 @@ race_test | race_abort | race_ui | race_pad | race_seat`.
 - Тропы парка лежат в `nat_ways.gd`: их нашёл `--autotest=nat_find`, а `Isles._grade` выравнивает под ними землю.
 - **Центр управления** — `scripts/firm/hq.gd` (список компаний, потоки денег, проблемы, директор, конкуренты), `scripts/ui/phone_hq.gd`.
 - **Побережье своего города** — `scripts/city/coast.gd`, `coast_world.gd`.
-- Проверки: `--autotest=coast_num | coast_walk | manor_num | manor_walk | manor_ui | resort_num | resort_walk | resort_ui | nat_num | nat_walk | nat_trail | nat_ui | hq_num | hq_ui`.
+- **Регионы** — `scripts/firm/regions.gd`, `scripts/ui/phone_regions.gd`; полигон с гравием и подъёмом — `scripts/race/test_ground.gd`; дорога на Белой горе — `roads` в `Isles.LIST`.
+- Проверки: `--autotest=region_num | region_ui | region_walk | ski_road | coast_num | coast_walk | manor_num | manor_walk | manor_ui | resort_num | resort_walk | resort_ui | nat_num | nat_walk | nat_trail | nat_ui | hq_num | hq_ui`.
 
 ## Белая гора, завод роботов, дизайнерская студия (4.4)
 

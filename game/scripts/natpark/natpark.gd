@@ -126,7 +126,7 @@ static func guests() -> float:
 	for p: String in ORDER:
 		s += float(PARTS[p][3]) * lv(p)
 	var season: float = {"summer": 1.2, "autumn": 1.0, "winter": 0.55, "spring": 1.05}[Season.now()]
-	return s * season * clampf(1.7 - 0.82 * float(st()["fee"]) / fair(), 0.03, 1.35) * (0.7 + float(st()["fame"]) / 120.0) * (0.45 + float(st()["calm"]) / 180.0) * 0.95
+	return s * Regions.k("tropic") * season * clampf(1.7 - 0.82 * float(st()["fee"]) / fair(), 0.03, 1.35) * (0.7 + float(st()["fame"]) / 120.0) * (0.45 + float(st()["calm"]) / 180.0) * 0.95
 
 static func tickets() -> float:
 	return guests() * float(st()["fee"])

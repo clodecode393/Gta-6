@@ -412,6 +412,8 @@ func _process(delta: float) -> void:
 			sky.fit(cam)
 	streamer.center = focus
 	sky.player_pos = focus
+	if interactions.inside == null and not player.dead:
+		Regions.look(focus, delta)
 	sky.indoor = interactions.inside != null
 	traffic.center = focus
 	VPhys.time = sky._t
