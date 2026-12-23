@@ -82,6 +82,8 @@ func _process(delta: float) -> void:
 		_animate(sites[id], id, delta)
 	shoppers.tick(delta)
 	guests.tick(delta)
+	_party(delta)
+	_far_towers()
 	_t -= delta
 	if _t > 0.0:
 		return
@@ -117,6 +119,9 @@ func _sig(id: String, b: Dictionary) -> String:
 		k["t"] = (b["lines"] as Array).map(func(l: Dictionary) -> int: return int(l["tech"]))
 	elif Firm.is_kind(String(b.get("kind", ""))):
 		k["t"] = [b["parts"], b["slots"], b["show"]]
+		if Tower.is_one(b):
+			k["x"] = [Tower.style(b), Corp.lives_in(b), [Corp.title(), Corp.logo(), Corp.st()["dep"]] if Corp.lives_in(b) else []]
+	k["g2"] = CityGrow.sig(id)
 	return JSON.stringify(k)
 
 func _build(id: String) -> void:
@@ -132,23 +137,44 @@ func _build(id: String) -> void:
 	var kit := BuildKit.new(Land.frame(id), col)
 	var own := Land.owned(id)
 	var info := {}
-	match String(b.get("kind", "")):
+	var kd := String(b.get("kind", ""))
+	var gs := CityGrow.sig(id)
+	if gs.begins_with("fest"):
+		kd = "fest"
+	elif CityGrow.busy(id):
+		kd = "works"
+	match kd:
+		"fest": info = GrowBuild.fest(kit, p, gs.substr(5), id)
+		"works": info = GrowBuild.works(kit, p, id)
 		"dealer": info = DealerBuild.build(kit, b, p, own, id)
 		"factory": info = FactoryBuild.build(kit, b, p, own, id)
 		"parking": info = ParkBuild.pavilion(kit, b, p, own, id)
 		_:
 			if b.has("parts"):
 				info = FirmBuild.build(kit, b, p, own, id)
+				if not own:          # (somebody else's: one may look round and take the lift, no more)
+					kit.points = kit.points.filter(func(q: Dictionary) -> bool: return String(q["id"]).begins_with("lift"))
 			elif PrivateIsles.is_site(id):
 				vacant(kit, p, own, id)
 			else:
 				empty(kit, p, own, id)
-	if not own and not PrivateIsles.is_site(id):
+	if not own and not PrivateIsles.is_site(id) and not kd in ["fest", "works"]:
 		sale_board(kit, p, id)
 	add_child(kit.finish())
+	if kd == "fest":          # the band on the stage is to be heard
+		var snd := AudioStreamPlayer3D.new()
+		var tune: String = Audio.MUSIC_DIR + "radio_neon_0.ogg"
+		if ResourceLoader.exists(tune):
+			snd.stream = load(tune)
+		snd.bus = "Radio"
+		snd.unit_size = 14.0
+		snd.max_distance = 130.0
+		snd.autoplay = true
+		kit.root.add_child(snd)
+		snd.position = kit.xf.affine_inverse() * (info["music"] as Vector3)
 	for q in kit.points:
 		world.life.add_point("emp_%s_%s" % [id, q["id"]], q["pos"], float(q["r"]), q["text"], q["act"], q["on"])
-	sites[id] = {"root": kit.root, "col": col, "ccol": null, "kind": String(b.get("kind", "")), "sig": sig, "info": info, "kit": kit, "cars": {}, "want": [], "tags": {}, "staff": [], "guests": [], "lamps": false, "seen": -99.0}
+	sites[id] = {"root": kit.root, "col": col, "ccol": null, "kind": kd, "sig": sig, "info": info, "kit": kit, "cars": {}, "want": [], "tags": {}, "staff": [], "guests": [], "lamps": false, "seen": -99.0}
 	for e: Dictionary in kit.moving:
 		if e.has("model"):
 			world.spawner.isle_vehicle(id, e)
@@ -350,6 +376,7 @@ func _people(id: String) -> void:
 	var want: Array = []
 	if near:
 		match String(s["kind"]):
+			"fest", "works": want = s["info"]["staff"] if String(s["kind"]) == "fest" or Factory.shift({"night": false}, Game.time_hours) else []
 			"dealer": want = DealerBuild.people(b, gen.plots[id], s["info"]) if Dealers.is_open() and Land.owned(id) else []
 			"factory": want = FactoryBuild.people(b, gen.plots[id], s["info"]) if Land.owned(id) and Factory.shift(b, Game.time_hours) else []
 			"parking": want = ParkBuild.people(b, s["info"]) if Land.owned(id) else []
@@ -559,7 +586,9 @@ func _land_text(id: String) -> String:
 		if PrivateIsles.is_site(id):
 			return "Купить весь остров: %s" % PrivateIsles.isle_name(PrivateIsles.isle_of(id))
 		var o := Land.offer(id)
-		return "%s: осмотреть и купить" % (String(Land.KINDS[o["kind"]]) if not o.is_empty() else "Участок")
+		if CityGrow.busy(id):
+			return "Стройка: %s" % String(CityGrow.site(id)["who"])
+		return "%s: осмотреть и купить" % (Land.kind_name(String(o["kind"])) if not o.is_empty() else "Участок")
 	return "Построить здание" if Land.kind_of(id) == "" else ""
 
 func land_menu(id: String) -> void:
@@ -578,7 +607,13 @@ func land_menu(id: String) -> void:
 		var p := Land.place(id)
 		items.append({"text": "Участок %d × %d м, земля $%s" % [int(p["w"]), int(p["d"]), Life.fmt(int(Land.row(id)[4]))], "act": Callable(), "disabled": true})
 		if not o.is_empty():
-			items.append({"text": "%s «%s» — готовое здание" % [Land.KINDS[o["kind"]], o["name"]], "act": Callable(), "disabled": true})
+			items.append({"text": "%s «%s» — готовое здание" % [Land.kind_name(String(o["kind"])), o["name"]], "act": Callable(), "disabled": true})
+		if CityGrow.busy(id):
+			var s := CityGrow.site(id)
+			items.append({"text": "%s строит: %s «%s», готово %d %%" % [s["who"], Lang.t(String(Firm.KINDS[s["b"]["kind"]]["name"])).to_lower(), s["b"]["name"], int(CityGrow.part(id) * 100.0)], "act": Callable(), "disabled": true})
+			items.append({"text": "Продаётся, когда будет достроено", "act": Callable(), "disabled": true})
+			world.hud.open_menu(Land.plot_name(id), items)
+			return
 		items.append({"text": "Купить за $%s" % Life.fmt(Land.price(id)), "act": func() -> void:
 			var e := Land.buy(id)
 			world.hud.notify(e if e != "" else "Теперь это ваше: «%s»!" % Land.plot_name(id), 4.0, Color(1, 0.5, 0.4) if e != "" else Color(0.5, 1, 0.6))
@@ -609,3 +644,59 @@ func coffee() -> void:
 
 func panel(id: String) -> void:
 	BuildPanel.open(world, id, Land.kind_of(id))
+
+# ------------------------------------------------------------------ festivals in the evening, towers seen from afar
+var _boom := 0.0
+
+func _party(delta: float) -> void:
+	var f := CityGrow.fest()
+	if f.is_empty() or not sites.has(String(f["plot"])) or String(sites[f["plot"]]["kind"]) != "fest":
+		return
+	if Game.time_hours < 20.5 and Game.time_hours > 1.0 or world.interactions.inside != null:
+		return
+	_boom -= delta
+	if _boom <= 0.0:
+		_boom = randf_range(1.2, 3.2)
+		var fr := Land.frame(String(f["plot"]))
+		GrowBuild.firework(self, fr * Vector3(randf_range(-22, 22), randf_range(38, 60), -float(Land.place(String(f["plot"]))["d"]) * 0.5 - 12.0))
+
+var _far := {}                   # plot -> [height, MeshInstance3D]
+var _far_t := 0.0
+
+## a skyscraper is seen over half of the city: a plain block stands there where the real one is not built up
+func _far_towers() -> void:
+	_far_t -= 1.0
+	if _far_t > 0.0:
+		return
+	_far_t = 45.0
+	for id: String in Land.ids():
+		var b := Land.building(id)
+		var h := 0.0
+		if Tower.is_one(b):
+			h = Tower.height(b)
+		elif CityGrow.busy(id) and Tower.is_one(CityGrow.site(id)["b"]):
+			h = Tower.height(CityGrow.site(id)["b"]) * CityGrow.part(id)
+		if absf(h - float((_far.get(id, [0.0, null]) as Array)[0])) > 0.5:
+			if _far.has(id):
+				(_far[id][1] as Node).queue_free()
+				_far.erase(id)
+			if h > 8.0:
+				_far[id] = [h, _far_block(id, h, Color(String(b["look"]["wall"])) if b.has("look") else GrowBuild.CONC)]
+		if _far.has(id):
+			(_far[id][1] as Node3D).visible = not sites.has(id)
+
+func _far_block(id: String, h: float, c: Color) -> MeshInstance3D:
+	var mb := MeshBuilder.new()
+	mb.col = c.darkened(0.25).lerp(FirmTower.GLASS, 0.35)
+	mb.add_box(Vector3(-13, 0, -13), Vector3(13, h, 13))
+	mb.col = c
+	var y := 8.0
+	while y < h - 2.0:
+		mb.add_box(Vector3(-13.3, y, -13.3), Vector3(13.3, y + 1.2, 13.3))
+		y += 7.0
+	var mi := MeshInstance3D.new()
+	mi.mesh = mb.commit(null, BuildKit.mat("matte"))
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.transform = Land.frame(id) * Transform3D(Basis(), Vector3(0, 0, -float(Land.place(id)["d"]) * 0.5 + 23.0))
+	add_child(mi)
+	return mi

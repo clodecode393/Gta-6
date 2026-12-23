@@ -33,6 +33,13 @@ static func m(n: int) -> String:
 func rows(id: String) -> void:
 	var b := Firm.rec(id)
 	match String(b["kind"]):
+		"tower":
+			ui.gauge("Состояние помещений", Tower.cond(b), 100.0, GREEN if Tower.cond(b) > 60.0 else WARN, "%d %%" % int(Tower.cond(b)))
+			ui.row("Ремонт", "Изношенное жильё сдаётся дешевле", func() -> void: ui.act(Tower.repair(id), "Всё как новое"), m(Tower.repair_cost(b)))
+			ui.row("Интерьер", "%s • аренда выше на %d %%" % [Lang.t(String(Tower.STYLES[Tower.style(b)][0])), roundi((float(Tower.STYLES[Tower.style(b)][1]) - 1.0) * 100.0)], func() -> void: ui.push("Интерьер", styles.bind(id)))
+			var who := Tower.people(id)
+			if not who.is_empty():
+				ui.info("Здесь живут и работают: %s" % ", ".join(who.map(func(t: String) -> String: return Lang.t(t))), 14, GREY)
 		"film", "tech", "fashion":
 			ui.row({"film": "Снять фильм", "tech": "Новый продукт", "fashion": "Новая коллекция"}[b["kind"]], "%s • продажи %s в день" % [Works.board_line(id), m(int(Works.income(b)))], func() -> void: ui.push("Проекты", works.bind(id)), "", Color(0.35, 0.25, 0.5))
 		"lab":
@@ -253,3 +260,10 @@ func _offer(id: int) -> void:
 			if e == "":
 				ui.back()
 			ui.act(e, "Машина в списке торгов"))
+
+func styles(id: String) -> void:
+	var b := Firm.rec(id)
+	ui.info("Новый интерьер сразу обновляет и ремонт.", 15, GREY)
+	for s: String in Tower.SORDER:
+		var on := Tower.style(b) == s
+		ui.row(Tower.STYLES[s][0], "Аренда выше на %d %%" % roundi((float(Tower.STYLES[s][1]) - 1.0) * 100.0), func() -> void: ui.act(Tower.set_style(id, s), "Готово"), "✓" if on else m(Tower.style_cost(b, s)), DARK, not on)

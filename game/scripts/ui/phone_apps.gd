@@ -22,6 +22,8 @@ func open(id: String) -> void:
 		"fun": ui.push("Отдых", _fun)
 		"news": ui.push("Новости", _news)
 		"stats": ui.push("Статистика", _stats)
+		"trips": ui.push("Поездки", PhoneTrips.at(ui, world).home)
+		"camera": ui.push("Камера", PhoneTrips.at(ui, world).camera)
 
 ## straight to one page of an app: a business, a home, a car
 func open_page(app: String, arg: String) -> void:
@@ -637,6 +639,17 @@ func _city() -> void:
 	ui.info("%s, %s • район: %s" % [Season.name_now(), world.sky.weather_name().to_lower(), WorldGen.DISTRICT_NAMES[WorldGen.district_at(world.map_pos().x, world.map_pos().z)]], 16)
 	if Game.wanted > 0:
 		ui.row("Вы в розыске: %d ★" % Game.wanted, "Сдаться полиции — срок будет меньше", func() -> void: world.life._surrender(), "сдаться", RED)
+	var fest := CityGrow.fest()
+	if not fest.is_empty():
+		var fp := String(fest["plot"])
+		ui.section("Праздник")
+		ui.row(CityGrow.FESTS[fest["k"]][0], "%s • %s" % [Lang.t(Land.plot_name(fp)), Lang.t(String(CityGrow.FESTS[fest["k"]][1]))], func() -> void: ui.go_to(Land.frame(fp) * Vector3(0, 0, float(Land.place(fp)["d"]) * 0.5 + 2.0), String(CityGrow.FESTS[fest["k"]][0])), "", Color(0.45, 0.2, 0.4))
+	var grow := CityGrow.works() if CityGrow.has() else []
+	if not grow.is_empty():
+		ui.section("Город строится")
+		for g: Array in grow:
+			var gp := String(g[0])
+			ui.row("%s «%s»" % [Lang.t(String(Firm.KINDS[g[1]["b"]["kind"]]["name"])), g[1]["b"]["name"]], "%s • %s" % [Lang.t(Land.plot_name(gp)), String(g[1]["who"])], func() -> void: ui.go_to(Land.frame(gp) * Vector3(0, 0, float(Land.place(gp)["d"]) * 0.5 + 2.0), Land.plot_name(gp)), "%d %%" % int(float(g[2]) * 100.0) if float(g[2]) < 1.0 else m(Land.price(gp)), DARK)
 	ui.section("Права и штрафы")
 	ui.info("Права %s • штрафные баллы %d из %d" % ["действуют" if Law.licensed() else "приостановлены до дня %d" % int(Law.st()["license_until"]), int(Law.st()["points"]), Law.POINTS_MAX], 16,
 		Color(0.85, 0.87, 0.92) if Law.licensed() else Color(1.0, 0.6, 0.55))

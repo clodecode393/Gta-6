@@ -135,7 +135,7 @@ static func mine(r: String) -> Array:
 	var out := []
 	for c: Dictionary in Hq.companies():
 		var pg := String(c["page"])
-		var where: String = {"ski": "snow", "resort": "tropic", "natpark": "tropic", "expo": "metro", "energo": "desert", "robo": "metro", "atelier": "metro", "space": "port", "under": "port", "city": "port", "sky": "metro", "heli": "metro", "rail": "metro", "streets": "metro", "rescue": "metro", "sea": "port", "cargo": "port"}.get(pg, "")
+		var where: String = {"ski": "snow", "resort": "tropic", "natpark": "tropic", "expo": "metro", "corp": "metro", "energo": "desert", "robo": "metro", "atelier": "metro", "space": "port", "under": "port", "city": "port", "sky": "metro", "heli": "metro", "rail": "metro", "streets": "metro", "rescue": "metro", "sea": "port", "cargo": "port"}.get(pg, "")
 		if pg.begins_with("site_"):
 			where = of_site(pg.substr(5))
 		if where == r:

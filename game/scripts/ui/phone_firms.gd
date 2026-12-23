@@ -54,6 +54,8 @@ static func open_page(arg: String) -> void:
 		_me.ui.push("Космос", PhoneSpace.at(_me.ui, _me.world).home)
 	elif _me != null and arg == "under":
 		_me.ui.push("Подземный город", PhoneUnder.at(_me.ui, _me.world).home)
+	elif _me != null and arg == "corp":
+		_me.ui.push("Корпорация", PhoneCorp.at(_me.ui, _me.world).home)
 	elif _me != null and arg == "energo":
 		_me.ui.push("Энергокомпания", PhoneEnergo.at(_me.ui, _me.world).home)
 	elif _me != null and arg == "regions":
@@ -123,6 +125,7 @@ func _home() -> void:
 	if not bad.is_empty():
 		ui.info("Работают в убыток: %s" % ", ".join(bad.map(func(i: String) -> String: return "«%s»" % Firm.rec(i)["name"])), 15, WARN)
 	ui.row("Центр управления", "Все компании, деньги, проблемы, директор, конкуренты", func() -> void: ui.push("Центр управления", PhoneHq.at(ui, world).home), "", Color(0.45, 0.32, 0.05))
+	ui.row("Корпорация", ("«%s» • отделов: %d • филиалов: %d" % [Corp.title(), Corp.DORDER.filter(func(d: String) -> bool: return Corp.dep(d) > 0).size(), (Corp.st()["far"] as Dictionary).size()]) if Corp.has() else "Все компании под одним именем: отделы, филиалы, логотип", func() -> void: ui.push("Корпорация", PhoneCorp.at(ui, world).home), "", Color(0.3, 0.22, 0.45))
 	ui.row("Регионы", "Пять краёв мира: развитие, места, праздники, дорога туда", func() -> void: ui.push("Регионы", PhoneRegions.at(ui, world).home), "", Color(0.12, 0.35, 0.42))
 	ui.section("Мои предприятия")
 	if Firm.owned().is_empty():
@@ -206,7 +209,7 @@ func _build(id: String) -> void:
 	ui.button("Маршрут", func() -> void: _route(id), DARK)
 
 static func _about(k: String) -> String:
-	return {"hotel": "Номера, ресторан, бассейн, спа, бар на крыше", "mall": "Магазины, фуд-корт, кинотеатр", "museum": "Ваши машины в залах, билеты, VIP-зал", "park": "Колесо, горки, карусель, башня — можно кататься",
+	return {"hotel": "Номера, ресторан, бассейн, спа, бар на крыше", "tower": "Квартиры, офисы, пентхаус и смотровая площадка", "mall": "Магазины, фуд-корт, кинотеатр", "museum": "Ваши машины в залах, билеты, VIP-зал", "park": "Колесо, горки, карусель, башня — можно кататься",
 		"cafe": "Кухня, терраса, живая музыка", "spa": "Бассейны, сауны, массаж", "villas": "Дома для отдыха со своими бассейнами", "beach": "Лежаки, бар, сцена, беседки", "power": "Ветряки и солнечные панели: свет для острова и на продажу",
 		"pad": "Экскурсии и воздушное такси", "strip": "Полоса, терминал, ангар, рейсы", "marina": "Причалы, паром, яхт-клуб",
 		"auction": "Торги каждый день, доля с каждой продажи", "lab": "Открытия, которые помогают всей империи", "workshop": "Ремонт, тюнинг, мойка; свои машины дешевле", "aqua": "Акулы, риф, медузы, дельфины", "garden": "Оранжереи, бабочки, озеро, японский сад",

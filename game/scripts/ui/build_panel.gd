@@ -696,7 +696,7 @@ func _firm_add(part: String, by: int) -> void:
 		tell(e, "Построено: %s" % Firm.PARTS[kind][part][0] if by > 0 else "Убрано.")
 	else:
 		var have := Firm.part(b, part)
-		if by < 0 and (part in ["std", "lux", "suite"] and Firm.floors(b) <= 1 or part in ["hall", "villa"] and have <= 1):
+		if by < 0 and (part in ["flat", "office"] and Firm.part(b, "flat") + Firm.part(b, "office") <= 1 or part in ["std", "lux", "suite"] and Firm.floors(b) <= 1 or part in ["hall", "villa"] and have <= 1):
 			tell("Последнее убрать нельзя.")
 			return
 		b["parts"][part] = have + by

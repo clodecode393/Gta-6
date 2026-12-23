@@ -115,6 +115,8 @@ static func of_kind(kind: String) -> Array:
 static func offer(id: String) -> Dictionary:
 	if owned(id):
 		return {}
+	if CityGrow.done(id):
+		return CityGrow.house(id)
 	var r := row(id)
 	if r.is_empty() or (r[5] as Array).is_empty():
 		return {}
@@ -130,7 +132,7 @@ static func building(id: String) -> Dictionary:
 
 static func price(id: String) -> int:
 	var r := row(id)
-	return 0 if r.is_empty() else int(r[4]) + (0 if (r[5] as Array).is_empty() else int(r[5][2]))
+	return 0 if r.is_empty() else int(r[4]) + CityGrow.price(id) + (0 if (r[5] as Array).is_empty() else int(r[5][2]))
 
 static func buy(id: String) -> String:
 	if row(id).is_empty():
@@ -139,6 +141,8 @@ static func buy(id: String) -> String:
 		return "Этот участок уже ваш."
 	if PrivateIsles.is_site(id):
 		return PrivateIsles.buy(PrivateIsles.isle_of(id))
+	if CityGrow.busy(id):
+		return "Здесь идёт стройка: участок продадут, когда дом достроят."
 	var o := offer(id)
 	if not Game.spend(price(id), "Покупка: " + plot_name(id)):
 		return "Не хватает денег: нужно $%s." % Life.fmt(price(id))

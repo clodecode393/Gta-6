@@ -39,6 +39,7 @@ static func build(k: BuildKit, rec: Dictionary, place: Dictionary, own_: bool, i
 		"park", "power", "pad", "strip", "marina": f = FirmYard.new()
 		"auction", "lab", "workshop", "aqua", "garden", "uni", "film", "tv", "fashion", "tech": f = FirmMore.new()
 		"port", "yacht": f = FirmSea.new()
+		"tower": f = FirmTower.new()
 		"hub": f = FirmHub.new()
 		"station": f = FirmStation.new()
 		_: f = FirmBuild.new()
@@ -201,7 +202,7 @@ func yard(tone := GRASS) -> void:
 
 ## paved ways over the lawn wherever people walk outside
 func ribbons() -> void:
-	if not kind in ["hotel", "park", "museum", "cafe", "spa", "villas", "garden", "uni", "aqua", "auction", "lab", "tv", "fashion", "tech"]:
+	if not kind in ["hotel", "tower", "park", "museum", "cafe", "spa", "villas", "garden", "uni", "aqua", "auction", "lab", "tv", "fashion", "tech"]:
 		return
 	var wide := 7.0 if kind == "park" else 4.4
 	for i in nav.get_point_ids():

@@ -78,7 +78,7 @@ func _plots() -> void:
 		if p.is_empty() or Land.owned(id):
 			continue
 		var o := Land.offer(id)
-		ui.row(Land.plot_name(id), ("%s, готовое здание" % ICON[o["kind"]] if not o.is_empty() else "Земля %d × %d м" % [int(p["w"]), int(p["d"])]) + (" • %.1f км" % (world.map_pos().distance_to(p["pos"]) / 1000.0)), func() -> void: ui.push(Land.plot_name(id), page.bind(id)), m(Land.price(id)))
+		ui.row(Land.plot_name(id), ("%s, готовое здание" % Land.kind_name(String(o["kind"])) if not o.is_empty() else ("Идёт стройка: %d %%" % int(CityGrow.part(id) * 100.0) if CityGrow.busy(id) else "Земля %d × %d м" % [int(p["w"]), int(p["d"])])) + (" • %.1f км" % (world.map_pos().distance_to(p["pos"]) / 1000.0)), func() -> void: ui.push(Land.plot_name(id), page.bind(id)), m(Land.price(id)))
 
 func _plot(id: String) -> void:
 	var p := Land.place(id)
@@ -87,7 +87,7 @@ func _plot(id: String) -> void:
 		ui.info(m(Land.price(id)), 30, UIStyle.MONEY)
 	ui.info("Участок %d × %d м" % [int(p["w"]), int(p["d"])], 17)
 	if not o.is_empty():
-		ui.info("Здание уже стоит: %s «%s»" % [String(ICON[o["kind"]]).to_lower(), o["name"]], 17)
+		ui.info("Здание уже стоит: %s «%s»" % [Land.kind_name(String(o["kind"])).to_lower(), o["name"]], 17)
 	ui.gauge("Достаток жителей", Land.wealth(id), 2.2, Color(0.95, 0.75, 0.3))
 	ui.gauge("Проезжает машин и людей", Land.traffic(id), 1.4, Color(0.4, 0.7, 1.0))
 	if Land.owned(id):

@@ -46,6 +46,7 @@ static func companies() -> Array:
 	put.call(NatPark.book(), "rest", "natpark", NatPark.worth(), NatPark.net() if NatPark.has() else 0, _last(NatPark.st()["last"]) if NatPark.has() else {})
 	put.call(Expo.book(), "rest", "expo", Expo.worth(), int(_last(Expo.st()["last"]).get("profit", 0)) if Expo.has() else 0, _last(Expo.st()["last"]) if Expo.has() else {})
 	put.call(Cosmos.book(), "make", "space", Cosmos.worth(), int(Cosmos.income()) - Cosmos.upkeep() if Cosmos.has() else 0, _last(Cosmos.co().get("last", {})) if Cosmos.has() else {})
+	put.call(Corp.book(), "trade", "corp", Corp.worth(), Corp.net(), _last(Corp.st()["last"]) if Corp.has() else {})
 	put.call(Energo.book(), "make", "energo", Energo.worth(), Energo.net(), _last(Energo.st()["last"]) if Energo.has() else {})
 	put.call(Robo.book(), "make", "robo", Robo.worth(), Robo.net() if Robo.has() else 0, _last(Robo.st()["last"]) if Robo.has() else {})
 	put.call(Atelier.book(), "make", "atelier", Atelier.total_worth(), Atelier.net() if Atelier.has() else 0, _last(Atelier.st()["last"]) if Atelier.has() else {})
@@ -286,7 +287,7 @@ static func _best(on: bool, put: Callable, net: Callable, was: int, tries: Array
 
 # ------------------------------------------------------------------ rivals that can be bought
 static func rival_price(nm: String) -> int:
-	return int(float(Firm.rivals().get(nm, 0.0)) * 1.35) * 1000000
+	return int(float(Firm.rivals().get(nm, 0.0)) * 1.35 * (1.0 - Corp.boost("deal"))) * 1000000
 
 static func buy_rival(nm: String) -> String:
 	if not Firm.rivals().has(nm) or (st()["bought"] as Dictionary).has(nm):

@@ -195,6 +195,14 @@ race_test | race_abort | race_ui | race_pad | race_seat`.
 
 Проверка: `--autotest=sea_ways | sea_decks | sea_ferry | sea_cruise | sea_fleet | sea_yacht | sea_port | sea_club | sea_ui | sea_save`.
 
+## Корпорация и живой город (4.7)
+
+- **Небоскрёб** — вид `tower` в `Firm.KINDS`, `scripts/firm/tower.gd` (износ, ремонт, интерьер), `firm_tower.gd` (здание, лифт, этаж корпорации, крыша); издалека виден простой блок (`EmpireWorld._far_towers`).
+- **Корпорация** — `scripts/firm/corp.gd`, `scripts/ui/phone_corp.gd`: отделы дают прибавки в `Firm.want/upkeep/service` и `Hq.rival_price`.
+- **Город меняется** — `scripts/life/city_grow.gd` (чужие стройки и фестивали на свободных участках), `scripts/empire/grow_build.gd`.
+- **Телефон** — `scripts/ui/photo_mode.gd`, `scripts/ui/phone_trips.gd`; снимки лежат в папке `photos`.
+- Проверки: `--autotest=mega_tower | mega_corp | mega_grow | mega_ui | mega_walk | mega_fest | mega_photo`.
+
 ## Энергокомпания, тоннель, мост (4.6)
 
 - **Энергокомпания** — `scripts/energo/energo.gd` (спрос по часам, погода, накопители, подстанции, тариф, износ и аварии), `energo_world.gd` (энергопарк у Шоссе Пуэбло), `scripts/ui/phone_energo.gd`. Связана с `Firm.upkeep`, `Factory.energy`, `Transit.energy` и `OwnCity.now()`.

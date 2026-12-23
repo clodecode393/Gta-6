@@ -13,6 +13,8 @@ const MANAGER := 260
 const KINDS := {
 	"hotel": {"name": "Отель", "fits": ["plot", "big"], "base": 460000, "want": 105.0, "cap": 0, "spend": 0.0, "open": [0, 24], "who": "Гостей", "pay": "Номер",
 		"names": ["Гранд Океан", "Белая Чайка", "Мирадо Палас", "Лазурный"], "staff": {"admin": 2}},
+	"tower": {"name": "Небоскрёб", "fits": ["plot"], "base": 1500000, "want": 128.0, "cap": 0, "spend": 0.0, "open": [0, 24], "who": "Жильцов и фирм", "pay": "Аренда",
+		"names": ["Вертикаль", "Маяк", "Северная Звезда", "Панорама"], "staff": {"admin": 1, "guard": 1}},
 	"mall": {"name": "Торговый центр", "fits": ["plot"], "base": 820000, "want": 1250.0, "cap": 500, "spend": 1.0, "open": [9, 23], "who": "Покупателей", "pay": "Средний чек",
 		"names": ["Мирадо Молл", "Галерея", "Пять Морей", "Орион"], "staff": {"admin": 1, "guard": 2, "clean": 2}},
 	"museum": {"name": "Автомобильный музей", "fits": ["plot", "big"], "base": 340000, "want": 330.0, "cap": 0, "spend": 0.0, "open": [9, 21], "who": "Посетителей", "pay": "Билет",
@@ -64,10 +66,18 @@ const KINDS := {
 	"station": {"name": "Спасательная станция", "fits": ["plot"], "base": 390000, "want": 190.0, "cap": 30, "spend": 130.0, "open": [8, 22], "who": "Гостей и учеников", "pay": "Курсы",
 		"names": ["Станция 01", "Красные Ворота", "Феникс", "Южный Пост"], "staff": {"guard": 1, "admin": 1, "oper": 1}},
 }
-const ORDER := ["hotel", "mall", "museum", "park", "auction", "workshop", "aqua", "garden", "uni", "film", "tv", "fashion", "tech", "lab", "cafe", "spa", "villas", "beach", "power", "pad", "strip", "marina", "port", "yacht", "hub", "station"]
+const ORDER := ["hotel", "tower", "mall", "museum", "park", "auction", "workshop", "aqua", "garden", "uni", "film", "tv", "fashion", "tech", "lab", "cafe", "spa", "villas", "beach", "power", "pad", "strip", "marina", "port", "yacht", "hub", "station"]
 ## name, price of one, how many at most, places a day, money from each visitor (of its own places, or of everybody when it
 ## has none), how much it draws, staff, what it is
 const PARTS := {
+	"tower": {
+		"flat": ["Пять жилых этажей", 1100000, 6, 40, 330.0, 8.0, {"clean": 1}, "Квартиры с видом на город"],
+		"office": ["Пять офисных этажей", 1400000, 6, 60, 285.0, 9.0, {"clean": 1, "guard": 1}, "Фирмы платят больше, чем семьи"],
+		"pent": ["Пентхаус", 1600000, 1, 4, 4600.0, 14.0, {"butler": 1}, "Целый этаж под крышей, ваш личный тоже здесь"],
+		"shops": ["Магазины внизу", 520000, 1, 0, 34.0, 7.0, {"seller": 2}, "Булочная, цветы и аптека для жильцов"],
+		"deck": ["Смотровая площадка", 700000, 1, 90, 58.0, 16.0, {"guide": 1}, "Весь Сан-Мирадо с крыши"],
+		"garage": ["Паркинг у дома", 380000, 1, 0, 22.0, 6.0, {"guard": 1}, "Места для жильцов и гостей"],
+	},
 	"hotel": {
 		"std": ["Этаж стандартных номеров", 95000, 8, 24, 250.0, 5.0, {"maid": 1}, "12 номеров"],
 		"lux": ["Этаж номеров «Комфорт»", 165000, 5, 16, 540.0, 8.0, {"maid": 1}, "8 номеров с балконами"],
@@ -311,6 +321,7 @@ static func new_building(kind: String, name := "") -> Dictionary:
 		"look": {"wall": LOOKS["wall"][0], "accent": LOOKS["accent"][ORDER.find(kind) % 8], "light": LOOKS["light"][0]}}
 	match kind:
 		"hotel": b["parts"] = {"std": 2}
+		"tower": b["parts"] = {"flat": 1, "office": 1}
 		"museum": b["parts"] = {"hall": 1}
 		"villas": b["parts"] = {"villa": 1}
 		"power": b["parts"] = {"wind": 1}
@@ -386,7 +397,7 @@ static func remove(id: String, p: String) -> String:
 	var b := rec(id)
 	if part(b, p) <= 0:
 		return "Этого здесь нет."
-	if p in ["std", "lux", "suite"] and floors(b) <= 1 or p in ["hall", "villa", "wind"] and part(b, p) <= 1 and String(b["kind"]) in ["museum", "villas"]:
+	if p in ["flat", "office"] and part(b, "flat") + part(b, "office") <= 1 or p in ["std", "lux", "suite"] and floors(b) <= 1 or p in ["hall", "villa", "wind"] and part(b, p) <= 1 and String(b["kind"]) in ["museum", "villas"]:
 		return "Последнее убрать нельзя."
 	var r: Array = PARTS[b["kind"]][p]
 	b["parts"][p] = part(b, p) - 1
@@ -448,7 +459,7 @@ static func service(b: Dictionary) -> float:
 	for r: String in nd:
 		f += clampf(float(int((b["staff"] as Dictionary).get(r, 0))) / float(int(nd[r])), 0.0, 1.0)
 	f = f / nd.size() if not nd.is_empty() else 1.0
-	return f * clampf(0.55 + 0.45 * float(b["wage"]), 0.6, 1.15) * (1.06 if bool(b["manager"]) else 1.0) * (1.0 + Works.boost("service") + (0.03 if has_part("uni", "econ") else 0.0))
+	return f * clampf(0.55 + 0.45 * float(b["wage"]), 0.6, 1.15) * (1.06 if bool(b["manager"]) else 1.0) * (1.0 + Works.boost("service") + Corp.boost("service") + (0.03 if has_part("uni", "econ") else 0.0))
 
 static func hire(id: String, role: String, by: int) -> String:
 	var b := rec(id)
@@ -546,7 +557,7 @@ static func want(id: String, b: Dictionary) -> float:
 		w *= 0.45
 	if int(b.get("fed", 0)) > Game.day:
 		w *= 1.08       # (well supplied by one's own trucks)
-	w *= Regions.k(Regions.of_site(id))
+	w *= Regions.k(Regions.of_site(id)) * (1.0 + Corp.boost("want")) * CityGrow.crowd(id)
 	return w * float((st()["market"] as Dictionary).get(b["kind"], 1.0)) * (1.1 if Progress.has_perk("business") else 1.0)
 
 ## money a day when so many come (without the costs)
@@ -570,7 +581,7 @@ static func takings(b: Dictionary, n: float) -> float:
 			t += full * int(r[3]) * part(b, p) * float(r[4])
 		else:
 			t += full * all * float(r[4])
-	return t * float(b["price"]) * clampf(service(b), 0.25, 1.2)
+	return t * float(b["price"]) * clampf(service(b), 0.25, 1.2) * Tower.k(b)
 
 ## MWh a day from wind and sun as they are now, and what the player's island uses up himself
 static func energy(b: Dictionary) -> float:
@@ -594,7 +605,7 @@ static func grid(i: String) -> Vector2:
 
 ## a day of the building itself: repairs, current
 static func upkeep(id: String, b: Dictionary) -> int:
-	var u := cost(b) * UPKEEP * (1.0 - Works.boost("upkeep"))
+	var u := cost(b) * UPKEEP * (1.0 - Works.boost("upkeep")) * (1.0 - Corp.boost("upkeep"))
 	var i := isle(id)
 	if i != "" and String(b["kind"]) != "power":
 		var g := grid(i)
@@ -637,7 +648,7 @@ static func here(id: String) -> int:
 	if not is_open(b) or String(b["kind"]) == "power":
 		return 0
 	var n := minf(want(id, b), cap(b))
-	if String(b["kind"]) in ["hotel", "villas"]:
+	if String(b["kind"]) in ["hotel", "villas", "tower"]:
 		return roundi(n)
 	return roundi(n * curve(b) / hours(b) * 2.0)
 
@@ -647,7 +658,7 @@ static func hours(b: Dictionary) -> float:
 
 ## busy in the afternoon, quiet at both ends of the day (the middle value over the open hours is 1)
 static func curve(b: Dictionary) -> float:
-	if String(b["kind"]) in ["hotel", "villas", "power"]:
+	if String(b["kind"]) in ["hotel", "villas", "power", "tower"]:
 		return 1.0
 	var o: Array = KINDS[b["kind"]]["open"]
 	var x := (Game.time_hours - float(o[0])) / hours(b)
@@ -682,6 +693,7 @@ static func daily() -> void:
 		var u := upkeep(id, b)
 		var tax := int(maxi(rev, 0) * TAX)
 		Works.daily(b)
+		Tower.daily(b)
 		var p := rev - w - u - tax
 		b["till"] = 0.0
 		b["total"] = int(b["total"]) + p
@@ -776,7 +788,7 @@ static func books() -> Array:
 	for q2: Array in [d, f, z]:
 		if int(q2[1]) > 0:
 			out.append(q2)
-	return out + Energo.book() + Wings.book() + Rotor.book() + Fleet.book() + Rail.book() + Transit.book() + Haul.book() + Rescue.book() + OwnCity.book() + Cosmos.book() + UnderCity.book() + Ski.book() + Robo.book() + Atelier.book() + Expo.book() + Resort.book() + NatPark.book()
+	return out + Corp.book() + Energo.book() + Wings.book() + Rotor.book() + Fleet.book() + Rail.book() + Transit.book() + Haul.book() + Rescue.book() + OwnCity.book() + Cosmos.book() + UnderCity.book() + Ski.book() + Robo.book() + Atelier.book() + Expo.book() + Resort.book() + NatPark.book()
 
 static func _heads(b: Dictionary) -> int:
 	var c := 0
@@ -786,7 +798,7 @@ static func _heads(b: Dictionary) -> int:
 
 ## everything the player has, in dollars
 static func worth() -> int:
-	var t := Game.funds() + Land.total_value() + Energo.worth() + Wings.worth() + Rotor.worth() + Fleet.worth() + Harbour.worth() + Rail.worth() + Transit.worth() + Haul.worth() + Rescue.worth() + OwnCity.worth() + Cosmos.worth() + UnderCity.worth() + Ski.worth() + Robo.worth() + Atelier.total_worth() + Expo.worth() + Manor.worth() + Resort.worth() + NatPark.worth() + Hq.worth() + Regions.worth()
+	var t := Game.funds() + Land.total_value() + Corp.worth() + Energo.worth() + Wings.worth() + Rotor.worth() + Fleet.worth() + Harbour.worth() + Rail.worth() + Transit.worth() + Haul.worth() + Rescue.worth() + OwnCity.worth() + Cosmos.worth() + UnderCity.worth() + Ski.worth() + Robo.worth() + Atelier.total_worth() + Expo.worth() + Manor.worth() + Resort.worth() + NatPark.worth() + Hq.worth() + Regions.worth()
 	for i: String in PrivateIsles.st():
 		t += int(PrivateIsles.st()[i].get("paid", 0))
 	for p in Game.owned_properties:

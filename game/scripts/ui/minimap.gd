@@ -23,7 +23,7 @@ const ICONS := {
 }
 const LEGEND := ["hospital", "autoshop", "police", "gas", "store", "food", "jobcenter", "parking", "clothes", "guns", "dealer", "bank", "hotel", "property", "station", "metro", "atm", "office", "garage", "biz", "fun", "plot", "race"]
 ## what stands on the player's plots
-const PLOT_ICONS := {"dealer": "car", "factory": "wrench", "parking": "P", "hotel": "bed", "mall": "shop", "museum": "car", "park": "wheel", "cafe": "food", "spa": "drop",
+const PLOT_ICONS := {"dealer": "car", "factory": "wrench", "parking": "P", "hotel": "bed", "tower": "tower", "mall": "shop", "museum": "car", "park": "wheel", "cafe": "food", "spa": "drop",
 	"villas": "house", "beach": "glass", "power": "bolt", "pad": "heli", "strip": "plane", "marina": "boat", "port": "boat", "yacht": "boat",
 	"auction": "car", "lab": "bolt", "workshop": "wrench", "aqua": "drop", "garden": "house", "uni": "tower", "film": "wheel", "tv": "tower", "fashion": "shop", "tech": "tower", "hub": "truck", "station": "medical"}
 var full_map := false

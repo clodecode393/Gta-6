@@ -5,6 +5,7 @@ extends "res://scripts/core/empire_test.gd"
 const FIRM := ["firm_money", "firm_city", "firm_rides", "firm_isle", "firm_save", "firm_ui", "firm_more", "firm_works", "firm_auction"]
 const PICS := ["firm_shots"]
 const FULL := {
+	"tower": {"flat": 6, "office": 6, "pent": 1, "shops": 1, "deck": 1, "garage": 1},
 	"hotel": {"std": 5, "lux": 3, "suite": 2, "rest": 1, "pool": 1, "spa": 1, "bar": 1, "conf": 1}, "mall": {"food": 1, "clothes": 1, "tech": 1, "toys": 1, "jewel": 1, "court": 1, "cinema": 1, "sport": 1},
 	"museum": {"hall": 4, "rare": 1, "cafe": 1, "gift": 1, "guide": 1, "light": 1}, "park": {"wheel": 1, "coaster": 1, "carousel": 1, "tower": 1, "ship": 1, "splash": 1, "food": 1},
 	"cafe": {"terrace": 1, "kitchen": 1, "bar": 1, "music": 1}, "spa": {"pools": 1, "sauna": 1, "massage": 1, "garden": 1}, "villas": {"villa": 4, "pool": 1, "butler": 1},
@@ -55,6 +56,7 @@ const VIEW := {
 	"hub": [[Vector3(52, 30, 70), Vector3(0, 3, -10), 65], [Vector3(-60, 26, 60), Vector3(-6, 3, -14), 65], [Vector3(17.5, 2.4, -14), Vector3(17.5, 2.6, -36), 80], [Vector3(-4, 3.2, -22), Vector3(-8, 2, -48), 80], [Vector3(24, 3.2, -30), Vector3(32, 1, -44), 78], [Vector3(-24, 2.6, -34), Vector3(-33, 1.4, -46), 78]],
 	"port": [[Vector3(60, 48, 96), Vector3(10, 6, -10), 65], [Vector3(-60, 52, -120), Vector3(0, 8, 0), 65], [Vector3(-90, 2.2, 9), Vector3(-104, 2, -3), 75], [Vector3(30, 3, -14), Vector3(60, 3, 6), 75], [Vector3(-60, 3, -13), Vector3(-78, 3, 6), 75], [Vector3(84, 6, -14), Vector3(104, 1, 4), 70]],
 	"yacht": [[Vector3(44, 26, 60), Vector3(0, 2, -10), 62], [Vector3(60, 60, -200), Vector3(-20, -4, -262), 65], [Vector3(-7, 2.2, -4), Vector3(-10, 1.6, -24), 78], [Vector3(-14.4, 2.2, -17), Vector3(-24, 1.0, -23), 78], [Vector3(8, 3, -41), Vector3(-6, 1, -30), 75], [Vector3(20, 2.6, 2), Vector3(21, 1.4, -14), 75], [Vector3(12, 3, -42), Vector3(21, 2, -30), 72], [Vector3(-26, 3, -44), Vector3(-20, -3, -120), 75]],
+	"tower": [[Vector3(70, 60, 110), Vector3(0, 90, -30), 75], [Vector3(30, 9, 40), Vector3(0, 6, -20), 72], [Vector3(-9, 2.4, -26), Vector3(4, 2.0, -46), 80]],
 	"hotel": [[Vector3(44, 26, 74), Vector3(0, 14, -20), 60], [Vector3(-7, 2.0, -24), Vector3(4, 2.2, -39), 75], [Vector3(-4, 40.2, -31), Vector3(-3, 38.6, 20), 70], [Vector3(17, 46, -20), Vector3(-10, 42, -34), 70], [Vector3(24, 6, 24), Vector3(22, 0, -2), 70], [Vector3(13.4, 2.2, -22.6), Vector3(18, 1.2, -38), 75]],
 	"mall": [[Vector3(50, 24, 74), Vector3(0, 4, 0), 60], [Vector3(0, 2.6, 27), Vector3(0, 2.4, -20), 75], [Vector3(-10, 2.2, 20), Vector3(-22, 1.0, 24), 75], [Vector3(2, 2.4, -26), Vector3(0, 3.0, -44), 75], [Vector3(10, 2.2, 16), Vector3(24, 1.2, 26), 75], [Vector3(-9, 2.2, -4), Vector3(-24, 1.2, -6), 75]],
 	"museum": [[Vector3(40, 26, 66), Vector3(0, 3, -4), 60], [Vector3(-22, 3.2, 1), Vector3(-6, 0.8, -14), 75], [Vector3(-20, 2.6, -30), Vector3(-12, 1.0, -44), 75], [Vector3(0, 2.4, 10), Vector3(-3, 1.4, -2), 75]],
