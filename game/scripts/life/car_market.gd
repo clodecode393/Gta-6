@@ -255,6 +255,8 @@ static func capacity(pid: String) -> int:
 		return 9999
 	if pid.begins_with("park_"):
 		return Parking.capacity(Parking.of_pid(pid))
+	if pid == "airport":
+		return SkyWorld.PLACES
 	return int(PropertyCatalog.info(pid).get("garage", 0)) if Game.has_property(pid) else 0
 
 static func cars_in(pid: String) -> Array:
@@ -272,6 +274,8 @@ static func places() -> Array:
 static func place_name(pid: String) -> String:
 	if pid.begins_with("park_"):
 		return "паркинг «%s»" % String(Parking.st(Parking.of_pid(pid)).get("name", ""))
+	if pid == "airport":
+		return "парковка аэропорта"
 	return "стоянка механика" if pid == "" else String(PropertyCatalog.info(pid).get("name", pid))
 
 static func free_place(pid: String) -> bool:

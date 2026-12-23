@@ -24,6 +24,12 @@ var leg_scr: Array = []          # the big screens
 var _lamp: OmniLight3D
 static var _cache := {}
 
+static func forget(airline: String) -> void:
+	for t: String in Air.TYPES:
+		_cache.erase(t + airline)
+	for c: String in ["eco", "biz", "first"]:
+		_cache.erase("seat" + c + airline)
+
 static func up_y(sp: Dictionary) -> float:
 	return float(sp["sill"]) + DECK_H
 
@@ -39,7 +45,7 @@ func _init(t: String, airline: String, f: Dictionary) -> void:
 	al = airline
 	spec = Air.TYPES[t]
 	shape = Airliner.Shape.new(t, airline)
-	prepare(t, airline)
+	_ready_made(t, airline)
 	var c: Dictionary = _cache[t + airline]
 	plan = c["plan"]
 	zones = plan["zones"]
@@ -59,6 +65,9 @@ func _init(t: String, airline: String, f: Dictionary) -> void:
 	_lamp.light_color = Color(1.0, 0.95, 0.88)
 	root.add_child(_lamp)
 
+func _ready_made(t: String, airline: String) -> void:
+	prepare(t, airline)
+
 func _mesh(m: Mesh) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = m
@@ -73,6 +82,9 @@ func free_all() -> void:
 # ------------------------------------------------------------------ where everything stands
 static func prepare(t: String, airline: String) -> void:
 	if _cache.has(t + airline):
+		return
+	if Air.TYPES[t].has("jet"):
+		JetCabin.make(t, airline)
 		return
 	var s := Airliner.Shape.new(t, airline)
 	var p := layout(t)
@@ -184,8 +196,9 @@ static func _shell(s: Airliner.Shape, p: Dictionary) -> MeshBuilder:
 	var mb := MeshBuilder.new()
 	var o := -s.ln
 	var li: Dictionary = Air.LINES[_al_of(s)]
-	var wall := Color(0.93, 0.93, 0.91)
-	var low := Color(0.8, 0.81, 0.83)
+	var wall: Color = s.paint.get("wall", Color(0.93, 0.93, 0.91))
+	var low: Color = s.paint.get("low", Color(0.8, 0.81, 0.83))
+	var floor_c: Color = s.paint.get("floor", (li["tail"] as Color).lerp(Color(0.3, 0.32, 0.36), 0.6))
 	var two: bool = not (p["stairs"] as Array).is_empty()
 	for deck in (2 if two else 1):
 		var y := s.sill if deck == 0 else up_y(s.s)
@@ -194,24 +207,24 @@ static func _shell(s: Airliner.Shape, p: Dictionary) -> MeshBuilder:
 		var ceil_y := y + (2.3 if two and deck == 0 else minf(2.32, s.top_at(d0 + 3.0) - y - 0.12))
 		var wy0 := y + 0.98
 		var wy1 := y + 1.38
-		var first_win := float(s.s["d1"]) + 1.4
+		var first_win := float(s.s["d1"]) + (1.4 if not s.rear else 1.3)
 		if deck == 1:
 			first_win = 8.5
 			wy0 = y + 0.95
 			wy1 = y + 1.35
 		var ds := [d0]
-		var d := first_win - 0.28
+		var d := first_win - s.ws * 0.5
 		while d < d1 - 0.3:
 			if d > d0 + 0.1:
 				ds.append(d)
-			d += 0.56
+			d += s.ws
 		ds.append(d1)
 		var door := float(s.s["d1"])
-		var last_win := s.l - s.a * 5.0 + s.a * 1.1 if deck == 0 else (24.0 if s.hump else s.l - s.a * 5.0)
+		var last_win := s.l - s.tl + s.a * (1.1 if not s.rear else 0.2) if deck == 0 else (24.0 if s.hump else s.l - s.tl)
 		for i in ds.size() - 1:
 			var a0: float = ds[i]
 			var a1: float = ds[i + 1]
-			var win := a0 >= first_win - 0.3 and a0 < last_win - 0.14 and a1 - a0 < 0.6
+			var win := a0 >= first_win - s.ws * 0.5 - 0.02 and a0 + s.ws * 0.5 < last_win and a1 - a0 < s.ws + 0.04 and a1 - a0 > s.wh * 2.0 + 0.06
 			for left in [false, true]:
 				var n := Vector3(1, 0, 0) if left else Vector3(-1, 0, 0)
 				var at := func(dd: float, yy: float) -> Vector3:
@@ -226,11 +239,11 @@ static func _shell(s: Airliner.Shape, p: Dictionary) -> MeshBuilder:
 					if a1 > door + 0.5:
 						pieces.append([door + 0.5, a1])
 					mb.col = wall
-					_q(mb, at.call(door - 0.5, y + 2.0), at.call(door + 0.5, y + 2.0), at.call(door + 0.5, ceil_y), at.call(door - 0.5, ceil_y), n)
+					_q(mb, at.call(door - 0.5, y + s.dh), at.call(door + 0.5, y + s.dh), at.call(door + 0.5, ceil_y), at.call(door - 0.5, ceil_y), n)
 					for e: float in [door - 0.5, door + 0.5]:
 						var k := Vector3(0, 0, 1 if e < door else -1)
 						var ou := s.half_at(e, y + 1.0)
-						_q(mb, Vector3(-ou, y, o + e), Vector3(-ou + 0.15, y, o + e), Vector3(-ou + 0.15, y + 2.0, o + e), Vector3(-ou, y + 2.0, o + e), k)
+						_q(mb, Vector3(-ou, y, o + e), Vector3(-ou + 0.15, y, o + e), Vector3(-ou + 0.15, y + s.dh, o + e), Vector3(-ou, y + s.dh, o + e), k)
 					mb.col = Color(0.55, 0.57, 0.6)
 					var o0 := s.half_at(door, y)
 					_q(mb, Vector3(-o0 - 0.03, y + 0.01, o + door - 0.5), Vector3(-o0 + 0.5, y + 0.01, o + door - 0.5), Vector3(-o0 + 0.5, y + 0.01, o + door + 0.5), Vector3(-o0 - 0.03, y + 0.01, o + door + 0.5), Vector3.UP)
@@ -245,8 +258,8 @@ static func _shell(s: Airliner.Shape, p: Dictionary) -> MeshBuilder:
 					if not win:
 						_q(mb, at.call(b0, wy0), at.call(b1, wy0), at.call(b1, wy1), at.call(b0, wy1), n)
 						continue
-					var m0 := b0 + 0.14
-					var m1 := b1 - 0.14
+					var m0 := (b0 + b1) * 0.5 - s.wh
+					var m1 := (b0 + b1) * 0.5 + s.wh
 					_q(mb, at.call(b0, wy0), at.call(m0, wy0), at.call(m0, wy1), at.call(b0, wy1), n)
 					_q(mb, at.call(m1, wy0), at.call(b1, wy0), at.call(b1, wy1), at.call(m1, wy1), n)
 					# the reveal of the window and a blind drawn a little way down on some of them
@@ -269,13 +282,13 @@ static func _shell(s: Airliner.Shape, p: Dictionary) -> MeshBuilder:
 			if deck == 1 and not st.is_empty():
 				var r: Rect2 = st[0]
 				hole = o + a1 > r.position.y and o + a0 < r.end.y
-			mb.col = (li["tail"] as Color).lerp(Color(0.3, 0.32, 0.36), 0.6)
+			mb.col = floor_c
 			if hole:
 				for sd: float in [-1.0, 1.0]:
 					_q(mb, Vector3(sd * 0.62, y, o + a0), Vector3(sd * h0, y, o + a0), Vector3(sd * h1, y, o + a1), Vector3(sd * 0.62, y, o + a1), Vector3.UP)
 					mb.col = wall
 					_q(mb, Vector3(sd * 0.62, y - 0.2, o + a0), Vector3(sd * 0.62, y - 0.2, o + a1), Vector3(sd * 0.62, y, o + a1), Vector3(sd * 0.62, y, o + a0), Vector3(-sd, 0, 0))
-					mb.col = (li["tail"] as Color).lerp(Color(0.3, 0.32, 0.36), 0.6)
+					mb.col = floor_c
 			else:
 				_q(mb, Vector3(-h0, y, o + a0), Vector3(h0, y, o + a0), Vector3(h1, y, o + a1), Vector3(-h1, y, o + a1), Vector3.UP)
 			var c0 := s.half_at(a0, ceil_y) - 0.1

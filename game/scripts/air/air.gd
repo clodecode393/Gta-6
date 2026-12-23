@@ -42,12 +42,23 @@ const TYPES := {
 	"a380": {"name": "Airbus A380-800", "l": 72.7, "span": 79.75, "w": 7.14, "h": 8.4, "sill": 5.1, "tail": 24.1, "eng": 4, "er": 1.6, "gate": "S", "d1": 8.6,
 		"tip": "fence", "deck": [["first", 3, "1-2-1", 2.1], ["eco", 38, "3-4-3", 0.82]], "up": [["biz", 10, "2-2-2", 1.5], ["eco", 14, "2-4-2", 0.82]], "kmh": 910, "km": 15200, "since": 2007, "price": 445000000,
 		"text": "Самый большой пассажирский самолёт мира: две полные палубы"},
+	# private jets: ax = how high the axis lies over the floor (parts of h), burn = fuel, room = the length of the cabin
+	"praetor": {"name": "Embraer Praetor 600", "l": 20.8, "span": 21.5, "w": 2.42, "h": 2.6, "sill": 1.45, "tail": 6.6, "eng": 2, "er": 0.52, "gate": "N", "d1": 4.5, "jet": true, "ax": 0.24, "burn": 1.0, "room": 7.4,
+		"tip": "winglet", "deck": [], "up": [], "kmh": 863, "km": 7440, "since": 2019, "price": 21000000, "text": "Проворный самолёт для острова на выходные"},
+	"challenger": {"name": "Bombardier Challenger 650", "l": 20.9, "span": 19.6, "w": 2.72, "h": 2.72, "sill": 1.6, "tail": 6.3, "eng": 2, "er": 0.62, "gate": "N", "d1": 4.4, "jet": true, "ax": 0.24, "burn": 1.3, "room": 8.6,
+		"tip": "winglet", "deck": [], "up": [], "kmh": 870, "km": 7400, "since": 2015, "price": 32000000, "text": "Самый широкий салон в своём классе"},
+	"g700": {"name": "Gulfstream G700", "l": 33.5, "span": 31.4, "w": 2.8, "h": 2.8, "sill": 1.95, "tail": 7.8, "eng": 2, "er": 0.72, "gate": "N", "d1": 5.6, "jet": true, "ax": 0.24, "burn": 2.0, "room": 17.4,
+		"tip": "winglet", "deck": [], "up": [], "kmh": 956, "km": 13900, "since": 2024, "price": 78000000, "text": "Гостиная, столовая и спальня под облаками"},
+	"bbj": {"name": "Boeing Business Jet MAX 8", "l": 39.5, "span": 35.9, "w": 3.76, "h": 4.0, "sill": 2.75, "tail": 12.3, "eng": 2, "er": 1.05, "gate": "N", "d1": 5.0, "jet": true, "burn": 3.4, "room": 24.0,
+		"tip": "scimitar", "deck": [], "up": [], "kmh": 842, "km": 12000, "since": 2018, "price": 110000000, "text": "Дом с крыльями: гостиная, кабинет, спальня и душ"},
 }
+const JET_ORDER := ["praetor", "challenger", "g700", "bbj"]
 const TYPE_ORDER := ["b737", "b747", "b777", "b787", "a320", "a330", "a350", "a380"]
 const SIZE := {"N": 0, "W": 1, "S": 2}
 
-## invented airlines: name, code, colours of the body, the tail and the line, how dear, what one says about it
-const LINES := {
+## invented airlines: name, code, colours of the body, the tail and the line, how dear, what one says about it; the airline of
+## the player ("MY") and his private jets ("J<number>") are put in by Wings
+static var LINES := {
 	"MR": {"name": "Мирадо Эйр", "body": Color(0.95, 0.95, 0.96), "tail": Color(0.07, 0.26, 0.55), "line": Color(0.98, 0.55, 0.13), "k": 1.0, "mark": "sun", "text": "главная авиакомпания Сан-Мирадо"},
 	"AJ": {"name": "Аврора Джет", "body": Color(0.93, 0.95, 0.97), "tail": Color(0.28, 0.16, 0.5), "line": Color(0.15, 0.75, 0.72), "k": 1.12, "mark": "star", "text": "новые самолёты и лучший сервис"},
 	"SF": {"name": "Сапфир Эйрвейз", "body": Color(0.96, 0.96, 0.94), "tail": Color(0.05, 0.16, 0.36), "line": Color(0.85, 0.68, 0.3), "k": 1.25, "mark": "gem", "text": "для отдыха на дорогих курортах"},
@@ -104,10 +115,20 @@ static func gates(id: String) -> Array:
 static func gate_name(id: String, g: int) -> String:
 	return "%s%d" % [["A", "B", "C", "D", "E"][PORTS.find(id)], g + 1]
 
+const AT := {"": Vector2(-1820, 1760), "aurora": Vector2(-2400, 12300), "sapphire": Vector2(12560, -420), "palma": Vector2(-11200, 1560), "fuego": Vector2(11160, -9740)}
+
 ## kilometres between two airports
 static func km(a: String, b: String) -> float:
-	var at := {"": Vector2(-1820, 1760), "aurora": Vector2(-2400, 12300), "sapphire": Vector2(12560, -420), "palma": Vector2(-11200, 1560), "fuego": Vector2(11160, -9740)}
-	return (at[a] as Vector2).distance_to(at[b]) / 1000.0
+	return (AT[a] as Vector2).distance_to(AT[b]) / 1000.0
+
+## where along the terminal (x) a gate is; from 100 on: the stands for private jets beside it
+static func gate_x(id: String, g: int) -> float:
+	if g < 100:
+		return float(gates(id)[g][0])
+	var hw := width(id) * 0.5
+	if g == 100:
+		return -hw - 42.0
+	return -hw - (130.0 if id == "" else 200.0) - (g - 101) * 40.0 - (9.0 if id == "" and g > 102 else 0.0)          # (beyond the hangars of the island airports)
 
 ## hours from the gate to the gate (a game hour is two minutes)
 static func block(a: String, b: String) -> float:
@@ -118,11 +139,73 @@ static func block(a: String, b: String) -> float:
 static func legs() -> Array:
 	if _legs.is_empty():
 		_make()
-	return _legs
+	if _rev != Wings.rev or not is_same(_src, Game.life):
+		# the aeroplanes of the player join the timetable (another save: others)
+		if not is_same(_src, Game.life):
+			_src = Game.life
+			Wings.paint()
+		_rev = Wings.rev
+		stamp += 1
+		_all = _legs + Wings.legs()
+		_by.clear()
+		for l: Dictionary in _all:
+			_by[int(l["ix"])] = l
+	return _all
+
+static var _all: Array = []
+static var _by := {}
+static var _rev := -1
+static var _src: Dictionary = {}
+static var stamp := 0
+static var _busy0 := {}
+static var _strip0 := {}
+
+static func leg(ix: int) -> Dictionary:
+	legs()
+	return _by.get(ix, {})
+
+## how many flights a day one aeroplane makes between two airports
+static func turns(a: String, b: String) -> int:
+	var bl := block(a, b)
+	var k := 1
+	while (24.0 - 2.0 * (k + 1) * bl) / (2.0 * (k + 1)) >= 1.7:
+		k += 1
+	return 2 * k
+
+## the day of one more aeroplane between two airports: [{from, to, dep, dur, turn, g0}, …], [] when there is no room for it.
+## `me`: the player's aeroplane that is planned anew (its old stops do not count)
+static func plan(type: String, a: String, b: String, me := -1) -> Array:
+	legs()
+	var busy: Dictionary = _busy0.duplicate(true)
+	var strip: Dictionary = _strip0.duplicate(true)
+	for l: Dictionary in _all:
+		if l.has("own") and int(l["own"]) != me:
+			_take(l, busy, strip)
+	var bl := block(a, b)
+	var n := turns(a, b)
+	while n >= 2:
+		var turn := (24.0 - n * bl) / n
+		for step in 120:
+			var t0 := fposmod(6.0 + step * 0.2, 24.0)
+			var gs := _fit(["MY", type, a, b], n, bl, turn, t0, busy, strip)
+			if gs.is_empty():
+				continue
+			var out := []
+			for i in n:
+				out.append({"from": a if i % 2 == 0 else b, "to": b if i % 2 == 0 else a, "dep": fposmod(t0 + i * (bl + turn), 24.0), "dur": bl, "turn": turn, "g0": gs[i]})
+			return out
+		n -= 2
+	return []
+
+static func _take(l: Dictionary, busy: Dictionary, strip: Dictionary) -> void:
+	var k := String(l["from"]) + ":" + str(int(l["g0"]))
+	busy[k] = (busy.get(k, []) as Array) + [[float(l["dep"]) - float(l["turn"]), float(l["turn"])]]
+	(strip[l["from"]] as Array).append(float(l["dep"]) + 0.75)
+	(strip[l["to"]] as Array).append(float(l["dep"]) + float(l["dur"]) - 0.45)
 
 static func _make() -> void:
-	var busy := {}               # airport:gate -> [[from, to], …] hours on the clock face
-	var strip := {}              # airport -> hours at which a runway is in use
+	var busy := _busy0           # airport:gate -> [[from, to], …] hours on the clock face
+	var strip := _strip0         # airport -> hours at which a runway is in use
 	for p in PORTS:
 		strip[p] = []
 	var order := range(FLEET.size())
@@ -134,10 +217,7 @@ static func _make() -> void:
 	for ac: int in order:
 		var f: Array = FLEET[ac]
 		var bl := block(f[2], f[3])
-		var k := 1
-		while (24.0 - 2.0 * (k + 1) * bl) / (2.0 * (k + 1)) >= 1.7:
-			k += 1
-		var n := 2 * k
+		var n := turns(f[2], f[3])
 		var turn := (24.0 - n * bl) / n
 		var best := []
 		for step in 240:
@@ -207,7 +287,9 @@ static func now() -> float:
 
 ## one flight of one day; "t0" and "t1" are hours since the first day
 static func flight(day: int, ix: int) -> Dictionary:
-	var f: Dictionary = (legs()[ix] as Dictionary).duplicate()
+	var f: Dictionary = leg(ix).duplicate()
+	if f.is_empty():
+		return f
 	f["day"] = day
 	f["key"] = "%d:%d" % [day, ix]
 	f["late"] = late(day, ix)
@@ -217,7 +299,7 @@ static func flight(day: int, ix: int) -> Dictionary:
 
 static func by_key(key: String) -> Dictionary:
 	var p := key.split(":")
-	return flight(int(p[0]), int(p[1])) if p.size() == 2 and int(p[1]) >= 0 and int(p[1]) < legs().size() else {}
+	return flight(int(p[0]), int(p[1])) if p.size() == 2 else {}
 
 ## how many hours late it leaves: one in five, more in bad weather (that is written down, else it would change with every cloud)
 static func late(day: int, ix: int) -> float:
@@ -231,11 +313,10 @@ static func late(day: int, ix: int) -> float:
 static func board(id: String, t: float, count: int, arrivals := false, to := "*") -> Array:
 	var out := []
 	for d in range(int(t / 24.0) - 1, int(t / 24.0) + 9):
-		for i in legs().size():
-			var l: Dictionary = legs()[i]
-			if String(l["to"] if arrivals else l["from"]) != id or (to != "*" and String(l["from"] if arrivals else l["to"]) != to):
+		for l: Dictionary in legs():
+			if String(l["to"] if arrivals else l["from"]) != id or (to != "*" and String(l["from"] if arrivals else l["to"]) != to) or d * 24.0 + float(l["dep"]) < float(l.get("since", 0.0)):
 				continue
-			var f := flight(d, i)
+			var f := flight(d, int(l["ix"]))
 			if (float(f["t1"]) if arrivals else float(f["t0"])) + float(f["late"]) > t:
 				out.append(f)
 		if out.size() >= count and d >= int(t / 24.0):
@@ -320,6 +401,8 @@ static func seats_of(type: String, cls: String) -> int:
 
 ## 0..1: how many want to fly there on that day and hour
 static func demand(f: Dictionary) -> float:
+	if f.has("own"):
+		return clampf(Wings.load_leg(f) * (0.92 + float(absi(hash("load" + String(f["key"]))) % 100) * 0.0016), 0.03, 1.0)
 	var h := float(f["dep"])
 	var k := 0.74 + 0.13 * sin((h - 5.0) / 24.0 * TAU)                      # (nobody likes to fly at three in the morning)
 	if h > 7.0 and h < 10.0 or h > 16.0 and h < 20.0:
@@ -366,6 +449,8 @@ static func free_seats(f: Dictionary, cls: String) -> int:
 # ------------------------------------------------------------------ what it costs
 ## the fare: the way, the class, the airline, the season, how full the aeroplane is, how early one buys, one's status
 static func fare(f: Dictionary, cls: String) -> int:
+	if f.has("own"):
+		return 0          # (the owner)
 	var p := 48.0 + km(f["from"], f["to"]) * 13.0
 	p *= float(CLASS_K[cls]) * float(LINES[f["al"]]["k"]) * season_k(f)
 	p *= {"a380": 1.12, "b787": 1.06, "a350": 1.08}.get(String(f["type"]), 1.0)
@@ -406,7 +491,7 @@ static func buy(f: Dictionary, cls: String, seat := "") -> String:
 		if String(t["key"]) == String(f["key"]) and String(t["state"]) in ["paid", "checked"]:
 			return "На этот рейс у вас уже есть билет"
 	var price := fare(f, cls)
-	if not Game.spend(price, "Авиабилет " + String(f["no"])):
+	if price > 0 and not Game.spend(price, "Авиабилет " + String(f["no"])):
 		return "Не хватает денег: нужно $%s" % Life.fmt(price)
 	(st()["tix"] as Array).append({"key": f["key"], "no": f["no"], "al": f["al"], "type": f["type"], "from": f["from"], "to": f["to"], "t0": f["t0"], "t1": f["t1"], "g0": f["g0"], "g1": f["g1"],
 		"cls": cls, "seat": seat, "price": price, "bags": 0, "state": "paid"})
@@ -442,7 +527,7 @@ static func refund(t: Dictionary) -> int:
 
 static func late_of(t: Dictionary) -> float:
 	var p := String(t["key"]).split(":")
-	return late(int(p[0]), int(p[1]))
+	return late(int(p[0]), int(p[1])) if p.size() == 2 else 0.0
 
 ## the ticket the player will use next at this airport ("*": anywhere)
 static func next_ticket(from := "*") -> Dictionary:

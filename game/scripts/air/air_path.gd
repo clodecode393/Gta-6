@@ -36,7 +36,7 @@ static func ln(type: String) -> float:
 
 ## the place of the aeroplane at a gate: the origin is on the ground between the main wheels
 static func parked(a: Dictionary, g: int, type: String) -> Transform3D:
-	return (a["frame"] as Transform3D) * Transform3D(Basis(), Vector3(float(Air.gates(a["id"])[g][0]), 0.05, NOSE_Z + ln(type)))
+	return (a["frame"] as Transform3D) * Transform3D(Basis(), Vector3(Air.gate_x(a["id"], g), 0.05, NOSE_Z + ln(type)))
 
 # ------------------------------------------------------------------ a pen that draws lines and arcs
 var _at := Vector2.ZERO
@@ -98,7 +98,7 @@ func _start(at: Vector2, dir: float) -> void:
 ## from the gate to the beginning of the runway
 func leave(a: Dictionary, g: int, type: String, dx: float) -> void:
 	_board(a, dx)
-	var gx: float = float(Air.gates(a["id"])[g][0]) * dx
+	var gx: float = Air.gate_x(a["id"], g) * dx
 	var r := 42.0
 	_start(Vector2(gx, NOSE_Z + ln(type)), PI * 0.5)
 	_pt(0.0, PUSH, 0.0, true)
@@ -125,7 +125,7 @@ func _take_off(a: Dictionary, dx: float) -> int:
 
 ## from the touch-down to the gate
 func _arrive(b: Dictionary, g: int, type: String, dx: float) -> void:
-	var gx: float = float(Air.gates(b["id"])[g][0]) * dx
+	var gx: float = Air.gate_x(b["id"], g) * dx
 	var r := 42.0
 	var xe := _run(b, dx).y - 60.0
 	_line(xe - 36.0 - _at.x, 200.0, BRAKE, 8.0)

@@ -105,7 +105,7 @@ func at_gate() -> String:
 func save_place() -> Vector3:
 	if x < 0.0:
 		var o := aw.port(t["from"])
-		return o.fr * Vector3(float(Air.gates(t["from"])[t["g0"]][0]) - 15.0, AirPort.F1 + 0.1, 86.8)
+		return o.fr * Vector3(Air.gate_x(t["from"], t["g0"]) - 15.0, AirPort.F1 + 0.1, 86.8)
 	return aw.port(t["to"]).arrival_spot().origin
 
 # ------------------------------------------------------------------ belts
@@ -308,8 +308,11 @@ func _docked(delta: float) -> void:
 func _gone() -> void:
 	_over = true
 	if x >= 0.0 and not arrived:
-		Air.done(t)
+		_lost()
 	_finish(arrived)
+
+func _lost() -> void:
+	Air.done(t)
 
 func _finish(whole: bool) -> void:
 	_over = true
@@ -325,8 +328,11 @@ func _finish(whole: bool) -> void:
 		node.cabin_off()
 		_snd.queue_free()
 		_wind.queue_free()
-	aw.finished(t, node, whole)
+	_give_back(whole)
 	queue_free()
+
+func _give_back(whole: bool) -> void:
+	aw.finished(t, node, whole)
 
 ## out through the door
 func leave() -> void:
@@ -337,7 +343,7 @@ func leave() -> void:
 	var o := aw.port(id)
 	o.ensure()
 	aw.dock(id, g, type)
-	var d := AirWorld.door_at(float(Air.gates(id)[g][0]), type)
+	var d := AirWorld.door_at(Air.gate_x(id, g), type)
 	pl.leave_train(o.fr * (d + Vector3(-1.35, 0.06, 0)), node.global_rotation.y + pl.yaw)
 	if arrived:
 		world.hud.notify("%s. Багаж — внизу, в зале прилёта." % Air.PORT_NAME[id] if int(t.get("bags", 0)) > 0 else "%s. Выход в город — через зал прилёта." % Air.PORT_NAME[id], 6.0, COL)

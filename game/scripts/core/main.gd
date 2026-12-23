@@ -60,6 +60,8 @@ func _ready() -> void:
 			script = "res://scripts/core/race_test.gd"
 		elif autotest.begins_with("isle_") or autotest.begins_with("air_"):
 			script = "res://scripts/core/isle_test.gd"
+		elif autotest.begins_with("sky_"):
+			script = "res://scripts/core/sky_test.gd"
 		elif autotest.begins_with("firm_"):
 			script = "res://scripts/core/firm_test.gd"
 		elif autotest == "monkey":

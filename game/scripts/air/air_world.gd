@@ -19,6 +19,7 @@ var _t := 0.0
 var _hit := 0.0
 var _task := -1
 var _cab_task := -1
+var sky: SkyWorld                # the player's private jets, VIP terminals, his hangar
 
 func setup(w: GameWorld) -> void:
 	world = w
@@ -29,6 +30,10 @@ func setup(w: GameWorld) -> void:
 		add_child(p)
 		p.setup(self, a)
 		ports[a["id"]] = p
+	sky = SkyWorld.new()
+	sky.name = "Sky"
+	add_child(sky)
+	sky.setup(self)
 	# saved in the air: he has landed meanwhile
 	for t: Dictionary in Air.tickets():
 		if String(t["state"]) == "flying":
@@ -116,6 +121,14 @@ func _away_with(k: String) -> void:
 	(planes[k]["node"] as Node).queue_free()
 	planes.erase(k)
 
+## the player has changed the colours or the list of his aeroplanes
+func redo(al: String) -> void:
+	for k: String in planes.keys():
+		if String(planes[k]["f"]["al"]) == al:
+			_away_with(k)
+	if sky != null:
+		sky.refresh(true)
+
 func _prepare(type: String, al: String) -> void:
 	if _task >= 0:
 		if not WorkerThreadPool.is_task_completed(_task):
@@ -131,7 +144,7 @@ func stays(id: String, n: float) -> Array:
 			continue
 		for d in range(int(n / 24.0) - 1, int(n / 24.0) + 2):
 			var dep := d * 24.0 + float(l["dep"])
-			if n < dep - float(l["turn"]) - 1.6 or n > dep + 3.4:
+			if n < dep - float(l["turn"]) - 1.6 or n > dep + 3.4 or dep < float(l.get("since", 0.0)):
 				continue
 			var f := Air.flight(d, l["ix"])
 			if skip.has(f["key"]):
@@ -483,6 +496,8 @@ func start(t: Dictionary) -> void:
 ## the flight the same aeroplane makes after this one
 func next_of(t: Dictionary) -> String:
 	var f := Air.by_key(t["key"])
+	if f.is_empty():
+		return ""
 	var dep := float(f["t1"]) + float(f["turn"])
 	for l: Dictionary in Air.legs():
 		if int(l["ac"]) == int(f["ac"]) and String(l["from"]) == String(f["to"]) and absf(fposmod(dep - float(l["dep"]) + 12.0, 24.0) - 12.0) < 0.05:

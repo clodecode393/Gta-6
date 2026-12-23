@@ -541,13 +541,16 @@ func ticket() -> Dictionary:
 # ------------------------------------------------------------------ check-in
 func desk_text(al: String) -> String:
 	var t := ticket()
-	if not t.is_empty() and String(t["al"]) == al:
+	if not t.is_empty() and _desk_of(t) == al:
 		return "Зарегистрироваться на рейс %s" % t["no"] if String(t["state"]) == "paid" else "Стойка: ваш рейс %s" % t["no"]
 	return "Стойка «%s»" % Air.LINES[al]["name"]
 
+func _desk_of(t: Dictionary) -> String:
+	return "MR" if String(t["al"]) == "MY" else String(t["al"])
+
 func desk(al: String) -> void:
 	var t := ticket()
-	if t.is_empty() or String(t["al"]) != al:
+	if t.is_empty() or _desk_of(t) != al:
 		AirPanel.open(world, id, "buy", {"al": al})
 		return
 	AirPanel.open(world, id, "check", {"t": t, "queue": String(t["cls"]) == "eco" and Air.status_of() == ""})

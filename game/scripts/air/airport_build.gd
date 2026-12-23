@@ -328,6 +328,8 @@ static func desks(th: Dictionary) -> Array:
 	var out := []
 	var i := 0
 	for al: String in Air.LINES:
+		if al == "MY" or al.begins_with("J") or i > 4:
+			continue          # (the airline of the player is served at the desk of «Мирадо Эйр»)
 		out.append([al, float(th["flip"]) * (-79.0 + i * 15.2)])
 		i += 1
 	return out
