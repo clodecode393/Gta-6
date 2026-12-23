@@ -639,7 +639,7 @@ static func customer(id: String, b: Dictionary, r: RandomNumberGenerator) -> Dic
 		var ratio := pr / maxf(fair, 1.0)
 		var like := suits(sp, want) * 0.6 + 0.25 * clampf(pr / maxf(purse, 1.0), 0.0, 1.0) + r.randf_range(0.0, 0.35)
 		if sp.has("own"):
-			like += 0.12 * (AutoBrand.rep() - 40.0) / 60.0
+			like += 0.12 * (AutoBrand.rep() - 40.0) / 60.0 + (0.2 if Expo.hype(String(c["m"])) > 1.0 else 0.0)          # (seen at a show)
 		like += clampf((1.0 - ratio) * 1.6, -0.6, 0.45)
 		list.append([like, i, pr, ratio])
 	list.sort_custom(func(x: Array, y: Array) -> bool: return float(x[0]) > float(y[0]))

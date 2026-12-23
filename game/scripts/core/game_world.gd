@@ -40,6 +40,7 @@ var space: SpaceWorld
 var under: UnderWorld
 var ski: SkiWorld
 var robo: RoboWorld
+var expo: ExpoWorld
 var rescue: RescueWorld
 var projectiles: Projectiles
 var metro: Metro
@@ -230,6 +231,10 @@ func build_world() -> void:
 	robo.name = "Robo"
 	add_child(robo)
 	robo.setup(self)
+	expo = ExpoWorld.new()
+	expo.name = "Expo"
+	add_child(expo)
+	expo.setup(self)
 	overview = Overview.new()
 	overview.name = "Overview"
 	add_child(overview)

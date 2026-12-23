@@ -201,7 +201,8 @@ race_test | race_abort | race_ui | race_pad | race_seat`.
 - **Горнолыжный курорт** — остров `frost`: `scripts/ski/ski.gd` (трассы, подъёмники, гости, деньги), `ski_run.gd` (спуск на лыжах), `ski_world.gd` (гора вокруг игрока).
 - **Завод роботов** — `scripts/robo/robo.gd` (линии, склад, цены, заказы), `robo_world.gd` (здание у Фермерской дороги и цех внутри).
 - **Дизайнерская студия** — `scripts/atelier/atelier.gd` (чертежи, продажи), `atelier_build.gd` (корпуса самолётов, катеров, яхт, логотип на борту), `scripts/ui/atelier_panel.gd` (чертёжная доска).
-- Проверки: `--autotest=ski_num | ski_walk | ski_race | ski_sky | ski_ui | robo_num | robo_hall | robo_ui | atl_num | atl_road | atl_sea | atl_air | atl_ui`.
+- **Выставочный центр** — `scripts/expo/expo.gd` (события, гости, реклама), `expo_world.gd` (здание и зал). Общая основа для зданий с залом внутри: `scripts/empire/hall_world.gd`.
+- Проверки: `--autotest=expo_num | expo_hall | expo_ui | ski_num | ski_walk | ski_race | ski_sky | ski_ui | robo_num | robo_hall | robo_ui | atl_num | atl_road | atl_sea | atl_air | atl_ui`.
 
 ## Подземный город (4.3)
 

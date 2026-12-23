@@ -143,7 +143,7 @@ func _robo_hall() -> void:
 	_check("panel", _prompt_text().contains("Линия 2"), _prompt_text())
 	await _key_use()
 	await _secs(1.2)
-	_check("stopped", not bool(Robo.lines()[1]["on"]) and w.robo.root != null and w.interactions.inside != null and pl.is_on_floor(), "")
+	_check("stopped", w.robo.root.is_inside_tree() and not bool(Robo.lines()[1]["on"]) and w.robo.root != null and w.interactions.inside != null and pl.is_on_floor(), "")
 	Robo.lines()[1]["on"] = true
 	Robo.lines()[1]["down"] = 3.0
 	await _secs(1.2)

@@ -159,6 +159,8 @@ func _rebuild() -> void:
 	_arms.clear()
 	_belt.clear()
 	root = _make_hall([])
+	if is_instance_valid(old) and old.get_parent() != null:
+		old.get_parent().add_child(root)          # (or the new hall would never be seen)
 	world.interactions.inside["root"] = root
 	if is_instance_valid(old):
 		old.queue_free()

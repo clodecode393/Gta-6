@@ -272,7 +272,7 @@ static func orders(d: Dictionary) -> float:
 		if bool(m["on"]) and String(m["kind"]) == String(d["kind"]):
 			same += 1
 	var fresh := maxf(1.0 - (Game.day - float(d["day"])) / 45.0, 0.22)
-	return 40000.0 * (0.6 + AutoBrand.rep() / 125.0) / (float(style(d)[9]) * 0.65) * exp(-2.2 * (float(d["price"]) - 1.0)) * fresh / sqrt(maxf(same, 1.0))
+	return 40000.0 * (0.6 + AutoBrand.rep() / 125.0) / (float(style(d)[9]) * 0.65) * exp(-2.2 * (float(d["price"]) - 1.0)) * fresh / sqrt(maxf(same, 1.0)) * Expo.hype(String(d["id"]))
 
 static func gain(d: Dictionary) -> int:
 	return int(orders(d) * (price(d) - unit_cost(d)))
