@@ -679,7 +679,7 @@ static func _test_ground(kit: BuildKit, w: RaceWorld) -> void:
 	for x: float in [dr.position.x + 20.0, dr.end.x - 60.0, dr.get_center().x]:
 		for sd: float in [dr.position.y - 5.0, dr.end.y + 5.0]:
 			kit.ball(Vector3(x, Y, sd), Vector3(3.0, 1.3, 1.8), Color(0.62, 0.42, 0.3))
-	_board(kit, Vector3(dr.end.x + 3.0, Y, dr.position.y - 3.0), PI, "БЕЗДОРОЖЬЕ", Vector2(6.0, 1.1), 0.62, Color(0.5, 0.3, 0.1), WHITE, 1.4)
+	_board(kit, Vector3(dr.end.x - 6.0, Y, dr.position.y - 6.0), PI * 0.5, "БЕЗДОРОЖЬЕ", Vector2(6.0, 1.1), 0.62, Color(0.5, 0.3, 0.1), WHITE, 1.4)
 	# the hill: up, a flat top, down again
 	var ang := atan2(Autodrome.HILL_H, Autodrome.HILL_L)
 	var slope := Vector2(Autodrome.HILL_L, Autodrome.HILL_H).length()
@@ -698,8 +698,8 @@ static func _test_ground(kit: BuildKit, w: RaceWorld) -> void:
 	kit.paint(Rect2(Autodrome.HILL_X - Autodrome.HILL_L - Autodrome.HILL_TOP, Autodrome.HILL_Z - 7.5, Autodrome.HILL_TOP, 15.0), Y + Autodrome.HILL_H + 0.03, ASPHALT)
 	for sd: float in [-7.4, 7.4]:
 		kit.box(Vector3(Autodrome.HILL_X - Autodrome.HILL_L - Autodrome.HILL_TOP, Y + Autodrome.HILL_H, Autodrome.HILL_Z + sd - 0.13), Vector3(Autodrome.HILL_X - Autodrome.HILL_L, Y + Autodrome.HILL_H + 0.9, Autodrome.HILL_Z + sd + 0.13), STEEL)
-	kit.paint(Rect2(Autodrome.HILL_X, Autodrome.HILL_Z - 7.5, 40.0, 15.0), Y + 0.036, ASPHALT)
-	_board(kit, Vector3(Autodrome.HILL_X + 6.0, Y, Autodrome.HILL_Z - 10.0), PI, "ПОДЪЁМ 20 %", Vector2(6.0, 1.1), 0.62, Color(0.25, 0.25, 0.3), WHITE, 1.4)
+	kit.paint(Rect2(Autodrome.HILL_X, Autodrome.HILL_Z - 7.5, 24.0, 15.0), Y + 0.036, ASPHALT)          # (the public road is beyond)
+	_board(kit, Vector3(Autodrome.HILL_X, Y, Autodrome.HILL_Z - 12.0), PI * 0.5, "ПОДЪЁМ 20 %", Vector2(6.0, 1.1), 0.62, Color(0.25, 0.25, 0.3), WHITE, 1.4)
 	# the test centre
 	var h := Vector3(-3520, Y, 1346)
 	kit.paint(Rect2(h.x - 48.0, h.z - 42.0, 78, 74), Y + 0.034, ASPHALT.lightened(0.05))

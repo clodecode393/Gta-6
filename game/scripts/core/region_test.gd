@@ -4,7 +4,7 @@ extends "res://scripts/core/coast_test.gd"
 const REGION := ["region_num", "region_ui", "region_walk"]
 
 func _groups() -> Array:
-	return REGION
+	return REGION + (["region_shots"] if mode == "region_shots" else [])
 
 func _region_num() -> void:
 	Game.money = 2000000000
@@ -70,3 +70,14 @@ func _region_walk() -> void:
 			await _secs(1.4)
 			_check("%s_%d" % [r, i], i in Regions.seen(r) and not pl.dead, "%s: at %s, ground %.1f" % [pl_[0], pl.global_position, w.gen.surface_at(q.x, q.y)])
 	_check("all_30", Regions.seen_all() == 30, str(Regions.seen_all()))
+
+func _region_shots() -> void:
+	Game.time_hours = 15.0
+	Game.life["phone"]["dnd"] = true
+	_quiet()
+	w.teleport(Vector3(-3700, 5, 1290), 0.0)
+	await _secs(6.0)
+	await _view("00_hill", Vector3(-3690, 30, 1290), Vector3(-3870, 10, 1200), 75.0)
+	await _view("01_foot", Vector3(-3738, 6, 1206), Vector3(-3800, 14, 1204), 75.0)
+	await _view("02_dirt", Vector3(-3738, 7, 1138), Vector3(-3800, 3, 1136), 75.0)
+	await _view("03_top", Vector3(-3890, 34, 1204), Vector3(-4040, 14, 1190), 75.0)
