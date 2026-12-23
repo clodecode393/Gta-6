@@ -302,12 +302,18 @@ func _serve(c: Conn, now: float, delta: float) -> void:
 					c.sess.packet(c, p)
 				if c.bad > 40:
 					break
-			if c.bad > 40 or now - c.last > 30.0 or c.ws.get_ready_state() == WebSocketPeer.STATE_CLOSED:
+			if c.bad > 40 or now - c.last > _patience(c) or c.ws.get_ready_state() == WebSocketPeer.STATE_CLOSED:
 				_drop(c)
 		9:
 			c.tcp.poll()
 			if now - c.t0 > 11.0:
 				_drop(c)
+
+## how long a game may be silent: one that is building its city hangs for a while on a slow computer
+func _patience(c: Conn) -> float:
+	if c.uid == "":
+		return 30.0
+	return 20.0 if c.sess != null and c.sess.players.has(c.uid) and bool(c.sess.players[c.uid]["ready"]) else 150.0
 
 func _drop(c: Conn) -> void:
 	conns.erase(c.id)

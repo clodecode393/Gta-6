@@ -195,6 +195,8 @@ func event(e: String, d: Dictionary) -> void:
 		"car":
 			_car_news(d)
 		"car_gone":
+			if bool(d.get("boom", false)):
+				_blown_up(String(d["id"]))
 			_forget_car(String(d["id"]))
 			cars.erase(d["id"])
 		"hit":
@@ -422,7 +424,7 @@ func _share(v: Vehicle) -> void:
 	var p := v.global_position
 	var a := {"m": v.model_id, "c1": v.color1.to_html(false), "c2": v.color2.to_html(false), "up": v.upgrades, "p": [p.x, p.y, p.z], "q": [q.x, q.y, q.z, q.w], "n": seats_in(v), "mine": v.owned_id >= 0}
 	if v.spec.has("own"):
-		a["own"] = AutoBrand.model(v.model_id)
+		a["own"] = v.spec.get("design", {})
 	var r := await Net.ask("w_drive", a)
 	_asking = false
 	if r.has("err") or not is_inside_tree():
@@ -436,6 +438,7 @@ func _share(v: Vehicle) -> void:
 	cars[my_car] = {"id": my_car, "m": v.model_id, "c1": a["c1"], "c2": a["c2"], "up": v.upgrades, "own": a.get("own", {}), "drv": Net.me["id"], "seats": {}, "p": a["p"], "q": a["q"], "n": a["n"], "by": Net.me["id"]}
 	v.set_meta("net_id", my_car)
 	nodes[my_car] = v
+	_tell_wreck(v, my_car)
 
 func _take(v: Vehicle, id: String) -> void:
 	_asking = true
@@ -542,6 +545,19 @@ func _puppet(v: Vehicle) -> void:
 	v.net_driven = true
 	v.set_mode(Vehicle.Mode.TRAFFIC)
 
+## a shared vehicle blew up: here too. The wreck itself is nobody's any more
+func _blown_up(id: String) -> void:
+	var v := car_node(id)
+	if v == null:
+		return
+	if ride != null and ride.car == v:
+		leave_seat()
+	nodes.erase(id)
+	v.remove_meta("net_id")
+	v.net_driven = false
+	if v.health > 0.0:
+		v.damage(v.health + 1.0, "net")
+
 func _forget_car(id: String) -> void:
 	var v := car_node(id)
 	nodes.erase(id)
@@ -586,11 +602,14 @@ func _spawn_car(id: String, c: Dictionary) -> void:
 	v.set_meta("free", true)
 	nodes[id] = v
 	_put(v, c)
+	_tell_wreck(v, id)
+	if String(c["drv"]) != "":
+		_puppet(v)
+
+func _tell_wreck(v: Vehicle, id: String) -> void:
 	v.destroyed.connect(func(_v: Vehicle) -> void:
 		if cars.has(id) and String(cars[id]["drv"]) in ["", String(Net.me.get("id", ""))]:
 			Net.ask("w_wreck", {"id": id}))
-	if String(c["drv"]) != "":
-		_puppet(v)
 
 func _move_cars(t: int, delta: float) -> void:
 	for p: NetPuppet in puppets.values():

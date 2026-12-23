@@ -41,6 +41,9 @@ var _ping_t := 0.0
 var _seen_t := 0.0
 var _file := ""
 var _beat := 0.0
+var menu_open := false
+var _in := false              # the server knows who we are on this connection (after a reconnection: once the token went through)
+var _told := -100000
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -73,7 +76,7 @@ func save_cfg() -> void:
 	DirAccess.rename_absolute(_file + ".tmp", _file)
 
 func logged_in() -> bool:
-	return state == ONLINE and not me.is_empty()
+	return state == ONLINE and _in and not me.is_empty()
 
 func in_session() -> bool:
 	return not group.is_empty()
@@ -141,6 +144,7 @@ func _connect() -> void:
 
 func _dial(url: String, tls: TLSOptions) -> void:
 	state = CONNECTING
+	_in = false
 	_ws = WebSocketPeer.new()
 	_ws.inbound_buffer_size = 1 << 21
 	_ws.outbound_buffer_size = 1 << 21
@@ -167,7 +171,9 @@ func _failed(code: String) -> void:
 	_tries += 1
 	_wait = minf(20.0, [0.5, 1.0, 2.0, 4.0, 8.0, 12.0, 20.0][mini(_tries - 1, 6)]) + randf() * 0.5
 	if was == ONLINE:
-		_note("net", {})
+		if Time.get_ticks_msec() - _told > 60000:
+			_told = Time.get_ticks_msec()
+			_note("net", {})
 		if world != null:
 			world.lost()
 	changed.emit()
@@ -280,7 +286,7 @@ func ask(cmd: String, a := {}, secs := 15.0) -> Dictionary:
 		q["n"] = "%x%x" % [randi(), randi()]
 	var o := [JSON.stringify(q), false, null, cmd]
 	_open[i] = o
-	if state == ONLINE and (not me.is_empty() or cmd in ["hello", "token", "login", "register", "reset", "ping"]):
+	if state == ONLINE and (_in or cmd in ["hello", "token", "login", "register", "reset", "ping"]):
 		_put(o)
 	var t := 0.0
 	while o[2] == null and t < secs:
@@ -328,10 +334,14 @@ func _hello() -> void:
 			me = {}
 			save_cfg()
 			why = "token"
+			for o: Array in _open.values():
+				if o[2] == null and not o[1]:
+					o[2] = {"err": "auth", "d": {}}
 	changed.emit()
 
 func _logged(r: Dictionary) -> void:
 	me = r["me"]
+	_in = true
 	cfg["id"] = me["id"]
 	cfg["name"] = me["name"]
 	if r.has("token"):
@@ -377,6 +387,7 @@ func reset(n: String, code: String, pw: String, pw2: String) -> Dictionary:
 
 func logout() -> void:
 	await ask("logout")
+	_in = false
 	_token = ""
 	me = {}
 	cfg["id"] = ""
@@ -430,6 +441,7 @@ func _event(e: String, d: Dictionary) -> void:
 		"bye":
 			why = String(d["why"])
 			if why == "token":
+				_in = false
 				_token = ""
 				me = {}
 				save_cfg()

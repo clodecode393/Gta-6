@@ -104,7 +104,7 @@ func _place() -> void:
 	var g := GameWorld.ground_at(p + Vector3(0, 2.5, 0))
 	p.y = g if not is_nan(g) else net.world.gen.height_at(p.x, p.z)
 	_ghost.global_transform = Transform3D(Basis(Vector3.UP, pl.yaw + _turn), p)
-	net.world.hud.set_prompt(tr("[%s] Поставить • [%s] Повернуть • [%s] Закончить") % [Settings.binding_text("interact"), Settings.binding_text("roll_left"), Settings.binding_text("cancel_job")], "")
+	net.world.hud.set_prompt(tr("Поставить • [%s] Повернуть • [%s] Закончить") % [Settings.binding_text("roll_left"), Settings.binding_text("cancel_job")], "interact")
 
 func _unhandled_input(e: InputEvent) -> void:
 	if placing == "" or not net.world.player.input_enabled:

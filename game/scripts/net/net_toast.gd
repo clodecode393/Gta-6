@@ -1,6 +1,6 @@
 class_name NetToast
 extends PanelContainer
-## A short notice in the upper right corner: over the menu as well as over the game.
+## A short notice in the upper part of the screen: over the menu as well as over the game.
 
 static var _layer: CanvasLayer
 
@@ -14,15 +14,14 @@ static func show_one(host: Node, title: String, text: String, who := {}) -> void
 		host.add_child(_layer)
 		var v := VBoxContainer.new()
 		v.name = "V"
-		v.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-		v.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-		v.offset_right = -16
-		v.offset_top = 200
 		v.theme = UIStyle.theme()
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_layer.add_child(v)
 	var list := _layer.get_node("V")
-	while list.get_child_count() >= 4:
+	# in the game on the left above the chat; over the menu in the gap of its head, one at a time (it covered the lists)
+	var play := Game.playing and not Net.menu_open
+	(list as Control).position = Vector2(20, 40) if play else Vector2(list.get_viewport().get_visible_rect().size.x * 0.5 - 200, 6)
+	while list.get_child_count() >= (3 if play else 1):
 		var o := list.get_child(0)
 		list.remove_child(o)
 		o.queue_free()

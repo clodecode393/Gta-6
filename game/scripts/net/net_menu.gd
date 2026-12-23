@@ -34,7 +34,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var bg := ColorRect.new()
-	bg.color = Color(0.035, 0.035, 0.06, 0.97)
+	bg.color = Color(0.035, 0.035, 0.06, 1.0)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(bg)
 	var top := ColorRect.new()
@@ -83,6 +83,7 @@ func _ready() -> void:
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	add_child(note)
+	Net.menu_open = true
 	Net.changed.connect(_on_changed)
 	Net.event.connect(_on_event)
 	if not Net.in_session():
@@ -94,6 +95,7 @@ func _ready() -> void:
 	open(first)
 
 func _exit_tree() -> void:
+	Net.menu_open = false
 	Net.changed.disconnect(_on_changed)
 	Net.event.disconnect(_on_event)
 
@@ -271,8 +273,32 @@ func _check(txt: String, on: bool, cb: Callable, to: Node = null) -> CheckBox:
 	c.button_pressed = on
 	c.add_theme_font_size_override("font_size", 18)
 	c.toggled.connect(cb)
+	c.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	for st in ["normal", "pressed", "hover", "hover_pressed", "focus"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.05, 0.3, 0.4) if "pressed" in st else Color(0.1, 0.1, 0.15)
+		sb.set_corner_radius_all(4)
+		sb.set_content_margin_all(5)
+		sb.content_margin_right = 12
+		if st == "focus":
+			sb.draw_center = false
+		c.add_theme_stylebox_override(st, sb)
+	c.add_theme_icon_override("unchecked", _empty_box())
+	for cl in ["checkbox_checked_color", "checkbox_unchecked_color", "font_pressed_color", "font_hover_pressed_color"]:
+		c.add_theme_color_override(cl, Color.WHITE)
 	(to if to != null else body).add_child(c)
 	return c
+
+static var _box_icon: ImageTexture
+
+## the box of a tick that is not set (the one of the engine is dark on dark)
+static func _empty_box() -> ImageTexture:
+	if _box_icon == null:
+		var im := Image.create_empty(16, 16, false, Image.FORMAT_RGBA8)
+		im.fill_rect(Rect2i(1, 1, 14, 14), Color(0.7, 0.75, 0.85))
+		im.fill_rect(Rect2i(3, 3, 10, 10), Color(0.08, 0.08, 0.12))
+		_box_icon = ImageTexture.create_from_image(im)
+	return _box_icon
 
 static func _wipe(n: Node) -> void:
 	for c in n.get_children():
@@ -827,19 +853,20 @@ func _group_full(box: Control, g: Dictionary) -> void:
 		var uid := String(p["id"])
 		if uid == String(Net.me["id"]):
 			continue
-		_btn(h2, "Профиль", _p_player.bind(uid))
+		var hb := _row(v)
+		_btn(hb, "Профиль", _p_player.bind(uid))
 		if NetProto.ROLES.find(my) > NetProto.ROLES.find(p["role"]):
 			if NetProto.may(my, "roles"):
 				var roles := {}
 				for i in NetProto.ROLES.find(my):
 					roles[NetProto.ROLES[i]] = NetProto.ROLE_NAMES[NetProto.ROLES[i]]
-				_pick("", roles, p["role"], func(k: String) -> void: _act("g_role", {"g": gid, "id": uid, "role": k}, "Роль изменена"), h2)
+				_pick("", roles, p["role"], func(k: String) -> void: _act("g_role", {"g": gid, "id": uid, "role": k}, "Роль изменена"), hb)
 			if my == "owner":
-				_btn(h2, "Передать группу", func() -> void: _sure(tr("%s станет владельцем, а вы — администратором.") % p["name"], "Передать", _act.bind("g_owner", {"g": gid, "id": uid}, "Владелец сменился")))
+				_btn(hb, "Передать группу", func() -> void: _sure(tr("%s станет владельцем, а вы — администратором.") % p["name"], "Передать", _act.bind("g_owner", {"g": gid, "id": uid}, "Владелец сменился")))
 			if NetProto.may(my, "kick"):
-				_btn(h2, "Исключить", func() -> void: _sure(tr("Исключить игрока %s?") % p["name"], "Исключить", _act.bind("g_kick", {"g": gid, "id": uid})))
+				_btn(hb, "Исключить", func() -> void: _sure(tr("Исключить игрока %s?") % p["name"], "Исключить", _act.bind("g_kick", {"g": gid, "id": uid})))
 			if NetProto.may(my, "ban"):
-				_btn(h2, "Закрыть доступ", func() -> void: _sure(tr("%s больше не сможет войти в группу.") % p["name"], "Закрыть доступ", _act.bind("g_ban", {"g": gid, "id": uid, "on": true})))
+				_btn(hb, "Закрыть доступ", func() -> void: _sure(tr("%s больше не сможет войти в группу.") % p["name"], "Закрыть доступ", _act.bind("g_ban", {"g": gid, "id": uid, "on": true})))
 	if g.has("invites") and not (g["invites"] as Array).is_empty():
 		box.add_child(UIStyle.label("Приглашённые", 22, Color.WHITE))
 		for q: Dictionary in g["invites"]:

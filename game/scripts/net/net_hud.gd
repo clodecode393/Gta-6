@@ -49,7 +49,7 @@ func setup(n: NetWorld) -> void:
 	side.anchor_right = 1.0
 	side.offset_left = -330
 	side.offset_right = -20
-	side.offset_top = 250
+	side.offset_top = 272
 	side.add_theme_constant_override("separation", 0)
 	side.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(side)

@@ -423,9 +423,9 @@ func _w_drive(uid: String, a: Dictionary) -> Dictionary:
 	_all("car_new", d, uid)
 	return {"id": id}
 
-func _drop_car(id: String) -> void:
+func _drop_car(id: String, boom := false) -> void:
 	(w["cars"] as Dictionary).erase(id)
-	_all("car_gone", {"id": id})
+	_all("car_gone", {"id": id, "boom": boom})
 
 func _w_undrive(uid: String, a: Dictionary) -> Dictionary:
 	_free_seats(uid)
@@ -437,7 +437,7 @@ func _w_undrive(uid: String, a: Dictionary) -> Dictionary:
 func _w_wreck(uid: String, a: Dictionary) -> Dictionary:
 	var id := str(a.get("id", ""))
 	if (w["cars"] as Dictionary).has(id) and (String(w["cars"][id]["drv"]) in [uid, ""]):
-		_drop_car(id)
+		_drop_car(id, true)
 	return {}
 
 func _w_sit(uid: String, a: Dictionary) -> Dictionary:

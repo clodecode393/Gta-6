@@ -607,6 +607,6 @@ func _shift(v: Vehicle) -> void:
 		return
 	_r().say("[%s] %s: %s" % [Settings.binding_text("cancel_job"), Lang.t("Начать смену"), Lang.t(String(Jobs.DEFS[j]["name"]))])
 	_offer = 3
-	if Input.is_action_just_pressed("cancel_job"):
+	if Input.is_action_just_pressed("cancel_job") and Engine.get_process_frames() - world.jobs.ended_at > 30:
 		_offer = 0
 		world.jobs.start(j, v)

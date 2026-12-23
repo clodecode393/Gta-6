@@ -46,8 +46,8 @@ func setup(n: NetWorld, d: Dictionary) -> void:
 	tag = Label3D.new()
 	tag.font = UIStyle.body_font
 	tag.font_size = 40
-	tag.outline_size = 10
-	tag.pixel_size = 0.005
+	tag.outline_size = 14
+	tag.pixel_size = 0.0065
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	tag.no_depth_test = true
 	tag.position.y = 2.15

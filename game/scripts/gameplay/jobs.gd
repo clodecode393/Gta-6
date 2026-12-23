@@ -204,9 +204,12 @@ func _spawn_job_vehicle(id: String) -> Vehicle:
 	v.set_meta("free", true)
 	return v
 
+var ended_at := -1000      # frame in which the last shift ended (the same key starts one in some vehicles)
+
 func end_job(msg := "", silent := false) -> void:
 	if job == "":
 		return
+	ended_at = Engine.get_process_frames()
 	var d: Dictionary = DEFS[job]
 	_cleanup_task()
 	if is_instance_valid(veh):

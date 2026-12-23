@@ -8,7 +8,7 @@ mkdir -p "$ROOT/build/Game"
 godot --headless --path . --import > /dev/null 2>&1 || true
 godot --headless --path . --export-release "Windows Desktop" ../build/Game/SanMirado.exe > "$ROOT/build/export.log" 2>&1
 G="$ROOT/build/Game"
-cp "$ROOT/dist/README.txt" "$ROOT/dist/START_LOW_END_PC.bat" "$G/"
+cp "$ROOT/dist/README.txt" "$ROOT/dist/START_LOW_END_PC.bat" "$ROOT/dist/START_SERVER.bat" "$G/"
 mkdir -p "$G/saves" "$G/config" "$G/assets/music" "$G/data"
 cp "$ROOT/game/data/"*.json "$G/data/"
 cp "$ROOT/game/assets/fonts/"OFL-*.txt "$G/data/"

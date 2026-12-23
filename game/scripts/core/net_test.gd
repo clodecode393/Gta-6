@@ -586,6 +586,13 @@ func _do(c: String, a: Array) -> Variant:
 			return await Net.ask(a[0], a[1])
 		"chat":
 			return await Net.ask("w_chat", {"text": a[0]})
+		"car":
+			var vv := n.car_node(String(a[0]))
+			if vv == null:
+				return {}
+			var dr: NetPuppet = n.puppets.values()[0]
+			var sz: Vector3 = vv.data["size"]
+			return {"m": vv.model_id, "kind": vv.kind, "p": [vv.global_position.x, vv.global_position.y, vv.global_position.z], "net": vv.net_driven, "seat": dr.seat, "size": [sz.x, sz.y, sz.z], "c1": vv.color1.to_html(false)}
 		"cut":           # the cable is pulled
 			Net._ws = null
 			Net._failed("net")
@@ -611,8 +618,10 @@ func _net_play() -> void:
 	Game.money = 77777
 	Game.save_game(1)
 	var single := FileAccess.get_md5(Settings.saves_dir + "/save_1.json")
+	var home := OS.get_environment("XDG_DATA_HOME")
 	OS.set_environment("XDG_DATA_HOME", dir + "/home_b")
 	var bpid := _exe(["--", "--autotest=net_b", "--botdir=" + dir])
+	OS.set_environment("XDG_DATA_HOME", home)
 	Net._file = dir + "/net_a.dat"
 	Net.use_server(addr)
 	await _till(func() -> bool: return Net.state == Net.ONLINE, 15.0)
@@ -706,9 +715,9 @@ func _net_play() -> void:
 	_check("ride_together", gone > 12.0 and _v(wb["me"]).distance_to(v.global_position) < 6.0 and p.seat == 1, "drove %.0f m, he is %.1f m from the car, sees me %.1f" % [gone, _v(wb["me"]).distance_to(v.global_position), off])
 	# the wheel changes hands
 	while v.linear_velocity.length() > 0.5:
-		Input.action_press("handbrake")
+		Input.action_press("jump")
 		await get_tree().physics_frame
-	Input.action_release("handbrake")
+	Input.action_release("jump")
 	await _cmd("out")
 	wb = await _cmd("where")
 	_check("got_out", not wb["ride"] and p.seat == -1, str(wb["ride"]))
@@ -753,16 +762,17 @@ func _net_play() -> void:
 	# fists are ignored where the group does not want fights, and work where it does
 	await _cmd("tp", [pl.global_position.x + 1.0, pl.global_position.y + 0.3, pl.global_position.z, 0.0])
 	await _wait(0.6)
+	var hp0 := float((await _cmd("where"))["hp"])
 	p.net_hit(30.0, "pistol")
 	await _wait(0.8)
 	wb = await _cmd("where")
-	_check("no_fights", float(wb["hp"]) > 99.0, str(wb["hp"]))
+	_check("no_fights", float(wb["hp"]) >= hp0, str(wb["hp"]))
 	await Net.ask("g_edit", {"g": gid, "opts": {"pvp": true}})
 	await _wait(0.4)
 	p.net_hit(30.0, "pistol")
 	await _wait(0.8)
 	wb = await _cmd("where")
-	_check("fight", float(wb["hp"]) < 99.0, str(wb["hp"]))
+	_check("fight", float(wb["hp"]) < hp0 - 20.0, str(wb["hp"]))
 	# a shared world does not stand still when one opens the map
 	w.hud.open_map()
 	await _wait(0.2)
@@ -791,7 +801,7 @@ func _net_play() -> void:
 	_check("left_world", n.puppets.is_empty() and String(bm["mp"]) == "" and not bm["in"], str(bm))
 	bm = await _cmd("again", [gid])
 	_check("progress_returns", bm.get("ok", false) and int(bm["money"]) == int(wb["money"]), "%s / %s" % [bm, wb["money"]])
-	_check("single_save_untouched", FileAccess.get_md5(Settings.saves_dir + "/save_1.json") == single and not FileAccess.file_exists(Settings.saves_dir + "/save_0.json"), "")
+	_check("single_save_untouched", FileAccess.get_md5(Settings.saves_dir + "/save_1.json") == single and not FileAccess.file_exists(Settings.saves_dir + "/save_0.json"), "%s %s" % [Settings.saves_dir, DirAccess.get_files_at(Settings.saves_dir)])
 	# the owner closes the game; the world goes on without them and is there when they return
 	var fund := n.fund
 	var money := Game.money
@@ -895,3 +905,233 @@ func _net_bake() -> void:
 	f.store_string(JSON.stringify(out))
 	f.close()
 	_check("baked", out.size() > 60, "%d points" % out.size())
+
+# ================================================================== „my server" of the menu
+func _net_host() -> void:
+	Net._file = OS.get_user_data_dir() + "/net_host.dat"
+	Net.cfg["host"] = {}
+	NetServer.default_dir()
+	var e: String = await Net.host(false, false)
+	_check("one_button", e == "" and not NetHost.status().is_empty(), e)
+	await _till(func() -> bool: return Net.state == Net.ONLINE and not Net.server.is_empty(), 15.0)
+	_check("connected_to_it", Net.state == Net.ONLINE, Net.why)
+	var r: Dictionary = await Net.register("Хозяин", PW, PW, true)
+	_check("strong_hash_works", r.has("me"), str(r).substr(0, 60))
+	var pid := int(NetHost.status()["pid"])
+	pids.append(pid)
+	_check("second_start_no_second_server", await Net.host(false, false) == "" and int(NetHost.status()["pid"]) == pid, "")
+	Net.goodbye()
+	_check("goes_out_with_the_game", await _till(func() -> bool: return NetHost.status().is_empty(), 15.0), "")
+	Net.stop()
+	# the next start of the game: the account is still there
+	e = await Net.host(false, true)
+	await _till(func() -> bool: return Net.logged_in(), 15.0)
+	_check("account_after_restart", Net.logged_in() and String(Net.me["name"]) == "Хозяин", e)
+	Net.goodbye()
+	await _wait(5.0)
+	_check("keeps_running_if_asked", not NetHost.status().is_empty(), "")
+	Net.host_stop()
+	_check("stop_button", await _till(func() -> bool: return NetHost.status().is_empty(), 15.0), "")
+	Net.stop()
+	# a port somebody else has
+	var other := TCPServer.new()
+	other.listen(NetProto.PORT)
+	e = await Net.host(false, false)
+	_check("port_taken_is_said", e.contains(str(NetProto.PORT)), e)
+	other.stop()
+
+# ================================================================== every kind of vehicle
+func _net_cars() -> void:
+	await _serve()
+	var home := OS.get_environment("XDG_DATA_HOME")
+	OS.set_environment("XDG_DATA_HOME", dir + "/home_b")
+	_exe(["--", "--autotest=net_b", "--botdir=" + dir])
+	OS.set_environment("XDG_DATA_HOME", home)
+	Game.reset_new_game({"body": "m", "skin": "a8754f", "hair": "short", "hair_color": "3d2412"}, {"shirt_color": "b3261e", "pants_color": "151515", "shoes_color": "eeeeee", "sleeves": 1, "legs": 1})
+	Net._file = dir + "/net_a.dat"
+	Net.use_server(addr)
+	await _till(func() -> bool: return Net.state == Net.ONLINE, 15.0)
+	await Net.register("Host_A", PW, PW, true)
+	await _cmd("login", [addr, "Guest_B"])
+	var r: Dictionary = await Net.ask("g_create", {"name": "Гараж", "max": 4})
+	var gid := String(r["g"]["id"])
+	r = await Net.enter(gid)
+	NetProgress.open(gid)
+	var done := {"ok": false}
+	(func() -> void:
+		await main._net_start(r)
+		done["ok"] = true).call()
+	await _cmd("enter", [gid])
+	await _till(func() -> bool: return done["ok"] and Net.world != null and Net.world.ready_done, 150.0)
+	w = main.world
+	pl = w.player
+	var n: NetWorld = Net.world
+	var at := w.gen.nearest_road_point(pl.global_position)[2] as Vector3
+	var d := AutoBrand.new_design("hyper")
+	d["id"] = "own_test"
+	d["name"] = "Комета"
+	d["shape"] = {}
+	d = AutoBrand.fix(d)
+	_check("half_a_design_is_filled_up", not VehicleCatalog.all().is_empty() and AutoBrand.spec(AutoBrand.fix({"body": "sedan"})).has("kind"), "")
+	AutoBrand.register(d)
+	var l := []
+	for kind: String in ["bike", "heli", "plane", "boat"]:
+		for id: String in VehicleCatalog.base_ids():
+			if String(VehicleCatalog.all()[id]["kind"]) == kind:
+				l.append(id)
+				break
+	l.append_array(["bus", "firetruck"].filter(func(q: String) -> bool: return VehicleCatalog.all().has(q)))
+	l.append("own_test")          # (the last one: it is blown up)
+	for m: String in l:
+		var p := at + Vector3(0, 1.0, 0)
+		w.teleport(p + Vector3(4, 0, 0), 0.0)
+		await _cmd("tp", [p.x + 8.0, p.y, p.z, 0.0])
+		var v := w.spawner.spawn(m, p, 0.0, Vehicle.Mode.PARKED, Color(0, 0.6, 0.2), Color(1, 1, 1))
+		await _wait(0.4)
+		pl.enter_vehicle(v)
+		await _till(func() -> bool: return n.my_car != "", 5.0)
+		await _wait(1.0)
+		var s: Dictionary = await _cmd("car", [n.my_car])
+		var ok: bool = s.has("m") and (String(s["m"]) == m or m == "own_test" and String(s["m"]).ends_with("own_test")) and _v(s["p"]).distance_to(v.global_position) < 0.8 and bool(s["net"])
+		_check("vehicle_" + m, ok and String(s["kind"]) == v.kind and int(s["seat"]) == 0, str(s))
+		if m == "own_test":
+			_check("own_design_looks_same", s.get("size") != null and _v(s["size"]).distance_to(v.data["size"]) < 0.02 and String(s["c1"]) == v.color1.to_html(false), str(s))
+		# blown up: gone for everybody
+		pl.exit_vehicle(true)
+		await _wait(0.6)
+		var id2 := String(v.get_meta("net_id", ""))
+		if m == "own_test":
+			v.damage(99999.0, "test")
+			await _wait(1.2)
+			s = await _cmd("car", [id2])
+			_check("wreck_gone", not n.cars.has(id2) and not s.has("m") and is_instance_valid(v) and v.health <= 0.0, str(s))
+		v.queue_free()
+		await _wait(0.3)
+	await _cmd("quit")
+
+# ================================================================== pictures
+func _net_shots() -> void:
+	await _serve()
+	Net._file = dir + "/net_a.dat"
+	Net.cfg["host"] = {}
+	main.show_menu()
+	await _wait(1.0)
+	await _shot("00_menu")
+	var m: NetMenu = main.open_multiplayer()
+	await _wait(1.5)
+	await _shot("01_server")
+	Net.use_server(addr)
+	await _till(func() -> bool: return Net.state == Net.ONLINE, 15.0)
+	m.open("find")
+	await _wait(0.5)
+	await _shot("02_login")
+	m._p_auth("register")
+	await _shot("03_register")
+	m._p_auth("reset")
+	await _shot("04_reset")
+	var r: Dictionary = await Net.register("Максим", PW, PW, true)
+	m._p_code(String(r["code"]))
+	await _shot("05_code")
+	var l := await _pair(["Anna", "Boris", "Clara"])
+	await _befriend(Net, l[0])
+	await _befriend(l[1], Net) if false else await l[1].ask("add", {"who": "Максим"})
+	for i in 5:
+		await l[i % 3].ask("g_create", {"name": ["Ночные гонки", "Строители", "Морской клуб", "Только Европа", "Кооператив"][i], "desc": ["Катаемся по набережной каждый вечер", "Большая стройка у порта", "", "Говорим по-польски и по-русски", "Общий бизнес на шестерых"][i],
+			"mode": NetProto.MODES[i], "region": NetProto.REGIONS[i], "access": "code" if i == 2 else "open", "max": NetProto.SIZES[i], "avatar": {"n": i + 1, "a": NetMenu.COLORS[i], "b": "20304a"}})
+	r = await Net.ask("g_create", {"name": "Город друзей", "desc": "Своя компания", "access": "code", "max": 8, "avatar": {"n": 3, "a": "ffd23f", "b": "5a1f6b"}})
+	var gid := String(r["g"]["id"])
+	await l[0].enter(gid, String(r["g"]["code"]))
+	await l[0].ask("dm", {"id": Net.me["id"], "text": "Я уже в городе, приезжай на набережную!"})
+	r = await l[0].ask("g_list", {})
+	await l[0].ask("g_invite", {"g": (await l[0].ask("g_mine"))["list"][-1]["id"], "id": Net.me["id"], "mins": 120})
+	for p: String in ["find", "new", "mine", "friends", "invites", "recent", "me", "prefs"]:
+		m.open(p)
+		await _wait(1.0)
+		await _shot("1%s" % p)
+		if p in ["me", "new", "prefs"]:
+			(m.body.get_parent() as ScrollContainer).scroll_vertical = 700
+			await _shot("1%s_2" % p)
+	m.open("group", gid)
+	await _wait(1.0)
+	await _shot("20_group")
+	m._p_version({"mine": "4.0", "theirs": "3.9", "why": "game"})
+	await _shot("21_version")
+	m._p_dm(Net.friends["friends"][0])
+	await _wait(0.6)
+	await _shot("22_dm")
+	m.close()
+	await l[0].ask("g_exit")
+	var home := OS.get_environment("XDG_DATA_HOME")
+	OS.set_environment("XDG_DATA_HOME", dir + "/home_b")
+	_exe(["--", "--autotest=net_b", "--botdir=" + dir])
+	OS.set_environment("XDG_DATA_HOME", home)
+	r = await _cmd("login", [addr, "Guest_B"])
+	await Net.ask("g_edit", {"g": gid, "access": "open"})
+	Game.reset_new_game({"body": "m", "skin": "a8754f", "hair": "short", "hair_color": "3d2412"}, {"shirt_color": "b3261e", "pants_color": "151515", "shoes_color": "eeeeee", "sleeves": 1, "legs": 1})
+	r = await Net.enter(gid)
+	NetProgress.open(gid)
+	Game.money = 3000000
+	var done := {"ok": false}
+	(func() -> void:
+		await main._net_start(r)
+		done["ok"] = true).call()
+	await _cmd("enter", [gid])
+	await _till(func() -> bool: return done["ok"] and Net.world != null and Net.world.ready_done, 200.0)
+	w = main.world
+	pl = w.player
+	var n: NetWorld = Net.world
+	var at := w.gen.nearest_road_point(pl.global_position)[2] as Vector3
+	w.teleport(at + Vector3(0, 0.5, 0), 0.0)
+	await _cmd("tp", [at.x + 0.8, at.y + 0.5, at.z - 4.0, 2.6])
+	await Net.ask("w_chat", {"text": "Привет! Садись, поехали"})
+	await _cmd("chat", ["Секунду"])
+	pl.yaw = 0.0
+	await _wait(3.0)
+	await _shot("30_friend")
+	var v := w.spawner.spawn("mirado", at + Vector3(-3, 0.6, -8), 0.6, Vehicle.Mode.PARKED, Color(1, 0.75, 0), Color(1, 1, 1))
+	await _wait(0.5)
+	pl.enter_vehicle(v)
+	await _till(func() -> bool: return n.my_car != "")
+	var s := v.global_transform * Vector3(2.4, 0.4, 0)
+	await _cmd("tp", [s.x, s.y, s.z, 0.0])
+	await _wait(0.5)
+	await _cmd("near_car")
+	await _wait(2.0)
+	await _shot("31_together")
+	pl.exit_vehicle(true)
+	await _cmd("out")
+	await _wait(1.0)
+	n.hud.open_group()
+	await _wait(1.0)
+	await _shot("32_session")
+	w.hud._close_overlay()
+	await Net.ask("w_fund", {"sum": 900000})
+	var open_at := Vector3.ZERO
+	for x in range(-3000, 3000, 60):
+		for z in range(-3000, 3000, 60):
+			var hs := []
+			for q: Vector2 in [Vector2(-30, 0), Vector2(30, 0), Vector2(0, 0), Vector2(0, -40), Vector2(25, -40), Vector2(-25, -40)]:
+				hs.append(GameWorld.ground_at(Vector3(x + q.x, 60, z + q.y)))
+			if open_at == Vector3.ZERO and float(hs.min()) > 1.0 and float(hs.max()) - float(hs.min()) < 0.4 and Vector2(w.gen.nearest_road_point(Vector3(x, 0, z))[2].x - x, w.gen.nearest_road_point(Vector3(x, 0, z))[2].z - z).length() > 60.0:
+				open_at = Vector3(x, float(hs[2]), z)
+	print("open ground ", open_at)
+	w.teleport(open_at + Vector3(0, 0.5, 0), 0.0)
+	await _wait(2.0)
+	var here := pl.global_position
+	var k := 0
+	for b: String in ["cafe", "garage", "club", "tent", "bigramp", "ramp", "lamp", "bench", "flag", "fire", "crate", "wall", "barrier", "cone", "platform"]:
+		if NetProto.BUILD.has(b):
+			var o := here + Vector3(-22 + (k % 5) * 11, 0, -14 - (k / 5) * 13)
+			r = await Net.ask("w_place", {"k": b, "x": o.x, "y": w.gen.height_at(o.x, o.z), "z": o.z, "r": PI if b in ["cafe", "garage", "club"] else 0.3})
+			if r.has("err"):
+				print(b, r)
+			k += 1
+	pl.pitch = -0.25
+	await _wait(2.0)
+	await _shot("33_built")
+	w.teleport(here + Vector3(-11, 0.5, -3), 0.0)
+	n.build.start("cafe")
+	await _wait(1.5)
+	await _shot("34_place")
+	n.build.stop()
+	await _cmd("quit")

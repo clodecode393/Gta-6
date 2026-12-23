@@ -157,7 +157,7 @@ static func fix(d: Dictionary) -> Dictionary:
 	if not ENGINES.has(String(d.get("engine", ""))):
 		d["engine"] = "i4"
 	for k in PARTS.keys():
-		if row(PARTS[k], String(d.get(k, ""))).is_empty():
+		if not d.has(k) or row(PARTS[k], String(d[k])).is_empty():
 			d[k] = PARTS[k][0][0]
 	for t in [["finish", FINISH], ["seat", SEATS], ["trim", TRIMS], ["ed", EDITIONS], ["brakes", BRAKES], ["susp", SUSPENSION], ["drive", DRIVES], ["sound", SOUNDS], ["box", GEARBOX], ["pads", PADS], ["rimm", RIM_MATS]]:
 		if row(t[1], String(d.get(t[0], "?"))).is_empty():
