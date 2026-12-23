@@ -47,6 +47,8 @@ static func open_page(arg: String) -> void:
 		_me.ui.push("Космос", PhoneSpace.at(_me.ui, _me.world).home)
 	elif _me != null and arg == "under":
 		_me.ui.push("Подземный город", PhoneUnder.at(_me.ui, _me.world).home)
+	elif _me != null and arg == "atelier":
+		_me.ui.push("Дизайнерская студия", PhoneAtelier.at(_me.ui, _me.world).home)
 	elif _me != null and arg == "robo":
 		_me.ui.push("Завод роботов", PhoneRobo.at(_me.ui, _me.world).home)
 	elif _me != null and arg == "ski":
@@ -118,6 +120,7 @@ func _home() -> void:
 	ui.row("Спасательная служба", ("«%s» • машин: %d • вызовов сейчас: %d" % [Rescue.co()["name"], Rescue.units().size(), Rescue.calls().size()]) if Rescue.founded() else "Пожарные, спасатели, скорая: свои экипажи на вызовах города", func() -> void: ui.push("Спасательная служба", PhoneRescue.at(ui, world).home), "", Color(0.5, 0.12, 0.12))
 	ui.row("Спецтехника", "Пожарные, краны, экскаваторы, уборочные • коллекция %d из %d" % [Special.had().size(), Special.LIST.size()], func() -> void: ui.push("Спецтехника", PhoneRescue.at(ui, world).special), "", Color(0.45, 0.35, 0.08))
 	ui.section("Острова")
+	ui.row("Дизайнерская студия", ("Моделей: %d • в день %s" % [Atelier.models().size(), m(Atelier.net())]) if Atelier.has() else "Мотоциклы, автобусы, грузовики, самолёты, катера и яхты вашей марки", func() -> void: ui.push("Дизайнерская студия", PhoneAtelier.at(ui, world).home), "", Color(0.5, 0.15, 0.3))
 	ui.row("Завод роботов", ("«%s» • линий: %d • на складе %d из %d паллет" % [Robo.title(), Robo.lines().size(), int(Robo.pallets()), int(Robo.room())]) if Robo.has() else "Детали, двигатели, шины, электроника, техника: всё делают роботы", func() -> void: ui.push("Завод роботов", PhoneRobo.at(ui, world).home), m(Robo.net()) if Robo.has() else m(Robo.PRICE), Color(0.45, 0.25, 0.08))
 	ui.row("Горнолыжный курорт", ("«%s» • гостей в день: %d • трасс: %d" % [Ski.title(), int(Ski.guests()), Ski.open_runs().size()]) if Ski.has() else "Белая гора: трассы, подъёмники, отель, соревнования", func() -> void: ui.push("Горнолыжный курорт", PhoneSki.at(ui, world).home), m(Ski.net()) if Ski.has() else m(Ski.PRICE), Color(0.2, 0.35, 0.5))
 	ui.row("Подземный город", ("«%s» • уровней: %d • людей: %d" % [UnderCity.title(), UnderCity.levels().size(), UnderCity.people()]) if UnderCity.has() else "Уровни под островом Надежды и тоннель в Сан-Мирадо", func() -> void: ui.push("Подземный город", PhoneUnder.at(ui, world).home), m(int(UnderCity.rent() + UnderCity.toll()) - UnderCity.upkeep()) if UnderCity.has() else m(UnderCity.PRICE), Color(0.3, 0.24, 0.16))

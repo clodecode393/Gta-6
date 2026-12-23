@@ -50,6 +50,7 @@ static func open(w: GameWorld, id := "", start := "", close_cb := Callable()) ->
 func _ready() -> void:
 	theme = UIStyle.theme()
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_first()
 	var b := AutoBrand.brand()
 	_logo = (b.get("logo", {}) as Dictionary).duplicate()
 	if _logo.is_empty():
@@ -70,7 +71,7 @@ func _ready() -> void:
 	left.custom_minimum_size = Vector2(212, 0)
 	left.add_theme_constant_override("separation", 3)
 	row.add_child(left)
-	var head := UIStyle.label("КОНСТРУКТОР", 24, UIStyle.ACCENT, true)
+	var head := UIStyle.label(_heading(), 24, UIStyle.ACCENT, true)
 	head.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	left.add_child(head)
 	# (the pages scroll on a low screen, the buttons below them always stay in sight)
@@ -82,7 +83,7 @@ func _ready() -> void:
 	_side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_side.add_theme_constant_override("separation", 3)
 	ps.add_child(_side)
-	for p in PAGES:
+	for p: Array in _pages():
 		var id: String = p[0]
 		var pb := UIStyle.button(String(p[1]), func() -> void: _go(id), 16)
 		pb.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -90,7 +91,7 @@ func _ready() -> void:
 		_side.add_child(pb)
 	_save_b = UIStyle.button("Сохранить модель", _save, 17)
 	left.add_child(_save_b)
-	left.add_child(UIStyle.button("В черновики", func() -> void: _tell(AutoBrand.save_draft(d), "Черновик сохранён"), 16))
+	_more_buttons(left)
 	_del_b = UIStyle.button("Удалить…", _ask_delete, 16)
 	_del_b.add_theme_color_override("font_color", Color(1.0, 0.55, 0.5))
 	left.add_child(_del_b)
@@ -135,6 +136,22 @@ func _ready() -> void:
 	sc.add_child(_list)
 	_go(page)
 	_rebuild()
+
+# (AtelierPanel draws other things than cars on the same board)
+func _first() -> void:
+	pass
+
+func _heading() -> String:
+	return "КОНСТРУКТОР"
+
+func _pages() -> Array:
+	return PAGES
+
+func _more_buttons(left: VBoxContainer) -> void:
+	left.add_child(UIStyle.button("В черновики", func() -> void: _tell(AutoBrand.save_draft(d), "Черновик сохранён"), 16))
+
+func _fix_drawing() -> void:
+	AutoBrand.fix(d)
 
 func _stage() -> void:
 	var we := WorldEnvironment.new()
@@ -201,7 +218,7 @@ func close() -> void:
 
 ## something was changed: the model is redrawn a moment later (sliders would rebuild it 60 times a second)
 func _changed(now := false) -> void:
-	AutoBrand.fix(d)
+	_fix_drawing()
 	if now:
 		_rebuild()
 	else:

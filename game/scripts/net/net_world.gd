@@ -424,7 +424,7 @@ func _share(v: Vehicle) -> void:
 	var p := v.global_position
 	var a := {"m": v.model_id, "c1": v.color1.to_html(false), "c2": v.color2.to_html(false), "up": v.upgrades, "p": [p.x, p.y, p.z], "q": [q.x, q.y, q.z, q.w], "n": seats_in(v), "mine": v.owned_id >= 0}
 	if v.spec.has("own"):
-		a["own"] = v.spec.get("design", {})
+		a["own"] = v.spec.get("design", v.spec.get("atl", {}))
 	var r := await Net.ask("w_drive", a)
 	_asking = false
 	if r.has("err") or not is_inside_tree():
@@ -592,8 +592,8 @@ func _spawn_car(id: String, c: Dictionary) -> void:
 		# a car another player designed: built here from its drawing
 		m = "net_%s_%s" % [c["by"], m]
 		if not VehicleCatalog.all().has(m):
-			var des := AutoBrand.fix((c["own"] as Dictionary).duplicate(true))
-			VehicleCatalog.put(m, AutoBrand.spec(des))
+			var raw := (c["own"] as Dictionary).duplicate(true)
+			VehicleCatalog.put(m, Atelier.spec(raw) if Atelier.KINDS.has(str(raw.get("kind", ""))) else AutoBrand.spec(AutoBrand.fix(raw)))
 	if not VehicleCatalog.all().has(m):
 		m = "mirado"
 	var v := world.spawner.spawn(m, Vector3(c["p"][0], c["p"][1], c["p"][2]), 0.0, Vehicle.Mode.PARKED, Color.from_string(String(c["c1"]), Color.RED), Color.from_string(String(c["c2"]), Color.WHITE))

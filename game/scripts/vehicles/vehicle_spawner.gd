@@ -171,6 +171,10 @@ func _update_specials(c: Vector3, pl: Player) -> void:
 			if not spot_clear(pos, 5.0):
 				continue   # a bought boat / plane, a mission's boat or a test helicopter stands there: not on top of it
 			var model: String = sp[3]
+			if model in ["mako", "albatros"]:          # boats and aeroplanes of the player's make lie among the others
+				var own := Atelier.met(["boat"] if model == "mako" else ["plane"], absf(sin(hash(key) * 0.37 + Game.day)))
+				if own != "" and hash(key) % 2 == 0:
+					model = own
 			var c1 := Color(-1, 0, 0)
 			match model:
 				"tow": c1 = Color(0.95, 0.6, 0.1)
@@ -276,7 +280,7 @@ func _hub_skip(key: String) -> bool:
 func spawn(model: String, pos: Vector3, yaw: float, mode: int, c1 := Color(-1, 0, 0), c2 := Color(0.9, 0.9, 0.9)) -> Vehicle:
 	var v := Vehicle.new()
 	var col: Color = c1 if c1.r >= 0.0 else VehicleCatalog.pick_color(model, _rng)
-	v.setup(model, col, c2)
+	v.setup(model, col, c2 if c1.r >= 0.0 else VehicleCatalog.second_color(model))
 	v.add_to_group("vehicles")
 	add_child(v)
 	v.global_transform = Transform3D(Basis(Vector3.UP, yaw), pos)

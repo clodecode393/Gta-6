@@ -182,6 +182,9 @@ static func pick_color(id: String, rng: RandomNumberGenerator) -> Color:
 		return cols[rng.randi() % cols.size()]
 	return PALETTE[rng.randi() % PALETTE.size()]
 
+static func second_color(id: String) -> Color:
+	return Color(String(spec(id)["atl"]["c2"])) if spec(id).has("atl") else Color(0.9, 0.9, 0.9)
+
 static func paint_mat() -> ShaderMaterial:
 	if not _cache.has("paint"):
 		var m := ShaderMaterial.new()
@@ -246,15 +249,20 @@ static func glass_mat() -> StandardMaterial3D:
 static func build(id: String) -> Dictionary:
 	if _cache.has("m_" + id):
 		return _cache["m_" + id]
-	var s := spec(id)
+	var res := body_of(spec(id))
+	_cache["m_" + id] = res
+	return res
+
+static func body_of(s: Dictionary) -> Dictionary:
+	if s.has("atl") and String(s["kind"]) in ["plane", "boat"]:
+		return AtelierBuild.plane(s) if String(s["kind"]) == "plane" else AtelierBuild.boat(s)
 	var res := {}
 	match String(s["kind"]):
-		"car": res = CustomCar.build(s) if s.has("own") else _car(s)
+		"car": res = CustomCar.build(s) if s.has("own") and not s.has("atl") else _car(s)
 		"bike": res = _bike(s)
 		"boat": res = _boat(s)
 		"heli": res = _heli(s) if not s.has("heli") else _rotorcraft(s)
 		"plane": res = _plane(s)
-	_cache["m_" + id] = res
 	return res
 
 static func _part(mb: MeshBuilder, part: int, secondary := false) -> void:

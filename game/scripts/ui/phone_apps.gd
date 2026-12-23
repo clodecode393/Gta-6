@@ -237,6 +237,11 @@ func _car(id: int) -> void:
 					ui.go_to(nv.global_position, CarMarket.title(rec))
 			ui.refresh(), "$50")
 		ui.row("Где хранится", CarMarket.place_name(String(rec.get("garage", ""))), func() -> void: ui.push("Гараж для машины", _car_place.bind(id)), "изменить")
+	else:
+		ui.row("Сесть за штурвал", "Судно ждёт на воде, самолёт на стоянке" if kind != "heli" else "Вертолёт ждёт на площадке", func() -> void:
+			var e := Atelier.take(world, id)
+			if e != "":
+				ui.toast(e, false), "")
 	if RaceSetup.can_tune(sp):
 		ui.row("Гоночные настройки", "Комплекты для сухой трассы, дождя, снега, драга", func() -> void:
 			SetupPanel.open(world, rec, out if is_instance_valid(out) else null), "открыть")

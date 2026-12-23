@@ -173,6 +173,10 @@ func _pick_model(p: Vector3) -> String:
 		return String((Transit.robos()[_rng.randi() % Transit.robos().size()] as Dictionary)["m"])     # (the player's robotaxis)
 	if r < 0.06 and d in [WorldGen.D.PORT, WorldGen.D.RUSTSIDE, WorldGen.D.FARMLAND]:
 		return ["hauler", "frost", "flatbed", "tanker", "longhaul"][_rng.randi() % 5]
+	if _rng.randf() < 0.035:          # what the player's design studio sells
+		var own := Atelier.met(["moto", "bus", "truck"], _rng.randf())
+		if own != "":
+			return own
 	if r < 0.09:
 		return "skat" if _rng.randf() < 0.6 else "chopper"
 	match d:
@@ -224,7 +228,7 @@ func _try_spawn() -> void:
 
 func _spawn(e: int, from: int, lane: int, s: float, model: String) -> Dictionary:
 	var v := Vehicle.new()
-	v.setup(model, VehicleCatalog.pick_color(model, _rng), Color(0.9, 0.9, 0.9))
+	v.setup(model, VehicleCatalog.pick_color(model, _rng), VehicleCatalog.second_color(model))
 	v.add_to_group("vehicles")
 	v.npc_driver = true
 	add_child(v)

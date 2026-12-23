@@ -179,6 +179,7 @@ static func defs() -> Array:
 		["rescue_own", "Служба спасения", "Соберите десять спасательных машин", 10, func() -> int: return Rescue.units().size(), 200000, 2500],
 		["rescue_100", "Сто спасённых", "Ваша служба спасла сто человек", 100, func() -> int: return int(Rescue.co().get("saved", 0)) if Rescue.founded() else 0, 300000, 3500],
 		["machines_10", "Мастер машин", "Выполните десять заказов на строительной технике", 10, func() -> int: return counter("machine_jobs"), 25000, 900],
+		["atl_kinds", "Суша, вода и небо", "Нарисуйте мотоцикл, автобус, грузовик, самолёт, катер и яхту", 6, func() -> int: return Atelier.models().reduce(func(a: Dictionary, m: Dictionary) -> Dictionary: return a.merged({m["kind"]: 1}), {}).size() if Atelier.has() else 0, 1000000, 5000],
 		["robo_6", "Завод без людей", "Шесть линий на заводе роботов", 6, func() -> int: return Robo.lines().size() if Robo.has() else 0, 1000000, 5000],
 		["robo_qc", "Острый глаз", "Пять смен за столом контроля качества", 5, func() -> int: return counter("robo_checks"), 50000, 600],
 		["ski_5", "Золотой склон", "Золотые медали на всех пяти трассах", 5, func() -> int: return counter("ski_gold"), 1000000, 5000],

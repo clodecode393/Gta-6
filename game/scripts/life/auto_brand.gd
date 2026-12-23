@@ -542,6 +542,7 @@ static func register_all() -> void:
 			filed().erase(m)          # the last car of a deleted model is gone too
 		else:
 			register(m)
+	Atelier.register_all()
 	rev += 1
 
 static func can_make(id: String) -> bool:

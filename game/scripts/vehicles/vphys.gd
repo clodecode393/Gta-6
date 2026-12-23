@@ -41,13 +41,15 @@ static func boat(v: Vehicle, delta: float) -> void:
 		var right := xf.basis.x
 		var v_lat := v.linear_velocity.dot(right)
 		v.apply_central_force(-right * v_lat * v.mass * 1.6 - fwd * v.speed * absf(v.speed) * v.mass * 0.004)
-		v.apply_torque(-v.angular_velocity * v.mass * 1.2)
+		# (a long yacht has a hundred times the inertia of a motor boat: rudder and water push it with a long lever)
+		var lev := maxf(sz.z * sz.z / 70.0, 1.0)
+		v.apply_torque(-v.angular_velocity * v.mass * 1.2 * lev)
 		var can := v.health > 0.0 and (v.driver != null or v.ai != null or v.npc_driver)
 		var thr := v.throttle - (v.brake * 0.45 if v.speed < 2.0 else v.brake * 0.8) if can else 0.0
 		var top := v.top_ms
 		var drive := v.power * thr * clampf(1.0 - absf(v.speed) / top, 0.0, 1.0)
 		v.apply_force(fwd * drive, xf.basis * Vector3(0, -sz.y * 0.3, sz.z * 0.45))
-		var turn := -v.steer * v.mass * clampf(absf(v.speed) / 6.0, 0.15, 1.0) * 2.2 * signf(v.speed if absf(v.speed) > 0.5 else 1.0)
+		var turn := -v.steer * v.mass * clampf(absf(v.speed) / 6.0, 0.15, 1.0) * 2.2 * signf(v.speed if absf(v.speed) > 0.5 else 1.0) * lev / maxf(sqrt(sz.z / 8.4), 1.0) * float(v.spec.get("helm", 1.0))
 		v.apply_torque(Vector3.UP * turn)
 		# bow lift at speed & lean into turns
 		v.apply_torque(xf.basis.x * clampf(v.speed / top, 0.0, 1.0) * v.mass * 0.8)
@@ -108,7 +110,7 @@ static func plane(v: Vehicle, delta: float) -> void:
 		if absf(aoa) > 0.4:
 			cl *= 0.4   # stall
 		v.apply_central_force(up * k * airspeed * absf(airspeed) * cl)
-		v.apply_central_force(-vdir * spd * spd * v.mass * 0.00045)
+		v.apply_central_force(-vdir * spd * spd * v.mass * 0.00045 * float(v.spec.get("drag", 1.0)))
 		# side-slip stability
 		v.apply_central_force(-right * vel.dot(right) * v.mass * 0.4)
 	var eff := clampf(absf(airspeed) / 30.0, 0.0, 1.5)

@@ -464,6 +464,8 @@ func _update_camera(delta: float) -> void:
 		var sz: Vector3 = v.data["size"]
 		if v.model_id == "swat" or String(v.spec.get("cls", "")) in ["bus", "truck"]:
 			dist = 12.0; h = 4.0
+		if v.spec.has("atl") and v.kind in ["boat", "plane"]:
+			dist = maxf(dist, sz.z * 1.05 + 4.0); h = maxf(h, sz.z * 0.22)
 		if _cam_mode == 1:
 			dist *= 1.5; h *= 1.4
 		# (a crane, a ladder or a water cannon is aimed with the camera: it stays where it was left)

@@ -100,6 +100,7 @@ static var cheat_speed := 1.0  # cheat: engine power / top speed multiplier for 
 static var cheat_god := false  # cheat: the player's vehicle takes no damage
 
 static var streamer: Streamer = null
+var more_rotors: Array[MeshInstance3D] = []          # (the second engine of a twin)
 var rig: SpecialRig = null     # rescue and special machines: ladder, boom, cannon, bucket… (what moves)
 ## the player's own cars: what design and set-up make of the forces (RaceSetup.coeff); empty for every other car
 var rs := {}
@@ -495,6 +496,16 @@ func _build_nodes() -> void:
 		sk.shape = sb
 		sk.position = Vector3(0, 0.15, 0.3)
 		add_child(sk)
+	elif data.has("boxes"):
+		box.size = data["boxes"][0][0]
+		cs.position = data["boxes"][0][1]
+		for q: Array in (data["boxes"] as Array).slice(1):
+			var c2 := CollisionShape3D.new()
+			var b2 := BoxShape3D.new()
+			b2.size = q[0]
+			c2.shape = b2
+			c2.position = q[1]
+			add_child(c2)
 	elif kind == "plane":
 		box.size = Vector3(1.3, 1.3, 8.5)
 		cs.position = Vector3(0, 1.5, 0.5)
@@ -548,6 +559,8 @@ func _build_nodes() -> void:
 		wheel_nodes.append(wn)
 	if data.has("salon"):
 		CustomCar.decorate(body_mi, spec, data)
+	elif spec.has("atl"):
+		AtelierBuild.decorate(body_mi, spec, data)
 	seat_node = Node3D.new()
 	seat_node.position = data["seat"]
 	add_child(seat_node)
@@ -561,6 +574,12 @@ func _build_nodes() -> void:
 				tail_rotor = rm
 			else:
 				rotor = rm
+	for at: Vector3 in data.get("more_props", []):
+		var r2 := MeshInstance3D.new()
+		r2.mesh = data["prop"]
+		r2.position = at
+		add_child(r2)
+		more_rotors.append(r2)
 
 func _apply_paint() -> void:
 	for mi in [body_mi, lod_mi]:
@@ -570,6 +589,8 @@ func _apply_paint() -> void:
 		mi.set_instance_shader_parameter("burnt", 0.0)
 		if spec.has("design"):
 			mi.set_instance_shader_parameter("metallic_paint", {"gloss": 0.05, "metallic": 0.45, "matte": -1.0, "chrome": 1.0}[String(spec["design"]["finish"])])
+		elif spec.has("atl"):
+			mi.set_instance_shader_parameter("metallic_paint", AtelierBuild.FINISH[String(spec["finish"])])
 	for wn in wheel_nodes:
 		(wn.get_child(0) as MeshInstance3D).set_instance_shader_parameter("paint1", Color(0.6, 0.6, 0.62))
 
@@ -681,6 +702,8 @@ func _physics_process(delta: float) -> void:
 		if kind == "plane":
 			rotor_speed = 30.0 * plane_throttle + (3.0 if on else 0.0)
 			rotor.rotate_object_local(Vector3(0, 0, 1), rotor_speed * delta)
+			for r2 in more_rotors:
+				r2.rotate_object_local(Vector3(0, 0, -1), rotor_speed * delta)
 		else:
 			rotor.rotate_object_local(Vector3.UP, rotor_speed * delta)
 		if tail_rotor:
