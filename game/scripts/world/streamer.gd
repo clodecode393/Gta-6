@@ -470,7 +470,7 @@ func _forest(key: Vector2i) -> Array:
 				continue
 			if _near_road(Vector2(x, z), key) or gen.on_plot(x, z):
 				continue
-			if dd >= WorldGen.D.ISLE_AURORA and Isles.cleared(x, z):
+			if (dd >= WorldGen.D.ISLE_AURORA or dd == WorldGen.D.FARMLAND) and Isles.cleared(x, z):
 				continue
 			out.append([type, _xf_rand(Vector3(x, h - 0.2, z), rng, 0.8, 1.5)])
 	return out

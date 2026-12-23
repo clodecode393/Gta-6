@@ -37,6 +37,7 @@ var streets: StreetWorld
 var cargo: CargoWorld
 var city: CityWorld
 var space: SpaceWorld
+var under: UnderWorld
 var rescue: RescueWorld
 var projectiles: Projectiles
 var metro: Metro
@@ -215,6 +216,10 @@ func build_world() -> void:
 	space.name = "Space"
 	add_child(space)
 	space.setup(self)
+	under = UnderWorld.new()
+	under.name = "Under"
+	add_child(under)
+	under.setup(self)
 	overview = Overview.new()
 	overview.name = "Overview"
 	add_child(overview)

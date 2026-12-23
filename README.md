@@ -195,6 +195,12 @@ race_test | race_abort | race_ui | race_pad | race_seat`.
 
 Проверка: `--autotest=sea_ways | sea_decks | sea_ferry | sea_cruise | sea_fleet | sea_yacht | sea_port | sea_club | sea_ui | sea_save`.
 
+## Подземный город (4.3)
+
+Телефон → «Империя» → «Подземный город». Лифты — у дороги к пристани острова Надежды, второй въезд в тоннель — у Фермерской дороги.
+- `scripts/under/under_city.gd` — уровни, системы, уют, аренда, тоннель (`life.under`); `scripts/under/under_world.gd` — порталы, уровни, тоннель; `scripts/ui/phone_under.gd` — страницы.
+- Проверки: `--autotest=under_num | under_walk | under_tunnel | under_ui`, снимки `under_shots`.
+
 ## Космос (4.2)
 
 Телефон → «Империя» → «Космос». Остров Орион восточнее острова Надежды.

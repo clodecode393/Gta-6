@@ -179,6 +179,7 @@ static func defs() -> Array:
 		["rescue_own", "Служба спасения", "Соберите десять спасательных машин", 10, func() -> int: return Rescue.units().size(), 200000, 2500],
 		["rescue_100", "Сто спасённых", "Ваша служба спасла сто человек", 100, func() -> int: return int(Rescue.co().get("saved", 0)) if Rescue.founded() else 0, 300000, 3500],
 		["machines_10", "Мастер машин", "Выполните десять заказов на строительной технике", 10, func() -> int: return counter("machine_jobs"), 25000, 900],
+		["under_8", "До самого дна", "Постройте 8 уровней подземного города", 8, func() -> int: return counter("under_levels"), 1500000, 5000],
 		["space_1", "Поехали!", "Запустите первую ракету", 1, func() -> int: return counter("launches"), 250000, 1500],
 		["space_20", "Главный конструктор", "20 удачных пусков", 20, func() -> int: return counter("launches"), 2000000, 6000],
 		["space_moon", "На Луне", "Отправьте экспедицию на Луну", 1, func() -> int: return counter("moon"), 5000000, 8000],
