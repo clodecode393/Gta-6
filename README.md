@@ -211,7 +211,7 @@ race_test | race_abort | race_ui | race_pad | race_seat`.
 
 **Чего нет.** Прохожие и городской трафик у каждого игрока свои. Голосового чата нет. Восстановление пароля — по коду, показанному при регистрации, а не по почте.
 
-**Проверки:** `--autotest=net_host | net_acc | net_grp | net_keep | net_load | net_play | net_cars` запускают настоящий сервер отдельным процессом; `net_play` и `net_cars` — ещё и вторую полную игру.
+**Проверки:** `--autotest=net_host | net_acc | net_grp | net_keep | net_load | net_fuzz | net_play | net_cars` запускают настоящий сервер отдельным процессом; `net_play` и `net_cars` — ещё и вторую полную игру.
 
 ## Службы спасения и спецтехника (4.0)
 

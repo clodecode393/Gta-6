@@ -114,6 +114,8 @@ func _create(c: NetServer.Conn, a: Dictionary) -> Dictionary:
 	var mine := 0
 	for q: Dictionary in (s.store.tables["groups"] as Dictionary).values():
 		mine += 1 if String(q["owner"]) == c.uid else 0
+	if c.ver.size() < 4:
+		return NetServer.err("version", {"why": "game", "mine": "?", "theirs": NetProto.version()})
 	if mine >= int(s.limits["groups"]):
 		return NetServer.err("many_groups")
 	if not s.allow("create", c.uid, 10, 3600):
@@ -450,7 +452,7 @@ func _enter(c: NetServer.Conn, a: Dictionary) -> Dictionary:
 	# the version first: what the game said about itself when it connected, not what this request claims
 	var ses: NetSession = s.sessions.get(gid)
 	var diff := NetProto.differs(c.ver, g["ver"])
-	if diff != "" and r == "owner" and (ses == null or ses.players.is_empty()):
+	if diff != "" and c.ver.size() == 4 and r == "owner" and (ses == null or ses.players.is_empty()):
 		g["ver"] = c.ver.duplicate()        # (the owner has a new version and nobody is inside: the group moves on with them)
 		diff = ""
 		save(gid)

@@ -157,7 +157,7 @@ jobs:
             if (-not (Select-String -Path "$m.log" -Pattern "==== \d+ passed, 0 failed ====")) { $failed += $m }
           }
           # the online service: a real server process and two complete games, in real time
-          foreach ($m in @("net_host", "net_acc", "net_grp", "net_keep", "net_load", "net_play", "net_cars")) {
+          foreach ($m in @("net_host", "net_acc", "net_grp", "net_keep", "net_load", "net_fuzz", "net_play", "net_cars")) {
             ./SanMirado.console.exe --headless -- --autotest=$m 2>&1 | Tee-Object -FilePath "$m.log"
             if (-not (Select-String -Path "$m.log" -Pattern "==== \d+ passed, 0 failed ====")) { $failed += $m }
           }

@@ -399,7 +399,8 @@ func _w_drive(uid: String, a: Dictionary) -> Dictionary:
 	var m := str(a.get("m", ""))
 	var p: Variant = a.get("p")
 	var q: Variant = a.get("q")
-	if m == "" or m.length() > 60 or not p is Array or (p as Array).size() != 3 or not q is Array or (q as Array).size() != 4:
+	if m == "" or m.length() > 60 or not p is Array or (p as Array).size() != 3 or not q is Array or (q as Array).size() != 4 \
+			or not ((p as Array) + (q as Array)).all(func(n: Variant) -> bool: return (n is int or n is float) and absf(n) < 100000.0):
 		return NetServer.err("bad")
 	var up: Dictionary = a["up"] if a.get("up") is Dictionary else {}
 	var own: Dictionary = a["own"] if a.get("own") is Dictionary else {}

@@ -882,6 +882,96 @@ func _net_load() -> void:
 			c3.queue_free()
 		await _wait(0.5)
 
+# ================================================================== a game that sends nonsense
+func _odd(rng: RandomNumberGenerator, keep: Array, deep := 0) -> Variant:
+	match rng.randi() % (12 if deep < 2 else 9):
+		0: return null
+		1: return rng.randi_range(-5, 5)
+		2: return 1e300 * (1.0 if rng.randi() % 2 else -1.0)
+		3: return ""
+		4: return "x".repeat(rng.randi_range(1, 3000))
+		5: return true
+		6: return "../../server"
+		7, 8: return keep[rng.randi() % keep.size()]
+		9:
+			return range(rng.randi() % 5).map(func(_i: int) -> Variant: return _odd(rng, keep, deep + 1))
+		_:
+			var d := {}
+			for k: String in ["id", "x", "p", "0"]:
+				d[k] = _odd(rng, keep, deep + 1)
+			return d
+
+func _net_fuzz() -> void:
+	var src := ""
+	for f in ["net_server", "net_groups", "net_session"]:
+		src += FileAccess.get_file_as_string("res://scripts/net/server/%s.gd" % f)
+	var srv := await _serve({"rate": 100000})
+	var p := await _pair(["Bad", "Good"])
+	var bad: Node = p[0]
+	var good: Node = p[1]
+	await _befriend(bad, good)
+	var r: Dictionary = await bad.ask("g_create", {"name": "Фарш", "max": 8})
+	var gid := String(r["g"]["id"])
+	r = await bad.enter(gid)
+	await bad.ask("w_ready", {})
+	var cmds := []
+	var rc := RegEx.create_from_string("\"([a-z_0-9]+)\": _c_")
+	for m0 in rc.search_all(src):
+		cmds.append(m0.get_string(1))
+	rc = RegEx.create_from_string("\"([a-z_0-9]+)\": _(?!c_)[a-z]")
+	for m1 in rc.search_all(FileAccess.get_file_as_string("res://scripts/net/server/net_groups.gd")):
+		cmds.append(m1.get_string(1))
+	cmds.append_array(NetSession.COMMANDS)
+	print("  ", cmds)
+	_check("list_of_commands", cmds.size() > 60, str(cmds.size()))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(OS.get_environment("SEED")) if OS.has_environment("SEED") else 7
+	var keep := [gid, String(bad.me["id"]), String(good.me["id"]), "cone", "cafe", "all", "friends"]
+	var re := RegEx.create_from_string("a(?:\\.get\\(|\\[)\"([a-z_0-9]+)\"")
+	var names := {}
+	for m in re.search_all(src):
+		names[m.get_string(1)] = 1
+	var ks := names.keys()
+	var sent := 0
+	for turn in 14:
+		for c: String in cmds:
+			if c in ["logout", "s_drop", "bye"] or c.contains("close") or c.contains("leave") and turn < 13:
+				continue
+			var a := {}
+			for k: String in ks:
+				if rng.randi() % 3 > 0:
+					a[k] = _odd(rng, keep)
+			bad._put([JSON.stringify({"i": 100000 + sent, "c": c, "a": a}), false, null, c])
+			sent += 1
+			if sent % 12 == 0:
+				await get_tree().process_frame
+	for i in 400:          # and packets that are no packets
+		var b := PackedByteArray()
+		for j in rng.randi() % 90:
+			b.append(rng.randi() % 256)
+		bad.send_raw(b)
+		if i % 10 == 0:
+			await get_tree().process_frame
+	await _wait(3.0)
+	r = await good.ask("ping")
+	_check("server_lives", OS.is_process_running(srv) and not r.has("err"), str(r))
+	var log := FileAccess.get_file_as_string(dir + "/server.log")
+	var es := {}
+	var ls := log.split("\n")
+	for i2 in ls.size():
+		if ls[i2].contains("SCRIPT ERROR") and i2 + 1 < ls.size():
+			es[ls[i2 + 1].strip_edges() + " " + ls[i2].substr(0, 130)] = 1
+	for e: String in es:
+		print("LINE ", e)
+	_check("no_errors_inside", es.is_empty(), "%d places, %d requests" % [es.size(), sent])
+	r = await good.ask("g_list", {})
+	_check("others_not_disturbed", not r.has("err"), str(r).substr(0, 80))
+	good.stop()
+	await _down(srv)
+	srv = await _serve()
+	var g2 := await _client("Good", true)
+	_check("base_is_whole", g2.logged_in() and int(JSON.parse_string(FileAccess.get_file_as_string(dir + "/status.json"))["broken"]) == 0, "")
+
 # ================================================================== places for the tasks
 func _net_bake() -> void:
 	main.start_game()

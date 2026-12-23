@@ -26,7 +26,7 @@ class Conn:
 	var busy := false
 
 const LIMITS := {"conns": 300, "per_ip": 24, "register_hour": 6, "login_tries": 6, "login_wait": 900, "code_tries": 5, "code_wait": 600,
-	"requests_hour": 30, "invites_hour": 60, "chat_10s": 8, "rename_days": 7, "groups": 12, "inside": 32, "iterations": 600000}
+	"requests_hour": 30, "invites_hour": 60, "chat_10s": 8, "rename_days": 7, "groups": 12, "inside": 32, "iterations": 600000, "rate": 15}
 
 var store := NetStore.new()
 var limits := LIMITS.duplicate()
@@ -290,7 +290,7 @@ func _serve(c: Conn, now: float, delta: float) -> void:
 				_drop(c)
 		3:
 			c.ws.poll()
-			c.tokens = minf(60.0, c.tokens + delta * 15.0)
+			c.tokens = minf(4.0 * int(limits["rate"]), c.tokens + delta * int(limits["rate"]))
 			c.frames = minf(80.0, c.frames + delta * 40.0)
 			while c.ws.get_available_packet_count() > 0:
 				var p := c.ws.get_packet()
@@ -375,7 +375,7 @@ func _request(c: Conn, txt: String) -> void:
 	if c.uid == "" and not cmd in ["hello", "register", "login", "token", "reset", "ping"]:
 		send(c, {"i": i, "err": "auth"})
 		return
-	var a: Dictionary = NetStore.whole(q["a"]) if q.get("a") is Dictionary else {}
+	var a: Dictionary = _typed(NetStore.whole(q["a"])) if q.get("a") is Dictionary else {}
 	# a request repeated after a lost connection is not carried out twice: it gets the same answer again
 	var nonce := String(q.get("n", ""))
 	if nonce != "" and c.uid != "":
@@ -393,6 +393,24 @@ func _request(c: Conn, txt: String) -> void:
 			s2.erase(s2.keys()[0])
 	r["i"] = i
 	send(c, r)
+
+const YES_NO := ["again", "ban", "fav", "free", "keep", "mine", "on", "same", "stop", "yes"]
+const NUMBERS := ["dmg", "r", "x", "y", "z", "from", "min", "mins", "n", "sum", "max", "t"]
+
+## a request is written by somebody else's program: what should be a number or a yes is made one or left out
+static func _typed(a: Dictionary) -> Dictionary:
+	for k: Variant in a.keys():
+		var v: Variant = a[k]
+		if v == null:
+			a.erase(k)
+		elif k in YES_NO:
+			a[k] = v if v is bool else (v is int or v is float) and v != 0
+		elif k in NUMBERS:
+			if v is int or v is float:
+				a[k] = clampf(v, -1e9, 1e9) if v is float else clampi(v, -1_000_000_000, 1_000_000_000)
+			else:
+				a.erase(k)
+	return a
 
 static func err(code: String, d := {}) -> Dictionary:
 	return {"err": code, "d": d}
@@ -590,7 +608,7 @@ func me_of(uid: String) -> Dictionary:
 	return d
 
 func note(uid: String, k: String, d: Dictionary) -> void:
-	if not push(uid, k, d):
+	if not push(uid, k, d) and not acc(uid).is_empty():
 		var l: Array = acc(uid)["notes"]      # (for the next login)
 		l.append({"k": k, "d": d, "t": NetStore.now()})
 		while l.size() > 40:
@@ -627,7 +645,11 @@ func _commands() -> void:
 		_cmd[k] = func(c: Conn, a: Dictionary) -> Dictionary: return c.sess.call("_" + k, c.uid, a) if c.sess != null else err("not_in")
 
 func _c_hello(c: Conn, a: Dictionary) -> Dictionary:
-	c.ver = a.get("ver", {}) if a.get("ver") is Dictionary else {}
+	c.ver = {}
+	for k in ["game", "net", "data", "mods"]:          # (it is stored with the group: nothing else gets in, nothing long)
+		var v: Variant = a["ver"].get(k) if a.get("ver") is Dictionary else null
+		if v is String or v is int:
+			c.ver[k] = v if v is int else String(v).substr(0, 60)
 	return {"server": server_name, "account": NetProto.ACCOUNT, "ver": NetProto.mine(), "schema": NetStore.SCHEMA, "t": NetStore.now(), "online": online.size()}
 
 func _c_ping(_c: Conn, a: Dictionary) -> Dictionary:
@@ -787,7 +809,7 @@ func _c_devices(c: Conn, _a: Dictionary) -> Dictionary:
 func _c_drop_device(c: Conn, a: Dictionary) -> Dictionary:
 	var r := acc(c.uid)
 	for t: Dictionary in (r["tokens"] as Array).duplicate():
-		if String(t["h"]) != c.tok and (a.get("id") == null or int(a["id"]) == int(t["id"])):
+		if String(t["h"]) != c.tok and (a.get("id") == null or str(a["id"]) == str(t["id"])):
 			(r["tokens"] as Array).erase(t)
 			for q: Conn in (online.get(c.uid, []) as Array).duplicate():
 				if q.tok == String(t["h"]):
@@ -825,7 +847,7 @@ func _c_profile(c: Conn, a: Dictionary) -> Dictionary:
 
 func _c_set(c: Conn, a: Dictionary) -> Dictionary:
 	var r := acc(c.uid)
-	if a.has("status") and String(a["status"]) in NetProto.STATUSES:
+	if a.get("status") is String and String(a["status"]) in NetProto.STATUSES:
 		var was := String(r["status"])
 		if String(a["status"]) == "hidden" and was != "hidden":
 			_tell_friends(c.uid, "friend_off")
@@ -849,7 +871,7 @@ func _c_set(c: Conn, a: Dictionary) -> Dictionary:
 	return {"me": me_of(c.uid)}
 
 static func clean_avatar(v: Dictionary) -> Dictionary:
-	return {"n": clampi(int(v.get("n", 0)), 0, NetAvatar.SHAPES - 1), "a": Color.from_string(str(v.get("a", "")), Color.WHITE).to_html(false),
+	return {"n": clampi(v["n"] if v.get("n") is int else 0, 0, NetAvatar.SHAPES - 1), "a": Color.from_string(str(v.get("a", "")), Color.WHITE).to_html(false),
 		"b": Color.from_string(str(v.get("b", "")), Color.BLACK).to_html(false)}
 
 func _c_rename(c: Conn, a: Dictionary) -> Dictionary:
