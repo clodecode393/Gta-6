@@ -222,8 +222,31 @@ func set_tropic(on: bool) -> void:
 		snow_cover = _home_snow if Season.now() == "winter" else 0.0
 	next_weather = _roll()
 
+## the white mountain: snow lies there all the year, rain comes down as snow
+var frost := false
+
+func set_frost(on: bool) -> void:
+	if on == frost:
+		return
+	frost = on
+	if on:
+		if not tropic:
+			_home_snow = snow_cover
+		tropic = false
+		snow_cover = 1.0
+		wetness = 0.0
+		if weather in ["rain", "heavy_rain", "storm", "fog"]:
+			set_weather("snow" if weather != "storm" else "blizzard", true)
+	else:
+		snow_cover = _home_snow if Season.now() == "winter" else 0.0
+		if weather in ["snow", "blizzard"] and Season.now() != "winter":
+			set_weather("cloudy", true)
+	next_weather = _roll()
+
 func _roll() -> String:
 	var w := Season.roll(randf())
+	if frost:
+		return {"rain": "snow", "heavy_rain": "snow", "storm": "blizzard", "fog": "snow"}.get(w, w)
 	return {"snow": "rain", "blizzard": "storm"}.get(w, w) if tropic else w
 
 func _roll_weather() -> void:
@@ -379,7 +402,9 @@ func _update_snow(delta: float, cam: Camera3D) -> void:
 	snow.emitting = fall > 0.0 and not indoor
 	snow.amount_ratio = clampf(fall, 0.1, 1.0)
 	var cold := Season.now() == "winter" and not tropic
-	if fall > 0.0:
+	if frost:
+		snow_cover = 1.0
+	elif fall > 0.0:
 		snow_cover = minf(1.0, snow_cover + delta * 0.012 * fall)
 	elif cold:
 		snow_cover = move_toward(snow_cover, 0.55, delta * 0.002)      # (in winter some always lies)
@@ -387,7 +412,7 @@ func _update_snow(delta: float, cam: Camera3D) -> void:
 		snow_cover = maxf(0.0, snow_cover - delta * 0.01 * (2.5 if float(cur["rain"]) > 0.1 else 1.0))
 	RenderingServer.global_shader_parameter_set("snow_amount", snow_cover)
 	var leaf := 0.0
-	match Season.now() if not tropic else "":
+	match ("winter" if frost else Season.now()) if not tropic else "":
 		"autumn": leaf = smoothstep(0.0, 0.35, Season.progress())
 		"winter": leaf = 1.0
 		"spring": leaf = -smoothstep(0.0, 0.3, Season.progress()) * 0.6

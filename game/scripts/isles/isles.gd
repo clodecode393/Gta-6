@@ -73,6 +73,8 @@ const LIST := [
 		"roads": [["Дорога к пристани", RT.COUNTRY, 40.0, [Vector2(-1200, -8160), Vector2(-1200, -7950)]]], "port": [Vector2(-1200, -7960), Vector2(0, 1)]},
 	{"id": "orion", "name": "Остров Орион", "town_name": "", "kind": "own", "near": 3900.0, "far": 5300.0, "c": Vector2(2200, -8700), "half": 800.0, "r": Vector2(450, 440),
 		"wob": [[3, 16.0, 0.9], [7, 9.0, 0.2]], "add": [], "cut": [], "town": [], "land": D.ISLE_ORION, "city": -1, "roads": [], "port": [Vector2(2200, -8300), Vector2(0, 1)]},
+	{"id": "frost", "name": "Белая гора", "town_name": "", "kind": "snow", "near": 4200.0, "far": 5600.0, "c": Vector2(-5900, -9700), "half": 1600.0, "r": Vector2(1190, 1090),
+		"wob": [[3, 40.0, 0.2], [5, 26.0, 1.7], [11, 12.0, 0.4]], "add": [], "cut": [], "town": [], "land": D.ISLE_FROST, "city": -1, "roads": [], "port": [Vector2(-5900, -8800), Vector2(0, 1)]},
 ]
 const VOLCANO := Vector2(11000, -10900)
 const VOLCANO_R := 1150.0
@@ -83,11 +85,11 @@ const CBD := Rect2i(-24, 88, 8, 6)
 const AURORA_PARK := [Vector2i(-21, 95), Vector2i(-20, 95), Vector2i(-21, 96), Vector2i(-20, 96), Vector2i(-21, 97), Vector2i(-20, 97)]
 ## level places without a road: [island, middle, radius]
 const PADS := [["wild", Vector2(-11720, -9800), 150.0], ["wild", Vector2(-10950, -10350), 55.0], ["wild", Vector2(-10180, -10700), 45.0], ["palma", Vector2(-11240, 420), 60.0],
-	["orion", Vector2(2200, -8700), 370.0], ["fuego", Vector2(10560, -10930), 34.0], ["aurora", Vector2(-3620, 12350), 70.0]]
+	["frost", Vector2(-5900, -9060), 130.0], ["orion", Vector2(2200, -8700), 370.0], ["fuego", Vector2(10560, -10930), 34.0], ["aurora", Vector2(-3620, 12350), 70.0]]
 ## the abandoned airstrip on the uninhabited island: middle, half the length, half the width
 const STRIP := [Vector2(-10480, -9330), 430.0, 26.0]
 
-const CLEAR := [[Vector2(-1160, -8050), 34.0], [Vector2(-556, -1440), 30.0], [Vector2(2200, -8700), 420.0], [Vector2(-2400, 11580), 33.0], [Vector2(-11720, -9800), 92.0], [Vector2(-10950, -10350), 42.0], [Vector2(-10180, -10700), 26.0], [Vector2(-11240, 420), 48.0], [Vector2(-10700, 830), 26.0],
+const CLEAR := [[Vector2(-5900, -9060), 135.0], [Vector2(-1160, -8050), 34.0], [Vector2(-556, -1440), 30.0], [Vector2(2200, -8700), 420.0], [Vector2(-2400, 11580), 33.0], [Vector2(-11720, -9800), 92.0], [Vector2(-10950, -10350), 42.0], [Vector2(-10180, -10700), 26.0], [Vector2(-11240, 420), 48.0], [Vector2(-10700, 830), 26.0],
 	[Vector2(10560, -10930), 30.0], [Vector2(-3620, 12350), 26.0], [Vector2(12620, 300), 60.0], [Vector2(-520, 11520), 60.0], [Vector2(13560, -1540), 60.0], [Vector2(-12800, 840), 60.0],
 	[Vector2(9330, -9900), 60.0], [Vector2(-10350, -8860), 40.0]]
 
@@ -194,6 +196,8 @@ static func cleared(x: float, z: float) -> bool:
 	for c: Array in CLEAR:
 		if q.distance_squared_to(c[0]) < float(c[1]) * float(c[1]):
 			return true
+	if x < -4700.0 and x > -7100.0 and z < -8600.0 and z > -10900.0 and Ski.on_run(q):
+		return true
 	var st: Vector2 = STRIP[0]
 	if absf(x - st.x) < float(STRIP[1]) + 20.0 and absf(z - st.y) < 62.0:
 		return true
@@ -302,6 +306,19 @@ func _hills(s: Dictionary, kind: String, x: float, z: float, d: float) -> float:
 			v = smoothstep(120.0, 420.0, d) * 3.0 * a
 			# the look-out hill in the west
 			v += 58.0 * smoothstep(300.0, 60.0, Vector2(x, z).distance_to(Vector2(-3620, 12350)))
+		"snow":
+			# one mountain: smooth on the south side where the runs are, rocky ridges on the others
+			var pk := Vector2(x + 5900.0, z + 10130.0)
+			var e := Vector2(pk.x * 1.05, pk.y * (0.96 if pk.y > 0.0 else 1.5)).length()
+			v = 262.0 * pow(clampf(1.0 - e / 1000.0, 0.0, 1.0), 1.28)
+			var south := smoothstep(0.15, 0.6, pk.normalized().y) if e > 1.0 else 1.0
+			var m3 := gen.noise_mtn.get_noise_2d(x * 1.6 + 2200.0, z * 1.6)
+			v += (1.0 - south) * smoothstep(60.0, 260.0, d) * smoothstep(0.0, 120.0, v) * smoothstep(0.0, 140.0, e) * m3 * 46.0
+			# a spur in the west for the park with the jumps
+			var pa := (x + 6440.0) * 0.607 + (z + 9720.0) * 0.794
+			var pb := (x + 6440.0) * 0.794 - (z + 9720.0) * 0.607
+			v += 52.0 * clampf(1.0 - pa / 580.0, 0.0, 1.0) * exp(-pow(pb / 92.0, 4.0)) * (exp(-pow(pa / 80.0, 2.0)) if pa < 0.0 else 1.0)
+			v = maxf(v, 0.0)
 		"private": v = smoothstep(90.0, 330.0, d) * (2.0 + 26.0 * a * a)
 	return v * flat
 

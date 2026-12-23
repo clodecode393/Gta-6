@@ -3,11 +3,12 @@ shader_type spatial;
 render_mode diffuse_lambert;
 global uniform float wetness;
 global uniform float snow_amount;
+uniform float own_snow = 0.0;      // the snowy mountain: white all the year
 global uniform float leaf_season;
 // snow on everything that is not too steep, and not under water
 vec3 season(vec3 c, float grass, float y, float up) {
 	c = mix(c, c * vec3(1.35, 0.98, 0.55), max(leaf_season, 0.0) * 0.6 * grass);
-	return mix(c, vec3(0.87, 0.9, 0.95), snow_amount * smoothstep(0.55, 0.8, up) * smoothstep(0.1, 0.8, y));
+	return mix(c, vec3(0.87, 0.9, 0.95), max(snow_amount, own_snow) * smoothstep(0.55, 0.8, up) * smoothstep(0.1, 0.8, y));
 }
 global uniform float gfx_quality;
 uniform sampler2D grass_tex : source_color, filter_linear_mipmap, repeat_enable;

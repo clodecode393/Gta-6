@@ -68,7 +68,8 @@ func _process(_delta: float) -> void:
 	_people()
 	var here := Isles.land(world.map_pos())
 	if here != "sea":
-		world.sky.set_tropic(here != "")
+		world.sky.set_frost(here == Ski.ID)
+		world.sky.set_tropic(here != "" and here != Ski.ID)
 	var best := {}
 	var bd := NEAR
 	for s: Dictionary in Isles.LIST:
@@ -344,6 +345,7 @@ func _mat(s: Dictionary) -> Material:
 			"tropic": m.set_shader_parameter("tint_grass", Vector3(0.72, 1.1, 0.62))
 			"resort", "private": m.set_shader_parameter("tint_sand", Vector3(1.18, 1.14, 1.08))
 			"wild": m.set_shader_parameter("tint_grass", Vector3(0.78, 0.86, 0.72))
+			"snow": m.set_shader_parameter("own_snow", 1.0)
 		_mats[kind] = m
 	return _mats[kind]
 

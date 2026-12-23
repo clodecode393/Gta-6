@@ -38,6 +38,7 @@ var cargo: CargoWorld
 var city: CityWorld
 var space: SpaceWorld
 var under: UnderWorld
+var ski: SkiWorld
 var rescue: RescueWorld
 var projectiles: Projectiles
 var metro: Metro
@@ -220,6 +221,10 @@ func build_world() -> void:
 	under.name = "Under"
 	add_child(under)
 	under.setup(self)
+	ski = SkiWorld.new()
+	ski.name = "Ski"
+	add_child(ski)
+	ski.setup(self)
 	overview = Overview.new()
 	overview.name = "Overview"
 	add_child(overview)

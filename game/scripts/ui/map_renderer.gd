@@ -19,6 +19,12 @@ class Painter extends Control:
 		var s := 1.0 / MapRenderer.M_PER_PX
 		var H := -area.position
 		var tf := func(p: Vector3) -> Vector2: return Vector2((p.x + H.x) * s, (p.z + H.y) * s)
+		if isle == Ski.ID:          # the runs in their colours
+			for r0: String in Ski.RORDER:
+				var line := PackedVector2Array()
+				for q0: Vector2 in Ski.way(r0):
+					line.append((q0 + H) * s)
+				draw_polyline(line, SkiWorld.SIGN[r0], 2.6, true)
 		for c in gen.cells.values():
 			if String(c.get("isle", "")) != isle:
 				continue
@@ -136,6 +142,7 @@ void fragment() {
 		match String(i["kind"]):
 			"volcano": look.merge({"low": Vector3(0.46, 0.52, 0.38), "high": Vector3(0.3, 0.27, 0.28), "beach": Vector3(0.32, 0.3, 0.3), "top": Vector3(0.24, 0.2, 0.2)})
 			"tropic": look.merge({"low": Vector3(0.3, 0.55, 0.28), "high": Vector3(0.24, 0.42, 0.24), "top": Vector3(0.24, 0.42, 0.24)})
+			"snow": look.merge({"low": Vector3(0.88, 0.91, 0.95), "high": Vector3(0.74, 0.8, 0.88), "top": Vector3(0.97, 0.98, 1.0), "beach": Vector3(0.7, 0.72, 0.74)})
 			"wild": look.merge({"low": Vector3(0.33, 0.45, 0.32), "high": Vector3(0.5, 0.5, 0.47), "top": Vector3(0.62, 0.62, 0.6)})
 		var r := Rect2((i["c"] as Vector2) - Vector2.ONE * hf, Vector2.ONE * hf * 2.0)
 		var v := _picture(gen, id, r, ImageTexture.create_from_image(img), sh, look)

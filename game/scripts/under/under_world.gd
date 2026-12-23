@@ -81,7 +81,8 @@ func _make_gate(id: String, c: Vector3, sig: String) -> void:
 	var conc := Color(0.66, 0.67, 0.69)
 	var dark := Color(0.05, 0.05, 0.06)
 	var open := UnderCity.tunnel_open()
-	k.flat(Rect2(-32, -5, 36, 10), 0.06, Color(0.22, 0.23, 0.25), "matte", 0.06)          # the drive from the road
+	var w0 := -29.2 if id == "hope" else -35.2          # (as far as the edge of the road, not onto it)
+	k.flat(Rect2(w0, -5, 4.0 - w0, 10), 0.06, Color(0.22, 0.23, 0.25), "matte", 0.06)          # the drive from the road
 	for s: float in [-1.0, 1.0]:          # the mouth: walls, roof, a hill of concrete over it
 		k.box(Vector3(2, 0, minf(s * 5.4, s * 6.6)), Vector3(22, 6.2, maxf(s * 5.4, s * 6.6)), conc)
 		k.box(Vector3(-4, 0, minf(s * 5.4, s * 6.0)), Vector3(2, 1.0, maxf(s * 5.4, s * 6.0)), conc)

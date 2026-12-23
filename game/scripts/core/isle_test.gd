@@ -72,7 +72,7 @@ const LOOK := {"port": [Vector3(38, 24, -34), Vector3(-2, 1, 40)], "tower": [Vec
 # ------------------------------------------------------------------ geography, roads, houses, points
 func _isle_map() -> void:
 	var g := w.gen
-	_check("isles_eleven", Isles.LIST.size() == 11 and g.airports.size() == 5, "%d, airports %d" % [Isles.LIST.size(), g.airports.size()])
+	_check("isles_twelve", Isles.LIST.size() == 12 and g.airports.size() == 5, "%d, airports %d" % [Isles.LIST.size(), g.airports.size()])
 	# pieces of height map do not touch each other or San Mirado, and all lie inside the world
 	var bad := []
 	for a: Dictionary in Isles.LIST:

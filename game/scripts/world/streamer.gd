@@ -454,6 +454,9 @@ func _forest(key: Vector2i) -> Array:
 					var hf := gen.height_at(x, z)
 					dens = 0.0 if hf > 120.0 else (0.3 + nz * 0.25) * smoothstep(120.0, 50.0, hf)
 					type = "palm" if hf < 9.0 else ("dry_bush" if rng.randf() < 0.3 else "tree")
+				WorldGen.D.ISLE_FROST:
+					dens = (0.45 + nz * 0.35) * smoothstep(235.0, 150.0, gen.height_at(x, z))
+					type = "pine"
 				WorldGen.D.ISLE_WILD:
 					dens = 0.8 + nz * 0.2
 					type = "pine" if rng.randf() < 0.8 else "tree"
@@ -500,7 +503,7 @@ func far_node(k: Vector2i, trees: Array) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	var c2 := _chunk_center(k)
-	mm.mesh = PropLib.mesh("far_pine") if WorldGen.district_at(c2.x, c2.z) in [WorldGen.D.MOUNTAINS, WorldGen.D.ISLE_WILD] else PropLib.mesh("far_tree")
+	mm.mesh = PropLib.mesh("far_pine") if WorldGen.district_at(c2.x, c2.z) in [WorldGen.D.MOUNTAINS, WorldGen.D.ISLE_WILD, WorldGen.D.ISLE_FROST] else PropLib.mesh("far_tree")
 	if c2.length() > WorldGen.HALF and trees.filter(func(t: Array) -> bool: return String(t[0]) == "palm").size() * 2 > trees.size():
 		mm.mesh = PropLib.mesh("far_palm")
 	mm.instance_count = trees.size()

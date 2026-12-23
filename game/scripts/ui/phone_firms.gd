@@ -47,6 +47,8 @@ static func open_page(arg: String) -> void:
 		_me.ui.push("Космос", PhoneSpace.at(_me.ui, _me.world).home)
 	elif _me != null and arg == "under":
 		_me.ui.push("Подземный город", PhoneUnder.at(_me.ui, _me.world).home)
+	elif _me != null and arg == "ski":
+		_me.ui.push("Горнолыжный курорт", PhoneSki.at(_me.ui, _me.world).home)
 	elif _me != null and arg == "trade":
 		_me.ui.push("Порт", PhoneSea.at(_me.ui, _me.world).trade)
 	elif _me != null and arg == "auction":
@@ -114,6 +116,7 @@ func _home() -> void:
 	ui.row("Спасательная служба", ("«%s» • машин: %d • вызовов сейчас: %d" % [Rescue.co()["name"], Rescue.units().size(), Rescue.calls().size()]) if Rescue.founded() else "Пожарные, спасатели, скорая: свои экипажи на вызовах города", func() -> void: ui.push("Спасательная служба", PhoneRescue.at(ui, world).home), "", Color(0.5, 0.12, 0.12))
 	ui.row("Спецтехника", "Пожарные, краны, экскаваторы, уборочные • коллекция %d из %d" % [Special.had().size(), Special.LIST.size()], func() -> void: ui.push("Спецтехника", PhoneRescue.at(ui, world).special), "", Color(0.45, 0.35, 0.08))
 	ui.section("Острова")
+	ui.row("Горнолыжный курорт", ("«%s» • гостей в день: %d • трасс: %d" % [Ski.title(), int(Ski.guests()), Ski.open_runs().size()]) if Ski.has() else "Белая гора: трассы, подъёмники, отель, соревнования", func() -> void: ui.push("Горнолыжный курорт", PhoneSki.at(ui, world).home), m(Ski.net()) if Ski.has() else m(Ski.PRICE), Color(0.2, 0.35, 0.5))
 	ui.row("Подземный город", ("«%s» • уровней: %d • людей: %d" % [UnderCity.title(), UnderCity.levels().size(), UnderCity.people()]) if UnderCity.has() else "Уровни под островом Надежды и тоннель в Сан-Мирадо", func() -> void: ui.push("Подземный город", PhoneUnder.at(ui, world).home), m(int(UnderCity.rent() + UnderCity.toll()) - UnderCity.upkeep()) if UnderCity.has() else m(UnderCity.PRICE), Color(0.3, 0.24, 0.16))
 	ui.row("Космос", ("«%s» • спутников: %d • пусков: %d" % [Cosmos.co()["name"], Cosmos.sats().size(), int(Cosmos.co()["runs"])]) if Cosmos.has() else "Остров Орион: космодром, ракеты, спутники, Луна", func() -> void: ui.push("Космос", PhoneSpace.at(ui, world).home), m(int(Cosmos.income()) - Cosmos.upkeep()) if Cosmos.has() else m(Cosmos.PRICE), Color(0.16, 0.18, 0.45))
 	ui.row("Свой город", ("«%s» • жителей: %s • довольны %d %%" % [OwnCity.title(), Life.fmt(int(OwnCity.st()["pop"])), int(OwnCity.now()["joy"])]) if OwnCity.has() else "Остров Надежды: улицы, дома, небоскрёбы, жители", func() -> void: ui.push("Свой город", PhoneCity.at(ui, world).home), m(int(OwnCity.now()["net"])) if OwnCity.has() else m(OwnCity.LAND), Color(0.1, 0.42, 0.38))
