@@ -1193,6 +1193,17 @@ func _job_step(id: String, J: Jobs) -> void:
 				await _drive(v, T["drop"])
 				await _secs(0.6)
 				await _press_once("interact")
+		"fire":
+			var fc: Dictionary = T["call"]
+			var fs: Variant = w.rescue.scenes.get(int(fc["id"]))
+			if fs == null or not is_instance_valid(fs):
+				await _drive(v, Rescue.call_pos(fc) + Vector3(5, 0.3, 5))
+				await _secs(1.0)
+			else:
+				for fx: Dictionary in (fs as RescueScene).tasks:
+					if (fs as RescueScene).open_(fx):
+						(fs as RescueScene).did(fx, 1.0, true)
+				await _secs(0.5)
 		"paramedic":
 			if stage == "reach":
 				await _drive(v, T["ppos"])

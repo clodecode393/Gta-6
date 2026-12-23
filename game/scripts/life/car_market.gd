@@ -96,7 +96,7 @@ static func _pool() -> Array:
 	var out := []
 	for id in VehicleCatalog.ids():
 		var sp := VehicleCatalog.spec(id)
-		if int(sp.get("price", 0)) > 0 and String(sp["kind"]) in ["car", "bike"] and not sp.has("siren") and not sp.has("own"):
+		if int(sp.get("price", 0)) > 0 and String(sp["kind"]) in ["car", "bike"] and not sp.has("siren") and not sp.has("func") and not sp.has("own"):
 			out.append(id)
 	return out
 
