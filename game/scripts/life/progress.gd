@@ -179,6 +179,7 @@ static func defs() -> Array:
 		["rescue_own", "Служба спасения", "Соберите десять спасательных машин", 10, func() -> int: return Rescue.units().size(), 200000, 2500],
 		["rescue_100", "Сто спасённых", "Ваша служба спасла сто человек", 100, func() -> int: return int(Rescue.co().get("saved", 0)) if Rescue.founded() else 0, 300000, 3500],
 		["machines_10", "Мастер машин", "Выполните десять заказов на строительной технике", 10, func() -> int: return counter("machine_jobs"), 25000, 900],
+		["rival_1", "Поглощение", "Купите компанию конкурента", 1, func() -> int: return counter("rivals_bought"), 500000, 3000],
 		["park_5", "Фотограф природы", "Снимите всех зверей национального парка", 5, func() -> int: return counter("park_photos"), 200000, 1500],
 		["park_3", "По всем тропам", "Пройдите все тропы парка", 3, func() -> int: return (NatPark.st()["best"] as Dictionary).size() if NatPark.has() else 0, 200000, 1500],
 		["resort_27", "Рай на земле", "Все постройки курорта третьего уровня", 27, func() -> int: return Resort.ORDER.reduce(func(a: int, x: String) -> int: return a + Resort.lv(x), 0) if Resort.has() else 0, 2000000, 8000],

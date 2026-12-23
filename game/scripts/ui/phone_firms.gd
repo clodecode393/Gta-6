@@ -21,6 +21,13 @@ static func open(u: PhoneUI, w: GameWorld) -> void:
 	_me.world = w
 	u.push("Империя", _me._home)
 
+## a page of the empire from the control centre
+static func open_at(u: PhoneUI, w: GameWorld, arg: String) -> void:
+	_me = PhoneFirms.new()
+	_me.ui = u
+	_me.world = w
+	open_page(arg)
+
 static func open_page(arg: String) -> void:
 	if _me != null and arg.begins_with("site_"):
 		var id := arg.substr(5)
@@ -47,6 +54,8 @@ static func open_page(arg: String) -> void:
 		_me.ui.push("Космос", PhoneSpace.at(_me.ui, _me.world).home)
 	elif _me != null and arg == "under":
 		_me.ui.push("Подземный город", PhoneUnder.at(_me.ui, _me.world).home)
+	elif _me != null and arg == "hq":
+		_me.ui.push("Центр управления", PhoneHq.at(_me.ui, _me.world).home)
 	elif _me != null and arg == "natpark":
 		_me.ui.push("Национальный парк", PhoneNatPark.at(_me.ui, _me.world).home)
 	elif _me != null and arg == "resort":
@@ -109,6 +118,7 @@ func _home() -> void:
 	var bad := Firm.owned().filter(func(i: String) -> bool: return Firm.estimate(i) < 0)
 	if not bad.is_empty():
 		ui.info("Работают в убыток: %s" % ", ".join(bad.map(func(i: String) -> String: return "«%s»" % Firm.rec(i)["name"])), 15, WARN)
+	ui.row("Центр управления", "Все компании, деньги, проблемы, директор, конкуренты", func() -> void: ui.push("Центр управления", PhoneHq.at(ui, world).home), "", Color(0.45, 0.32, 0.05))
 	ui.section("Мои предприятия")
 	if Firm.owned().is_empty():
 		ui.info("Пока ничего. Постройте отель, торговый центр, музей или парк на своём участке или купите целый остров.")

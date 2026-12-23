@@ -783,7 +783,7 @@ static func _heads(b: Dictionary) -> int:
 
 ## everything the player has, in dollars
 static func worth() -> int:
-	var t := Game.funds() + Land.total_value() + Wings.worth() + Rotor.worth() + Fleet.worth() + Harbour.worth() + Rail.worth() + Transit.worth() + Haul.worth() + Rescue.worth() + OwnCity.worth() + Cosmos.worth() + UnderCity.worth() + Ski.worth() + Robo.worth() + Atelier.total_worth() + Expo.worth() + Manor.worth() + Resort.worth() + NatPark.worth()
+	var t := Game.funds() + Land.total_value() + Wings.worth() + Rotor.worth() + Fleet.worth() + Harbour.worth() + Rail.worth() + Transit.worth() + Haul.worth() + Rescue.worth() + OwnCity.worth() + Cosmos.worth() + UnderCity.worth() + Ski.worth() + Robo.worth() + Atelier.total_worth() + Expo.worth() + Manor.worth() + Resort.worth() + NatPark.worth() + Hq.worth()
 	for i: String in PrivateIsles.st():
 		t += int(PrivateIsles.st()[i].get("paid", 0))
 	for p in Game.owned_properties:
