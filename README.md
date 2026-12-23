@@ -195,6 +195,13 @@ race_test | race_abort | race_ui | race_pad | race_seat`.
 
 Проверка: `--autotest=sea_ways | sea_decks | sea_ferry | sea_cruise | sea_fleet | sea_yacht | sea_port | sea_club | sea_ui | sea_save`.
 
+## Космос (4.2)
+
+Телефон → «Империя» → «Космос». Остров Орион восточнее острова Надежды.
+- `scripts/space/cosmos.gd` — модель: космодром, чертежи, спутники, заказы, исследования; сохраняется в `life.space`.
+- `scripts/space/space_world.gd` — здания, ракета на столе, пуск, возврат ступени, орбитальная станция. `scripts/ui/phone_space.gd` — страницы и конструктор.
+- Проверки: `--autotest=space_num | space_fly | space_orbit | space_ui | space_save`, снимки `space_shots` (`PART=1|2`).
+
 ## Свой город (4.1)
 
 Телефон → «Империя» → «Свой город». Остров Надежды лежит к северу от Сан-Мирадо: сетка 12×9 кварталов, девять территорий.

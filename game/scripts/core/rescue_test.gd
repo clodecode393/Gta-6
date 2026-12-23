@@ -327,6 +327,7 @@ func _resc_tools() -> void:
 	q.global_transform = Transform3D(Basis(Vector3.BACK, PI), q.global_position)
 	await _secs(1.5)
 	_check("on_its_roof", q.global_basis.y.y < 0.5, "%.2f" % q.global_basis.y.y)
+	await _until(func() -> bool: return w.hud.prompt_l.text != "", 8.0)          # (the lorry has to stand still first)
 	await _press_once("interact")
 	await _secs(1.5)
 	_check("winch", q.global_basis.y.y > 0.8, "%.2f %s" % [q.global_basis.y.y, w.hud.prompt_l.text])

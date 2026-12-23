@@ -541,7 +541,7 @@ static func want(id: String, b: Dictionary) -> float:
 		w *= season(false)
 	if String(b["kind"]) == "workshop":
 		w *= 1.0 + 0.08 * mini(of_kind("workshop").size() - 1, 8)       # (a chain: people know the name)
-	w *= 1.0 + Works.boost("want") + TvShow.push() + Rescue.calm()
+	w *= 1.0 + Works.boost("want") + TvShow.push() + Rescue.calm() + Cosmos.boost("net")
 	if String(b["kind"]) in ["park", "beach", "garden"] and Game.weather in ["rain", "heavy_rain", "storm", "snow", "blizzard"]:
 		w *= 0.45
 	if int(b.get("fed", 0)) > Game.day:
@@ -773,7 +773,7 @@ static func books() -> Array:
 	for q2: Array in [d, f, z]:
 		if int(q2[1]) > 0:
 			out.append(q2)
-	return out + Wings.book() + Rotor.book() + Fleet.book() + Rail.book() + Transit.book() + Haul.book() + Rescue.book() + OwnCity.book()
+	return out + Wings.book() + Rotor.book() + Fleet.book() + Rail.book() + Transit.book() + Haul.book() + Rescue.book() + OwnCity.book() + Cosmos.book()
 
 static func _heads(b: Dictionary) -> int:
 	var c := 0
@@ -783,7 +783,7 @@ static func _heads(b: Dictionary) -> int:
 
 ## everything the player has, in dollars
 static func worth() -> int:
-	var t := Game.funds() + Land.total_value() + Wings.worth() + Rotor.worth() + Fleet.worth() + Harbour.worth() + Rail.worth() + Transit.worth() + Haul.worth() + Rescue.worth() + OwnCity.worth()
+	var t := Game.funds() + Land.total_value() + Wings.worth() + Rotor.worth() + Fleet.worth() + Harbour.worth() + Rail.worth() + Transit.worth() + Haul.worth() + Rescue.worth() + OwnCity.worth() + Cosmos.worth()
 	for i: String in PrivateIsles.st():
 		t += int(PrivateIsles.st()[i].get("paid", 0))
 	for p in Game.owned_properties:

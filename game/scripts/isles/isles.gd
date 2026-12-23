@@ -71,6 +71,8 @@ const LIST := [
 	{"id": "nova", "name": "Остров Надежды", "town_name": "Новый город", "kind": "own", "near": 3900.0, "far": 5300.0, "c": Vector2(-1200, -8700), "half": 1600.0, "r": Vector2(1020, 800),
 		"wob": [[4, 26.0, 0.5], [9, 14.0, 1.4]], "add": [], "cut": [], "town": [-16, -4, -77, -68], "land": D.ISLE_NOVA, "city": D.NOVA_CITY,
 		"roads": [["Дорога к пристани", RT.COUNTRY, 40.0, [Vector2(-1200, -8160), Vector2(-1200, -7950)]]], "port": [Vector2(-1200, -7960), Vector2(0, 1)]},
+	{"id": "orion", "name": "Остров Орион", "town_name": "", "kind": "own", "near": 3900.0, "far": 5300.0, "c": Vector2(2200, -8700), "half": 800.0, "r": Vector2(450, 440),
+		"wob": [[3, 16.0, 0.9], [7, 9.0, 0.2]], "add": [], "cut": [], "town": [], "land": D.ISLE_ORION, "city": -1, "roads": [], "port": [Vector2(2200, -8300), Vector2(0, 1)]},
 ]
 const VOLCANO := Vector2(11000, -10900)
 const VOLCANO_R := 1150.0
@@ -81,11 +83,11 @@ const CBD := Rect2i(-24, 88, 8, 6)
 const AURORA_PARK := [Vector2i(-21, 95), Vector2i(-20, 95), Vector2i(-21, 96), Vector2i(-20, 96), Vector2i(-21, 97), Vector2i(-20, 97)]
 ## level places without a road: [island, middle, radius]
 const PADS := [["wild", Vector2(-11720, -9800), 150.0], ["wild", Vector2(-10950, -10350), 55.0], ["wild", Vector2(-10180, -10700), 45.0], ["palma", Vector2(-11240, 420), 60.0],
-	["fuego", Vector2(10560, -10930), 34.0], ["aurora", Vector2(-3620, 12350), 70.0]]
+	["orion", Vector2(2200, -8700), 370.0], ["fuego", Vector2(10560, -10930), 34.0], ["aurora", Vector2(-3620, 12350), 70.0]]
 ## the abandoned airstrip on the uninhabited island: middle, half the length, half the width
 const STRIP := [Vector2(-10480, -9330), 430.0, 26.0]
 
-const CLEAR := [[Vector2(-2400, 11580), 33.0], [Vector2(-11720, -9800), 92.0], [Vector2(-10950, -10350), 42.0], [Vector2(-10180, -10700), 26.0], [Vector2(-11240, 420), 48.0], [Vector2(-10700, 830), 26.0],
+const CLEAR := [[Vector2(2200, -8700), 420.0], [Vector2(-2400, 11580), 33.0], [Vector2(-11720, -9800), 92.0], [Vector2(-10950, -10350), 42.0], [Vector2(-10180, -10700), 26.0], [Vector2(-11240, 420), 48.0], [Vector2(-10700, 830), 26.0],
 	[Vector2(10560, -10930), 30.0], [Vector2(-3620, 12350), 26.0], [Vector2(12620, 300), 60.0], [Vector2(-520, 11520), 60.0], [Vector2(13560, -1540), 60.0], [Vector2(-12800, 840), 60.0],
 	[Vector2(9330, -9900), 60.0], [Vector2(-10350, -8860), 40.0]]
 
