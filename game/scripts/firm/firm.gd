@@ -59,7 +59,7 @@ const KINDS := {
 		"names": ["Мирадо Порт", "Южные Ворота", "Синий Причал", "Большая Вода"], "staff": {"dock": 3, "admin": 1, "guard": 1}},
 	"yacht": {"name": "Яхт-клуб", "fits": ["club"], "base": 780000, "want": 170.0, "cap": 40, "spend": 58.0, "open": [8, 24], "who": "Членов клуба и гостей", "pay": "Взнос",
 		"names": ["Роял Мирадо", "Семь Ветров", "Белый Парус", "Адмирал"], "staff": {"admin": 1, "waiter": 1, "dock": 1}},
-	"hub": {"name": "Логистический центр", "fits": ["plot"], "base": 420000, "want": 150.0, "cap": 24, "spend": 120.0, "open": [0, 24], "who": "Клиентов склада", "pay": "Хранение",
+	"hub": {"name": "Логистический центр", "fits": ["plot"], "base": 420000, "want": 150.0, "cap": 28, "spend": 120.0, "open": [0, 24], "who": "Клиентов склада", "pay": "Хранение",
 		"names": ["Мирадо Логистик", "Точка Сборки", "Большой Склад", "Перекрёсток"], "staff": {"dock": 2, "admin": 1, "guard": 1}},
 }
 const ORDER := ["hotel", "mall", "museum", "park", "auction", "workshop", "aqua", "garden", "uni", "film", "tv", "fashion", "tech", "lab", "cafe", "spa", "villas", "beach", "power", "pad", "strip", "marina", "port", "yacht", "hub"]

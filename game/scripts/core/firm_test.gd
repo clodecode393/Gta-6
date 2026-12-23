@@ -584,7 +584,9 @@ func _firm_ui() -> void:
 		var cost := bp.price()
 		bp.build()
 		await _frames(3)
-		_check("ui_built_" + k2, Land.kind_of(place) == k2 and absi(had - Game.funds() - cost) < cost / 100, "%s, %d for %d" % [Land.kind_of(place), had - Game.funds(), cost])
+		var paid := Game.transactions.filter(func(q: Dictionary) -> bool: return String(q["r"]).begins_with("Строительство"))
+		# (the bill itself: bonuses for new levels arrive in the same moment)
+		_check("ui_built_" + k2, Land.kind_of(place) == k2 and had - Game.funds() <= cost and not paid.is_empty() and int(paid[0]["a"]) == -cost, "%s, %s for %d" % [Land.kind_of(place), paid[0]["a"] if not paid.is_empty() else "nothing", cost])
 		if is_instance_valid(bp):
 			bp._apply("accent", Firm.LOOKS["accent"][2])
 			await get_tree().create_timer(0.3, true).timeout
