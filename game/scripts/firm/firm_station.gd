@@ -71,6 +71,10 @@ func make() -> void:
 	kit.plant(Vector3(w1 - 0.9, FY, z1 - 1.0), true)
 	if has("radio"):
 		_mast(Vector3(w1 - 2.0, 4.6, z0 + 2.0))
+	if own:
+		var out := kit.xf * Vector3(x0 + 6.1, 0.1, z1 + 9.0)
+		var face := kit.xf.basis.get_euler().y + PI
+		act("ride", Vector3(x0 + 0.2, 0.05, z1 + 2.0), 2.2, "Выехать на вызов самому", func() -> void: GameWorld.instance.rescue.take_out(out, face))
 	# the crews in the hall
 	man(Vector3(x0 + 6.1, FY, z1 - 3.0), 0.4, "talk", "guard")
 	if has("train"):
@@ -123,10 +127,12 @@ func _yard(x0: float, z1: float) -> void:
 		var q := Vector3(x + 1.0 + i * 4.2, 0.06, z + 10.0 + (i % 2) * 2.4)
 		kit.box(q + Vector3(-1.1, 0, -1.1), q + Vector3(1.1, 0.25, 1.1), Color(0.25, 0.24, 0.24))
 		at.append(kit.xf * (q + Vector3(0, 0.3, 0)))
-	var truck := Vector3(x + 12.6, 0.1, z + 6.0)
-	if own:
-		cars.append({"key": "drill", "pos": truck, "yaw": 0.0, "far": true, "rec": {"model": "fire", "color": Rescue.co().get("body", "c1121f"), "color2": Rescue.co().get("line", "f4f5f2")}})
-	act("drill", truck + Vector3(-3.6, 0, 4.6), 2.2, "Учения: потушить три очага", func() -> void: GameWorld.instance.rescue.drill_start(at))
+	var truck := Vector3(x + 5.0, 0.05, z + 2.4)
+	# the reel with the hose
+	kit.box(truck + Vector3(-1.0, 0, -0.3), truck + Vector3(1.0, 1.7, 0.1), Color(0.8, 0.1, 0.1), true, "metal")
+	kit.cyl(truck + Vector3(0, 0.9, 0.1), truck + Vector3(0, 0.9, 0.34), 0.62, Color(0.85, 0.78, 0.6), "matte", 20)
+	kit.cyl(truck + Vector3(0, 0.9, 0.34), truck + Vector3(0, 0.9, 0.38), 0.2, STEEL, "metal", 12)
+	act("drill", truck + Vector3(0, 0, 1.4), 2.0, "Учения: потушить три очага", func() -> void: GameWorld.instance.rescue.drill_start(at))
 	man(Vector3(x + 7.6, 0.05, z + 4.0), 0.6, "talk", "tech")
 
 func _bay(x: float, z1: float) -> void:
@@ -135,7 +141,7 @@ func _bay(x: float, z1: float) -> void:
 		for z: float in [z1 - 13.6, z1 - 2.4]:
 			kit.cyl(Vector3(x + sx, 0, z), Vector3(x + sx, 5.0, z), 0.14, STEEL, "metal", 8, true)
 	kit.text("РЕМОНТ", Vector3(x, 5.15, z1 - 1.95), 0.6, WHITE, 0.0, 110.0, true)
-	cars.append({"key": "fix", "pos": Vector3(x - 1.0, 0.05, z1 - 8.0), "yaw": PI, "far": true, "rec": {"model": "rescuer"}})
+	cars.append({"key": "fix", "pos": Vector3(x - 1.0, 0.05, z1 - 8.0), "yaw": PI, "far": true, "rec": {"model": "rescuer", "color": "c1121f", "color2": "f4f5f2"}})
 	man(Vector3(x + 1.8, 0.05, z1 - 6.0), PI * 0.5, "work", "mech")
 	kit.box(Vector3(x + 3.4, 0, z1 - 12.0), Vector3(x + 4.4, 1.0, z1 - 9.0), Color(0.7, 0.12, 0.12))
 	act("fixmine", Vector3(x + 2.4, 0.05, z1 - 4.0), 3.0, func() -> String:

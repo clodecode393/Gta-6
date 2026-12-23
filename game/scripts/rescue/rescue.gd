@@ -10,13 +10,13 @@ const DAY := 2880.0
 const HEAR := 420.0                # seconds a call waits before the city sends its own people
 ## what can happen. need: vehicle -> how many; work: seconds for one crew; till things get bad: `worse` seconds
 const KINDS := {
-	"carfire": {"name": "Горит машина", "need": {"pump": 1}, "work": 34.0, "pay": 3400, "icon": "🔥", "text": "Пламя из-под капота, рядом люди", "act": "Потушите огонь, пока машина не взорвалась"},
-	"housefire": {"name": "Пожар в здании", "need": {"pump": 2, "ladder": 1}, "work": 80.0, "pay": 16500, "icon": "🔥", "text": "Огонь на фасаде, люди внутри", "act": "Потушите все очаги и помогите людям"},
-	"trapped": {"name": "Авария, человек зажат в машине", "need": {"rescue": 1, "amb": 1}, "work": 46.0, "pay": 7200, "icon": "!", "text": "Двери заклинило, нужен инструмент", "act": "Вскройте машину и окажите помощь"},
-	"gas": {"name": "Утечка газа", "need": {"rescue": 1}, "work": 30.0, "pay": 4600, "icon": "!", "text": "Газ у дороги: ни искры!", "act": "Перекройте вентиль. Не стреляйте!"},
-	"height": {"name": "Человек на крыше", "need": {"ladder": 1}, "work": 36.0, "pay": 5200, "icon": "▲", "text": "Рабочий не может спуститься", "act": "Подгоните автолестницу и снимите человека"},
-	"pipe": {"name": "Прорвало водопровод", "need": {"rescue": 1}, "work": 26.0, "pay": 3600, "icon": "●", "text": "Вода заливает улицу", "act": "Перекройте вентиль"},
-	"heart": {"name": "Человеку плохо с сердцем", "need": {"amb": 1}, "work": 22.0, "pay": 2900, "icon": "+", "text": "Каждая минута на счету", "act": "Окажите первую помощь"},
+	"carfire": {"name": "Горит машина", "need": {"pump": 1}, "work": 34.0, "pay": 1900, "icon": "🔥", "text": "Пламя из-под капота, рядом люди", "act": "Потушите огонь, пока машина не взорвалась"},
+	"housefire": {"name": "Пожар в здании", "need": {"pump": 2, "ladder": 1}, "work": 80.0, "pay": 11500, "icon": "🔥", "text": "Огонь на фасаде, люди внутри", "act": "Потушите все очаги и помогите людям"},
+	"trapped": {"name": "Авария, человек зажат в машине", "need": {"rescue": 1, "amb": 1}, "work": 46.0, "pay": 5400, "icon": "!", "text": "Двери заклинило, нужен инструмент", "act": "Вскройте машину и окажите помощь"},
+	"gas": {"name": "Утечка газа", "need": {"rescue": 1}, "work": 30.0, "pay": 3300, "icon": "!", "text": "Газ у дороги: ни искры!", "act": "Перекройте вентиль. Не стреляйте!"},
+	"height": {"name": "Человек на крыше", "need": {"ladder": 1}, "work": 36.0, "pay": 3800, "icon": "▲", "text": "Рабочий не может спуститься", "act": "Подгоните автолестницу и снимите человека"},
+	"pipe": {"name": "Прорвало водопровод", "need": {"rescue": 1}, "work": 26.0, "pay": 2600, "icon": "●", "text": "Вода заливает улицу", "act": "Перекройте вентиль"},
+	"heart": {"name": "Человеку плохо с сердцем", "need": {"amb": 1}, "work": 22.0, "pay": 2200, "icon": "+", "text": "Каждая минута на счету", "act": "Окажите первую помощь"},
 	"block": {"name": "Грузовик перегородил дорогу", "need": {"tow": 1}, "work": 24.0, "pay": 2600, "icon": "⚓", "text": "За ним растёт пробка", "act": "Зацепите машину эвакуатором и уберите с дороги"},
 }
 const ORDER := ["carfire", "housefire", "trapped", "gas", "height", "pipe", "heart", "block"]
@@ -318,6 +318,11 @@ static func facade(at: Vector3, low: float, high: float) -> Dictionary:
 static func ring(kind: String, near := Vector3.INF, lo := 0.0, hi := 1e9, id_edge := -1) -> Dictionary:
 	var g := gen()
 	var all := streets()
+	if near != Vector3.INF and hi < 1e8:
+		all = all.filter(func(q: int) -> bool:
+			var m: Vector3 = (g.nodes[g.edges[q]["a"]] + g.nodes[g.edges[q]["b"]]) * 0.5
+			var far := Vector2(m.x - near.x, m.z - near.z).length()
+			return far > lo - 60.0 and far < hi + 60.0)
 	if all.is_empty():
 		return {}
 	for k in 40:
@@ -364,7 +369,7 @@ static func missing(c: Dictionary) -> Dictionary:
 	return out
 
 static func reward(c: Dictionary) -> int:
-	return int(float(KINDS[c["k"]]["pay"]) * float(c["sev"]) * lerpf(0.85, 1.25, float(co().get("rep", 45.0)) / 100.0))
+	return int(0.7 * float(KINDS[c["k"]]["pay"]) * float(c["sev"]) * lerpf(0.85, 1.25, float(co().get("rep", 45.0)) / 100.0))
 
 static func base(u: Dictionary) -> Vector3:
 	var l := stations()
@@ -488,10 +493,12 @@ static func count(c: Dictionary) -> int:
 	return maxi(s, 1)
 
 static func arrive(u: Dictionary, c: Dictionary) -> void:
+	# (while the hours are skipped the clock jumps: the time of the arrival counts, not when it was noticed)
+	var t := now() if bool(c["real"]) else minf(float(u["job"]["t0"]) + float(u["job"]["eta"]), now())
 	u["job"]["ph"] = "work"
-	u["job"]["t0"] = now()
+	u["job"]["t0"] = t
 	if float(c["first"]) <= 0.0:
-		c["first"] = maxf(now() - float(c["t0"]), 1.0)
+		c["first"] = maxf(t - float(c["t0"]), 1.0)
 
 ## 1.3 for a quick answer … 0.6 for a slow one
 static func grade(c: Dictionary) -> float:
@@ -550,32 +557,57 @@ static func saves(c: Dictionary) -> int:
 static func _lost(c: Dictionary) -> void:
 	calls().erase(c)
 	rev += 1
-	if founded() and units().size() > 0:
-		co()["rep"] = maxf(float(co()["rep"]) - 1.5, 3.0)
+	if founded() and able(c["k"]):
+		co()["rep"] = maxf(float(co()["rep"]) - 1.2, 3.0)
 		co()["day"]["late"] = int(co()["day"]["late"]) + 1
 
+## has the service somebody at all for calls like this?
+static func able(k: String) -> bool:
+	for n: String in KINDS[k]["need"]:
+		if units().any(func(u: Dictionary) -> bool: return does(u["t"], n) and int(u["men"]) >= int(TYPES[u["t"]]["crew"])):
+			return true
+	return false
+
 # ------------------------------------------------------------------ the day
-## calls an hour for one's own service
+## how many calls at once this service can look after, about
+static func crews() -> int:
+	return units().filter(func(u: Dictionary) -> bool: return int(u["men"]) >= int(TYPES[u["t"]]["crew"])).size()
+
+## calls an hour for one's own service: the city trusts a bigger and a better one with more
 static func rate() -> float:
 	var h := Game.time_hours
-	var r := 0.95 if h > 7.0 and h < 23.0 else 0.5
-	if Game.weather in ["storm", "heavy_rain", "blizzard", "snow"]:
-		r *= 1.45
-	return r * lerpf(0.75, 1.2, float(co().get("rep", 45.0)) / 100.0) * (1.0 + 0.08 * mini(units().size(), 14))
+	return _rate(h > 7.0 and h < 23.0)
 
-static func pick() -> String:
+static func _rate(day: bool) -> float:
+	var r := 1.0 if day else 0.5
+	if Game.weather in ["storm", "heavy_rain", "blizzard", "snow"]:
+		r *= 1.35
+	return r * lerpf(0.75, 1.2, float(co().get("rep", 45.0)) / 100.0) * clampf(crews() * 0.13, 0.12, 1.7)
+
+## how much of what a call needs is there: 0..1
+static func cover(k: String) -> float:
+	var n := 0
+	var all := 0
+	for t: String in KINDS[k]["need"]:
+		var want := int(KINDS[k]["need"][t])
+		all += want
+		n += mini(want, units().filter(func(u: Dictionary) -> bool: return does(u["t"], t) and int(u["men"]) >= int(TYPES[u["t"]]["crew"])).size())
+	return float(n) / maxi(all, 1)
+
+static func weights() -> Dictionary:
 	var w := {"carfire": 1.3, "housefire": 0.8, "trapped": 1.1, "gas": 0.7, "height": 0.8, "pipe": 0.8, "heart": 1.6, "block": 1.2}
 	if Game.weather in ["storm", "heavy_rain", "snow", "blizzard"]:
 		w["trapped"] = 2.2
 		w["block"] = 1.9
 		w["housefire"] = 0.5
-	# (a dispatcher hands over what this service can do)
+	# (the dispatcher hands over what this service can do)
 	if founded():
 		for k: String in w:
-			var can := false
-			for n: String in KINDS[k]["need"]:
-				can = can or units().any(func(u: Dictionary) -> bool: return does(u["t"], n) and int(u["men"]) > 0)
-			w[k] = float(w[k]) * (1.0 if can else 0.12)
+			w[k] = float(w[k]) * maxf(pow(cover(k), 2.0), 0.02)
+	return w
+
+static func pick() -> String:
+	var w := weights()
 	var sum := 0.0
 	for k2: String in w:
 		sum += float(w[k2])
@@ -592,7 +624,11 @@ static func tick(h: float) -> void:
 	advance()
 	if units().any(func(u: Dictionary) -> bool: return int(u["men"]) > 0) and calls().size() < MOST_CALLS and GameWorld.instance != null:
 		if _rng.randf() < 1.0 - exp(-rate() * h):
-			var c := ring(pick())
+			# (each station looks after the streets around it)
+			var k := pick()
+			var c := ring(k, base(units()[_rng.randi() % units().size()]), 0.0, 1900.0)
+			if c.is_empty():
+				c = ring(k)
 			if not c.is_empty() and not bool(co()["auto"]):
 				PhoneData.message("biz", "Вызов: %s, %s. Отправьте машину в приложении." % [Lang.t(String(KINDS[c["k"]]["name"])), where_text(c)])
 	if bool(co()["auto"]):
@@ -619,15 +655,14 @@ static func wages() -> int:
 static func estimate() -> int:
 	if not founded():
 		return 0
+	var w := weights()
+	var sum := 0.0
 	var avg := 0.0
-	var able := 0
-	for k: String in KINDS:
-		for n: String in KINDS[k]["need"]:
-			if units().any(func(u: Dictionary) -> bool: return does(u["t"], n) and int(u["men"]) >= int(TYPES[u["t"]]["crew"])):
-				avg += float(KINDS[k]["pay"])
-				able += 1
-				break
-	var calls_ := 0.0 if able == 0 else rate() * 20.0 * 0.8 * avg / able
+	for k: String in w:
+		sum += float(w[k])
+		avg += float(w[k]) * float(KINDS[k]["pay"]) * cover(k)
+	var n := _rate(true) * 16.0 + _rate(false) * 8.0
+	var calls_ := 0.0 if crews() == 0 else n * 0.65 * avg / sum * lerpf(0.85, 1.25, float(co()["rep"]) / 100.0) * 1.1
 	var got := ready_pay() + calls_
 	var cost := wages() + OFFICE + units().size() * 160.0
 	return int((got - cost) * (1.0 - Firm.TAX if got > cost else 1.0))

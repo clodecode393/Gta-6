@@ -4,7 +4,7 @@ extends Node3D
 ## a car to cut open, a valve to close, somebody to bring down, to treat, a wreck to clear away. Crews and the player do
 ## them; when nothing is left the call is over.
 
-const WHO := {"fire": ["pump"], "cut": ["rescue", "heli"], "valve": ["rescue", "pump"], "ladder": ["ladder", "heli"], "aid": ["amb", "heli"], "clear": ["tow"]}
+const WHO := {"fire": ["pump"], "cut": ["rescue", "heli"], "valve": ["rescue", "pump"], "ladder": ["ladder", "heli"], "aid": ["amb", "heli", "pump", "rescue"], "clear": ["tow"]}
 const SAY := {"fire": "Потушить огнетушителем", "cut": "Вскрыть машину", "valve": "Перекрыть вентиль", "aid": "Оказать первую помощь", "clear": "Оттолкать с дороги", "ladder": "Нужна автолестница"}
 const HAND := {"fire": 5.0, "cut": 9.0, "valve": 5.0, "aid": 4.5, "clear": 8.0}      # seconds with bare hands
 const MARK := {"fire": Color(1.0, 0.45, 0.15), "cut": Color(1.0, 0.75, 0.2), "valve": Color(0.4, 0.75, 1.0), "ladder": Color(1.0, 0.5, 0.75), "aid": Color(0.45, 1.0, 0.6), "clear": Color(1.0, 0.7, 0.3)}

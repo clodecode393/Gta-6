@@ -16,6 +16,7 @@ var crews: Array = []
 var birds: Array = []             # {node, rotor, tail, t, scene, unit}
 var jet: WaterJet = null
 var hose: Vehicle = null          # the engine whose hose the player holds
+var reel := Vector3.INF           # … or a reel on the wall of the station
 var work: MachineWork
 var last := {}                    # {kind, pay, own, mine} of the call closed last
 var _t := 0.0
@@ -221,7 +222,8 @@ func drill_start(at: Array) -> void:
 		s.over = true
 		add_child(s)
 		(drill["list"] as Array).append({"p": p, "left": 1.0, "node": s.blaze(p, 0.8), "host": s})
-	world.hud.notify("Возьмите рукав у пожарной машины и потушите три очага!", 4.0, COL)
+	take_reel(world.player.global_position)
+	world.hud.notify("Рукав в руках: потушите три очага как можно быстрее!", 4.0, COL)
 
 func _drill(delta: float) -> void:
 	if drill.is_empty():
@@ -244,6 +246,8 @@ func _drill(delta: float) -> void:
 	for x2: Dictionary in drill["list"]:
 		(x2["host"] as Node).queue_free()
 	drill = {}
+	if reel != Vector3.INF:
+		drop_hose()
 	if left > 0:
 		world.hud.notify("Учения не окончены.", 3.0)
 		return
@@ -258,6 +262,38 @@ func _drill(delta: float) -> void:
 				u["skill"] = minf(float(u["skill"]) + 3.0, 100.0)
 		Progress.add_xp(60, "help")
 	world.hud.big_message(("Рекорд: %.1f с" if rec else "Учения пройдены: %.1f с") % t, Color(0.6, 1.0, 0.7), 3.0)
+
+## the player drives one of his own service vehicles himself: a real one is brought out into the yard
+func take_out(p: Vector3, yaw: float) -> void:
+	var items := []
+	var seen := {}
+	for u: Dictionary in Rescue.units():
+		if seen.has(u["t"]) or String(u["t"]) == "heli" or not Rescue.idle(u):
+			continue
+		seen[u["t"]] = true
+		var t := String(u["t"])
+		items.append({"text": String(Rescue.TYPES[t]["name"]), "act": func() -> void: bring(t, p, yaw)})
+	if items.is_empty():
+		world.hud.notify("Свободных машин нет.", 2.5)
+		return
+	world.hud.open_menu("На какой машине поедете?", items)
+
+func bring(t: String, p: Vector3, yaw: float) -> Vehicle:
+	world.hud.close_menu()
+	for n in get_tree().get_nodes_in_group("vehicles"):
+		if (n as Node3D).global_position.distance_to(p) < 6.0:
+			if (n as Vehicle).has_meta("mine_out") and world.player.vehicle != n:
+				(n as Node).queue_free()
+			else:
+				world.hud.notify("Место занято: отгоните машину.", 2.5)
+				return null
+	var v := world.spawner.spawn(String(Rescue.TYPES[t]["model"]), p + Vector3(0, 0.4, 0), yaw, Vehicle.Mode.PARKED)
+	RescueCrew.dress(v)
+	v.refuel_full()
+	v.set_meta("free", true)
+	v.set_meta("mine_out", true)
+	world.spawner.track_loose(v)
+	return v
 
 # ------------------------------------------------------------------ the helicopter comes from above
 func _bird(s: RescueScene, u: Dictionary) -> void:
@@ -381,11 +417,20 @@ func _take_hose() -> void:
 		return
 	hose = _near
 	world.player.hands_full = true
+	world.player._update_weapon_mesh()
 	world.hud.notify("Рукав в руках: наводите камерой, [%s] — вода, [%s] — положить." % [Settings.binding_text("attack"), Settings.binding_text("reload")], 5.0)
+
+func take_reel(p: Vector3) -> void:
+	hose = null
+	reel = p
+	world.player.hands_full = true
+	world.player._update_weapon_mesh()
 
 func drop_hose() -> void:
 	hose = null
+	reel = Vector3.INF
 	world.player.hands_full = false
+	world.player._update_weapon_mesh()
 	world.player.work_anim = ""
 	_off()
 
@@ -396,14 +441,17 @@ func _off() -> void:
 func _spray(from: Vector3, dir: Vector3, delta: float, v: Vehicle, k: float) -> void:
 	if jet == null:
 		jet = WaterJet.make(world, 27.0, 1.0)
-	var left := water(v)
+	var left := water(v) if v != null else 1.0
 	if left <= 0.0:
 		_off()
 		say("Вода кончилась: встаньте у гидранта на улице или у воды")
 		return
-	v.set_meta("water", maxf(left - FLOW * k * delta, 0.0))
-	var hit := jet.update(from, dir, delta, [v.get_rid(), world.player.get_rid()])
-	splash(hit, delta * 0.3 * k * (1.0 + 0.25 * kit(v)), true)
+	var skip := [world.player.get_rid()]
+	if v != null:
+		v.set_meta("water", maxf(left - FLOW * k * delta, 0.0))
+		skip.append(v.get_rid())
+	var hit := jet.update(from, dir, delta, skip)
+	splash(hit, delta * 0.3 * k * (1.0 + 0.25 * (kit(v) if v != null else 0)), true)
 
 ## what water does where it falls
 func splash(p: Vector3, amount: float, by_me: bool) -> void:
@@ -434,10 +482,10 @@ func func_of(v: Vehicle) -> String:
 func _hands(delta: float) -> void:
 	var pl := world.player
 	var v: Vehicle = pl.vehicle
-	if hose != null:
-		if not is_instance_valid(hose) or hose.health <= 0.0 or v != null or pl.dead or pl.swimming or world.interactions.inside != null or pl.train_car != null:
+	if hose != null or reel != Vector3.INF:
+		if reel == Vector3.INF and (not is_instance_valid(hose) or hose.health <= 0.0) or v != null or pl.dead or pl.swimming or world.interactions.inside != null or pl.train_car != null:
 			drop_hose()
-		elif hose.global_position.distance_to(pl.global_position) > 48.0:
+		elif (reel if reel != Vector3.INF else hose.global_position).distance_to(pl.global_position) > 48.0:
 			world.hud.notify("Рукав дальше не тянется.", 2.0)
 			drop_hose()
 		elif pl.input_enabled and not world.hud.menu_open() and Input.is_action_just_pressed("reload"):
@@ -468,7 +516,7 @@ func _with_hose(delta: float) -> void:
 		pl.work_anim = ""
 		_off()
 	if _say_n <= 0:
-		say("Вода: %d л" % int(water(hose)))
+		say("Вода: %d л" % int(water(hose)) if hose != null else "[%s] Вода • [%s] Положить рукав" % [Settings.binding_text("attack"), Settings.binding_text("reload")])
 
 func _cannon(v: Vehicle, delta: float) -> void:
 	var dir := -world.player.camera.global_basis.z
@@ -500,8 +548,23 @@ func _hydrant(v: Vehicle) -> bool:
 			return true
 	return false
 
+## outriggers: while the boom or the ladder is out the lorry stands like a rock; stepping on the gas takes it in first
+func plant(v: Vehicle) -> bool:
+	var r := v.rig
+	if r.aim > 0.5 and (v.throttle > 0.3 or Input.is_action_pressed("move_back")):
+		r.aim = 0.0
+	var on := r.aim > 0.5 or r.k > 0.06
+	if v.freeze != on and v.mode == Vehicle.Mode.DRIVEN:
+		if on and absf(v.speed) > 1.0:
+			return false
+		v.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
+		v.freeze = on
+		v.linear_velocity = Vector3.ZERO
+	return on
+
 func _ladder(v: Vehicle, delta: float) -> void:
 	var r := v.rig
+	plant(v)
 	var s := scene_at(v.global_position, 45.0)
 	var x := s.next_task(["ladder"], v.global_position) if s != null else {}
 	if absf(v.speed) > 1.2:

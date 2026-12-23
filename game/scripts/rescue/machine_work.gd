@@ -304,6 +304,8 @@ func drive(v: Vehicle, delta: float) -> void:
 	if f in ["water", "ladder", "winch"] or f == "" or f == "aid":
 		_shift(v)
 		return
+	if f == "crane":
+		_r().plant(v)
 	if duty.is_empty():
 		if v.rig != null and absf(v.speed) < 1.0 and can_take(v) and _r()._say_n <= 0 and world.hud.prompt_l.text == "":
 			_r().say("[%s] %s" % [Settings.binding_text("interact"), Lang.t("Взять заказ")])
@@ -440,6 +442,11 @@ func _do_crane(v: Vehicle, delta: float) -> void:
 		return
 	var look := (v.global_basis.inverse() * -world.player.camera.global_basis.z).normalized()
 	rig.turn_aim = atan2(-look.x, -look.z)
+	# (near enough: the crane man helps)
+	var l := v.global_transform.affine_inverse() * goal - v.global_transform.affine_inverse() * rig.foot()
+	var want := atan2(-l.x, -l.z)
+	if absf(angle_difference(want, rig.turn_aim)) < 0.45:
+		rig.turn_aim = want
 	rig.reach_aim = clampf(_flat(rig.foot(), goal), 3.5, 15.5)
 	var tip := rig.tip()
 	var off := _flat(tip, goal)

@@ -316,7 +316,7 @@ func _pose() -> void:
 			_e.rotation.x = -_b.rotation.x
 		"crane":
 			_a.rotation.y = turn * clampf(k * 3.0, 0.0, 1.0)
-			_b.rotation.x = lerpf(0.0, acos(clampf(reach / (2.0 * L - 6.2), 0.1, 0.97)), smoothstep(0.0, 0.6, k))
+			_b.rotation.x = lerpf(0.0, acos(clampf((reach + 0.9) / (2.0 * L - 6.2), 0.1, 0.99)), smoothstep(0.0, 0.6, k))
 			_c.position.z = -smoothstep(0.3, 1.0, k) * (L - 3.6)
 			_d.rotation.x = -_b.rotation.x
 			var ln := rope()

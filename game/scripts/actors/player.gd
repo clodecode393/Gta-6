@@ -21,6 +21,7 @@ var spring: SpringArm3D
 var camera: Camera3D
 var emote := ""           # dancing, talking, hands up: goes on until the player moves or the time is up
 var _emote_t := 0.0
+var hands_full := false      # (a fire hose: no gun meanwhile)
 var work_anim := ""        # set by jobs while the player holds E (repairs, first aid, site work)
 var yaw := 0.0
 var pitch := -0.15
@@ -355,7 +356,7 @@ func _on_foot(delta: float) -> void:
 	elif hspeed > 0.3:
 		rotation.y = lerp_angle(rotation.y, atan2(-velocity.x, -velocity.z), clampf(delta * 10.0, 0.0, 1.0))
 	_animate(hspeed, delta)
-	if aiming or Input.is_action_pressed("attack"):
+	if not hands_full and (aiming or Input.is_action_pressed("attack")):
 		_combat(delta)
 	if global_position.y < -40.0:
 		GameWorld.instance.respawn("hospital")
@@ -465,7 +466,8 @@ func _update_camera(delta: float) -> void:
 			dist = 12.0; h = 4.0
 		if _cam_mode == 1:
 			dist *= 1.5; h *= 1.4
-		if _mouse_idle > 1.5:
+		# (a crane, a ladder or a water cannon is aimed with the camera: it stays where it was left)
+		if _mouse_idle > 1.5 and not (v.rig != null and v.rig.bed in ["fire", "ladder", "crane"] and absf(v.speed) < 1.5):
 			var vel := v.linear_velocity
 			var target_yaw := vy
 			if Vector2(vel.x, vel.z).length() > 4.0 and v.speed < -1.0:
@@ -726,7 +728,7 @@ func _step_up(motion: Vector3) -> void:
 ## a firearm in hand on foot: the character turns with the camera, the crosshair is always on and the
 ## camera sits over the right shoulder (not only while aiming with the right mouse button)
 func is_armed() -> bool:
-	if vehicle != null or swimming or dead or train_car != null:
+	if vehicle != null or swimming or dead or train_car != null or hands_full:
 		return false
 	var w := Game.current_weapon
 	return w != "fists" and Weapons.DATA.has(w) and not Weapons.DATA[w].get("melee", false)
@@ -770,7 +772,7 @@ func _cycle_weapon(dir: int) -> void:
 
 func _update_weapon_mesh() -> void:
 	weapon_node.mesh = Weapons.mesh(Game.current_weapon)
-	weapon_node.visible = weapon_node.mesh != null and vehicle == null
+	weapon_node.visible = weapon_node.mesh != null and vehicle == null and not hands_full
 
 func _reload() -> void:
 	var w := Game.current_weapon
