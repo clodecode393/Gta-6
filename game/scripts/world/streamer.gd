@@ -149,6 +149,8 @@ func _refresh() -> void:
 # ------------------------------------------------------------------ prop placement
 ## nothing of the beach furniture on a road (a lifeguard tower stood in the lane of the road down to the sea)
 func _clear_of_roads(key: Vector2i, x: float, z: float, margin: float) -> bool:
+	if gen.on_plot(x, z):
+		return false
 	var p := Vector2(x, z)
 	for dx in [-1, 0, 1]:
 		for dz in [-1, 0, 1]:

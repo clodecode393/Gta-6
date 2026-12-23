@@ -11,9 +11,10 @@ const FULL := {
 	"beach": {"bar": 1, "sport": 1, "stage": 1, "lounge": 1}, "power": {"wind": 4, "solar": 4, "store": 2}, "pad": {"taxi": 1, "lounge": 1}, "strip": {"terminal": 1, "hangar": 1, "lights": 1}, "marina": {"berths": 2, "ferry": 1, "club": 1},
 	"auction": {"hall": 1, "vip": 1, "expert": 1, "online": 1, "yard": 1, "cafe": 1}, "lab": {"engine": 1, "aero": 1, "tyre": 1, "battery": 1, "mat": 1, "robot": 1}, "workshop": {"lift": 3, "tune": 1, "paint": 1, "wash": 1, "detail": 1, "tow": 1},
 	"aqua": {"tunnel": 1, "reef": 1, "jelly": 1, "dolphin": 1, "cafe": 1, "gift": 1}, "garden": {"palm": 1, "cactus": 1, "butterfly": 1, "rose": 1, "lake": 1, "japan": 1, "cafe": 1}, "uni": {"eng": 1, "med": 1, "econ": 1, "it": 1, "air": 1, "lib": 1, "dorm": 1, "sport": 1},
-	"film": {"stage": 2, "city": 1, "fx": 1, "post": 1, "costume": 1, "premiere": 1}, "tv": {"show": 1, "sport": 1, "ads": 1, "sat": 1, "screens": 1}, "fashion": {"atelier": 1, "shoes": 1, "jewel": 1, "online": 1}, "tech": {"soft": 3, "dc": 1, "phones": 1, "game": 1, "robot": 1}}
+	"film": {"stage": 2, "city": 1, "fx": 1, "post": 1, "costume": 1, "premiere": 1}, "tv": {"show": 1, "sport": 1, "ads": 1, "sat": 1, "screens": 1}, "fashion": {"atelier": 1, "shoes": 1, "jewel": 1, "online": 1}, "tech": {"soft": 3, "dc": 1, "phones": 1, "game": 1, "robot": 1},
+	"port": {"box": 2, "store": 2, "auto": 1, "pass": 1, "cruise": 1, "dock": 1, "fuel": 1}, "yacht": {"dock": 2, "sale": 1, "fix": 1, "food": 1, "lounge": 1, "race": 1, "tour": 1}}
 const PLACE := {"hotel": "mid", "mall": "seco2", "museum": "mid2", "park": "", "cafe": "heron.4", "spa": "heron.5", "villas": "heron.7", "beach": "heron.8", "power": "heron.9", "pad": "heron.11", "strip": "heron.13", "marina": "heron.14",
-	"auction": "down2", "lab": "air4", "workshop": "rust2", "aqua": "isle3", "garden": "mid4", "uni": "mid3", "film": "seco4", "tv": "biz2", "fashion": "palm2", "tech": "farm5"}
+	"auction": "down2", "lab": "air4", "workshop": "rust2", "aqua": "isle3", "garden": "mid4", "uni": "mid3", "film": "seco4", "tv": "biz2", "fashion": "palm2", "tech": "farm5", "port": "quay1", "yacht": "club1"}
 
 func _groups() -> Array:
 	return FIRM + (PICS if mode == "firm_shots" else [])
@@ -48,6 +49,8 @@ func have(k: String, parts := {}, where := "") -> String:
 	return id
 
 const VIEW := {
+	"port": [[Vector3(60, 48, 96), Vector3(10, 6, -10), 65], [Vector3(-60, 52, -120), Vector3(0, 8, 0), 65], [Vector3(-90, 2.2, 9), Vector3(-104, 2, -3), 75], [Vector3(30, 3, -14), Vector3(60, 3, 6), 75], [Vector3(-60, 3, -13), Vector3(-78, 3, 6), 75], [Vector3(84, 6, -14), Vector3(104, 1, 4), 70]],
+	"yacht": [[Vector3(44, 26, 60), Vector3(0, 2, -10), 62], [Vector3(60, 60, -200), Vector3(-20, -4, -262), 65], [Vector3(-7, 2.2, -4), Vector3(-10, 1.6, -24), 78], [Vector3(-14.4, 2.2, -17), Vector3(-24, 1.0, -23), 78], [Vector3(8, 3, -41), Vector3(-6, 1, -30), 75], [Vector3(20, 2.6, 2), Vector3(21, 1.4, -14), 75], [Vector3(12, 3, -42), Vector3(21, 2, -30), 72], [Vector3(-26, 3, -44), Vector3(-20, -3, -120), 75]],
 	"hotel": [[Vector3(44, 26, 74), Vector3(0, 14, -20), 60], [Vector3(-7, 2.0, -24), Vector3(4, 2.2, -39), 75], [Vector3(-4, 40.2, -31), Vector3(-3, 38.6, 20), 70], [Vector3(17, 46, -20), Vector3(-10, 42, -34), 70], [Vector3(24, 6, 24), Vector3(22, 0, -2), 70], [Vector3(13.4, 2.2, -22.6), Vector3(18, 1.2, -38), 75]],
 	"mall": [[Vector3(50, 24, 74), Vector3(0, 4, 0), 60], [Vector3(0, 2.6, 27), Vector3(0, 2.4, -20), 75], [Vector3(-10, 2.2, 20), Vector3(-22, 1.0, 24), 75], [Vector3(2, 2.4, -26), Vector3(0, 3.0, -44), 75], [Vector3(10, 2.2, 16), Vector3(24, 1.2, 26), 75], [Vector3(-9, 2.2, -4), Vector3(-24, 1.2, -6), 75]],
 	"museum": [[Vector3(40, 26, 66), Vector3(0, 3, -4), 60], [Vector3(-22, 3.2, 1), Vector3(-6, 0.8, -14), 75], [Vector3(-20, 2.6, -30), Vector3(-12, 1.0, -44), 75], [Vector3(0, 2.4, 10), Vector3(-3, 1.4, -2), 75]],

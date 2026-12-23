@@ -55,8 +55,12 @@ const KINDS := {
 		"names": ["Веласка", "Дом Мирадо", "Атлас", "Лейла"], "staff": {"tailor": 1, "seller": 1, "cash": 1, "model": 3}},
 	"tech": {"name": "Технологическая компания", "fits": ["plot"], "base": 760000, "want": 130.0, "cap": 50, "spend": 120.0, "open": [9, 21], "who": "Покупателей", "pay": "Покупка",
 		"names": ["Мирасофт", "Нейрон", "Байтлаб", "Синтез"], "staff": {"prog": 4, "admin": 1}},
+	"port": {"name": "Грузовой порт", "fits": ["quay"], "base": 1900000, "want": 300.0, "cap": 40, "spend": 46.0, "open": [0, 24], "who": "Грузов и гостей", "pay": "Портовый сбор",
+		"names": ["Мирадо Порт", "Южные Ворота", "Синий Причал", "Большая Вода"], "staff": {"dock": 3, "admin": 1, "guard": 1}},
+	"yacht": {"name": "Яхт-клуб", "fits": ["club"], "base": 780000, "want": 170.0, "cap": 40, "spend": 58.0, "open": [8, 24], "who": "Членов клуба и гостей", "pay": "Взнос",
+		"names": ["Роял Мирадо", "Семь Ветров", "Белый Парус", "Адмирал"], "staff": {"admin": 1, "waiter": 1, "dock": 1}},
 }
-const ORDER := ["hotel", "mall", "museum", "park", "auction", "workshop", "aqua", "garden", "uni", "film", "tv", "fashion", "tech", "lab", "cafe", "spa", "villas", "beach", "power", "pad", "strip", "marina"]
+const ORDER := ["hotel", "mall", "museum", "park", "auction", "workshop", "aqua", "garden", "uni", "film", "tv", "fashion", "tech", "lab", "cafe", "spa", "villas", "beach", "power", "pad", "strip", "marina", "port", "yacht"]
 ## name, price of one, how many at most, places a day, money from each visitor (of its own places, or of everybody when it
 ## has none), how much it draws, staff, what it is
 const PARTS := {
@@ -218,6 +222,24 @@ const PARTS := {
 		"phones": ["Линия смартфонов", 380000, 1, 40, 170.0, 14.0, {"tech": 3}, "Свои телефоны"],
 		"game": ["Игровая студия", 180000, 1, 0, 9.0, 8.0, {"prog": 2, "artist": 1}, "Видеоигры и автоматы для гостей"],
 		"robot": ["Роботы", 340000, 1, 10, 620.0, 12.0, {"sci": 1, "tech": 1}, "Домашние помощники"],
+	},
+	"port": {
+		"box": ["Контейнерный терминал", 1100000, 2, 90, 150.0, 14.0, {"dock": 2, "oper": 1}, "Портовый кран и штабеля: ещё 60 мест для грузов, можно работать крановщиком"],
+		"store": ["Склад", 380000, 2, 40, 120.0, 6.0, {"dock": 2}, "Стеллажи под крышей: ещё 60 мест, заказы выполняются быстрее"],
+		"auto": ["Автотерминал", 420000, 1, 24, 210.0, 7.0, {"oper": 1, "guard": 1}, "Машины ваших заводов уходят за океан: там за них платят больше"],
+		"pass": ["Паромный вокзал", 520000, 1, 260, 17.0, 12.0, {"admin": 1, "guard": 1}, "Новый зал у причала 6: на ваших паромах больше пассажиров"],
+		"cruise": ["Круизный терминал", 980000, 1, 240, 34.0, 18.0, {"admin": 2, "guard": 1}, "Терминал у причала 5: на ваших лайнерах больше гостей"],
+		"dock": ["Ремонтный док", 560000, 1, 6, 1250.0, 6.0, {"mech": 2}, "Чужие суда платят за ремонт, ваши чинят на 40 % дешевле"],
+		"fuel": ["Топливный причал", 310000, 1, 14, 330.0, 4.0, {"tech": 1}, "Ваши корабли тратят на топливо на 15 % меньше"],
+	},
+	"yacht": {
+		"dock": ["Причалы клуба", 420000, 2, 24, 290.0, 12.0, {"dock": 1}, "Понтоны у марины: места сдаются другим владельцам, ремонт ваших яхт дешевле"],
+		"sale": ["Салон яхт", 520000, 1, 4, 2400.0, 10.0, {"seller": 1}, "Продажа катеров и яхт; вам новая яхта на 6 % дешевле"],
+		"fix": ["Верфь", 340000, 1, 5, 980.0, 6.0, {"mech": 2}, "Ремонт и покраска яхт на берегу"],
+		"food": ["Ресторан «Кают-компания»", 260000, 1, 70, 44.0, 12.0, {"cook": 1, "waiter": 1}, "Терраса над морем"],
+		"lounge": ["Клубные комнаты", 240000, 1, 0, 16.0, 11.0, {"barman": 1}, "Кожаные кресла, камин, бар и полезные знакомства"],
+		"race": ["Регаты", 180000, 1, 60, 22.0, 13.0, {"host": 1}, "Гонки катеров вокруг буёв: участвуйте и вы"],
+		"tour": ["Экскурсии", 150000, 1, 36, 64.0, 8.0, {"pilot": 1, "guide": 1}, "Катер с капитаном и гидом выходит в море"],
 	},
 }
 const ROLES := {"admin": ["Администратор", 110], "maid": ["Горничная", 75], "butler": ["Дворецкий", 150], "cook": ["Повар", 120], "waiter": ["Официант", 80], "barman": ["Бармен", 90],
@@ -672,7 +694,7 @@ static func advertise(id: String) -> String:
 # ------------------------------------------------------------------ the market: other companies
 ## name, what they do, worth in millions at the beginning
 const RIVALS := [["Кейн Холдинг", "hotel", 940.0], ["Палма Групп", "mall", 610.0], ["Вега Авто", "museum", 380.0], ["Карнавал Инк", "park", 295.0], ["Лагуна Резортс", "beach", 520.0],
-	["Мирадо Энерго", "power", 760.0], ["Норд Марин", "marina", 440.0], ["Гурман и Ко", "cafe", 120.0], ["Скай Лайн", "strip", 830.0], ["Уайт Спа", "spa", 90.0],
+	["Мирадо Энерго", "power", 760.0], ["Норд Марин", "port", 440.0], ["Гурман и Ко", "cafe", 120.0], ["Скай Лайн", "strip", 830.0], ["Уайт Спа", "spa", 90.0],
 	["Дом «Кларк и сын»", "auction", 210.0], ["Быстрый Ключ", "workshop", 140.0], ["Залив Студиос", "film", 690.0], ["Сити Медиа", "tv", 880.0], ["Вокс Системс", "tech", 1320.0], ["Мадам Дюваль", "fashion", 270.0]]
 
 static func rivals() -> Dictionary:
@@ -730,7 +752,7 @@ static func books() -> Array:
 	for q2: Array in [d, f, z]:
 		if int(q2[1]) > 0:
 			out.append(q2)
-	return out + Wings.book() + Rotor.book()
+	return out + Wings.book() + Rotor.book() + Fleet.book()
 
 static func _heads(b: Dictionary) -> int:
 	var c := 0
@@ -740,7 +762,7 @@ static func _heads(b: Dictionary) -> int:
 
 ## everything the player has, in dollars
 static func worth() -> int:
-	var t := Game.funds() + Land.total_value() + Wings.worth() + Rotor.worth()
+	var t := Game.funds() + Land.total_value() + Wings.worth() + Rotor.worth() + Fleet.worth() + Harbour.worth()
 	for i: String in PrivateIsles.st():
 		t += int(PrivateIsles.st()[i].get("paid", 0))
 	for p in Game.owned_properties:

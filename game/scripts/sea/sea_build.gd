@@ -86,8 +86,14 @@ static func _city(col: StaticCollider, sw: SeaWorld) -> BuildKit:
 		k.beam(Vector3(lx, y, -12.6), Vector3(lx, y + 6.6, -12.6), 0.13, Color(0.2, 0.24, 0.27))
 		k.glow(Vector3(lx - 0.22, y + 6.5, -12.6), Vector3(lx + 0.22, y + 6.66, -11.2), Color(1.0, 0.93, 0.78))
 		k.col.add_box(k.xf * Transform3D(Basis(), Vector3(lx, y + 3.0, -12.6)), Vector3(0.25, 6.0, 0.25))
+	var own := Harbour.port()
+	for h2: Array in OWN:
+		if not own.is_empty() and Firm.part(own, h2[0]) > 0:
+			_own_hall(k, h2, own, sw)
 	for i10 in 7:
 		var tx := 1205.0 + i10 * 40.0
+		if tx + 14.0 > (OWN[0][1] as Rect2).position.x - 6.0 and tx < (OWN[0][1] as Rect2).end.x + 2.0 and not own.is_empty() and Firm.part(own, "pass") > 0:
+			continue
 		k.box(Vector3(tx, y, -30.0), Vector3(tx + 14.0, y + 0.5, -26.5), Color(0.6, 0.58, 0.53))
 		k.flat(Rect2(tx + 0.3, -29.7, 13.4, 2.9), y + 0.52, Color(0.2, 0.42, 0.16))
 		for i11 in 3:
@@ -166,3 +172,58 @@ static func _city(col: StaticCollider, sw: SeaWorld) -> BuildKit:
 		k.col.add_box(k.xf * Transform3D(Basis(), Vector3(bx - 7, qy + 2.7, -7)), Vector3(0.3, 5.4, 0.3))
 		k.col.add_box(k.xf * Transform3D(Basis(), Vector3(bx + 1, qy + 2.7, -7)), Vector3(0.3, 5.4, 0.3))
 	return k
+
+## [part of the enterprise «port», its place on the quay, sign, colour]
+const OWN := [["pass", Rect2(1262, -32, 54, 17), "ПАРОМНЫЙ ТЕРМИНАЛ", "2563eb"], ["cruise", Rect2(1066, -34, 96, 19), "КРУИЗНЫЙ ТЕРМИНАЛ", "b8860b"]]
+
+## the halls the player's own port company has built: people wait here for his ferries and liners
+static func _own_hall(k: BuildKit, h2: Array, own: Dictionary, sw: SeaWorld) -> void:
+	var r: Rect2 = h2[1]
+	var acc := Color(String((own.get("look", {}) as Dictionary).get("accent", h2[3])))
+	var white := Color(0.93, 0.94, 0.95)
+	var glass := Color(0.5, 0.72, 0.8, 0.28)
+	var f := Y + 0.16
+	var h := 6.4
+	var c := r.get_center().x
+	var z0 := r.position.y
+	var z1 := r.end.y
+	k.box(Vector3(r.position.x - 2, Y - 1.2, z0 - 2), Vector3(r.end.x + 2, f - 0.02, z1 + 3.6), Color(0.7, 0.69, 0.66))
+	k.flat(r, f, Color(0.42, 0.45, 0.48), "gloss", 0.0)
+	k.paint(Rect2(r.position.x + 1.5, (z0 + z1) * 0.5 - 1.3, r.size.x - 3.0, 2.6), f + 0.012, acc.lerp(Color(0.4, 0.4, 0.42), 0.5))
+	for z: float in [z0, z1]:
+		k.pane(Vector3(r.position.x, f, z - 0.05), Vector3(c - 2.4, f + h, z + 0.05), glass)
+		k.pane(Vector3(c + 2.4, f, z - 0.05), Vector3(r.end.x, f + h, z + 0.05), glass)
+		k.pane(Vector3(c - 2.4, f + 3.0, z - 0.05), Vector3(c + 2.4, f + h, z + 0.05), glass)
+		k.slide(Vector3(c - 2.4, f, z - 0.04), Vector3(c, f + 2.95, z + 0.04), Vector3(-2.2, 0, 0), Color(0.5, 0.72, 0.8, 0.35))
+		k.slide(Vector3(c, f, z - 0.04), Vector3(c + 2.4, f + 2.95, z + 0.04), Vector3(2.2, 0, 0), Color(0.5, 0.72, 0.8, 0.35))
+		var x := r.position.x
+		while x <= r.end.x + 0.1:
+			if absf(x - c) > 2.3:
+				k.box(Vector3(x - 0.13, f, z - 0.18), Vector3(x + 0.13, f + h, z + 0.18), white)
+			x += 6.0
+	for x2: float in [r.position.x, r.end.x]:
+		k.box(Vector3(x2 - 0.12, f, z0), Vector3(x2 + 0.12, f + h, z1), white)
+	k.box(Vector3(r.position.x - 1.6, f + h, z0 - 3.0), Vector3(r.end.x + 1.6, f + h + 0.45, z1 + 3.0), white)
+	k.box(Vector3(r.position.x - 1.64, f + h + 0.08, z0 - 3.04), Vector3(r.end.x + 1.64, f + h + 0.34, z1 + 3.04), acc, false)
+	for s: Array in [[z0 - 2.4, PI], [z1 + 2.4, 0.0]]:
+		k.text(String(h2[2]), Vector3(c, f + h + 1.7, float(s[0])), 1.7, acc, float(s[1]), 520.0, true, r.size.x)
+	# the counters of the company, seats, a shop
+	k.box(Vector3(c + 7, f, -24.0), Vector3(c + 17, f + 1.05, -23.1), acc)
+	k.box(Vector3(c + 7, f, -20.6), Vector3(c + 17, f + 3.6, -20.4), white)
+	k.text(String(own["name"]), Vector3(c + 12, f + 2.6, -20.64), 0.6, acc, PI, 60.0, true, 9.4)
+	for i in 2:
+		k.person(Vector3(c + 9.5 + i * 5.0, f, -22.0), 0.0, "idle", "office", "own%s%d" % [h2[0], i])
+	k.point("own_" + String(h2[0]), Vector3(c + 12, f + 0.1, -25.4), 3.4, "Стойка компании: билеты", sw.desk.bind(""))
+	for i2 in 4:
+		var x3 := c - 7.0 - i2 * 4.6
+		for z3: float in [z0 + 3.4, z1 - 4.4]:
+			k.box(Vector3(x3 - 1.6, f, z3 - 0.25), Vector3(x3 + 1.6, f + 0.44, z3 + 0.3), Color(0.16, 0.3, 0.46))
+			k.box(Vector3(x3 - 1.6, f + 0.44, z3 + 0.22), Vector3(x3 + 1.6, f + 0.95, z3 + 0.3), Color(0.16, 0.3, 0.46), false)
+			k.person(Vector3(x3 + 0.6, f, z3 - 0.1), 0.0, "sit", "show", "own%s%d%d" % [h2[0], i2, int(z3)])
+	for q: Vector2 in [Vector2(r.position.x + 1.3, z0 + 1.3), Vector2(r.end.x - 1.3, z0 + 1.3), Vector2(r.position.x + 1.3, z1 - 1.3), Vector2(r.end.x - 1.3, z1 - 1.3)]:
+		k.plant(Vector3(q.x, f, q.y), true)
+	var n := 2 if r.size.x < 60.0 else 3
+	for i3 in n:
+		var lx := r.position.x + r.size.x * (i3 + 0.5) / n
+		k.lamp(Vector3(lx, f + 5.0, (z0 + z1) * 0.5), 18.0, 1.4, Color(1.0, 0.93, 0.82))
+		k.glow(Vector3(lx - 3, f + h - 0.1, (z0 + z1) * 0.5 - 0.5), Vector3(lx + 3, f + h - 0.02, (z0 + z1) * 0.5 + 0.5), Color(1.0, 0.96, 0.88))

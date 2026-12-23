@@ -47,9 +47,12 @@ const PLOTS := [
 	["isle3", "Лагуна, северный берег", Rect2(3561, -726, 150, 110), Vector2(0, 1), 540000, []],
 	["isle4", "Лагуна, восточный пляж", Rect2(4096, 201, 110, 150), Vector2(-1, 0), 550000, []],
 	["port1", "Порт, складская сторона", Rect2(2176, 1905, 110, 150), Vector2(-1, 0), 430000, []],
+	# (on the water: size, metres from the edge to the road)
+	["quay1", "Порт, грузовой причал", Rect2(770, 2653, 220, 34), Vector2(0, -1), 1400000, [], "quay", 6.0],
+	["club1", "Набережная у марины", Rect2(2085, 1290, 80, 60), Vector2(-1, 0), 1100000, [], "club", 38.0],
 ]
 ## how wealthy the neighbourhood is (people's budgets) and how many pass by
-const PLACE := {"down": [1.9, 1.35], "biz": [2.1, 1.25], "mid": [1.15, 1.25], "mid2": [1.3, 1.15], "rust": [0.55, 0.9], "south": [0.75, 1.0],
+const PLACE := {"quay1": [1.0, 1.0], "club1": [1.8, 1.0], "down": [1.9, 1.35], "biz": [2.1, 1.25], "mid": [1.15, 1.25], "mid2": [1.3, 1.15], "rust": [0.55, 0.9], "south": [0.75, 1.0],
 	"palm": [1.2, 0.8], "seco": [0.6, 0.65], "lag": [1.7, 0.95], "air1": [0.9, 0.7], "air2": [0.95, 0.75], "air3": [0.9, 0.65],
 	"farm1": [0.8, 0.5], "farm2": [0.8, 0.55], "farm3": [0.8, 0.5], "seco2": [0.6, 0.45], "seco3": [0.6, 0.55], "isle1": [1.8, 0.8], "isle2": [1.6, 0.75],
 	"down2": [1.7, 1.3], "biz2": [1.9, 1.2], "mid3": [1.15, 1.2], "mid4": [1.2, 1.25], "rust2": [0.55, 0.85], "south2": [0.75, 1.0], "palm2": [1.15, 0.8], "farm4": [0.8, 0.5], "farm5": [0.8, 0.45],
@@ -159,7 +162,7 @@ static func gift(kind: String) -> String:
 			_hand_over(id, offer(id), 0)
 			return id
 	for id2: String in ids():
-		if kind_of(id2) == "" and (owned(id2) or offer(id2).is_empty()) and not place(id2).is_empty():
+		if kind_of(id2) == "" and (owned(id2) or offer(id2).is_empty()) and not place(id2).is_empty() and not place(id2).has("size"):
 			if kind == "factory" and not Factory.fits(id2, "s"):
 				continue
 			_hand_over(id2, Dealers.new_building("s") if kind == "dealer" else Factory.new_building("s"), 0)

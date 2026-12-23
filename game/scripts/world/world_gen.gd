@@ -3,7 +3,7 @@ extends RefCounted
 ## Deterministic procedural layout of the San Mirado island: districts, terrain, road graph,
 ## city blocks, buildings, landmarks and points of interest. Pure data — no scene nodes.
 
-const VERSION := 13
+const VERSION := 14
 const GRID := 120.0
 const IMIN := -25
 const IMAX := 18
@@ -2113,10 +2113,18 @@ func _define_plots() -> void:
 			y = height_at(r.get_center().x, r.get_center().y)
 			var e := _edge_under(r.get_center() + f * ((r.size.x if absf(f.x) > 0.5 else r.size.y) * 0.5 + 16.0))
 			apron = 16.0 - float(edges[e]["width"]) * 0.5 + 0.6 if e >= 0 else 8.0
+			if p.size() > 6:
+				apron = float(p[7])
+			# (the lawns of the blocks lie a kerb above the ground: a floor under them grew grass)
+			var on := cells.get(Vector2i(floori(r.get_center().x / GRID), floori(r.get_center().y / GRID)), {}) as Dictionary
+			if not on.is_empty():
+				y = float(on["y"]) + 0.15
 		var along := r.size.x if absf(f.y) > 0.5 else r.size.y
 		var deep := r.size.y if absf(f.y) > 0.5 else r.size.x
 		var c := r.get_center()
 		plots[id] = {"id": id, "pos": Vector3(c.x, y, c.y), "w": along, "d": deep, "yaw": atan2(f.x, f.y), "face": f, "apron": apron, "rect": r, "city": p[2] is Vector2i}
+		if p.size() > 6:
+			plots[id]["size"] = String(p[6])
 		var g := c + f * (deep * 0.5 + apron * 0.5)
 		var half := Vector2(9.0, apron * 0.5 + 3.0) if absf(f.y) > 0.5 else Vector2(apron * 0.5 + 3.0, 9.0)
 		driveways.append(Rect2(g - half, half * 2.0))

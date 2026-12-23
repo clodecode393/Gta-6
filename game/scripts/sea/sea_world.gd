@@ -15,6 +15,7 @@ var lines: Array = []            # the board in the hall
 var extra := 0.0                 # hours the player's ship is ahead (with the clock stopped she sails all the same)
 var _t := 0.0
 var _board_t := 0.0
+var _halls := ""
 
 func setup(w: GameWorld) -> void:
 	world = w
@@ -98,6 +99,11 @@ func refresh() -> void:
 	var eye := cam.global_position if world.interactions.inside == null else world.map_pos()
 	var p := world.player.global_position
 	# the ports
+	var hs := Harbour.halls()
+	if hs != _halls:
+		_halls = hs
+		if kits.has(""):
+			_drop("")
 	for id: String in Sea.PORTS:
 		if id != "" and not world.isle.ready(id):
 			if kits.has(id):

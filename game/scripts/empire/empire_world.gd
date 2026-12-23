@@ -467,6 +467,8 @@ func _firm(s: Dictionary, id: String, delta: float) -> void:
 	for w: Dictionary in s["want"]:
 		if w.has("turn") and (s["cars"] as Dictionary).has(w["key"]):
 			(s["cars"][w["key"]]["node"] as Node3D).rotate_y(delta * 0.35)
+	for c: Variant in info.get("cranes", []):
+		(c as PortCrane).tick(delta)
 	if info.has("live"):
 		info["live_t"] = float(info.get("live_t", 0.0)) - delta
 		if float(info["live_t"]) <= 0.0:
@@ -586,7 +588,7 @@ func land_menu(id: String) -> void:
 				if Land.kind_of(id) == "":
 					land_menu(id)})
 	elif Land.kind_of(id) == "":
-		for k in ([] if PrivateIsles.is_site(id) else ["dealer", "factory", "parking"]) + Firm.kinds_for(id):
+		for k in ([] if PrivateIsles.is_site(id) or Land.place(id).has("size") else ["dealer", "factory", "parking"]) + Firm.kinds_for(id):
 			var kind: String = k
 			items.append({"text": "Построить: %s" % Land.kind_name(kind).to_lower(), "act": func() -> void:
 				world.hud.close_menu()

@@ -5,9 +5,9 @@ extends RefCounted
 
 const START := 900000
 const OFFICE := 3600             # a day
-const USED := {"ferry": 0.12, "liner": 0.08, "yacht": 0.45}
+const USED := {"ferry": 0.12, "liner": 0.08, "yacht": 0.45, "cargo": 0.14}
 const LEASE := 80.0
-const MOST := {"ferry": 6, "liner": 4, "yacht": 3}
+const MOST := {"ferry": 6, "liner": 4, "yacht": 3, "cargo": 2}
 const NAMES := ["Южный Крест", "Морская Звезда", "Золотой Берег", "Мирадо Марин", "Синий Горизонт", "Альбатрос"]
 const SHIPS := ["Жемчужина", "Виктория", "Лазурит", "Орион", "Изабелла", "Горизонт", "Легенда", "Афродита", "Марианна", "Нептун", "Фортуна", "Скарлетт"]
 ## [name, dollars a guest, what the name gains, what he gets]
@@ -83,6 +83,8 @@ static func repaint() -> void:
 # ------------------------------------------------------------------ ships
 static func price(t: String, how: String) -> int:
 	var p := float(Sea.TYPES[t]["price"])
+	if t.begins_with("yacht") and Firm.has_part("yacht", "sale"):
+		p *= 0.94
 	return int(p) if how == "new" else (int(snappedf(p * float(USED[Sea.kind(t)]), 10000.0)) if how == "used" else 0)
 
 static func lease(t: String) -> int:
@@ -212,6 +214,9 @@ static func assign(id: int, stops: Array) -> String:
 			return "На этой линии нет свободных причалов. Выберите другую."
 		u["first"] = r["first"]
 		u["ba"] = r["ba"]
+	elif kind(u) == "cargo":
+		var other := fleet().filter(func(q: Dictionary) -> bool: return kind(q) == "cargo" and int(q["id"]) != id and not (q["line"] as Array).is_empty())
+		u["ph"] = Game.day % 2 if other.is_empty() else 1 - int(other[0]["ph"])
 	else:
 		u["ph"] = posmod(-Game.day - (1 if Game.time_hours > Sea.CAST_OFF - 1.0 else 0), stops.size())
 	u["line"] = stops.duplicate()
@@ -227,6 +232,8 @@ static func plan(id: String) -> Dictionary:
 	var l: Array = u["line"]
 	if kind(u) == "ferry":
 		out["l"] = Sea.ferry_legs(u["t"], l[0], l[1], float(u["first"]), u["ba"], "F0")
+	elif kind(u) == "cargo":
+		out = Sea.freighter(u["t"], "G1", int(u["ph"]))
 	else:
 		var nr := fleet().filter(func(q: Dictionary) -> bool: return kind(q) == "liner").find(u)
 		out = Sea.round_trip(u["t"], l, int(u["ph"]), func(p: String, _i: int) -> String: return "L1" if p == "" and nr == 0 else "A%d" % nr)
@@ -276,6 +283,8 @@ static func season_k() -> float:
 ## the share of the places that is sold
 static func load_of(u: Dictionary, a: String, b: String, k := -1.0) -> float:
 	var kd := kind(u)
+	if kd == "cargo":
+		return clampf(0.62 * liking(k) * (1.12 if Harbour.has() else 1.0), 0.1, 0.98)
 	var same := 0
 	for q: Dictionary in fleet():
 		if q != u and kind(q) == kd and (q["line"] as Array).has(a) and (q["line"] as Array).has(b):
@@ -287,10 +296,15 @@ static func load_of(u: Dictionary, a: String, b: String, k := -1.0) -> float:
 ## one passage: [passengers, takings, costs]
 static func passage(u: Dictionary, a: String, b: String, ld: float, k: float) -> Array:
 	var sp: Dictionary = Sea.TYPES[u["t"]]
-	var d := Sea.km(a, b)
+	var d := Harbour.km(a, b)
 	var pax := float(sp["pax"]) * ld
 	var svc := float(SERVICE[int(co().get("svc", 1))][1])
 	var old: float = {"new": 0.9, "used": 1.15, "lease": 1.0}[u["how"]]
+	if Firm.has_part("port", "fuel"):
+		old *= 0.85
+	if kind(u) == "cargo":
+		var boxes := 1100.0 * ld
+		return [0.0, boxes * 92.0 * k, 15000.0 * old + 2400.0]
 	if kind(u) == "ferry":
 		var got := pax * (14.0 + d * 2.4) * k * 0.93 + float(sp["cars"]) * ld * (30.0 + d * 5.0) * k
 		return [pax, got, (900.0 + d * 240.0) * float(sp["burn"]) * old + 1100.0 + pax * svc * 0.14]
@@ -298,10 +312,10 @@ static func passage(u: Dictionary, a: String, b: String, ld: float, k: float) ->
 	return [pax, pax * (night * 1.42 * k + 46.0), (9000.0 + d * 1300.0) * float(sp["burn"]) * old + 5200.0 + pax * (22.0 + svc)]
 
 static func crew(u: Dictionary) -> int:
-	return int(Sea.TYPES[u["t"]]["crew"]) * (150 if kind(u) == "ferry" else 118)
+	return int(Sea.TYPES[u["t"]]["crew"]) * (118 if kind(u) == "liner" else 150)
 
 static func wear(u: Dictionary) -> float:
-	return {"new": 0.14, "used": 0.4, "lease": 0.26}[u["how"]] * (1.0 if kind(u) == "ferry" else 2.0)
+	return {"new": 0.14, "used": 0.4, "lease": 0.26}[u["how"]] * (2.0 if kind(u) == "liner" else 1.0)
 
 ## what she should earn a day on this line
 static func guess(u: Dictionary, stops: Array, k := -1.0) -> int:

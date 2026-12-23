@@ -695,6 +695,8 @@ func store_player_pos() -> void:
 		Game.player_pos = air.flight.save_place()
 	elif sea != null and sea.voyage != null:
 		Game.player_pos = sea.voyage.save_place()
+	elif player.ride is CraneJob or player.ride is SeaRun:
+		Game.player_pos = player.ride.save_place()
 	elif player.vehicle:
 		Game.player_pos = player.vehicle.exit_position()
 	else:

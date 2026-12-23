@@ -2,7 +2,7 @@ extends "res://scripts/core/sky_test.gd"
 ## Tests of the ships, ports, cruises and the own fleet:
 ## --autotest=sea_ways | sea_decks | sea_ferry | sea_cruise | sea_fleet | sea_yacht | sea_port | sea_ui | sea_save | sea_shots
 
-const SEA := ["sea_ways", "sea_decks", "sea_ferry", "sea_cruise", "sea_fleet", "sea_yacht"]
+const SEA := ["sea_ways", "sea_decks", "sea_ferry", "sea_cruise", "sea_fleet", "sea_yacht", "sea_port", "sea_club"]
 
 func _groups() -> Array:
 	return SEA + (["sea_shots"] if mode == "sea_shots" else [])
@@ -419,6 +419,265 @@ func _sea_yacht() -> void:
 	Game.skip_hours(20.0)
 	_check("rent", int(y0["last"]) > 0, str(y0["last"]))
 
+# ------------------------------------------------------------------ the cargo port
+const FT := preload("res://scripts/core/firm_test.gd")
+
+func _have(k: String, full := true) -> String:
+	var id: String = FT.PLACE[k]
+	if not Land.owned(id):
+		Land.st()[id] = {"kind": "", "land_paid": 0, "since": 1}
+	Land.st()[id]["kind"] = ""
+	var b := Firm.new_building(k)
+	if full:
+		b["parts"] = (FT.FULL[k] as Dictionary).duplicate()
+	b["staff"] = Firm.need(b)
+	Land.build(id, b)
+	return id
+
+## a straight walk in the frame of a plot; how far from the goal it ended
+func _stroll(id: String, to: Vector3, secs := 14.0) -> float:
+	var fr := Land.frame(id)
+	var d := 99.0
+	for i in int(secs * 20.0):
+		var v := to - fr.affine_inverse() * w.player.global_position
+		v.y = 0.0
+		d = v.length()
+		if d < 0.6:
+			break
+		var g := fr.basis * v
+		w.player.yaw = atan2(-g.x, -g.z)
+		Input.action_press("move_forward")
+		await _frames(3)
+	Input.action_release("move_forward")
+	await _frames(4)
+	return d
+
+func _sea_port() -> void:
+	Game.money = 2000000000
+	Game.time_hours = 10.0
+	w.sky.set_weather("clear", true)
+	_check("no_port", Harbour.send("fruit", 5, "palma", "") != "" and Harbour.accept(0) != "" and Harbour.room() == 0)
+	_check("only_port_here", Firm.build("quay1", Firm.new_building("cafe")) != "")
+	var id := _have("port", false)
+	_check("room", Harbour.room() == 30, str(Harbour.room()))
+	var r0 := Harbour.rate()
+	id = _have("port")
+	_check("grows", Harbour.room() > 200 and Harbour.rate() > r0 * 2.0, "%d %.1f" % [Harbour.room(), Harbour.rate()])
+	# trade: a deal that pays, one that floods the market
+	var q := Harbour.ideas()
+	_check("ideas", q.size() >= 2 and int(q[0][3]) > 0, str(q))
+	var good := 0
+	for d in 20:
+		Game.day += 1
+		good += int(not Harbour.ideas(1).is_empty())
+	_check("ideas_often", good >= 15, str(good))
+	q = Harbour.ideas()
+	var m0 := Game.funds()
+	_check("send", Harbour.send(q[0][0], 50, q[0][1], q[0][2]) == "" and Harbour.used() == 50 and Game.funds() < m0)
+	_check("too_much", Harbour.send(q[0][0], 9999, q[0][1], q[0][2]) != "")
+	_check("past_us", Harbour.send("fish", 5, "aurora", "palma") != "")
+	var s0 := Harbour.sell_price(q[0][0], q[0][2])
+	var mv: Dictionary = Harbour.st()["moves"][0]
+	_check("way", float(mv["t1"]) - Sea.now() > 2.0 and float(mv["t1"]) - Sea.now() < 60.0, "%.1f h" % (float(mv["t1"]) - Sea.now()))
+	Game.skip_hours(float(mv["t1"]) - Sea.now() + 0.5)
+	_check("sold", (Harbour.st()["moves"] as Array).is_empty() and Harbour.used() == 0)
+	_check("glut", Harbour.sell_price(q[0][0], q[0][2]) < s0 * 1.04, "%d -> %d" % [s0, Harbour.sell_price(q[0][0], q[0][2])])
+	print("DEAL %s: %d expected, %d made" % [q[0], q[0][3], Harbour.st()["sum"]])
+	# orders of others
+	var o := Harbour.offers()
+	_check("offers", o.size() == 4)
+	var n := int(o[0]["n"])
+	_check("accept", Harbour.accept(0) == "" and Harbour.used() == n and Harbour.offers().size() == 3)
+	Game.skip_hours(n / Harbour.rate() + 1.0)
+	_check("order_done", (Harbour.st()["jobs"] as Array).is_empty() and Progress.counter("cargo") >= n + 50, str(Progress.counter("cargo")))
+	# cars overseas
+	_brand()
+	var md := _model("Гранит", "mid", {})
+	_check("no_cars", Harbour.export(md, 3) != "")
+	Game.day = maxi(Game.day, 2)
+	Land.st()["farm1"] = {"kind": "", "land_paid": 0, "since": 1}
+	_check("factory", Factory.build("farm1", "s") == "", "")
+	Factory.put(Factory.st("farm1"), md, 12, 20000)
+	_check("export", Harbour.export(md, 10) == "" and Factory.in_store(md) == 2)
+	m0 = int(Bank.st()["card"]) if Bank.st().has("card") else 0
+	Game.skip_hours(40.0)
+	_check("export_paid", (Harbour.st()["moves"] as Array).is_empty())
+	# the place itself
+	w.teleport(Land.frame(id) * Vector3(4, 0.3, 14), 0.0)
+	await _secs(3.0)
+	_check("stands", w.empire.sites.has(id) and (w.empire.sites[id]["info"]["cranes"] as Array).size() == 2)
+	for p: Array in [[Vector3(-90, 0.3, 14.0), Vector3(-97, 0, 13.6), Vector3(-97, 0, 6.0)], [Vector3(58, 0.3, -9), Vector3(58, 0, -5), Vector3(58, 0, 5.0)], [Vector3(81, 0.3, -9), Vector3(81, 0, -5), Vector3(81, 0, 5.0)], [Vector3(-77, 0.3, -6), Vector3(-79, 0, -3), Vector3(-79.5, 0, 1.6)]]:
+		w.teleport(Land.frame(id) * (p[0] as Vector3), 0.0)
+		await _secs(0.6)
+		await _stroll(id, p[1])
+		var left := await _stroll(id, p[2], 6.0)
+		_check("walk_in_%d" % int(p[0].x), left < 0.9 and w.player.is_on_floor(), "%.1f at %s" % [left, (Land.frame(id).affine_inverse() * w.player.global_position).round()])
+	# in the cab of the crane
+	var cr: PortCrane = w.empire.sites[id]["info"]["cranes"][0]
+	var had := Game.money
+	w.teleport(Land.frame(id) * Vector3(-50, 0.3, -4.2), 0.0)
+	await _secs(0.5)
+	for at_sea in [true, false]:
+		var j := CraneJob.start(cr, id, w.player.global_position)
+		_check("crane_start", j != null and w.player.ride == j)
+		if j == null:
+			break
+		var ship_ := j._at_sea
+		var t := 0.0
+		var most := 0.0
+		while is_instance_valid(j) and not j._over and t < 420.0:
+			await get_tree().process_frame
+			t += get_process_delta_time()
+			if not is_instance_valid(j) or j._over:
+				break
+			if j.ready_to_grip():
+				j.grip()
+				continue
+			var g := j.goal()
+			if g.is_empty():
+				continue
+			var dx := float(g["x"]) - cr.gx
+			var dz := float(g["z"]) - cr.tz
+			var nearly := absf(dx) < 0.5 and absf(dz) < 0.5
+			var up := -1.0 if nearly else (1.0 if cr.h < 31.0 and (absf(dz) > 1.0 or absf(dx) > 1.0) else 0.0)
+			var go := Vector3(clampf(dx * 0.6, -1, 1), up, clampf(dz * 0.4, -1, 1)) if cr.h > 29.0 or nearly else Vector3(0, up, 0)
+			j.drive(go, get_process_delta_time())
+			most = maxf(most, absf(cr.tz))
+		_check("crane_done_%s" % ("ship" if ship_ else "yard"), t < 420.0 and w.player.ride == null and Game.money - had >= CraneJob.PIECES * CraneJob.PAY, "%.0f s, $%d, reach %.0f" % [t, Game.money - had, most])
+		await _secs(1.0)
+		_check("crane_down", w.player.is_on_floor() and w.player.body.visible, str(w.player.global_position))
+		had = Game.money
+		if ship_:
+			Game.skip_hours(30.0)       # (she has sailed)
+		else:
+			break
+	# the halls of the company in the passenger port
+	w.teleport(Sea.frame("") * Vector3(1290, 4.4, -36), 0.0)
+	await _secs(3.0)
+	var pts: Array = (w.sea.kits[""]["kit"] as BuildKit).points.map(func(x: Dictionary) -> String: return x["id"])
+	_check("halls", "own_pass" in pts and "own_cruise" in pts, str(pts))
+	for hx: float in [1289.0, 1114.0]:
+		w.teleport(Sea.frame("") * Vector3(hx, 4.6, -38.0), 0.0)
+		await _secs(0.8)
+		var fr := Sea.frame("")
+		for i in 60:
+			w.player.yaw = atan2(-(fr.basis.z).x, -(fr.basis.z).z)
+			Input.action_press("move_forward")
+			await _frames(3)
+		Input.action_release("move_forward")
+		var at := fr.affine_inverse() * w.player.global_position
+		for ci in w.player.get_slide_collision_count():
+			var cc := w.player.get_slide_collision(ci)
+			print("HIT ", cc.get_position(), cc.get_normal(), cc.get_collider(), " shape at ", PhysicsServer3D.body_get_shape_transform((cc.get_collider() as CollisionObject3D).get_rid(), cc.get_collider_shape_index()) if cc.get_collider() is CollisionObject3D and cc.get_collider_shape_index() < PhysicsServer3D.body_get_shape_count((cc.get_collider() as CollisionObject3D).get_rid()) else "")
+		_check("hall_walk_%d" % int(hx), at.z > -28.0 and at.y > 3.9 and w.player.is_on_floor(), str(at))
+	Firm.rec(id)["parts"].erase("pass")
+	await _secs(1.5)
+	pts = (w.sea.kits[""]["kit"] as BuildKit).points.map(func(x: Dictionary) -> String: return x["id"])
+	_check("hall_gone", not "own_pass" in pts and "own_cruise" in pts)
+	_check("books", Firm.estimate(id) > 0, "a day %d" % Firm.estimate(id))
+
+# ------------------------------------------------------------------ the yacht club
+func _sea_club() -> void:
+	Game.money = 2000000000
+	Game.time_hours = 11.0
+	w.sky.set_weather("clear", true)
+	var id := _have("yacht")
+	print("CLUB estimate full %d" % Firm.estimate(id))
+	var c := SeaRun.track()
+	var ln := c.get_baked_length()
+	var hi := -99.0
+	var x := 0.0
+	while x < ln:
+		var p := c.sample_baked(x)
+		var f := (c.sample_baked(fposmod(x + 5.0, ln)) - p).normalized()
+		for sd: float in [-30.0, 0.0, 30.0]:
+			var h := w.gen.height_at(p.x - f.z * sd, p.z + f.x * sd)
+			if h > hi:
+				hi = h
+				if h > -2.5:
+					print("SHALLOW at %.0f side %.0f: %.1f" % [x, sd, h])
+		x += 20.0
+	# nothing stands in the way (the piers of the railway did)
+	var space := w.get_world_3d().direct_space_state
+	var box := PhysicsShapeQueryParameters3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(68, 1.6, 12)
+	box.shape = bs
+	box.collision_mask = Layers.WORLD
+	var hit := []
+	var run := SeaRun.new()
+	run.curve = c
+	run.ln = ln
+	for i in int(ln / 10.0):
+		box.transform = run.at(i * 10.0, 0.0).translated(Vector3(0, 0.6, 0))
+		for q: Dictionary in space.intersect_shape(box, 4):
+			hit.append("%d m %s %s" % [i * 10, box.transform.origin.round(), q["collider"]])
+	run.free()
+	_check("course_free", hit.is_empty(), str(hit))
+	_check("course_deep", hi < -2.0, "%.1f of %.0f m" % [hi, ln])
+	w.teleport(Land.frame(id) * Vector3(-8, 0.3, 2), 0.0)
+	await _secs(3.0)
+	_check("in_club", await _stroll(id, Vector3(-8, 0, -5.4)) < 0.9 and w.player.is_on_floor())
+	w.teleport(Land.frame(id) * Vector3(-22.2, 0.4, -18.0), 0.0)
+	await _secs(0.5)
+	_check("out_back", await _stroll(id, Vector3(-22.2, 0, -32.0)) < 0.9)
+	var mr := Land.frame(id).affine_inverse() * SeaRun.marina()
+	await _stroll(id, Vector3(mr.x, 0, -37.0), 5.0)
+	_check("to_pier", await _stroll(id, mr + Vector3(0, 0, -20.0), 40.0) < 1.0 and w.player.global_position.y > 1.0, str(w.player.global_position))
+	var end := SeaRun.pier_end()
+	w.teleport(end, 0.0)
+	await _secs(0.8)
+	_check("pier_end", w.player.is_on_floor() and absf(w.player.global_position.y - end.y) < 0.6, str(w.player.global_position))
+	_check("pier_prompt", String(w.life.prompt(w.player.global_position, true).get("text", "")) != "", "")
+	# the excursion
+	var r := SeaRun.begin("tour", id)
+	_check("tour", r != null and w.player.ride == r)
+	var t := 0.0
+	while is_instance_valid(r) and not r._over and t < 500.0:
+		await _secs(1.0)
+		t += 1.0
+	await _secs(2.0)
+	_check("tour_over", w.player.ride == null and w.player.is_on_floor() and Progress.counter("tours") == 1 and t > 60.0, "%.0f s, %s" % [t, w.player.global_position])
+	# the regatta: once to the end, once given up
+	var had := Game.money
+	r = SeaRun.begin("race", id)
+	_check("race", r != null and w.player.vehicle != null)
+	t = 0.0
+	var pl_ := w.player
+	var off := 0
+	while is_instance_valid(r) and not r._over and t < 420.0:
+		await get_tree().physics_frame
+		t += 1.0 / 60.0
+		if not is_instance_valid(r) or r._over or pl_.vehicle == null:
+			continue
+		var v := pl_.vehicle
+		var l := v.to_local(r.at(r.last + 45.0, 0.0).origin)
+		var a := atan2(l.x, -l.z)
+		Input.action_press("move_forward", 1.0)
+		Input.action_release("move_left")
+		Input.action_release("move_right")
+		if absf(a) > 0.04:
+			Input.action_press("move_right" if a > 0.0 else "move_left", clampf(absf(a) * 1.8, 0.0, 1.0))
+		if int(t * 60.0) % 1200 == 0:
+			for body: Node3D in v.get_colliding_bodies():
+				print("TOUCH ", body, " ", body.get_parent(), " at ", v.global_position)
+			print("RACE %.0f s: %.0f of %.0f, place %d, %.1f m/s" % [t, r.s, r.ln, r.place, v.speed])
+	for a2 in ["move_forward", "move_left", "move_right"]:
+		Input.action_release(a2)
+	await _secs(2.0)
+	_check("race_over", t < 400.0 and Progress.counter("regattas") == 1 and w.player.vehicle == null and w.player.is_on_floor(), "%.0f s, won $%d" % [t, Game.money - had])
+	r = SeaRun.begin("race", id)
+	await _secs(6.0)
+	w.player.exit_vehicle(true)
+	await _secs(9.0)
+	_check("race_left", not is_instance_valid(r) or r._over)
+	await _secs(2.0)
+	_check("back", w.player.global_position.y > -1.0 and not w.activities._race_running, str(w.player.global_position))
+	# shop
+	var y0 := Fleet.yachts().size()
+	_check("cheaper", Fleet.price("yacht", "new") < int(Sea.TYPES["yacht"]["price"]), "%d" % Fleet.price("yacht", "new"))
+	_check("bought", Fleet.buy("yacht", "new") == "" and Fleet.yachts().size() == y0 + 1)
+
 # ------------------------------------------------------------------ pictures
 func _sea_shots() -> void:
 	Game.money = 2000000000
@@ -439,6 +698,17 @@ func _sea_shots() -> void:
 			_cam(f * (views[k][0] as Vector3), f * (views[k][1] as Vector3), views[k][2])
 			await _secs(2.0)
 			await _shot(k)
+	if want.call("halls"):
+		_have("port")
+		var fh := Sea.frame("")
+		w.teleport(fh * Vector3(1290, 4.4, -40.0), 0.0)
+		await _secs(5.0)
+		w.player.visible = false
+		var vh := {"halls_a": [Vector3(1330, 14, -66), Vector3(1285, 6, -22), 68.0], "halls_b": [Vector3(1270, 6.2, -29), Vector3(1305, 5.6, -21), 78.0], "halls_c": [Vector3(1180, 20, -80), Vector3(1110, 8, -20), 66.0], "halls_d": [Vector3(1080, 6.5, -30), Vector3(1130, 5.5, -22), 78.0]}
+		for kh: String in vh:
+			_cam(fh * (vh[kh][0] as Vector3), fh * (vh[kh][1] as Vector3), vh[kh][2])
+			await _secs(2.0)
+			await _shot(kh)
 	if want.call("probe"):
 		for q: Array in [[Vector3(2200, 4, 1300), 200.0], [Vector3(880, 4, 2660), 170.0]]:
 			var c: Vector3 = q[0]

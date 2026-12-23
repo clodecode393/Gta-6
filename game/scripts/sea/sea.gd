@@ -385,11 +385,13 @@ static func plan(id: String) -> Dictionary:
 				out = round_trip(c[1], c[3], c[4], func(p: String, _d: int) -> String: return ["L0", "A4"][LINERS.find(c)] if p == "" else "L0")
 		for g: Array in CARGO:
 			if g[0] == id:
-				var x := _leg(DEEP, "", "", "G0", g[1], 0, 19.5 + int(g[3]), TYPES[g[1]]["v"])
-				var y := _leg("", "G0", DEEP, "", g[1], 1, 23.0, TYPES[g[1]]["v"])
-				out = {"p": 2, "l": [x, y], "ph": int(g[3])}
+				out = freighter(g[1], "G0", int(g[3]))
 	_legs[id] = out
 	return out
+
+## a cargo ship: from beyond the sea, a day at the quay, back again
+static func freighter(t: String, b: String, ph: int) -> Dictionary:
+	return {"p": 2, "l": [_leg(DEEP, "", "", b, t, 0, 19.5 + ph, TYPES[t]["v"]), _leg("", b, DEEP, "", t, 1, 23.0, TYPES[t]["v"])], "ph": ph}
 
 ## a liner's round: every evening at six on to the next port
 static func round_trip(t: String, stops: Array, phase: int, where_: Callable) -> Dictionary:

@@ -85,6 +85,7 @@ func skip_hours(hours: float) -> void:
 			Wings.tick(_life_h)
 			Rotor.tick(_life_h)
 			Fleet.tick(_life_h)
+			Harbour.tick(_life_h)
 			CarMarket.tick_ads(_life_h)
 			_life_h = 0.0
 	time_changed.emit(time_hours)
@@ -100,6 +101,7 @@ func _new_day() -> void:
 	Wings.daily()
 	Rotor.daily()
 	Fleet.daily()
+	Harbour.daily()
 	SkyWorld.daily()
 	Parking.daily()
 	Estate.daily()
