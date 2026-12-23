@@ -25,6 +25,8 @@ const DEFS := {
 		"desc": "Цепляйте сломанные и неправильно припаркованные машины и везите на площадку."},
 	"paramedic": {"name": "Парамедик", "icon": "medical", "color": Color(1.0, 0.35, 0.35), "vehicle": "ambulance",
 		"desc": "Оказывайте первую помощь и везите пациентов в больницу Святой Марии."},
+	"fire": {"name": "Пожарный", "icon": "drop", "color": Color(1.0, 0.4, 0.25), "vehicle": "fire",
+		"desc": "Выезжайте на вызовы: тушите из ствола или рукавом, вскрывайте машины, помогайте людям."},
 	"doctor": {"name": "Врач", "icon": "medical", "color": Color(0.55, 0.95, 0.85), "vehicle": "vw_passat",
 		"desc": "Вызовы на дом: осмотрите больного, узнайте болезнь по симптомам и назначьте лечение."},
 	"police": {"name": "Полицейский", "icon": "police", "color": Color(0.35, 0.55, 1.0), "vehicle": "police",
@@ -36,7 +38,7 @@ const DEFS := {
 	"rescue": {"name": "Спасатель", "icon": "medical", "color": Color(1.0, 0.55, 0.2), "vehicle": "h145",
 		"desc": "Летите к попавшим в беду, зависните над ними, поднимите лебёдкой и доставьте на крышу больницы."},
 }
-const ORDER := ["taxi", "courier", "trucker", "mechanic", "bus", "food", "builder", "tow", "paramedic", "doctor", "police", "garbage", "heli", "rescue"]
+const ORDER := ["taxi", "courier", "trucker", "mechanic", "bus", "food", "builder", "tow", "paramedic", "fire", "doctor", "police", "garbage", "heli", "rescue"]
 const LEVELS := ["Стажёр", "Работник", "Опытный", "Профи", "Мастер"]
 const LEVEL_AT := [0, 4, 10, 20, 35]          # completed tasks needed for each level
 const LEVEL_BONUS := [0, 300, 800, 2000, 5000]
@@ -1143,6 +1145,55 @@ func _tow_follow() -> void:
 	car.traffic_speed = veh.speed
 
 # =================================================================== 9. paramedic
+## fires, wrecks, leaks near the city: RescueScene is the task, the shift pays instead of the city
+func _gen_fire() -> void:
+	task = _new_task_base("fire")
+	var dfi := int(task["diff"])
+	var m := veh.model_id if is_instance_valid(veh) else "fire"
+	var kinds: Array = {"ladder": ["height", "housefire"], "rescuer": ["trapped", "gas", "pipe"]}.get(m, [["carfire", "gas"], ["carfire", "housefire", "pipe"], ["housefire", "trapped"]][dfi])
+	var c := {}
+	for k in 4:
+		c = world.rescue.incident(kinds[_rng.randi() % kinds.size()], [120.0, 220.0, 350.0][dfi], [500.0, 800.0, 1200.0][dfi])
+		if not c.is_empty():
+			break
+	if c.is_empty():
+		task = {}
+		_next_t = 4.0
+		world.hud.notify("Пока тихо: вызовов рядом нет. Подъезжайте ближе к городу.", 3.0)
+		return
+	task["call"] = c
+	c["sev"] = [0.85, 1.05, 1.3][dfi]
+	task["name"] = String(Rescue.KINDS[c["k"]]["name"])
+	task["markers"] = [_marker(Rescue.call_pos(c), "!", task["name"])]
+	world.hud.notify("Вызов: %s. %s" % [Lang.t(task["name"]), Lang.t(String(Rescue.KINDS[c["k"]]["text"]))], 4.0, DEFS["fire"]["color"])
+
+func _tick_fire(_dt: float) -> void:
+	var c: Dictionary = task["call"]
+	var p := Rescue.call_pos(c)
+	var s: Variant = world.rescue.scenes.get(int(c["id"]))
+	if s != null and is_instance_valid(s):
+		var sc := s as RescueScene
+		sc.job = true
+		task["seen"] = true
+		if sc.over:
+			_set_beacons([])
+			if sc.share() > 0.25:
+				_complete(420.0 + sc.mine * 90.0, "вызов закрыт")
+			else:
+				_fail("другие справились раньше")
+			return
+		var near := _flat_dist(_player_pos(), p) < 45.0
+		_objective("%s • %d %%" % [Lang.t(String(Rescue.KINDS[c["k"]]["act"])), int(sc.progress() * 100.0)] if near else "Спешите на вызов", p)
+		task["on_foot"] = near
+		_set_beacons([] if near else [[p, 3.0, 4.0, DEFS["fire"]["color"]]])
+		return
+	if task.get("seen", false) or not c in Rescue.calls():
+		_fail("вы уехали с вызова")
+		return
+	task["on_foot"] = false
+	_objective("Спешите на вызов", p)
+	_set_beacons([[p, 3.0, 4.0, DEFS["fire"]["color"]]])
+
 func _gen_paramedic() -> void:
 	task = _new_task_base("patient")
 	var dfi := int(task["diff"])

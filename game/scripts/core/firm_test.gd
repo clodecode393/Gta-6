@@ -13,9 +13,10 @@ const FULL := {
 	"aqua": {"tunnel": 1, "reef": 1, "jelly": 1, "dolphin": 1, "cafe": 1, "gift": 1}, "garden": {"palm": 1, "cactus": 1, "butterfly": 1, "rose": 1, "lake": 1, "japan": 1, "cafe": 1}, "uni": {"eng": 1, "med": 1, "econ": 1, "it": 1, "air": 1, "lib": 1, "dorm": 1, "sport": 1},
 	"film": {"stage": 2, "city": 1, "fx": 1, "post": 1, "costume": 1, "premiere": 1}, "tv": {"show": 1, "sport": 1, "ads": 1, "sat": 1, "screens": 1}, "fashion": {"atelier": 1, "shoes": 1, "jewel": 1, "online": 1}, "tech": {"soft": 3, "dc": 1, "phones": 1, "game": 1, "robot": 1},
 	"port": {"box": 2, "store": 2, "auto": 1, "pass": 1, "cruise": 1, "dock": 1, "fuel": 1}, "yacht": {"dock": 2, "sale": 1, "fix": 1, "food": 1, "lounge": 1, "race": 1, "tour": 1},
-	"hub": {"store": 3, "bays": 3, "sort": 1, "cool": 1, "fix": 1, "fuel": 1}}
+	"hub": {"store": 3, "bays": 3, "sort": 1, "cool": 1, "fix": 1, "fuel": 1},
+	"station": {"bays": 3, "train": 1, "radio": 1, "fix": 1, "pad": 1}}
 const PLACE := {"hotel": "mid", "mall": "seco2", "museum": "mid2", "park": "", "cafe": "heron.4", "spa": "heron.5", "villas": "heron.7", "beach": "heron.8", "power": "heron.9", "pad": "heron.11", "strip": "heron.13", "marina": "heron.14",
-	"auction": "down2", "lab": "air4", "workshop": "rust2", "aqua": "isle3", "garden": "mid4", "uni": "mid3", "film": "seco4", "tv": "biz2", "fashion": "palm2", "tech": "farm5", "port": "quay1", "yacht": "club1", "hub": "port1"}
+	"auction": "down2", "lab": "air4", "workshop": "rust2", "aqua": "isle3", "garden": "mid4", "uni": "mid3", "film": "seco4", "tv": "biz2", "fashion": "palm2", "tech": "farm5", "port": "quay1", "yacht": "club1", "hub": "port1", "station": "farm4"}
 
 func _groups() -> Array:
 	return FIRM + (PICS if mode == "firm_shots" else [])
@@ -50,6 +51,7 @@ func have(k: String, parts := {}, where := "") -> String:
 	return id
 
 const VIEW := {
+	"station": [[Vector3(46, 26, 62), Vector3(2, 3, -12), 65], [Vector3(-52, 20, 50), Vector3(-8, 4, -12), 65], [Vector3(-3, 3.0, -16), Vector3(-6, 2.6, -40), 80], [Vector3(20, 3.0, -26), Vector3(18, 2.2, -46), 80], [Vector3(-6, 6, 22), Vector3(-34, 3, -4), 70], [Vector3(40, 9, 30), Vector3(26, 1, 6), 70]],
 	"hub": [[Vector3(52, 30, 70), Vector3(0, 3, -10), 65], [Vector3(-60, 26, 60), Vector3(-6, 3, -14), 65], [Vector3(17.5, 2.4, -14), Vector3(17.5, 2.6, -36), 80], [Vector3(-4, 3.2, -22), Vector3(-8, 2, -48), 80], [Vector3(24, 3.2, -30), Vector3(32, 1, -44), 78], [Vector3(-24, 2.6, -34), Vector3(-33, 1.4, -46), 78]],
 	"port": [[Vector3(60, 48, 96), Vector3(10, 6, -10), 65], [Vector3(-60, 52, -120), Vector3(0, 8, 0), 65], [Vector3(-90, 2.2, 9), Vector3(-104, 2, -3), 75], [Vector3(30, 3, -14), Vector3(60, 3, 6), 75], [Vector3(-60, 3, -13), Vector3(-78, 3, 6), 75], [Vector3(84, 6, -14), Vector3(104, 1, 4), 70]],
 	"yacht": [[Vector3(44, 26, 60), Vector3(0, 2, -10), 62], [Vector3(60, 60, -200), Vector3(-20, -4, -262), 65], [Vector3(-7, 2.2, -4), Vector3(-10, 1.6, -24), 78], [Vector3(-14.4, 2.2, -17), Vector3(-24, 1.0, -23), 78], [Vector3(8, 3, -41), Vector3(-6, 1, -30), 75], [Vector3(20, 2.6, 2), Vector3(21, 1.4, -14), 75], [Vector3(12, 3, -42), Vector3(21, 2, -30), 72], [Vector3(-26, 3, -44), Vector3(-20, -3, -120), 75]],

@@ -61,8 +61,10 @@ const KINDS := {
 		"names": ["Роял Мирадо", "Семь Ветров", "Белый Парус", "Адмирал"], "staff": {"admin": 1, "waiter": 1, "dock": 1}},
 	"hub": {"name": "Логистический центр", "fits": ["plot"], "base": 420000, "want": 150.0, "cap": 28, "spend": 120.0, "open": [0, 24], "who": "Клиентов склада", "pay": "Хранение",
 		"names": ["Мирадо Логистик", "Точка Сборки", "Большой Склад", "Перекрёсток"], "staff": {"dock": 2, "admin": 1, "guard": 1}},
+	"station": {"name": "Спасательная станция", "fits": ["plot"], "base": 390000, "want": 120.0, "cap": 30, "spend": 85.0, "open": [8, 22], "who": "Гостей и учеников", "pay": "Курсы",
+		"names": ["Станция 01", "Красные Ворота", "Феникс", "Южный Пост"], "staff": {"guard": 1, "admin": 1, "oper": 1}},
 }
-const ORDER := ["hotel", "mall", "museum", "park", "auction", "workshop", "aqua", "garden", "uni", "film", "tv", "fashion", "tech", "lab", "cafe", "spa", "villas", "beach", "power", "pad", "strip", "marina", "port", "yacht", "hub"]
+const ORDER := ["hotel", "mall", "museum", "park", "auction", "workshop", "aqua", "garden", "uni", "film", "tv", "fashion", "tech", "lab", "cafe", "spa", "villas", "beach", "power", "pad", "strip", "marina", "port", "yacht", "hub", "station"]
 ## name, price of one, how many at most, places a day, money from each visitor (of its own places, or of everybody when it
 ## has none), how much it draws, staff, what it is
 const PARTS := {
@@ -250,6 +252,13 @@ const PARTS := {
 		"cool": ["Холодильная камера", 190000, 1, 12, 190.0, 6.0, {"tech": 1}, "Фрукты, рыбу и лекарства можно хранить"],
 		"fix": ["Ремонтный бокс", 120000, 1, 5, 330.0, 4.0, {"mech": 1}, "Ваши грузовики чинят на 40 % дешевле"],
 		"fuel": ["Своя заправка", 110000, 1, 0, 6.0, 3.0, {}, "Топливо для своих грузовиков дешевле на 28 %"],
+	},
+	"station": {
+		"bays": ["Боксы для машин", 140000, 3, 8, 30.0, 6.0, {}, "Ещё три спасательные машины"],
+		"train": ["Учебный полигон", 230000, 1, 40, 150.0, 14.0, {"tech": 1}, "Башня и очаги: учения экипажей дешевле и лучше, курсы для всех желающих"],
+		"radio": ["Диспетчерский центр", 180000, 1, 10, 60.0, 5.0, {"oper": 1}, "Живое табло и радиомачта: экипажи доезжают на 12 % быстрее"],
+		"fix": ["Ремонтный бокс", 130000, 1, 6, 260.0, 4.0, {"mech": 1}, "Машины службы чинят на 40 % дешевле"],
+		"pad": ["Вертолётная площадка", 210000, 1, 12, 170.0, 8.0, {}, "Место для спасательного вертолёта"],
 	},
 }
 const ROLES := {"admin": ["Администратор", 110], "maid": ["Горничная", 75], "butler": ["Дворецкий", 150], "cook": ["Повар", 120], "waiter": ["Официант", 80], "barman": ["Бармен", 90],
@@ -532,7 +541,7 @@ static func want(id: String, b: Dictionary) -> float:
 		w *= season(false)
 	if String(b["kind"]) == "workshop":
 		w *= 1.0 + 0.08 * mini(of_kind("workshop").size() - 1, 8)       # (a chain: people know the name)
-	w *= 1.0 + Works.boost("want") + TvShow.push()
+	w *= 1.0 + Works.boost("want") + TvShow.push() + Rescue.calm()
 	if String(b["kind"]) in ["park", "beach", "garden"] and Game.weather in ["rain", "heavy_rain", "storm", "snow", "blizzard"]:
 		w *= 0.45
 	if int(b.get("fed", 0)) > Game.day:
@@ -764,7 +773,7 @@ static func books() -> Array:
 	for q2: Array in [d, f, z]:
 		if int(q2[1]) > 0:
 			out.append(q2)
-	return out + Wings.book() + Rotor.book() + Fleet.book() + Rail.book() + Transit.book() + Haul.book()
+	return out + Wings.book() + Rotor.book() + Fleet.book() + Rail.book() + Transit.book() + Haul.book() + Rescue.book()
 
 static func _heads(b: Dictionary) -> int:
 	var c := 0
@@ -774,7 +783,7 @@ static func _heads(b: Dictionary) -> int:
 
 ## everything the player has, in dollars
 static func worth() -> int:
-	var t := Game.funds() + Land.total_value() + Wings.worth() + Rotor.worth() + Fleet.worth() + Harbour.worth() + Rail.worth() + Transit.worth() + Haul.worth()
+	var t := Game.funds() + Land.total_value() + Wings.worth() + Rotor.worth() + Fleet.worth() + Harbour.worth() + Rail.worth() + Transit.worth() + Haul.worth() + Rescue.worth()
 	for i: String in PrivateIsles.st():
 		t += int(PrivateIsles.st()[i].get("paid", 0))
 	for p in Game.owned_properties:

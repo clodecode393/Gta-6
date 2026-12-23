@@ -416,4 +416,18 @@ static func look_for(role: String, rng: RandomNumberGenerator) -> Dictionary:
 			lk["sleeves"] = 2
 		"taxi_driver":
 			lk["shirt"] = Color(0.95, 0.85, 0.2)
+		"fireman":
+			lk["shirt"] = Color(0.16, 0.17, 0.2)
+			lk["pants"] = Color(0.16, 0.17, 0.2)
+			lk["sleeves"] = 2
+			lk["legs"] = 1
+			lk["hat"] = true
+			lk["hat_color"] = Color(0.85, 0.1, 0.08)
+		"rescuer":
+			lk["shirt"] = Color(0.95, 0.42, 0.08)
+			lk["pants"] = Color(0.12, 0.16, 0.3)
+			lk["sleeves"] = 2
+			lk["legs"] = 1
+			lk["hat"] = true
+			lk["hat_color"] = Color(0.95, 0.95, 0.95)
 	return lk

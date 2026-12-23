@@ -21,8 +21,8 @@ var _best := INF
 var _slow_t := 0.0
 var for_player := false
 
-const CAR := {"ambulance": "ambulance", "police": "police", "tow": "tow"}
-const LOOK := {"ambulance": "paramedic", "police": "cop", "tow": "mechanic"}
+const CAR := {"ambulance": "ambulance", "police": "police", "tow": "tow", "pump": "fire", "ladder": "ladder", "rescue": "rescuer", "amb": "ambulance"}
+const LOOK := {"ambulance": "paramedic", "police": "cop", "tow": "mechanic", "pump": "fireman", "ladder": "fireman", "rescue": "rescuer", "amb": "paramedic"}
 
 ## "" when the unit is on its way, else why it cannot come
 func start(w: GameWorld, what: String, place: Callable, done: Callable, seconds := 4.0) -> String:

@@ -747,6 +747,8 @@ func markers() -> Array:
 		out.append_array(world.jobs.map_markers())
 	if world.life != null and world.life.city != null:
 		out.append_array((world.life.city as CityLife).map_markers())
+	if world.rescue != null:
+		out.append_array(world.rescue.markers())
 	_markers_cache = out
 	return out
 

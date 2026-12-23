@@ -98,7 +98,8 @@ func _something() -> void:
 		"crash": 0.0 if on_job else 1.0 + (1.6 if slippery else 0.0) + (0.8 if CityLife.rush_hour() else 0.0),
 		"breakdown": 0.0 if on_job else 1.0, "roadworks": 0.0 if on_job or not day else 0.8,
 		"fight": 0.5 if day else 1.4, "ill": 0.8, "musician": 1.1 if day and not slippery else 0.0, "wallet": 0.8 if day else 0.4,
-		"tourist": 1.0 if day else 0.0}
+		"tourist": 1.0 if day else 0.0,
+		"rescue": 0.0 if on_job or not world.rescue.scenes.is_empty() else (1.3 if Rescue.founded() else 1.0)}
 	for ev in list:
 		w[ev["type"]] = 0.0
 		if String(ev["type"]) in ROAD_KINDS:
@@ -111,7 +112,10 @@ func _something() -> void:
 	for k in w:
 		r -= float(w[k])
 		if r <= 0.0 and float(w[k]) > 0.0:
-			start(k)
+			if k == "rescue":
+				world.rescue.incident()
+			else:
+				start(k)
 			return
 
 ## begins an incident near the player; false when there is no good place for it

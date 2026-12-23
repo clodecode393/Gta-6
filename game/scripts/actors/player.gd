@@ -154,7 +154,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_cam_mode = (_cam_mode + 1) % 3
 	elif vehicle:
 		if event.is_action_pressed("horn"):
-			if vehicle.is_police:
+			if vehicle.is_police or bool(vehicle.spec.get("siren", false)):
 				vehicle.siren_on = not vehicle.siren_on
 			else:
 				vehicle.honk()

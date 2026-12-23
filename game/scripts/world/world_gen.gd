@@ -1453,6 +1453,8 @@ func _hub_transit(cell: Dictionary) -> void:
 	hub["lots"].append({"kind": "bus_shelter", "pos": stop, "face": Vector2(0, -1)})
 	_hub_job("bus", "Автобусный парк: водитель автобуса", stop + Vector3(5.0, 0, 0), PI)
 	_hub_job("taxi", "Стоянка такси: работа таксистом", Vector3(rank.get_center().x, y, slab.position.y + 1.6), PI)
+	_hub_job("fire", "Пожарный пост: работа пожарным", Vector3(mid.get_center().x, y, slab.position.y + 1.6), PI)
+	_hub_label("ПОЖАРНЫЙ ПОСТ", Vector3(mid.get_center().x, y + 3.6, B.position.y + 1.0), PI, 56)
 	_hub_label("СТОЯНКА ТАКСИ", Vector3(rank.get_center().x, y + 3.6, B.position.y + 1.0), PI, 56)
 	_hub_label("АВТОБУСНЫЙ ПАРК", Vector3(depot.get_center().x, y + 4.4, B.position.y + 1.0), PI, 56)
 	for k in 3:

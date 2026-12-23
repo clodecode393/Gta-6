@@ -62,6 +62,25 @@ const MODELS := {
 		"drive": "rwd", "len": 8.6, "wid": 2.5, "hgt": 3.5, "wr": 0.5, "style": "truck", "sound": "engine_truck", "seats": 2, "susp": 0.24, "bed": "garbage"},
 	"armored": {"name": "Бронированный внедорожник", "kind": "car", "cls": "suv", "price": 0, "mass": 3500.0, "power": 16000.0, "top": 185.0, "grip": 1.4,
 		"drive": "awd", "len": 5.2, "wid": 2.1, "hgt": 1.9, "wr": 0.42, "style": "suv", "sound": "engine_truck", "seats": 4, "armor": 3.0, "susp": 0.24},
+	# --- rescue and special machines (each with its own rig and function: scripts/rescue) ---
+	"fire": {"name": "Пожарная автоцистерна", "kind": "car", "cls": "truck", "price": 310000, "mass": 10500.0, "power": 52000.0, "top": 128.0, "grip": 1.35, "siren": true, "func": "water", "paint": "c1121f",
+		"drive": "awd", "len": 8.4, "wid": 2.5, "hgt": 3.1, "wr": 0.5, "style": "truck", "sound": "engine_truck", "seats": 2, "susp": 0.24, "bed": "fire"},
+	"ladder": {"name": "Пожарная автолестница", "kind": "car", "cls": "truck", "price": 480000, "mass": 12800.0, "power": 58000.0, "top": 116.0, "grip": 1.3, "siren": true, "func": "ladder", "paint": "c1121f",
+		"drive": "awd", "len": 10.4, "wid": 2.5, "hgt": 2.9, "wr": 0.5, "style": "truck", "sound": "engine_truck", "seats": 2, "susp": 0.24, "bed": "ladder"},
+	"rescuer": {"name": "Аварийно-спасательная машина", "kind": "car", "cls": "truck", "price": 260000, "mass": 7600.0, "power": 43000.0, "top": 138.0, "grip": 1.4, "siren": true, "func": "winch", "paint": "f4f5f2",
+		"drive": "awd", "len": 7.4, "wid": 2.45, "hgt": 3.0, "wr": 0.48, "style": "truck", "sound": "engine_truck", "seats": 2, "susp": 0.24, "bed": "rescue"},
+	"sweeper": {"name": "Подметально-уборочная машина", "kind": "car", "cls": "truck", "price": 118000, "mass": 5800.0, "power": 19000.0, "top": 78.0, "grip": 1.3, "func": "sweep", "paint": "e8a317",
+		"drive": "awd", "len": 6.4, "wid": 2.3, "hgt": 2.7, "wr": 0.42, "style": "truck", "sound": "engine_truck", "seats": 2, "susp": 0.22, "bed": "sweep"},
+	"dump": {"name": "Самосвал", "kind": "car", "cls": "truck", "price": 176000, "mass": 11500.0, "power": 39000.0, "top": 104.0, "grip": 1.15, "func": "dump", "paint": "e8a317",
+		"drive": "awd", "len": 8.8, "wid": 2.55, "hgt": 3.2, "wr": 0.54, "style": "truck", "sound": "engine_truck", "seats": 2, "susp": 0.26, "bed": "dump"},
+	"mixer": {"name": "Бетономешалка", "kind": "car", "cls": "truck", "price": 192000, "mass": 12200.0, "power": 38000.0, "top": 98.0, "grip": 1.15, "func": "mix", "paint": "f4f5f2",
+		"drive": "awd", "len": 9.0, "wid": 2.5, "hgt": 3.2, "wr": 0.52, "style": "truck", "sound": "engine_truck", "seats": 2, "susp": 0.24, "bed": "mixer"},
+	"crane": {"name": "Автокран", "kind": "car", "cls": "truck", "price": 390000, "mass": 14500.0, "power": 42000.0, "top": 88.0, "grip": 1.2, "func": "crane", "paint": "f2b705",
+		"drive": "awd", "len": 10.6, "wid": 2.6, "hgt": 3.0, "wr": 0.54, "style": "truck", "sound": "engine_truck", "seats": 2, "susp": 0.22, "bed": "crane"},
+	"loader": {"name": "Фронтальный погрузчик", "kind": "car", "cls": "truck", "price": 158000, "mass": 9800.0, "power": 30000.0, "top": 46.0, "grip": 1.3, "func": "load", "paint": "f2b705",
+		"drive": "awd", "len": 6.2, "wid": 2.6, "hgt": 3.2, "wr": 0.72, "style": "truck", "sound": "engine_truck", "seats": 1, "susp": 0.2, "bed": "loader"},
+	"digger": {"name": "Экскаватор", "kind": "car", "cls": "truck", "price": 224000, "mass": 12500.0, "power": 30000.0, "top": 38.0, "grip": 1.3, "func": "dig", "paint": "f2b705",
+		"drive": "awd", "len": 6.0, "wid": 2.6, "hgt": 3.1, "wr": 0.62, "style": "truck", "sound": "engine_truck", "seats": 1, "susp": 0.2, "bed": "digger"},
 	# --- two wheelers ---
 	"skat": {"name": "Скат 600", "kind": "bike", "cls": "moto", "price": 18000, "mass": 220.0, "power": 4200.0, "top": 230.0, "grip": 1.6,
 		"drive": "rwd", "len": 2.1, "wid": 0.7, "hgt": 1.1, "wr": 0.32, "style": "moto", "sound": "engine_moto", "seats": 1},
@@ -150,6 +169,8 @@ static func drop_own() -> void:
 ## signature colours of the brand most of the time, otherwise the general palette
 static func pick_color(id: String, rng: RandomNumberGenerator) -> Color:
 	var s := spec(id)
+	if s.has("paint"):
+		return Color(String(s["paint"]))
 	var cols: Array = RealCars.BRAND_COLORS.get(String(s.get("brand", "")), [])
 	if String(s.get("body", "")) == "cyber":
 		return Color(0.72, 0.73, 0.75)
@@ -317,17 +338,21 @@ static func _car(s: Dictionary) -> Dictionary:
 	var glass := MeshBuilder.new()
 	var lights := MeshBuilder.new()
 	var belt: float = pr["belt"]
-	var open_bed: bool = String(s.get("bed", "")) in ["flat", "tank"]
+	var machine: bool = String(s.get("bed", "")) in ["loader", "digger"]      # the cab is not in front: SpecialRig builds it
+	var open_bed: bool = machine or String(s.get("bed", "")) in ["flat", "tank", "ladder", "dump", "mixer", "crane"]
 	if open_bed:
 		# a frame and the cab in front, nothing over it behind
 		var back := L * 0.5 - CAB
 		pr["lower"] = PackedVector2Array([Vector2(-L * 0.5, clearance), Vector2(L * 0.5, clearance), Vector2(L * 0.5, clearance + 0.42), Vector2(-L * 0.5, clearance + 0.42)])
 		pr["cabin"] = PackedVector2Array([Vector2(back, belt), Vector2(L * 0.5, belt), Vector2(L * 0.5 - 0.15, H), Vector2(back, H)])
+		if machine:
+			# (a cab in the middle, over the wheels)
+			pr["cabin"] = PackedVector2Array([Vector2(-0.75, belt), Vector2(0.75, belt), Vector2(0.6, H), Vector2(-0.75, H)])
 	# lower body
 	_part(paint, 0, false)
 	var start := paint.vcount()
 	_extrude(paint, pr["lower"], W, 0.0)
-	if open_bed:
+	if open_bed and not machine:
 		paint.add_box(Vector3(-W * 0.5, clearance + 0.4, -L * 0.5), Vector3(W * 0.5, belt, -L * 0.5 + CAB))
 	if livery == "police" or livery == "ambulance":
 		for i in range(start, paint.vcount()):
@@ -352,7 +377,7 @@ static func _car(s: Dictionary) -> Dictionary:
 	if style in ["truck", "bus", "van"]:
 		# boxy: mostly painted with window band
 		_part(paint, 0, livery == "ambulance")
-		paint.add_box(Vector3(-W * 0.5, belt + (H - belt) * 0.7, -L * 0.5 + 0.02), Vector3(W * 0.5, H, L * 0.5 - (0.6 if style != "bus" else 0.1) if not open_bed else -L * 0.5 + CAB))
+		paint.add_box(Vector3(-W * 0.5, belt + (H - belt) * 0.7, -L * 0.5 + 0.02) if not machine else Vector3(-W * 0.5, H - 0.06, -0.6), Vector3(W * 0.5, H, L * 0.5 - (0.6 if style != "bus" else 0.1) if not open_bed else -L * 0.5 + CAB) if not machine else Vector3(-W * 0.5, H - 0.02, -0.55))
 		if style == "truck":
 			_part(paint, 0, true)
 			match String(s.get("bed", "")):
@@ -368,6 +393,61 @@ static func _car(s: Dictionary) -> Dictionary:
 					lights.add_box(Vector3(-0.6, H + 0.02, -L * 0.5 + 1.0), Vector3(-0.15, H + 0.18, -L * 0.5 + 1.25))
 					lights.col = Color(0.6, 0, 0)
 					lights.add_box(Vector3(0.15, H + 0.02, -L * 0.5 + 1.0), Vector3(0.6, H + 0.18, -L * 0.5 + 1.25))
+				"fire", "rescue":
+					# a high body with shutters on both sides, a stripe, hose reels behind, a step; the cannon is on the rig
+					var z1 := -L * 0.5 + 2.45
+					var tall := H + (0.12 if String(s["bed"]) == "fire" else 0.4)
+					_part(paint, 0, false)
+					paint.add_box(Vector3(-W * 0.5, clearance + 0.1, z1), Vector3(W * 0.5, tall, L * 0.5))
+					for sd1: float in [-1.0, 1.0]:
+						var n1 := 3 if L > 8.0 else 2
+						for k1 in n1:
+							var za := lerpf(z1 + 0.25, L * 0.5 - 0.2, float(k1) / n1)
+							var zb := lerpf(z1 + 0.25, L * 0.5 - 0.2, float(k1 + 1) / n1) - 0.18
+							_part(paint, 4)
+							paint.add_box(Vector3(sd1 * (W * 0.5 + 0.012) - 0.012, clearance + 0.95, za), Vector3(sd1 * (W * 0.5 + 0.012) + 0.012, tall - 0.3, zb))
+							_part(paint, 1)
+							for h1 in 4:
+								var yh := lerpf(clearance + 1.05, tall - 0.4, h1 / 3.0)
+								paint.add_box(Vector3(sd1 * (W * 0.5 + 0.026) - 0.004, yh, za), Vector3(sd1 * (W * 0.5 + 0.026) + 0.004, yh + 0.03, zb))
+						_part(paint, 0, true)
+						paint.add_box(Vector3(sd1 * (W * 0.5 + 0.014) - 0.012, clearance + 0.6, -L * 0.5 + 0.1), Vector3(sd1 * (W * 0.5 + 0.014) + 0.012, clearance + 0.86, L * 0.5 - 0.05))
+					_part(paint, 1)
+					paint.add_box(Vector3(-W * 0.5 + 0.1, clearance + 0.3, L * 0.5), Vector3(W * 0.5 - 0.1, clearance + 0.42, L * 0.5 + 0.4))
+					paint.add_cylinder(Vector3(-0.7, clearance + 1.15, L * 0.5 + 0.12), Vector3(0.7, clearance + 1.15, L * 0.5 + 0.12), 0.34, 0.34, 14, true)
+					for sx1: float in [-0.5, 0.5]:
+						paint.add_box(Vector3(sx1 - 0.03, tall, z1 + 0.6), Vector3(sx1 + 0.03, tall + 0.14, L * 0.5 - 0.3))
+				"sweep":
+					_part(paint, 0, false)
+					paint.add_box(Vector3(-W * 0.5, clearance + 0.25, -L * 0.5 + 2.4), Vector3(W * 0.5, H + 0.1, L * 0.5 - 0.1))
+					_part(paint, 1)
+					paint.add_box(Vector3(-W * 0.5 + 0.12, clearance + 0.6, L * 0.5 - 0.1), Vector3(W * 0.5 - 0.12, H - 0.1, L * 0.5 + 0.06))
+					paint.add_cylinder(Vector3(W * 0.36, clearance + 0.1, -0.1), Vector3(W * 0.36, H - 0.5, -0.6), 0.16, 0.16, 10, true)
+					_part(paint, 0, true)
+					paint.add_box(Vector3(-W * 0.5 - 0.02, clearance + 0.9, -L * 0.5 + 2.5), Vector3(W * 0.5 + 0.02, clearance + 1.15, L * 0.5 - 0.2))
+				"dump", "mixer", "crane", "ladder":
+					# the frame behind the cab, boxes with tools between the wheels; the rest moves: SpecialRig
+					_part(paint, 1)
+					paint.add_box(Vector3(-W * 0.32, clearance + 0.42, -L * 0.5 + CAB), Vector3(W * 0.32, clearance + 0.62, L * 0.5))
+					if String(s["bed"]) in ["crane", "ladder"]:
+						_part(paint, 0, false)
+						paint.add_box(Vector3(-W * 0.5, clearance + 0.1, -L * 0.5 + CAB + 0.15), Vector3(W * 0.5, clearance + 1.05, L * 0.5))
+						_part(paint, 0, true)
+						paint.add_box(Vector3(-W * 0.5 - 0.02, clearance + 0.55, -L * 0.5 + CAB + 0.3), Vector3(W * 0.5 + 0.02, clearance + 0.78, L * 0.5 - 0.2))
+						_part(paint, 1)
+						for sz1: float in [-0.12, 0.42]:
+							paint.add_box(Vector3(-W * 0.5 - 0.1, clearance + 0.2, L * sz1 - 0.16), Vector3(W * 0.5 + 0.1, clearance + 0.5, L * sz1 + 0.16))
+					else:
+						paint.add_cylinder(Vector3(-W * 0.44, clearance + 0.35, -L * 0.08), Vector3(-W * 0.44, clearance + 0.35, L * 0.06), 0.27, 0.27, 12, true)
+				"loader", "digger":
+					# an engine under a bonnet behind the cab, steps, counterweight
+					_part(paint, 0, false)
+					paint.add_box(Vector3(-W * 0.36, clearance + 0.3, 0.75), Vector3(W * 0.36, belt + 0.45, L * 0.5))
+					paint.add_box(Vector3(-W * 0.36, clearance + 0.3, -L * 0.5 + 0.3), Vector3(W * 0.36, belt - 0.1, 0.75))
+					_part(paint, 1)
+					paint.add_box(Vector3(-W * 0.4, clearance + 0.1, L * 0.5 - 0.5), Vector3(W * 0.4, belt - 0.1, L * 0.5 + 0.14))
+					paint.add_cylinder(Vector3(0.35, belt + 0.4, 1.3), Vector3(0.35, belt + 1.1, 1.3), 0.06, 0.06, 8, true)
+					paint.add_box(Vector3(-0.8, belt - 0.05, -0.8), Vector3(0.8, belt + 0.02, 0.8))
 				"garbage":
 					paint.add_box(Vector3(-W * 0.5, clearance + 0.1, -L * 0.5 + 2.5), Vector3(W * 0.5, H + 0.5, L * 0.5 - 1.2))
 					_part(paint, 1)
@@ -468,6 +548,8 @@ static func _car(s: Dictionary) -> Dictionary:
 		if style in ["van"]:
 			by = H
 			bz = -L * 0.4
+		elif style == "truck":
+			bz = -L * 0.5 + 1.1
 		lights.col = Color(1.0, 0.0, 0)
 		lights.add_box(Vector3(-0.55, by, bz - 0.12), Vector3(-0.05, by + 0.13, bz + 0.12))
 		lights.col = Color(1.0, 1.0, 0)
@@ -485,7 +567,7 @@ static func _car(s: Dictionary) -> Dictionary:
 		for sd4: float in [-1.0, 1.0]:
 			wheels.append({"pos": Vector3(sd4 * wx, wr + 0.12, az2), "steer": i == 0, "drive": (s["drive"] == "awd") or (s["drive"] == "fwd" and i == 0) or (s["drive"] == "rwd" and i > 0),
 				"r": wr, "vx": sd4 * (W * 0.5 - wr * 0.375 + 0.025)})
-	var res := {"body": mesh, "wheel": _wheel_mesh(wr, wr * 0.75), "wheels": wheels, "seat": Vector3(-W * 0.22, clearance + 0.1, -L * 0.05 + (0.0 if style not in ["bus", "truck"] else -L * 0.35)),
+	var res := {"body": mesh, "wheel": _wheel_mesh(wr, wr * 0.75), "wheels": wheels, "seat": Vector3(-W * 0.22, clearance + 0.1, -L * 0.05 + (0.0 if style not in ["bus", "truck"] else -L * 0.35)) if not machine else Vector3(0, clearance + 0.75, 0.15),
 		"exit": Vector3(-W * 0.5 - 0.9, 0.3, -L * 0.05), "size": Vector3(W, H - clearance, L), "center_y": clearance + (H - clearance) * 0.5,
 		"lod": _lod_mesh(s, pr, clearance, axles, wr), "head_y": ly}
 	return res

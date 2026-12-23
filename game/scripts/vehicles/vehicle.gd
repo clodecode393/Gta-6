@@ -99,6 +99,7 @@ static var cheat_speed := 1.0  # cheat: engine power / top speed multiplier for 
 static var cheat_god := false  # cheat: the player's vehicle takes no damage
 
 static var streamer: Streamer = null
+var rig: SpecialRig = null     # rescue and special machines: ladder, boom, cannon, bucket… (what moves)
 ## the player's own cars: what design and set-up make of the forces (RaceSetup.coeff); empty for every other car
 var rs := {}
 var tyre_t := 22.0             # temperature of the tyres (°C)
@@ -159,6 +160,8 @@ func setup(id: String, c1: Color, c2 := Color.WHITE) -> void:
 	_query.collision_mask = Layers.WORLD | Layers.VEHICLE | Layers.PROP
 	_query.exclude = [get_rid()]
 	apply_upgrades(upgrades)
+	if spec.has("func"):
+		rig = SpecialRig.make(self)
 
 const TURBO_POWER := [0.0, 0.25, 0.45, 0.7]       # extra engine power per turbo level
 const TURBO_TOP := [0.0, 0.08, 0.14, 0.22]
@@ -573,6 +576,8 @@ func set_colors(c1: Color, c2: Color) -> void:
 	color1 = c1
 	color2 = c2
 	_apply_paint()
+	if rig != null:
+		rig.paint(c1, c2)
 
 func set_mode(m: int) -> void:
 	mode = m

@@ -25,7 +25,7 @@ const LEGEND := ["hospital", "autoshop", "police", "gas", "store", "food", "jobc
 ## what stands on the player's plots
 const PLOT_ICONS := {"dealer": "car", "factory": "wrench", "parking": "P", "hotel": "bed", "mall": "shop", "museum": "car", "park": "wheel", "cafe": "food", "spa": "drop",
 	"villas": "house", "beach": "glass", "power": "bolt", "pad": "heli", "strip": "plane", "marina": "boat", "port": "boat", "yacht": "boat",
-	"auction": "car", "lab": "bolt", "workshop": "wrench", "aqua": "drop", "garden": "house", "uni": "tower", "film": "wheel", "tv": "tower", "fashion": "shop", "tech": "tower", "hub": "truck"}
+	"auction": "car", "lab": "bolt", "workshop": "wrench", "aqua": "drop", "garden": "house", "uni": "tower", "film": "wheel", "tv": "tower", "fashion": "shop", "tech": "tower", "hub": "truck", "station": "medical"}
 var full_map := false
 var world: GameWorld
 var tex: Texture2D

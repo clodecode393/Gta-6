@@ -37,6 +37,10 @@ static func open_page(arg: String) -> void:
 		_me.ui.push("Городской транспорт", PhoneStreets.at(_me.ui, _me.world).home)
 	elif _me != null and arg == "cargo":
 		_me.ui.push("Грузоперевозки", PhoneCargo.at(_me.ui, _me.world).home)
+	elif _me != null and arg == "rescue":
+		_me.ui.push("Спасательная служба", PhoneRescue.at(_me.ui, _me.world).home)
+	elif _me != null and arg == "special":
+		_me.ui.push("Спецтехника", PhoneRescue.at(_me.ui, _me.world).special)
 	elif _me != null and arg == "trade":
 		_me.ui.push("Порт", PhoneSea.at(_me.ui, _me.world).trade)
 	elif _me != null and arg == "auction":
@@ -101,6 +105,8 @@ func _home() -> void:
 	ui.row("Поезда и метро", ("«%s» • поездов: %d • линий метро: %d" % [Rail.co()["name"], Rail.fleet().size(), Rail.metro().size()]) if Rail.founded() else "Билеты, свои скоростные поезда, линии метро", func() -> void: ui.push("Поезда и метро", PhoneRail.at(ui, world).home), m(Rail.estimate()) if Rail.founded() else "", GREEN if Rail.founded() and Rail.estimate() >= 0 else Color(0.15, 0.35, 0.6))
 	ui.row("Городской транспорт", ("«%s» • автобусов: %d • роботакси: %d" % [Transit.co()["name"], Transit.buses().size(), Transit.robos().size()]) if Transit.founded() else "Автобусы, роботакси, свои линии и зарядки", func() -> void: ui.push("Городской транспорт", PhoneStreets.at(ui, world).home), m(Transit.estimate()) if Transit.founded() else "", GREEN if Transit.founded() and Transit.estimate() >= 0 else Color(0.15, 0.35, 0.6))
 	ui.row("Грузоперевозки", ("«%s» • грузовиков: %d • самолётов: %d" % [Haul.co()["name"], Haul.trucks().size(), Haul.planes().size()]) if Haul.founded() else "Свои грузовики, водители, заказы, склады, грузовые самолёты", func() -> void: ui.push("Грузоперевозки", PhoneCargo.at(ui, world).home), "", Color(0.45, 0.25, 0.1))
+	ui.row("Спасательная служба", ("«%s» • машин: %d • вызовов сейчас: %d" % [Rescue.co()["name"], Rescue.units().size(), Rescue.calls().size()]) if Rescue.founded() else "Пожарные, спасатели, скорая: свои экипажи на вызовах города", func() -> void: ui.push("Спасательная служба", PhoneRescue.at(ui, world).home), "", Color(0.5, 0.12, 0.12))
+	ui.row("Спецтехника", "Пожарные, краны, экскаваторы, уборочные • коллекция %d из %d" % [Special.had().size(), Special.LIST.size()], func() -> void: ui.push("Спецтехника", PhoneRescue.at(ui, world).special), "", Color(0.45, 0.35, 0.08))
 	ui.section("Острова")
 	for i: String in PrivateIsles.ORDER:
 		var own := PrivateIsles.owned(i)
@@ -159,7 +165,7 @@ static func _about(k: String) -> String:
 		"pad": "Экскурсии и воздушное такси", "strip": "Полоса, терминал, ангар, рейсы", "marina": "Причалы, паром, яхт-клуб",
 		"auction": "Торги каждый день, доля с каждой продажи", "lab": "Открытия, которые помогают всей империи", "workshop": "Ремонт, тюнинг, мойка; свои машины дешевле", "aqua": "Акулы, риф, медузы, дельфины", "garden": "Оранжереи, бабочки, озеро, японский сад",
 		"uni": "Факультеты, библиотека, курсы для вас", "film": "Снимайте фильмы, играйте в них, смотрите премьеры", "tv": "Программа передач, рейтинги, интервью", "fashion": "Коллекции, показы, вещи для вас и моды города", "tech": "Приложения, игры, смартфоны, дата-центр",
-		"hub": "Склады, холодильник, сортировка; больше своих грузовиков", "port": "Краны, склады, торговля с островами, экспорт машин", "yacht": "Причалы, регаты, экскурсии, салон и ремонт яхт"}.get(k, "")
+		"station": "Боксы для спасательных машин, учения, диспетчерская, вертолёт", "hub": "Склады, холодильник, сортировка; больше своих грузовиков", "port": "Краны, склады, торговля с островами, экспорт машин", "yacht": "Причалы, регаты, экскурсии, салон и ремонт яхт"}.get(k, "")
 
 func _route(id: String) -> void:
 	ui.go_to(PrivateIsles.gate(id) if PrivateIsles.is_site(id) else Land.frame(id) * Vector3(0, 0, float(Land.place(id)["d"]) * 0.5 + float(Land.place(id)["apron"])), Land.plot_name(id))

@@ -89,6 +89,7 @@ func skip_hours(hours: float) -> void:
 			Rail.tick(_life_h)
 			Transit.tick(_life_h)
 			Haul.tick(_life_h)
+			Rescue.tick(_life_h)
 			CarMarket.tick_ads(_life_h)
 			_life_h = 0.0
 	time_changed.emit(time_hours)
@@ -108,6 +109,7 @@ func _new_day() -> void:
 	Rail.daily()
 	Transit.daily()
 	Haul.daily()
+	Rescue.daily()
 	SkyWorld.daily()
 	Parking.daily()
 	Estate.daily()
