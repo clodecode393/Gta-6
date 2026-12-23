@@ -387,6 +387,7 @@ static func now() -> Dictionary:
 			beds += 180.0 * lv
 		if String(q["k"]) == "works":
 			plants.append(p)
+	jobs += Coast.jobs()
 	var n := {}
 	var hands := pop * 0.52
 	n["jobs"] = clampf(jobs / maxf(hands, 1.0), 0.0, 1.0)
@@ -418,15 +419,15 @@ static func now() -> Dictionary:
 		feel[t3] = v
 		joy += v * float(NEEDS[t3][1])
 	joy -= jam * 16.0 + noise * 12.0 + (int(s["tax"]) - 10) * (2.4 if int(s["tax"]) > 10 else 1.0)
-	joy = clampf(joy, 0.0, 100.0)
+	joy = clampf(joy + Coast.joy(), 0.0, 100.0)
 	var work := minf(jobs, hands)
 	var tax := int(s["tax"]) / 100.0
 	var guests := beds * clampf(0.35 + pop / 9000.0, 0.0, 0.85) * (0.6 + joy / 250.0)
-	var inc := {"home": pop * HOME_TAX * tax, "work": work * WORK_TAX * tax, "hotel": guests * ROOM, "fare": riders * int(s["fare"])}
-	var out := {"up": up, "bus": float(s["buses"]) * BUS_COST, "road": (s["roads"] as Dictionary).size() * 35.0}
+	var inc := {"home": pop * HOME_TAX * tax, "work": work * WORK_TAX * tax, "hotel": guests * ROOM, "fare": riders * int(s["fare"]), "coast": Coast.income()}
+	var out := {"up": up, "bus": float(s["buses"]) * BUS_COST, "road": (s["roads"] as Dictionary).size() * 35.0, "coast": Coast.upkeep()}
 	_seen = rev
 	_m = {"pop": pop, "rooms": rooms, "jobs": jobs, "work": work, "idle": maxf(hands - jobs, 0.0), "need": n, "feel": feel, "jam": jam, "noise": noise, "joy": joy, "riders": riders, "guests": guests,
-		"in": inc, "out": out, "net": inc["home"] + inc["work"] + inc["hotel"] + inc["fare"] - up - out["bus"] - out["road"], "goal": rooms * clampf((joy - 18.0) / 52.0, 0.0, 1.0)}
+		"in": inc, "out": out, "net": inc["home"] + inc["work"] + inc["hotel"] + inc["fare"] + inc["coast"] - up - out["bus"] - out["road"] - out["coast"], "goal": rooms * clampf((joy - 18.0) / 52.0, 0.0, 1.0)}
 	return _m
 
 static func _zero() -> Dictionary:
@@ -466,8 +467,8 @@ static func tick(h: float) -> void:
 			if GameWorld.instance != null and GameWorld.instance.is_there(ID):
 				Game.notify.emit("%s: %s" % [title(), Lang.t("%s готово к работе") % Lang.t(String(kd["name"]))], 4.0)
 	var m := now()
-	d["in"] = float(d["in"]) + (float(m["in"]["home"]) + float(m["in"]["work"]) + float(m["in"]["hotel"]) + float(m["in"]["fare"])) * h / 24.0
-	d["out"] = float(d["out"]) + (float(m["out"]["up"]) + float(m["out"]["bus"]) + float(m["out"]["road"])) * h / 24.0
+	d["in"] = float(d["in"]) + (float(m["in"]["home"]) + float(m["in"]["work"]) + float(m["in"]["hotel"]) + float(m["in"]["fare"]) + float(m["in"]["coast"])) * h / 24.0
+	d["out"] = float(d["out"]) + (float(m["out"]["up"]) + float(m["out"]["bus"]) + float(m["out"]["road"]) + float(m["out"]["coast"])) * h / 24.0
 	var pop := float(s["pop"])
 	var goal := float(m["goal"])
 	var by := minf(goal - pop, (24.0 + pop * 0.07) * h) if goal > pop else maxf(goal - pop, -(8.0 + pop * 0.05) * h)

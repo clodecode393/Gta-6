@@ -32,6 +32,7 @@ func home() -> void:
 			ui.info("Больше всего не хватает: %s" % Lang.t(String(OwnCity.NEEDS[w][0])).to_lower(), 16, Color(1.0, 0.8, 0.45))
 		ui.row("Бюджет", "Доход минус расходы в день", Callable(), m(int(n["net"])), GREEN if float(n["net"]) >= 0.0 else RED)
 		ui.button("План города", func() -> void: world.hud.open_city(), GREEN)
+		ui.row("Побережье", "Набережная, пляж, яхт-клуб, порт, гидроаэропорт, отель", func() -> void: ui.push("Побережье", _coast), m(int(Coast.income() - Coast.upkeep())), Color(0.08, 0.35, 0.5))
 	ui.section("Дорога")
 	ui.button("Катер на остров — $180", func() -> void:
 		var e2 := world.city.can_travel()
@@ -43,3 +44,12 @@ func home() -> void:
 		if e3 != "":
 			world.hud.notify(e3), DARK)
 	ui.button("Маршрут к пристани", func() -> void: ui.go_to(world.city.pier(), "Остров Надежды"), DARK)
+
+func _coast() -> void:
+	ui.info("Море кормит город: сюда приезжают туристы. Чем больше жителей, тем больше гостей. Всё вместе приносит больше, чем по отдельности.", 16)
+	ui.row("Доход в день", "Гости и порт %s − содержание %s" % [m(int(Coast.income())), m(int(Coast.upkeep()))], Callable(), m(int(Coast.income() - Coast.upkeep())), GREEN if Coast.income() >= Coast.upkeep() else RED)
+	for k: String in Coast.ORDER:
+		var q: Array = Coast.PARTS[k]
+		var lv := Coast.lv(k)
+		ui.row(q[0], "%s • %s" % [Lang.t("уровень %d") % lv if lv > 0 else Lang.t("не построен"), Lang.t(String(q[1]))], func() -> void: ui.act(Coast.build(k), "Готово"), m(int(q[2][lv])) if lv < 2 else "✓", DARK, lv < 2)
+	ui.button("Маршрут к берегу", func() -> void: ui.go_to(world.coast.on(-1290.0, world.coast.shore(-1290.0, 2.6) - 10.0), "Побережье"), DARK)

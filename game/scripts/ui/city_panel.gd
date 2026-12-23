@@ -451,10 +451,10 @@ func _money() -> void:
 	_line("Автобус стоит $%s и возит %d человек в день. Сейчас едут %s." % [Life.fmt(OwnCity.BUS), OwnCity.PER_BUS, Life.fmt(int(m["riders"]))], 15, Color(0.65, 0.7, 0.8))
 	_step("Билет", "$%d" % int(s["fare"]), func() -> void: _do(OwnCity.set_fare.bind(int(s["fare"]) - 1)), func() -> void: _do(OwnCity.set_fare.bind(int(s["fare"]) + 1)))
 	_line("Доходы в день", 19, UIStyle.ACCENT2)
-	for q: Array in [["Налоги с жителей", m["in"]["home"]], ["Налоги с работы", m["in"]["work"]], ["Гостиницы", m["in"]["hotel"]], ["Билеты", m["in"]["fare"]]]:
+	for q: Array in [["Налоги с жителей", m["in"]["home"]], ["Налоги с работы", m["in"]["work"]], ["Гостиницы", m["in"]["hotel"]], ["Билеты", m["in"]["fare"]], ["Побережье", m["in"]["coast"]]]:
 		_pair(q[0], int(q[1]), UIStyle.MONEY)
 	_line("Расходы в день", 19, UIStyle.ACCENT2)
-	for q2: Array in [["Содержание зданий", m["out"]["up"]], ["Автобусы", m["out"]["bus"]], ["Улицы и освещение", m["out"]["road"]]]:
+	for q2: Array in [["Содержание зданий", m["out"]["up"]], ["Автобусы", m["out"]["bus"]], ["Улицы и освещение", m["out"]["road"]], ["Побережье", m["out"]["coast"]]]:
 		_pair(q2[0], int(q2[1]), Color(1.0, 0.6, 0.5))
 	_pair("Итого", int(m["net"]), Color.WHITE)
 	if not (s["log"] as Array).is_empty():

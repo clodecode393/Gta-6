@@ -198,6 +198,8 @@ static func cleared(x: float, z: float) -> bool:
 	for c: Array in CLEAR:
 		if q.distance_squared_to(c[0]) < float(c[1]) * float(c[1]):
 			return true
+	if x > -1740.0 and x < -660.0 and z > -8130.0 and z < -7860.0:          # the seaside of the own city
+		return true
 	if x < -4700.0 and x > -7100.0 and z < -8600.0 and z > -10900.0 and Ski.on_run(q):
 		return true
 	if x < -10100.0 and z < -8900.0 and z > -10800.0 and NatPark.on_trail(q):

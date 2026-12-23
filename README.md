@@ -202,7 +202,8 @@ race_test | race_abort | race_ui | race_pad | race_seat`.
 - **Курорт** — `scripts/resort/`, остров `coral`; **национальный парк** — `scripts/natpark/`, остров `wild`. Общая основа для таких мест под открытым небом: `scripts/empire/open_site.gd` (в нём же `Tour` — поездка по маршруту).
 - Тропы парка лежат в `nat_ways.gd`: их нашёл `--autotest=nat_find`, а `Isles._grade` выравнивает под ними землю.
 - **Центр управления** — `scripts/firm/hq.gd` (список компаний, потоки денег, проблемы, директор, конкуренты), `scripts/ui/phone_hq.gd`.
-- Проверки: `--autotest=manor_num | manor_walk | manor_ui | resort_num | resort_walk | resort_ui | nat_num | nat_walk | nat_trail | nat_ui | hq_num | hq_ui`.
+- **Побережье своего города** — `scripts/city/coast.gd`, `coast_world.gd`.
+- Проверки: `--autotest=coast_num | coast_walk | manor_num | manor_walk | manor_ui | resort_num | resort_walk | resort_ui | nat_num | nat_walk | nat_trail | nat_ui | hq_num | hq_ui`.
 
 ## Белая гора, завод роботов, дизайнерская студия (4.4)
 
