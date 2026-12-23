@@ -568,6 +568,7 @@ func _race_test() -> void:
 		_check("tg_%s_top" % m, f.has("top") and float(f["top"]) > float(sp["top"]) * 0.8 and float(f["top"]) < float(sp["top"]) * 1.12, "%s, papers %s" % [f.get("top"), sp["top"]])
 		_check("tg_%s_brake" % m, f.has("b100") and float(f["b100"]) > 8.0 and float(f["b100"]) < 60.0, "%s, sum %.1f" % [f.get("b100"), 27.78 * 27.78 / 2.0 / minf(float(k["brk"]), float(k["mu"]) * 1.05 * 9.81)])
 		_check("tg_%s_wet_snow" % m, f.has("wb80") and f.has("sb60") and float(f["sb60"]) > 8.0, "wet %s, snow %s" % [f.get("wb80"), f.get("sb60")])
+		_check("tg_%s_dirt_hill" % m, f.has("d80") and f.has("db80") and float(f["db80"]) > float(f["b100"]) * 0.64 and f.has("hb60") and (f.has("h60") or m == "bee"), "gravel %s %s, hill %s %s" % [f.get("d80"), f.get("db80"), f.get("h60"), f.get("hb60")])
 		_check("tg_%s_place" % m, pl.vehicle == v and v.global_position.distance_to(at) < 25.0 and not pl.autopilot.is_valid() and pl.input_enabled, "%.0f" % v.global_position.distance_to(at))
 		pl.exit_vehicle(true)
 		v.queue_free()

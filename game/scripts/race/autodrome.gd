@@ -33,6 +33,12 @@ const PAD_R := 38.0
 const SLALOM_Z := 1258.0
 const WET := Rect2(-3676, 1198, 322, 15)
 const SNOW := Rect2(-3666, 1144, 312, 15)
+const DIRT := Rect2(-4240, 1128, 520, 16)       # gravel and bumps, driven to the west
+const HILL_Z := 1204.0                          # a hill to climb: foot, slope, top, the way down
+const HILL_X := -3752.0
+const HILL_L := 120.0
+const HILL_H := 24.0
+const HILL_TOP := 60.0
 const CONES := 11
 const CONE_GAP := 18.0
 
@@ -102,7 +108,7 @@ static func level(g: WorldGen) -> PackedByteArray:
 						var d := Vector2(-WorldGen.HALF + i * st - p.x, -WorldGen.HALF + j * st - p.z).length() - HALF
 						if d < dist[q]:
 							dist[q] = d
-	var rects := [PADDOCK.grow(6.0), TEST.grow(4.0), Rect2(-3990, 1438, 600, 62), Rect2(SHORE_X, STRIP_Z - 20.0, -3700.0 - SHORE_X, 44.0), Rect2(-3920, 1516, 400, 42)]
+	var rects := [PADDOCK.grow(6.0), TEST.grow(4.0), Rect2(-4286, 1104, 592, 170), Rect2(-3990, 1438, 600, 62), Rect2(SHORE_X, STRIP_Z - 20.0, -3700.0 - SHORE_X, 44.0), Rect2(-3920, 1516, 400, 42)]
 	for j in range(j0, j1 + 1):
 		for i in range(i0, i1 + 1):
 			var q := (j - j0) * w + i - i0

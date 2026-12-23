@@ -85,7 +85,7 @@ static func build(gen: WorldGen, isles: Isles) -> void:
 	var n0 := gen.nodes.size()
 	var e0 := gen.edges.size()
 	for s: Dictionary in Isles.LIST:
-		if not (s["town"] as Array).is_empty():
+		if not (s["town"] as Array).is_empty() or not (s["roads"] as Array).is_empty():          # (the White Mountain has a road but no streets)
 			var first := gen.edges.size()
 			if String(s["id"]) == OwnCity.ID:
 				CityGround.define(gen, isles, s)
@@ -128,7 +128,7 @@ static func _streets(gen: WorldGen, isles: Isles, s: Dictionary) -> void:
 	var t: Array = s["town"]
 	var id := String(s["id"])
 	var tag := {"west": true, "isle": id}
-	for j in range(int(t[2]), int(t[3]) + 1):
+	for j in range(int(t[2]), int(t[3]) + 1) if not t.is_empty() else []:
 		for i in range(int(t[0]), int(t[1]) + 1):
 			if i < int(t[1]):
 				gen._add_edge(gen._grid_node(i, j), gen._grid_node(i + 1, j), _kind(j - int(t[2])), tag)

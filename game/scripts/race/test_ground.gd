@@ -1,6 +1,6 @@
 class_name TestGround
 extends RefCounted
-## The test ground: seven programmes that measure what a car really does on the road – not what its papers say. The
+## The test ground: eight programmes that measure what a car really does on the road – not what its papers say. The
 ## player drives them himself or watches a test driver do it; every result goes into the book with the set-up it was
 ## made with, so that set-ups can be compared.
 
@@ -11,18 +11,20 @@ const PROGS := {
 	"pad": ["Круг сцепления", "Кольцо 38 м: сколько g держат шины", ["g"]],
 	"wet": ["Мокрая полоса", "0–80 и 80–0 км/ч под дождевальными установками", ["w80", "wb80"]],
 	"snow": ["Снежный зал", "0–60 и 60–0 км/ч по снегу", ["s60", "sb60"]],
+	"dirt": ["Бездорожье", "0–80 и 80–0 км/ч по гравию и кочкам", ["d80", "db80"]],
+	"hill": ["Горная дорога", "0–60 и 60–0 км/ч на подъёме 20 %", ["h60", "hb60"]],
 	"lap": ["Круг по трассе", "Быстрый круг 3,6 км с ходу", ["lap"]],
 }
-const ORDER := ["strip", "slalom", "pad", "wet", "snow", "lap"]
+const ORDER := ["strip", "slalom", "pad", "wet", "snow", "dirt", "hill", "lap"]
 ## id: name, unit, digits, smaller is better
 const FIGS := {
 	"z100": ["0–100 км/ч", "с", 2, true], "z200": ["0–200 км/ч", "с", 2, true], "z300": ["0–300 км/ч", "с", 2, true],
 	"q402": ["402 м", "с", 2, true], "v402": ["Скорость на 402 м", "км/ч", 0, false], "km1": ["1000 м", "с", 2, true], "top": ["Максимальная скорость", "км/ч", 0, false],
 	"b100": ["Тормозной путь со 100", "м", 1, true], "b200": ["Тормозной путь с 200", "м", 1, true],
 	"slalom": ["Змейка", "с", 2, true], "hits": ["Сбито конусов", "", 0, true], "g": ["Сцепление в повороте", "g", 2, false],
-	"w80": ["Мокрая: 0–80", "с", 2, true], "wb80": ["Мокрая: 80–0", "м", 1, true], "s60": ["Снег: 0–60", "с", 2, true], "sb60": ["Снег: 60–0", "м", 1, true], "lap": ["Круг по трассе", "", 3, true],
+	"w80": ["Мокрая: 0–80", "с", 2, true], "wb80": ["Мокрая: 80–0", "м", 1, true], "s60": ["Снег: 0–60", "с", 2, true], "sb60": ["Снег: 60–0", "м", 1, true], "d80": ["Гравий: 0–80", "с", 2, true], "db80": ["Гравий: 80–0", "м", 1, true], "h60": ["Подъём: 0–60", "с", 2, true], "hb60": ["Подъём: 60–0", "м", 1, true], "lap": ["Круг по трассе", "", 3, true],
 }
-const FIG_ORDER := ["z100", "z200", "z300", "q402", "v402", "km1", "top", "b100", "b200", "slalom", "hits", "g", "w80", "wb80", "s60", "sb60", "lap"]
+const FIG_ORDER := ["z100", "z200", "z300", "q402", "v402", "km1", "top", "b100", "b200", "slalom", "hits", "g", "w80", "wb80", "s60", "sb60", "d80", "db80", "h60", "hb60", "lap"]
 const WEATHER := [["clear", "Сухо"], ["heavy_rain", "Ливень"], ["snow", "Снег"]]
 const LANE := 5.4                # the speed line is driven in a lane: the tree of lamps stands in the middle
 const DRIVER_FEE := 150          # the test driver, per programme
@@ -242,6 +244,8 @@ func _run(m: Mission, id: String, by_driver: bool) -> Dictionary:
 			_place(Vector3(Autodrome.STRIP_X0 + 2.6, 4, Autodrome.STRIP_Z + LANE), PI * 0.5)
 		"wet": _place(Vector3(Autodrome.WET.position.x + 5.0, 4, Autodrome.WET.get_center().y), -PI * 0.5)
 		"snow": _place(Vector3(Autodrome.SNOW.position.x + 5.0, 4, Autodrome.SNOW.get_center().y), -PI * 0.5)
+		"dirt": _place(Vector3(Autodrome.DIRT.end.x - 5.0, 4, Autodrome.DIRT.get_center().y), PI * 0.5)
+		"hill": _place(Vector3(Autodrome.HILL_X + 4.0, 4, Autodrome.HILL_Z), PI * 0.5)
 		"slalom": _place(Vector3(-3672, 4, Autodrome.SLALOM_Z), -PI * 0.5)
 		"pad": _place(Autodrome.PAD + Vector3(Autodrome.PAD_R - 3.5, 0, 0), 0.0)
 		"lap":
@@ -296,6 +300,8 @@ func tick(delta: float) -> void:
 		"strip": _tick_line(delta, Vector3(-1, 0, 0), 2380.0, 0.0, "")
 		"wet": _tick_line(delta, Vector3(1, 0, 0), 215.0, 80.0, "w")
 		"snow": _tick_line(delta, Vector3(1, 0, 0), 215.0, 60.0, "s")
+		"dirt": _tick_line(delta, Vector3(-1, 0, 0), 330.0, 80.0, "d")
+		"hill": _tick_line(delta, Vector3(-1, 0, 0), 104.0, 60.0, "h")
 		"slalom": _tick_slalom(delta)
 		"pad": _tick_pad(delta)
 		"lap": _tick_lap(delta)
@@ -444,9 +450,9 @@ func _drive(v: Vehicle, delta: float) -> void:
 	var p := v.global_position
 	var sp := absf(v.speed)
 	match on:
-		"strip", "wet", "snow":
-			var d := -1.0 if on == "strip" else 1.0
-			var z := Autodrome.STRIP_Z + LANE if on == "strip" else (Autodrome.WET if on == "wet" else Autodrome.SNOW).get_center().y
+		"strip", "wet", "snow", "dirt", "hill":
+			var d := -1.0 if on in ["strip", "dirt", "hill"] else 1.0
+			var z: float = {"strip": Autodrome.STRIP_Z + LANE, "wet": Autodrome.WET.get_center().y, "snow": Autodrome.SNOW.get_center().y, "dirt": Autodrome.DIRT.get_center().y, "hill": Autodrome.HILL_Z}[on]
 			v.steer = clampf(_ai._steer_to(v, Vector3(p.x + d * (14.0 + sp * 0.6), p.y, z)), -1.0, 1.0)
 			v.throttle = 1.0 if _phase < 2 else 0.0
 			v.brake = 1.0 if _phase == 2 else 0.0

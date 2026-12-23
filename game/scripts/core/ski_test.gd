@@ -1,7 +1,7 @@
 extends "res://scripts/core/under_test.gd"
 ## Tests of the ski resort: --autotest=ski_…
 
-const SKI := ["ski_num", "ski_walk", "ski_race", "ski_sky", "ski_ui"]
+const SKI := ["ski_num", "ski_walk", "ski_race", "ski_sky", "ski_road", "ski_ui"]
 
 func _groups() -> Array:
 	return SKI + (["ski_shots"] if mode == "ski_shots" else [])
@@ -233,6 +233,51 @@ func _ski_sky() -> void:
 				bad += 1
 	_check("mountain", bad == 0, "%d of %d" % [bad, n])
 
+## the road round the mountain: a car drives a good part of it, on snow
+func _ski_road() -> void:
+	await _snowy()
+	var road: PackedVector3Array = w.gen.isles.paths[Ski.ID][0]["pts"]
+	var steep := 0.0
+	var long_ := 0.0
+	for i in road.size() - 1:
+		var l := Vector2(road[i].x, road[i].z).distance_to(Vector2(road[i + 1].x, road[i + 1].z))
+		long_ += l
+		steep = maxf(steep, absf(road[i + 1].y - road[i].y) / l)
+	print("LINE road %d m, steepest %.2f" % [int(long_), steep])
+	_check("road", long_ > 5000.0 and steep < 0.14, "")
+	var v := w.spawner.spawn("bison", road[2] + Vector3(0, 1.0, 0), atan2(-(road[3] - road[2]).x, -(road[3] - road[2]).z), Vehicle.Mode.PARKED)
+	w.teleport(road[2] + Vector3(4, 1, 4), 0.0)
+	await _secs(2.0)
+	v.global_position.y = GameWorld.ground_at(road[2] + Vector3(0, 3, 0)) + 0.6
+	v.refuel_full()
+	await _enter(v)
+	var far := 0
+	for i2 in 3600:
+		var p := v.global_position
+		var k := 0
+		var bd := 1e9
+		for j in road.size():
+			var d := road[j].distance_squared_to(p)
+			if d < bd:
+				bd = d
+				k = j
+		far = maxi(far, k)
+		var to := road[(k + 2) % road.size()] - p
+		var e := angle_difference(v.global_rotation.y, atan2(-to.x, -to.z))
+		Input.action_press("move_left", clampf(e * 1.8, 0.0, 1.0))
+		Input.action_press("move_right", clampf(-e * 1.8, 0.0, 1.0))
+		if v.kmh() < 48.0:
+			Input.action_press("move_forward")
+		else:
+			Input.action_release("move_forward")
+		if i2 % 120 == 0 and OS.get_environment("TR") != "":
+			var h := w.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3(0, 0.8, 0), p + Vector3(0, 0.8, 0) - v.global_basis.z * 5.0, 0xffffffff, [v.get_rid()]))
+			print("AT %d k %d %s v %.0f e %.2f hit %s %s" % [i2, k, p, v.kmh(), e, h.get("collider"), h.get("position")])
+		await get_tree().physics_frame
+	for a: String in ["move_left", "move_right", "move_forward"]:
+		Input.action_release(a)
+	_check("drove", far > 12 and v.health > v.max_health * 0.6 and pl.vehicle == v, "%d of %d points, health %.0f, at %s" % [far, road.size(), v.health, v.global_position])
+
 func _ski_ui() -> void:
 	_quiet()
 	Game.money = 2000000000
@@ -257,6 +302,8 @@ func _ski_shots() -> void:
 		_ok(Ski.build_house(h))
 		_ok(Ski.build_house(h))
 	await _secs(2.0)
+	await _view("0a_town", w.ski.at(Vector2(-480, 760), 26.0), w.ski.at(Vector2(-640, 560), 4.0), 75.0)
+	await _view("0b_town", w.ski.at(Vector2(-700, 470), 7.0), w.ski.at(Vector2(-600, 640), 2.0), 75.0)
 	await _view("00_mountain", w.ski.at(Vector2(260, 860), 60.0), w.ski.at(Vector2(0, 0), 20.0), 75.0)
 	await _view("01_village", w.ski.at(SkiWorld.V + Vector2(60, 75), 22.0), w.ski.at(SkiWorld.V + Vector2(-15, -20), 2.0), 70.0)
 	await _view("02_runs", w.ski.at(Vector2(0, 640), 9.0), w.ski.at(Vector2(0, 100), 10.0), 70.0)

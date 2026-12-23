@@ -74,7 +74,9 @@ const LIST := [
 	{"id": "orion", "name": "Остров Орион", "town_name": "", "kind": "own", "near": 3900.0, "far": 5300.0, "c": Vector2(2200, -8700), "half": 800.0, "r": Vector2(450, 440),
 		"wob": [[3, 16.0, 0.9], [7, 9.0, 0.2]], "add": [], "cut": [], "town": [], "land": D.ISLE_ORION, "city": -1, "roads": [], "port": [Vector2(2200, -8300), Vector2(0, 1)]},
 	{"id": "frost", "name": "Белая гора", "town_name": "", "kind": "snow", "near": 4200.0, "far": 5600.0, "c": Vector2(-5900, -9700), "half": 1600.0, "r": Vector2(1190, 1090),
-		"wob": [[3, 40.0, 0.2], [5, 26.0, 1.7], [11, 12.0, 0.4]], "add": [], "cut": [], "town": [], "land": D.ISLE_FROST, "city": -1, "roads": [], "port": [Vector2(-5900, -8800), Vector2(0, 1)]},
+		"wob": [[3, 40.0, 0.2], [5, 26.0, 1.7], [11, 12.0, 0.4]], "add": [], "cut": [], "town": [], "land": D.ISLE_FROST, "city": -1,
+		"roads": [["Горная дорога", RT.COUNTRY, 120.0, [Vector2(-5900, -8915), Vector2(-5400, -8960), Vector2(-5010, -9320), Vector2(-4950, -9800), Vector2(-5130, -10270), Vector2(-5560, -10540), Vector2(-6100, -10580),
+			Vector2(-6590, -10400), Vector2(-6880, -10000), Vector2(-6870, -9480), Vector2(-6560, -9090), Vector2(-6200, -8925), Vector2(-5900, -8915)]]], "port": [Vector2(-5900, -8800), Vector2(0, 1)]},
 	{"id": "coral", "name": "Коралловая бухта", "town_name": "", "kind": "resort", "near": 3900.0, "far": 5300.0, "c": Vector2(-6600, 11400), "half": 1000.0, "r": Vector2(520, 460),
 		"wob": [[3, 22.0, 0.7], [5, 13.0, 2.1]], "add": [], "cut": [], "town": [], "land": D.ISLE_CORAL, "city": -1, "roads": [], "port": [Vector2(-6600, 11600), Vector2(0, 1)]},
 ]

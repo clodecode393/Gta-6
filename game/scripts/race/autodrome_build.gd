@@ -663,6 +663,43 @@ static func _test_ground(kit: BuildKit, w: RaceWorld) -> void:
 	for x: float in [sr.position.x - 1.1, sr.end.x + 1.1]:
 		kit.text("СНЕЖНЫЙ ЗАЛ", Vector3(x, Y + 6.6, sr.get_center().y), 1.3, Color(0.75, 0.92, 1.0), -PI * 0.5 if x < sr.get_center().x else PI * 0.5, 260.0, true)
 		kit.box(Vector3(x - 0.05, Y + 5.9, sr.position.y - 1.0), Vector3(x + 0.05, Y + 7.4, sr.end.y + 1.0), Color(0.12, 0.2, 0.35), false)
+	# gravel with bumps
+	var dr := Autodrome.DIRT
+	kit.paint(dr.grow(2.0), Y + 0.034, Color(0.5, 0.4, 0.28))
+	kit.paint(dr, Y + 0.045, Color(0.58, 0.47, 0.33))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 22
+	for k in 150:
+		var st := Vector3(dr.position.x + rng.randf() * dr.size.x, Y + 0.02, dr.position.y + rng.randf() * dr.size.y)
+		kit.ball(st, Vector3(0.22, 0.05, 0.18) * rng.randf_range(0.6, 1.6), Color(0.45, 0.4, 0.34))
+	for k in 34:
+		var bx := dr.end.x - 24.0 - k * 14.0
+		var side := -4.0 if k % 2 == 0 else 4.0
+		kit.box(Vector3(bx - 0.35, Y - 0.2, dr.get_center().y + side - 4.2), Vector3(bx + 0.35, Y + 0.075, dr.get_center().y + side + 4.2), Color(0.5, 0.41, 0.29))
+	for x: float in [dr.position.x + 20.0, dr.end.x - 60.0, dr.get_center().x]:
+		for sd: float in [dr.position.y - 5.0, dr.end.y + 5.0]:
+			kit.ball(Vector3(x, Y, sd), Vector3(3.0, 1.3, 1.8), Color(0.62, 0.42, 0.3))
+	_board(kit, Vector3(dr.end.x + 3.0, Y, dr.position.y - 3.0), PI, "БЕЗДОРОЖЬЕ", Vector2(6.0, 1.1), 0.62, Color(0.5, 0.3, 0.1), WHITE, 1.4)
+	# the hill: up, a flat top, down again
+	var ang := atan2(Autodrome.HILL_H, Autodrome.HILL_L)
+	var slope := Vector2(Autodrome.HILL_L, Autodrome.HILL_H).length()
+	for up in 2:
+		var mx := Autodrome.HILL_X - Autodrome.HILL_L * 0.5 - (Autodrome.HILL_L + Autodrome.HILL_TOP if up == 1 else 0.0)
+		var tr := Transform3D(Basis(Vector3.BACK, -ang if up == 0 else ang), Vector3(mx, Y + Autodrome.HILL_H * 0.5, Autodrome.HILL_Z))
+		kit.box_t(tr * Transform3D(Basis(), Vector3(0, -0.5, 0)), Vector3(slope + 0.6, 1.0, 15.0), ASPHALT, true)
+		kit.box_t(tr * Transform3D(Basis(), Vector3(0, 0.02, 0)), Vector3(slope, 0.03, 0.18), WHITE)
+		for sd: float in [-7.4, 7.4]:
+			kit.box_t(tr * Transform3D(Basis(), Vector3(0, 0.45, sd)), Vector3(slope, 0.9, 0.25), STEEL, true)
+		for q in 6:
+			var hx := Autodrome.HILL_X - (q + 0.5) * Autodrome.HILL_L / 6.0 if up == 0 else Autodrome.HILL_X - Autodrome.HILL_L - Autodrome.HILL_TOP - (q + 0.5) * Autodrome.HILL_L / 6.0
+			var hy := (q + 0.5) / 6.0 * Autodrome.HILL_H if up == 0 else (5.5 - q) / 6.0 * Autodrome.HILL_H
+			kit.box(Vector3(hx - 9.0, Y - 1.0, Autodrome.HILL_Z - 6.4), Vector3(hx + 9.0, Y + hy - 3.2, Autodrome.HILL_Z + 6.4), Color(0.6, 0.45, 0.34), false)
+	kit.box(Vector3(Autodrome.HILL_X - Autodrome.HILL_L - Autodrome.HILL_TOP, Y, Autodrome.HILL_Z - 7.5), Vector3(Autodrome.HILL_X - Autodrome.HILL_L, Y + Autodrome.HILL_H, Autodrome.HILL_Z + 7.5), Color(0.6, 0.45, 0.34))
+	kit.paint(Rect2(Autodrome.HILL_X - Autodrome.HILL_L - Autodrome.HILL_TOP, Autodrome.HILL_Z - 7.5, Autodrome.HILL_TOP, 15.0), Y + Autodrome.HILL_H + 0.03, ASPHALT)
+	for sd: float in [-7.4, 7.4]:
+		kit.box(Vector3(Autodrome.HILL_X - Autodrome.HILL_L - Autodrome.HILL_TOP, Y + Autodrome.HILL_H, Autodrome.HILL_Z + sd - 0.13), Vector3(Autodrome.HILL_X - Autodrome.HILL_L, Y + Autodrome.HILL_H + 0.9, Autodrome.HILL_Z + sd + 0.13), STEEL)
+	kit.paint(Rect2(Autodrome.HILL_X, Autodrome.HILL_Z - 7.5, 40.0, 15.0), Y + 0.036, ASPHALT)
+	_board(kit, Vector3(Autodrome.HILL_X + 6.0, Y, Autodrome.HILL_Z - 10.0), PI, "ПОДЪЁМ 20 %", Vector2(6.0, 1.1), 0.62, Color(0.25, 0.25, 0.3), WHITE, 1.4)
 	# the test centre
 	var h := Vector3(-3520, Y, 1346)
 	kit.paint(Rect2(h.x - 48.0, h.z - 42.0, 78, 74), Y + 0.034, ASPHALT.lightened(0.05))

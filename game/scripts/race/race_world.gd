@@ -206,7 +206,7 @@ var _gi := -1
 func _gravel(v: Vehicle) -> float:
 	var p := v.global_position
 	if p.z < 1490.0:
-		return 1.0
+		return 0.66 if Autodrome.DIRT.has_point(Vector2(p.x, p.z)) else 1.0
 	var t := Autodrome.track("gp")
 	_gi = t.find(p, _gi)
 	var sd := t.side(p, _gi)

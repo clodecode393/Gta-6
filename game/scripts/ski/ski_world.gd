@@ -110,6 +110,7 @@ func _build(sig: String) -> void:
 	pt.call("boat", pier(), 6.0, "Катер на другие острова", func() -> void: FirmTravel.menu("boat", Ski.ID))
 	if own:
 		_houses(k, o, pt)
+	_town(k)
 	for l: String in Ski.LORDER:
 		if own and (Ski.st()["lifts"] as Array).has(l):
 			_lift(k, l, pt)
@@ -138,6 +139,56 @@ func _chalet(k: BuildKit, p: Vector3, w: float, d: float, h: float, c: Color) ->
 			for x in int(w * 2.0 / 4.0):
 				var q := p + Vector3(-w + 1.4 + x * 4.0, 1.4 + y * 3.2, s * (d + 0.03))
 				k.glow(q + Vector3(0, 0, -0.03), q + Vector3(1.5, 1.3, 0.03), Color(1.0, 0.85, 0.55) if (x + y) % 3 != 0 else Color(0.25, 0.32, 0.42))
+
+## the mountain town along the road in the south-west: it was here before the resort
+const TOWN_NAME := "Снежинка"
+
+func _town(k: BuildKit) -> void:
+	var road: PackedVector3Array = []
+	for r: Dictionary in gen.isles.paths.get(Ski.ID, []):
+		road = r["pts"]
+	if road.size() < 3:
+		return
+	var ln := 0.0
+	var next := 0.0
+	var n := 0
+	for i in road.size() - 1:
+		var a := road[i]
+		var b := road[i + 1]
+		var mid_ := (a + b) * 0.5
+		if mid_.x > -6060.0 or mid_.x < -6860.0 or mid_.z < -9480.0:
+			continue
+		var d := (b - a).normalized()
+		var side := Vector3(-d.z, 0, d.x)
+		var s := 0.0
+		var seg := a.distance_to(b)
+		while s < seg:
+			if ln + s >= next:
+				next += 34.0
+				for sd: float in [-1.0, 1.0]:
+					var q := a + d * s + side * sd * 25.0
+					q.y = gen.surface_at(q.x, q.z)
+					var up := absf(q.y - a.lerp(b, s / seg).y)
+					if up < 7.0 and Vector2(q.x, q.z).distance_to(Ski.C + V) > 175.0 and not Ski.on_run(Vector2(q.x, q.z)):
+						var hk := BuildKit.new(Transform3D(Basis(Vector3.UP, atan2(-side.x * sd, -side.z * sd)), q - Vector3(0, 0.6, 0)), k.col)
+						hk.box(Vector3(-7, -3, -6), Vector3(7, 0.7, 6), Color(0.5, 0.49, 0.47))
+						_chalet(hk, Vector3(0, 0.6, 0), 5.5 + (n % 3), 4.6, 3.6 + (n % 2) * 2.8, [WOOD.lightened(0.1), Color(0.62, 0.32, 0.22), Color(0.72, 0.66, 0.55), Color(0.35, 0.42, 0.5)][n % 4])
+						var hn := hk.finish(900.0)
+						hn.transform = hk.xf
+						k.root.add_child(hn)
+						n += 1
+				var lp := a + d * s + side * 7.4
+				lp.y = gen.surface_at(lp.x, lp.z)
+				k.cyl(lp, lp + Vector3(0, 5.4, 0), 0.09, STEEL, "metal", 7)
+				k.ball(lp + Vector3(0, 5.6, 0), Vector3(0.3, 0.3, 0.3), Color(1.0, 0.92, 0.7), "gloss")
+				if n % 4 == 0:
+					k.lamp(lp + Vector3(0, 5.2, 0), 17.0, 1.4, Color(1.0, 0.86, 0.62))
+			s += 2.0
+		ln += seg
+	var g := at(Vector2(-560, 640))          # the board of the town
+	k.box(g + Vector3(-3.2, 0, -0.12), g + Vector3(3.2, 3.0, 0.12), Color(0.1, 0.25, 0.42))
+	k.text(TOWN_NAME, g + Vector3(0, 2.2, 0.16), 0.8, Color.WHITE, 0.0, 90.0, true, 6.0)
+	k.text(TOWN_NAME, g + Vector3(0, 2.2, -0.16), 0.8, Color.WHITE, PI, 90.0, true, 6.0)
 
 func _houses(k: BuildKit, o: Vector3, pt: Callable) -> void:
 	var h := Ski.lv("hotel")
