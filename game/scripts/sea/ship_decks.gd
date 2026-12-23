@@ -95,7 +95,7 @@ func _inv(mn: Vector3, mx: Vector3) -> void:
 
 ## a room's floor and ceiling
 func _room(r: Rect2, y: float, h: float, floor_c: Color, ceil_c := Color(0.93, 0.93, 0.92), hole := Rect2()) -> void:
-	kit.flat(r, y, floor_c)
+	kit.flat(r, y + 0.035, floor_c)
 	for q: Rect2 in ([r] if hole.size.x <= 0.0 else [Rect2(r.position, Vector2(r.size.x, hole.position.y - r.position.y)), Rect2(r.position.x, hole.end.y, r.size.x, r.end.y - hole.end.y),
 			Rect2(r.position.x, hole.position.y, hole.position.x - r.position.x, hole.size.y), Rect2(hole.end.x, hole.position.y, r.end.x - hole.end.x, hole.size.y)]):
 		kit.box(Vector3(q.position.x, y + h, q.position.y), Vector3(q.end.x, y + h + 0.1, q.end.y), ceil_c)

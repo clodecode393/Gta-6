@@ -91,7 +91,7 @@ func _plot(id: String) -> void:
 	ui.gauge("Достаток жителей", Land.wealth(id), 2.2, Color(0.95, 0.75, 0.3))
 	ui.gauge("Проезжает машин и людей", Land.traffic(id), 1.4, Color(0.4, 0.7, 1.0))
 	if Land.owned(id):
-		for k: String in ["dealer", "factory", "parking"] + Firm.kinds_for(id):
+		for k: String in ([] if p.has("size") else ["dealer", "factory", "parking"]) + Firm.kinds_for(id):
 			ui.button("Построить: %s" % Land.kind_name(k).to_lower(), func() -> void: BuildPanel.open(world, id, k), Color(0.2, 0.45, 0.85), k != "factory" or Factory.fits(id, "s"))
 		ui.button("Продать участок за %s" % m(Land.value(id)), func() -> void:
 			var e := Land.sell(id)

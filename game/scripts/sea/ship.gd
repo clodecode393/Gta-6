@@ -344,7 +344,7 @@ static func _liner(k: Dictionary, t: String, sp: Dictionary, l: Dictionary) -> v
 		var y := h + 3.2 + d * 3.0
 		var s := d * 1.6
 		_walls(g, cw, c0 + s, c1 - s * 1.4, y, y + 3.0, WHITE, 1.2 if d == 3 else 0.8, d == 3)
-		_b(g, -hw - 0.15, y - 0.12, c0 + s, hw + 0.15, y + 0.12, c1 - s * 1.4, WHITE) if d != 0 else _slabs(g, hw, cw, y, c0, c1)
+		_b(g, -hw - 0.15, y - 0.2, c0 + s, hw + 0.15, y + 0.005, c1 - s * 1.4, WHITE) if d != 0 else _slabs(g, hw, cw, y, c0, c1)
 		_wins(k, cw, c0 + s + 2.0, c1 - s * 1.4 - 1.0, y + 0.3, y + 2.5, 3.0, 2.5, 0.5)
 		_front(k, cw, c0 + s + 0.35, y + 1.0, y + 2.3, -1.0)
 		var z := c0 + s + 2.0
@@ -384,7 +384,7 @@ static func _liner(k: Dictionary, t: String, sp: Dictionary, l: Dictionary) -> v
 
 ## the lowest slab is the roof over the promenade: only its rim, for one looks up at it
 static func _slabs(g: MeshBuilder, hw: float, cw: float, y: float, z0: float, z1: float) -> void:
-	_b(g, -hw - 0.15, y - 0.2, z0, hw + 0.15, y + 0.12, z1, WHITE)
+	_b(g, -hw - 0.15, y - 0.2, z0, hw + 0.15, y + 0.005, z1, WHITE)
 
 static func _ferry(k: Dictionary, t: String, sp: Dictionary, l: Dictionary) -> void:
 	var g: MeshBuilder = k["gloss"]

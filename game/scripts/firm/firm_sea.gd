@@ -400,6 +400,7 @@ func _terrace(inn: int, z0: float) -> void:
 func _salon(gate: int) -> void:
 	if not has("sale"):
 		return
+	kit.flat(Rect2(12.0, -21.0, 17.0, 19.0), FY, Color(0.7, 0.72, 0.74), "gloss", 0.5)
 	glass_room(Rect2(12.0, -21.0, 17.0, 19.0), 5.6, 3.0)
 	board(Vector3(20.5, 6.6, -1.7), 15.0, 0.9)
 	kit.text("САЛОН ЯХТ", Vector3(20.5, 5.0, -1.72), 0.55, WHITE, 0.0, 160.0, true)

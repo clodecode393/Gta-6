@@ -98,7 +98,8 @@ func _setup() -> void:
 		pl.enter_vehicle(mine)
 		mine.freeze = true
 		world.hud.big_message("РЕГАТА", COL, 2.0)
-		world.hud.notify("Один круг вокруг буёв. Держитесь между красными и зелёными буями.", 6.0, COL)
+		world.hud.notify("Один круг вокруг буёв. Держитесь между красными и зелёными буями.", 4.0, COL)
+		_hud = 4.0
 	else:
 		t = 0.0
 		node = Node3D.new()
@@ -207,7 +208,7 @@ func _race(delta: float) -> void:
 		_off += delta
 		if _off > 7.0:
 			world.hud.big_message("РЕГАТА ПРЕРВАНА", Color(1, 0.4, 0.4), 3.0)
-			_end(false)
+			_end(pl.vehicle == null and pl.ride == null and pl.global_position.y < 0.5)   # in the water: the club fetches him
 			return
 	for b: Dictionary in boats:
 		if t > 0.0:
@@ -228,11 +229,10 @@ func _race(delta: float) -> void:
 	if _hud <= 0.0:
 		_hud = 0.2
 		place = 1 + boats.filter(func(b: Dictionary) -> bool: return float(b["s"]) > s or float(b["end"]) >= 0.0).size()
-		var goal := at(near + 90.0, 0.0).origin
 		if away >= WIDE:
 			world.hud.set_objective("Вернитесь на трассу между буями", at(last, 0.0).origin)
 		else:
-			world.hud.set_objective("%s %d/%d • %d %% • %s" % [Lang.t("Регата: место"), place, boats.size() + 1, int(clampf(s / ln, 0.0, 1.0) * 100.0), "%d:%02d" % [int(maxf(t, 0.0)) / 60, int(maxf(t, 0.0)) % 60]], goal)
+			world.hud.set_objective("%s %d/%d • %d %% • %s" % [Lang.t("Регата: место"), place, boats.size() + 1, int(clampf(s / ln, 0.0, 1.0) * 100.0), "%d:%02d" % [int(maxf(t, 0.0)) / 60, int(maxf(t, 0.0)) % 60]])
 	if s >= ln - 6.0:
 		place = 1 + boats.filter(func(b: Dictionary) -> bool: return float(b["end"]) >= 0.0).size()
 		_result()

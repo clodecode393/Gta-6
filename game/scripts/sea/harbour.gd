@@ -11,8 +11,8 @@ const BIAS := {
 	"": {"fruit": 1.12, "fish": 1.05, "wood": 1.0, "coffee": 1.1, "cloth": 0.99, "parts": 0.93, "tech": 0.98, "med": 0.94},
 	"aurora": {"fruit": 1.1, "fish": 0.84, "wood": 1.08, "coffee": 1.14, "cloth": 1.08, "parts": 1.04, "tech": 1.05, "med": 1.03},
 	"sapphire": {"fruit": 0.95, "fish": 0.92, "wood": 1.12, "coffee": 1.03, "cloth": 1.12, "parts": 1.02, "tech": 1.08, "med": 1.05},
-	"palma": {"fruit": 0.78, "fish": 0.98, "wood": 0.86, "coffee": 0.88, "cloth": 1.05, "parts": 1.08, "tech": 1.09, "med": 1.08},
-	"fuego": {"fruit": 0.9, "fish": 1.02, "wood": 0.95, "coffee": 0.8, "cloth": 1.03, "parts": 1.1, "tech": 1.06, "med": 1.09},
+	"palma": {"fruit": 0.78, "fish": 0.98, "wood": 0.86, "coffee": 0.88, "cloth": 1.05, "parts": 1.08, "tech": 1.07, "med": 1.05},
+	"fuego": {"fruit": 0.9, "fish": 1.02, "wood": 0.95, "coffee": 0.8, "cloth": 1.03, "parts": 1.1, "tech": 1.06, "med": 1.06},
 	"deep": {"fruit": 1.06, "fish": 1.12, "wood": 1.02, "coffee": 1.0, "cloth": 0.86, "parts": 1.06, "tech": 0.9, "med": 1.02}}
 const PLACES := ["", "aurora", "sapphire", "palma", "fuego", "deep"]
 const CLIENTS := ["Залив Карго", "Паломар Фрут", "Бриз Электроник", "Кейн Холдинг", "Гурман и Ко", "Вега Авто", "Норд Марин", "Отель Лагуна", "Фермы Сан-Мирадо", "Сапфир Ритейл"]

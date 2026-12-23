@@ -20,7 +20,7 @@ const TYPES := {
 		"text": "Машины на нижней палубе, салон с кафе, солнечная палуба"},
 	"ferry_xl": {"name": "Паром «Мирадо 140»", "l": 136.0, "w": 22.0, "h": 9.0, "v": 24.0, "pax": 1050, "cars": 170, "price": 31000000, "kind": "ferry", "crew": 44, "burn": 1.7,
 		"text": "Большой и быстрый: 170 машин и тысяча пассажиров"},
-	"liner_s": {"name": "Лайнер «Бриз»", "l": 156.0, "w": 24.0, "h": 12.0, "v": 10.0, "pax": 720, "cars": 0, "price": 74000000, "kind": "liner", "crew": 310, "burn": 1.0,
+	"liner_s": {"name": "Лайнер «Бриз»", "l": 156.0, "w": 24.0, "h": 12.0, "v": 10.0, "pax": 720, "cars": 0, "price": 74000000, "kind": "liner", "crew": 250, "burn": 1.0,
 		"text": "360 кают, ресторан, театр, бассейн"},
 	"liner": {"name": "Лайнер «Океан»", "l": 204.0, "w": 28.0, "h": 12.0, "v": 10.0, "pax": 1900, "cars": 0, "price": 168000000, "kind": "liner", "crew": 780, "burn": 2.2,
 		"text": "950 кают, два бассейна, театр, казино"},
@@ -480,7 +480,7 @@ static func fare(c: Dictionary, car := false) -> int:
 	return int(snappedf(14.0 + km(c["from"], c["to"]) * 2.4, 1.0)) + (int(snappedf(30.0 + km(c["from"], c["to"]) * 5.0, 5.0)) if car else 0)
 
 static func night(cab: String, t: String) -> int:
-	return int(snappedf((165.0 if t == "liner" else 130.0) * float(CABINS[cab][1]), 5.0))
+	return int(snappedf((165.0 if t == "liner" else 155.0) * float(CABINS[cab][1]), 5.0))
 
 ## a passage by ferry; car: with the car he sits in
 static func buy(c: Dictionary, car := false) -> String:

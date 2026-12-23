@@ -24,7 +24,7 @@ const ICONS := {
 const LEGEND := ["hospital", "autoshop", "police", "gas", "store", "food", "jobcenter", "parking", "clothes", "guns", "dealer", "bank", "hotel", "property", "station", "metro", "atm", "office", "garage", "biz", "fun", "plot", "race"]
 ## what stands on the player's plots
 const PLOT_ICONS := {"dealer": "car", "factory": "wrench", "parking": "P", "hotel": "bed", "mall": "shop", "museum": "car", "park": "wheel", "cafe": "food", "spa": "drop",
-	"villas": "house", "beach": "glass", "power": "bolt", "pad": "heli", "strip": "plane", "marina": "boat",
+	"villas": "house", "beach": "glass", "power": "bolt", "pad": "heli", "strip": "plane", "marina": "boat", "port": "boat", "yacht": "boat",
 	"auction": "car", "lab": "bolt", "workshop": "wrench", "aqua": "drop", "garden": "house", "uni": "tower", "film": "wheel", "tv": "tower", "fashion": "shop", "tech": "tower"}
 var full_map := false
 var world: GameWorld
@@ -103,6 +103,12 @@ func _sky_marks() -> Array:
 	_sky.append([fr * Vector3(-320, 0, -36), "P", Color(0.55, 0.7, 0.95), "Крытая парковка аэропорта"])
 	if Wings.hangar() > 0:
 		_sky.append([fr * Vector3(-332, 0, 160), "plane", Color(0.3, 1.0, 0.4), "Частный ангар"])
+	for q: String in Sea.PORTS:
+		_sky.append([PhoneSea.gate(q), "boat", Color(0.55, 0.9, 1.0), tr("Морской порт") + ": " + tr(Sea.port_name(q))])
+	for y: Dictionary in Fleet.yachts():
+		var w := Sea.where("m%d" % int(y["id"]), Sea.now())
+		if not w.is_empty():
+			_sky.append([(w["xf"] as Transform3D).origin, "boat", Color(0.3, 1.0, 0.4), "«%s»" % y["nm"]])
 	return _sky
 
 func _draw() -> void:

@@ -88,7 +88,7 @@ static func price(t: String, how: String) -> int:
 	return int(p) if how == "new" else (int(snappedf(p * float(USED[Sea.kind(t)]), 10000.0)) if how == "used" else 0)
 
 static func lease(t: String) -> int:
-	return int(snappedf(float(Sea.TYPES[t]["price"]) * float(USED[Sea.kind(t)]) / LEASE, 100.0))
+	return int(snappedf(float(Sea.TYPES[t]["price"]) * float(USED[Sea.kind(t)]) / (LEASE if Sea.kind(t) != "liner" else 110.0), 100.0))
 
 static func count(kd: String) -> int:
 	return (yachts() if kd == "yacht" else fleet()).filter(func(u: Dictionary) -> bool: return kind(u) == kd).size()
@@ -308,7 +308,7 @@ static func passage(u: Dictionary, a: String, b: String, ld: float, k: float) ->
 	if kind(u) == "ferry":
 		var got := pax * (14.0 + d * 2.4) * k * 0.93 + float(sp["cars"]) * ld * (30.0 + d * 5.0) * k
 		return [pax, got, (900.0 + d * 240.0) * float(sp["burn"]) * old + 1100.0 + pax * svc * 0.14]
-	var night := 165.0 if String(u["t"]) == "liner" else 130.0
+	var night := 165.0 if String(u["t"]) == "liner" else 155.0
 	return [pax, pax * (night * 1.42 * k + 46.0), (9000.0 + d * 1300.0) * float(sp["burn"]) * old + 5200.0 + pax * (22.0 + svc)]
 
 static func crew(u: Dictionary) -> int:

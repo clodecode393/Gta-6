@@ -2,7 +2,7 @@ extends "res://scripts/core/sky_test.gd"
 ## Tests of the ships, ports, cruises and the own fleet:
 ## --autotest=sea_ways | sea_decks | sea_ferry | sea_cruise | sea_fleet | sea_yacht | sea_port | sea_ui | sea_save | sea_shots
 
-const SEA := ["sea_ways", "sea_decks", "sea_ferry", "sea_cruise", "sea_fleet", "sea_yacht", "sea_port", "sea_club"]
+const SEA := ["sea_ways", "sea_decks", "sea_ferry", "sea_cruise", "sea_fleet", "sea_yacht", "sea_port", "sea_club", "sea_ui", "sea_save"]
 
 func _groups() -> Array:
 	return SEA + (["sea_shots"] if mode == "sea_shots" else [])
@@ -672,11 +672,98 @@ func _sea_club() -> void:
 	await _secs(9.0)
 	_check("race_left", not is_instance_valid(r) or r._over)
 	await _secs(2.0)
-	_check("back", w.player.global_position.y > -1.0 and not w.activities._race_running, str(w.player.global_position))
+	_check("back", w.player.global_position.y > 0.8 and not w.activities._race_running, str(w.player.global_position))
 	# shop
 	var y0 := Fleet.yachts().size()
 	_check("cheaper", Fleet.price("yacht", "new") < int(Sea.TYPES["yacht"]["price"]), "%d" % Fleet.price("yacht", "new"))
 	_check("bought", Fleet.buy("yacht", "new") == "" and Fleet.yachts().size() == y0 + 1)
+
+# ------------------------------------------------------------------ the pages of the telephone
+func _sea_ui() -> void:
+	Game.money = 2000000000
+	AutoBrand.brand()["name"] = "Мирадо"
+	AutoBrand.brand()["logo"] = BrandLogo.standard()
+	w.hud.open_phone("firm", "sea")
+	await _frames(4)
+	var ph: PhoneUI = w.hud.overlay.get_child(0)
+	_check("ui_start", ph.stack.size() >= 3 and ph.body.get_child_count() > 8 and _wide(ph) == "", "%d %s" % [ph.body.get_child_count(), _wide(ph)])
+	Fleet.found("Южный Крест")
+	for q: Array in [["ferry", "used"], ["liner_s", "lease"], ["cargo", "used"], ["yacht", "used"]]:
+		Fleet.buy(q[0], q[1])
+	var fl := Fleet.fleet()
+	Fleet.assign(int(fl[0]["id"]), ["", "aurora"])
+	Fleet.assign(int(fl[1]["id"]), ["", "palma"])
+	Fleet.assign(int(fl[2]["id"]), ["", "deep"])
+	_have("port")
+	_have("yacht")
+	Harbour.send("coffee", 30, "fuego", "")
+	Harbour.accept(1)
+	_brand()
+	Game.skip_hours(30.0)
+	Harbour.send("coffee", 30, "fuego", "")
+	Harbour.accept(0)
+	var f := PhoneSea.at(ph, w)
+	var ferry: Dictionary = Sea.board("", Sea.now(), 48.0).filter(func(c: Dictionary) -> bool: return Sea.kind(c["t"]) == "ferry")[0]
+	var cr: Dictionary = Sea.board("", Sea.now(), 48.0).filter(func(c: Dictionary) -> bool: return Sea.kind(c["t"]) == "liner")[0]
+	Sea.buy(ferry)
+	var yid := int(Fleet.yachts()[0]["id"])
+	for p: Array in [["home", f.home], ["board", f.board], ["ferry", f.ferry.bind(ferry)], ["cruise", f.cruise.bind(cr)], ["ticket", f.ticket.bind(Sea.tickets()[0])], ["ship_f", f.ship.bind(int(fl[0]["id"]))], ["ship_l", f.ship.bind(int(fl[1]["id"]))], ["ship_c", f.ship.bind(int(fl[2]["id"]))],
+			["offers", f.offers_sea.bind(["ferry", "liner", "cargo"])], ["look", f.sea_look.bind(-1)], ["look_y", f.sea_look.bind(yid)], ["yacht", f.yacht.bind(yid)], ["trade", f.trade], ["deal", f.deal], ["cars", f.cars_out], ["land", f.land.bind("quay1", "port")]]:
+		ph.push(String(p[0]), p[1])
+		await _frames(4)
+		_check("ui_" + String(p[0]), ph.body.get_child_count() >= 2 and _wide(ph) == "", "%d %s" % [ph.body.get_child_count(), _wide(ph)])
+		if String(p[0]) in ["board", "cruise", "look", "look_y", "trade", "deal", "ship_l"]:
+			for b in _pressable(ph.body).slice(0, 10):
+				if is_instance_valid(b):
+					(b as BaseButton).pressed.emit()
+					await _frames(1)
+		while ph.stack.size() > 3:
+			ph.back()
+	w.hud.close_all()
+	w.hud.open_phone("firm")
+	await _frames(3)
+	_check("ui_books", _wide(w.hud.overlay.get_child(0)) == "")
+	w.hud.close_all()
+	w.hud.open_phone("firm", "trade")
+	await _frames(3)
+	_check("ui_trade", (w.hud.overlay.get_child(0) as PhoneUI).body.get_child_count() > 8)
+	w.hud.close_all()
+	FirmSea.salon()
+	_check("menu_salon", w.hud.menu_open())
+	w.hud.close_menu()
+	Fleet.fleet()[0]["cond"] = 60.0
+	FirmSea._fix_all()
+	_check("menu_fix", w.hud.menu_open())
+	w.hud.close_menu()
+	FirmSea.talk()
+
+# ------------------------------------------------------------------ saved games
+func _sea_save() -> void:
+	Game.money = 2000000000
+	# a game from before the sea
+	Game.life.erase("sea")
+	_check("empty", Fleet.fleet().is_empty() and Fleet.worth() == 0 and Harbour.worth() == 0 and Sea.tickets().is_empty())
+	Game.skip_hours(26.0)
+	_check("still_empty", not Fleet.founded())
+	Fleet.found("Альбатрос")
+	Fleet.buy("ferry", "used")
+	Fleet.assign(int(Fleet.fleet()[0]["id"]), ["", "aurora"])
+	Fleet.buy("yacht", "used")
+	Fleet.sail_to(int(Fleet.yachts()[0]["id"]), "palma")
+	_have("port")
+	Harbour.send("coffee", 30, "fuego", "")
+	Harbour.accept(1)
+	Sea.buy(Sea.board("", Sea.now(), 48.0)[0])
+	var a := Game.life["sea"].duplicate(true) as Dictionary
+	var back: Variant = JSON.parse_string(JSON.stringify(Game.life["sea"]))
+	Game.life["sea"] = back
+	Fleet.rev += 1
+	_check("json", Fleet.fleet().size() == 1 and String(Fleet.fleet()[0]["nm"]) == String(a["fleet"][0]["nm"]) and Harbour.used() > 30)
+	var q := Sea.where("m%d" % int(Fleet.fleet()[0]["id"]), Sea.now())
+	_check("ship_after", not q.is_empty(), str(q.get("at", "?")))
+	Game.skip_hours(50.0)
+	_check("goes_on", Fleet.co()["log"].size() >= 2 and String(Fleet.yachts()[0]["at"]) == "palma" and (Harbour.st()["moves"] as Array).is_empty(), str(Fleet.yachts()[0]["at"]))
+	_check("slot", w.try_save(3) if w.has_method("try_save") else true)
 
 # ------------------------------------------------------------------ pictures
 func _sea_shots() -> void:
@@ -698,6 +785,63 @@ func _sea_shots() -> void:
 			_cam(f * (views[k][0] as Vector3), f * (views[k][1] as Vector3), views[k][2])
 			await _secs(2.0)
 			await _shot(k)
+	if want.call("ui"):
+		AutoBrand.brand()["logo"] = BrandLogo.standard()
+		Fleet.found("Южный Крест")
+		for q: Array in [["ferry", "used"], ["liner", "used"], ["cargo", "used"], ["yacht_xl", "new"]]:
+			Fleet.buy(q[0], q[1])
+		var fl := Fleet.fleet()
+		Fleet.assign(int(fl[0]["id"]), ["sapphire", "palma"])
+		Fleet.assign(int(fl[1]["id"]), ["", "palma", "fuego"])
+		Fleet.assign(int(fl[2]["id"]), ["", "deep"])
+		_have("port")
+		Harbour.accept(1)
+		Harbour.send("coffee", 60, "fuego", "")
+		Game.skip_hours(2.0)
+		w.hud.visible = true
+		w.hud.open_phone("firm", "sea")
+		var ph: PhoneUI = w.hud.overlay.get_child(0)
+		var f := PhoneSea.at(ph, w)
+		await _secs(0.5)
+		await _shot("ph_home")
+		for q2: Array in [["board", f.board], ["ship_f", f.ship.bind(int(fl[0]["id"]))], ["ship_l", f.ship.bind(int(fl[1]["id"]))], ["ship_c", f.ship.bind(int(fl[2]["id"]))], ["yacht", f.yacht.bind(int(Fleet.yachts()[0]["id"]))], ["look", f.sea_look.bind(-1)], ["trade", f.trade], ["deal", f.deal]]:
+			ph.push(String(q2[0]), q2[1])
+			await _secs(0.4)
+			await _shot("ph_" + String(q2[0]))
+		w.hud.close_all()
+		w.hud.visible = false
+	if want.call("work"):
+		var pid := _have("port")
+		w.teleport(Land.frame(pid) * Vector3(-50, 0.3, -4.2), 0.0)
+		await _secs(6.0)
+		w.hud.visible = true
+		var cj := CraneJob.start(w.empire.sites[pid]["info"]["cranes"][0], pid, w.player.global_position)
+		await _secs(2.0)
+		await _shot("crane_a")
+		cj.next_camera()
+		await _secs(1.0)
+		await _shot("crane_b")
+		cj.stop()
+		await _secs(1.0)
+		var cid := _have("yacht")
+		w.teleport(SeaRun.pier_end(), 0.0)
+		await _secs(4.0)
+		var sr := SeaRun.begin("tour", cid)
+		await _secs(14.0)
+		await _shot("tour_a")
+		sr.next_camera()
+		await _secs(6.0)
+		await _shot("tour_b")
+		sr._end(true)
+		await _secs(2.0)
+		SeaRun.begin("race", cid)
+		await _secs(3.2)
+		await _shot("race_a")
+		Input.action_press("move_forward")
+		await _secs(7.0)
+		await _shot("race_b")
+		Input.action_release("move_forward")
+		w.hud.visible = false
 	if want.call("halls"):
 		_have("port")
 		var fh := Sea.frame("")

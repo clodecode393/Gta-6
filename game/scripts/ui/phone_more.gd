@@ -43,6 +43,13 @@ func rows(id: String) -> void:
 			ui.row("Курсы для вас", "Занятия повышают навыки", func() -> void: ui.push("Курсы", courses.bind(id)), "", Color(0.2, 0.35, 0.55))
 		"auction":
 			ui.row("Торги", "Сегодня лотов: %d" % Auction.lots().size(), func() -> void: ui.push("Аукцион", auction), "", Color(0.5, 0.35, 0.12))
+		"port":
+			ui.row("Торговля и заказы порта", "Груз: %d / %d • заказов в работе: %d" % [Harbour.used(), Harbour.room(), (Harbour.st()["jobs"] as Array).size()], func() -> void: ui.push("Порт", PhoneSea.at(ui, world).trade), "", Color(0.15, 0.35, 0.6))
+			ui.row("Свои корабли", "Приложение «Море»", func() -> void: ui.push("Море", PhoneSea.at(ui, world).home))
+		"yacht":
+			ui.info("Регата вокруг буёв: победителю %s, а клубу — добрая слава. Экскурсия отходит от конца пирса." % m(SeaRun.PRIZE[0]), 15, GREY)
+			ui.button("Маршрут к пирсу", func() -> void: ui.go_to(SeaRun.pier_end(), "Пирс яхт-клуба"), DARK)
+			ui.row("Свои яхты", "Приложение «Море»", func() -> void: ui.push("Море", PhoneSea.at(ui, world).home))
 		"workshop":
 			ui.info("Мастерских в сети: %d. Каждая следующая приводит клиентов и к остальным. Свои машины здесь чинят почти вдвое дешевле." % Firm.of_kind("workshop").size(), 15, GREY)
 

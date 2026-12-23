@@ -11,8 +11,8 @@ void vertex() {
 }
 
 void fragment() {
-	float k = 0.72 + 0.2 * ln.y + 0.1 * abs(ln.x);
-	vec3 c = pow(COLOR.rgb, vec3(1.25)) * vec3(1.03, 1.0, 0.95);
+	float k = 0.76 + 0.2 * ln.y + 0.1 * abs(ln.x);
+	vec3 c = pow(COLOR.rgb, vec3(1.06)) * vec3(1.03, 1.0, 0.95);
 	if (ln.y > 0.95) {
 		float d = length((VIEW_MATRIX * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz - VERTEX);
 		vec2 q = abs(fract(lp.xz * vec2(1.0, 1.0) / 0.9) - 0.5);

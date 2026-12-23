@@ -52,7 +52,8 @@ func _begin() -> void:
 	pl.pitch = 0.0
 	pl.weapon_node.visible = false
 	Audio.play("car_door", -6.0)
-	world.hud.notify("Кран: W/S — тележка, A/D — вдоль причала, [%s] — вверх, [%s] — вниз, [%s] — захват, [%s] — вид" % [Settings.binding_text("jump"), Settings.binding_text("crouch"), Settings.binding_text("interact"), Settings.binding_text("camera_toggle")], 9.0, COL)
+	world.hud.notify("Кран: W/S — тележка, A/D — вдоль причала, [%s] — вверх, [%s] — вниз, [%s] — захват, [%s] — вид" % [Settings.binding_text("jump"), Settings.binding_text("crouch"), Settings.binding_text("interact"), Settings.binding_text("camera_toggle")], 8.0, COL)
+	_hud = 8.0                 # (the line of the task would lie over the hint)
 
 ## what is to be moved: on the deck of the ship if there is one, else in the yard
 func _pieces() -> void:
@@ -97,7 +98,7 @@ func camera(_d: float) -> void:
 	pl.spring.collision_mask = 0
 	pl.spring.position = Vector3.ZERO
 	pl.spring.spring_length = 0.0
-	var eye := g * (Vector3(4.6, 30.4, 6.5) if cam == 0 else Vector3(16.0, crane.h * 0.55 + 7.0, 22.0))
+	var eye := g * (Vector3(0.0, 30.0, 7.5) if cam == 0 else Vector3(13.0, maxf(crane.h * 0.6, 12.0) + 9.0, 19.0))
 	var look := g * Vector3(0, minf(crane.h, 24.0) - 2.0, -1.0 if cam == 0 else 0.0)
 	pl.cam_pivot.global_transform = Transform3D(Basis.looking_at(look - eye) * Basis.from_euler(Vector3(0, clampf(wrapf(pl.yaw, -PI, PI), -1.2, 1.2), 0)), eye)
 	pl.cam_pitch.rotation = Vector3(clampf(pl.pitch, -0.5, 0.7), 0, 0)
