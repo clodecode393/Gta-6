@@ -523,7 +523,7 @@ func _cannon(v: Vehicle, delta: float) -> void:
 	var l := (v.global_basis.inverse() * dir).normalized()
 	v.rig.turn_aim = atan2(-l.x, -l.z)
 	v.rig.tilt = clampf(asin(clampf(l.y, -1.0, 1.0)) + 0.2, -0.3, 1.2)
-	if Input.is_action_pressed("attack"):
+	if Input.is_action_pressed("attack") and Player.pad_axis(JOY_AXIS_TRIGGER_RIGHT) == 0.0:      # (the right trigger is the gas pedal here)
 		_spray(v.rig.tip(), v.rig.muzzle(), delta, v, 1.0)
 	else:
 		_off()
