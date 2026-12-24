@@ -17,7 +17,9 @@ run() {
   adb shell am force-stop $P
   adb shell "run-as $P sh -c 'mkdir -p files && echo $m > files/autotest'"
   rm -f out/.home out/.turn out/.mem out/.off out/.on
-  adb logcat -G 8M; adb logcat -c
+  adb logcat -G 8M
+  # the log of the test before has to be gone, or its last line would end this one at once
+  for i in 1 2 3 4 5 6; do adb logcat -c; sleep 1; adb logcat -d -s godot:V | grep -q "==== .* passed" || break; done
   if [ $m = x_phone ]; then (~/godot-pc/godot --headless --path game -- --autotest=x_pc > out/pc.log 2>&1 &); sleep 20; fi
   adb shell am start -W -n "$A"
   while [ $((SECONDS-t)) -lt 2700 ]; do
