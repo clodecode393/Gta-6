@@ -8,7 +8,7 @@ mkdir -p "$ROOT/build/Game"
 godot --headless --path . --import > /dev/null 2>&1 || true
 godot --headless --path . --export-release "Windows Desktop" ../build/Game/SanMirado.exe > "$ROOT/build/export.log" 2>&1
 G="$ROOT/build/Game"
-cp "$ROOT/dist/README.txt" "$ROOT/dist/START_LOW_END_PC.bat" "$ROOT/dist/START_SERVER.bat" "$G/"
+cp "$ROOT/dist/README.txt" "$G/"
 mkdir -p "$G/saves" "$G/config" "$G/assets/music" "$G/data"
 cp "$ROOT/game/data/"*.json "$G/data/"
 cp "$ROOT/game/assets/fonts/"OFL-*.txt "$G/data/"
@@ -19,6 +19,7 @@ printf 'Тексты диалогов и реплик (для справки и 
 CACHE="$HOME/.local/share/godot/app_userdata/SanMirado/config/terrain_cache.bin"
 [ -f "$CACHE" ] || CACHE="$HOME/.local/share/SanMirado/config/terrain_cache.bin"
 [ -f "$CACHE" ] && cp "$CACHE" "$G/config/terrain_cache.bin"
+python3 "$ROOT/tools/manifest.py" "$G" && rm "$G/files.lst"
 mkdir -p "$ROOT/Release"
 rm -f "$ROOT/Release/SanMirado_Windows_x64.zip"
 cd "$ROOT/build" && zip -q -9 -r "$ROOT/Release/SanMirado_Windows_x64.zip" Game

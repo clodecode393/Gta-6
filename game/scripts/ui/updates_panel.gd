@@ -289,6 +289,8 @@ func setup(fresh: bool) -> void:
 	v.add_theme_constant_override("separation", 10)
 	p.add_child(v)
 	v.add_child(UIStyle.label("ЧТО НОВОГО" if fresh else "ОБНОВЛЕНИЯ", 34, UIStyle.ACCENT, true))
+	if not fresh:
+		_updates_row(v)
 	_scroll = ScrollContainer.new()
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -314,6 +316,50 @@ func setup(fresh: bool) -> void:
 	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(b)
 	b.grab_focus.call_deferred()
+
+## a new version: asked for only when the player presses the button
+func _updates_row(v: VBoxContainer) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	v.add_child(row)
+	var say := UIStyle.label("Установлена версия %s" % version(), 18, Color(0.75, 0.77, 0.84))
+	say.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	say.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var up := Updater.new()
+	add_child(up)
+	up.progress.connect(func(k: float) -> void: say.text = "Загрузка: %d%%" % int(k * 100.0))
+	var b: Button
+	var found := {}
+	b = UIStyle.button("Проверить обновления", func() -> void:
+		b.disabled = true
+		if found.is_empty():
+			say.text = "Проверка…"
+			var d := await up.look()
+			if d.has("err"):
+				say.text = String(d["err"])
+			elif not bool(d["new"]):
+				say.text = "У вас последняя версия: %s" % version()
+			else:
+				say.text = "Вышла версия %s" % String(d["v"])
+				found.merge(d)
+				b.text = "Открыть страницу загрузки" if bool(d["whole"]) else "Обновить"
+		elif bool(found["whole"]):
+			OS.shell_open(Updater.PAGE)
+		else:
+			var e := await up.fetch(found)
+			if e == "":
+				Updater.start_again(get_tree())
+				return
+			say.text = e
+		b.disabled = false, 18)
+	row.add_child(b)
+	row.add_child(say)
+	if Updater.has_old():
+		row.add_child(UIStyle.button("Вернуть прежнюю версию", func() -> void:
+			if Updater.back():
+				Updater.start_again(get_tree())
+			else:
+				say.text = "Не удалось поставить обновление. Игра осталась прежней.", 18))
 
 func close() -> void:
 	closed.emit()

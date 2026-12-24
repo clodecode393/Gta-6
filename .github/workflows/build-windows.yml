@@ -37,10 +37,11 @@ jobs:
 
       - name: Import & export
         run: |
+          sed -i 's#^debug/export_console_wrapper=0#debug/export_console_wrapper=2#' game/export_presets.cfg   # (prints the results; not in the package players get)
           ~/godot/godot --headless --path game --import || true
           mkdir -p build/Game
           ~/godot/godot --headless --path game --export-release "Windows Desktop" ../build/Game/SanMirado.exe
-          cp dist/README.txt dist/START_LOW_END_PC.bat dist/START_SERVER.bat build/Game/
+          cp dist/README.txt build/Game/
           mkdir -p build/Game/saves build/Game/config build/Game/assets/music build/Game/data
           cp game/data/*.json build/Game/data/
           ls -la build/Game

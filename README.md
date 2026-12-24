@@ -262,7 +262,7 @@ race_test | race_abort | race_ui | race_pad | race_seat`.
 
 **Сервер.** Постоянного общего сервера у проекта нет: его запускает кто-то из игроков.
 - Из игры: «Сервер» → «Запустить сервер». Галочка «Открыть для игроков из интернета» просит роутер открыть TCP-порт 24690 (UPnP). Если роутер этого не умеет, порт пробрасывают вручную.
-- Без игры: `START_SERVER.bat`, или на Linux `godot --headless --main-pack SanMirado.pck -- --server --public`.
+- Без окна игры: `SanMirado.exe --headless -- --server --public`, или на Linux `godot --headless --main-pack SanMirado.pck -- --server --public`.
 - Друзьям дают адрес вида `203.0.113.5:24690#отпечаток`. По отпечатку игра узнаёт именно этот сервер.
 - Общий адрес для всех копий игры можно записать в `server/address.txt` этого репозитория: его находит кнопка «Найти общий сервер».
 - За прокси с обычным сертификатом (`wss://…`) сервер запускают с ключом `--plain`.
@@ -310,8 +310,12 @@ race_test | race_abort | race_ui | race_pad | race_seat`.
 
 ## Готовая игра для Windows 10/11
 
-* **`Release/SanMirado_Windows_x64.zip`** — распакуйте и запустите `Game/SanMirado.exe`.
-  Инструкция внутри: `Game/README.txt`.
+* **[Официальные выпуски](https://github.com/clodecode393/Gta-6/releases/latest)**: установщик `SanMirado_Setup_….exe` или архив `SanMirado_Windows_x64.zip`
+  (распакуйте и запустите `Game/SanMirado.exe`; инструкция внутри: `Game/README.txt`). Рядом `SHA256SUMS.txt` и свидетельство о происхождении сборки.
+* Выпуск делает `.github/workflows/release-windows.yml`: сборка из кода репозитория, проверка Microsoft Defender и ClamAV по каждому файлу, пробная установка,
+  обновление и удаление на Windows, потом публикация. С настоящим сертификатом (секреты `WIN_CERT_PFX`, `WIN_CERT_PASS`) программы подписываются; без него они не подписаны.
+* **Обновления** (`scripts/core/updater.gd`): кнопка в разделе «Обновления»; скачивается только `SanMirado.pck`, проверяются размер, SHA-256 и подпись списка
+  (секрет `UPDATE_KEY`), прежний файл хранится, и если новая версия не дошла до меню, он возвращается. `scripts/core/integrity.gd` проверяет файлы игры.
 * Также каждая сборка публикуется GitHub Actions (вкладка **Actions → Build & self-test (Windows)**,
   артефакт `SanMirado-Windows-x64`); там же на Windows-машине запускается встроенный самотест.
 
@@ -320,10 +324,8 @@ race_test | race_abort | race_ui | race_pad | race_seat`.
 ```
 Game/
   SanMirado.exe            игра
-  SanMirado.console.exe    запуск с консолью (диагностика)
   SanMirado.pck            игровые данные
-  START_LOW_END_PC.bat     режим для слабых ПК (OpenGL)
-  START_SERVER.bat         сервер мультиплеера без окна игры
+  files.json               размеры и контрольные суммы файлов
   saves/   config/   assets/music/   data/   README.txt
 ```
 

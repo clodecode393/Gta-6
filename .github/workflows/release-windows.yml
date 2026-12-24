@@ -1,0 +1,216 @@
+name: Release (Windows)
+
+# Builds the official Windows package from the public source, lets real antivirus programs and a test installation look at it
+# and, when asked to, publishes it with checksums and a proof of where it was built. With a real code-signing certificate in
+# the secrets WIN_CERT_PFX (base64) and WIN_CERT_PASS the programs are signed; without one they stay honestly unsigned.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "commit to build (empty: the newest)"
+        default: ""
+      publish:
+        description: "publish as a release"
+        type: boolean
+        default: false
+
+env:
+  GODOT_VERSION: "4.8"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      engine: ${{ steps.v.outputs.engine }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - name: Cache Godot
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-win
+      - name: Download Godot + Windows export templates
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot
+          curl -sSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q godot.zip -d ~/godot && mv ~/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64 ~/godot/godot
+          curl -sSL -o tpl.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          T=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p "$T"
+          unzip -q -j tpl.tpz templates/version.txt templates/windows_release_x86_64.exe templates/windows_release_x86_64_console.exe -d "$T"
+      - id: v
+        run: |
+          echo "version=$(sed -n 's#^config/version="\(.*\)"#\1#p' game/project.godot)" >> $GITHUB_OUTPUT
+          V=$(~/godot/godot --version | tail -1); echo "engine=${V##*.}" >> $GITHUB_OUTPUT
+      - name: Export
+        env:
+          UPDATE_KEY: ${{ secrets.UPDATE_KEY }}
+        run: |
+          if [ -n "$UPDATE_KEY" ]; then echo "$UPDATE_KEY" > /tmp/k.pem; openssl rsa -in /tmp/k.pem -pubout -out game/data/update_key.pub; rm /tmp/k.pem; fi
+          ~/godot/godot --headless --path game --import || true
+          # the terrain is worked out once here, so that the first start is quicker
+          timeout 900 ~/godot/godot --headless --path game -- --autotest=life_money | tail -3
+          bash tools/package.sh > /dev/null
+          ls -la build/Game build/Game/config
+          test ! -e build/Game/SanMirado.console.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Game
+          path: build/Game
+
+  windows:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Game
+          path: Game
+      - name: Folders that were empty
+        shell: pwsh
+        run: New-Item -ItemType Directory -Force Game\saves, Game\config, Game\assets\music, out | Out-Null
+      - name: Sign the game (only with a real certificate)
+        shell: pwsh
+        env:
+          PFX: ${{ secrets.WIN_CERT_PFX }}
+          PASS: ${{ secrets.WIN_CERT_PASS }}
+        run: |
+          if (-not $env:PFX) { "No certificate: the files stay unsigned."; exit 0 }
+          [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\c.pfx", [Convert]::FromBase64String($env:PFX))
+          $st = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1).FullName
+          "SIGNTOOL=$st" >> $env:GITHUB_ENV
+          & $st sign /f "$env:RUNNER_TEMP\c.pfx" /p $env:PASS /fd sha256 /tr http://timestamp.digicert.com /td sha256 /d "San Mirado" Game\SanMirado.exe
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          & $st verify /pa /v Game\SanMirado.exe
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Installer
+        shell: pwsh
+        env:
+          PASS: ${{ secrets.WIN_CERT_PASS }}
+        run: |
+          python tools/manifest.py Game
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          $a = @("/Qp", "/DVer=${{ needs.build.outputs.version }}", "/DSrc=$PWD\Game", "/DOut=$PWD\out")
+          if ($env:SIGNTOOL) { $a += "/DSign"; $a += "/Ssmsign=`$q$env:SIGNTOOL`$q sign /f `$q$env:RUNNER_TEMP\c.pfx`$q /p $env:PASS /fd sha256 /tr http://timestamp.digicert.com /td sha256 `$f" }
+          & $iscc @a tools\installer\sanmirado.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Remove-Item Game\files.lst
+          Compress-Archive -Path Game -DestinationPath out\SanMirado_Windows_x64.zip -CompressionLevel Optimal
+          Copy-Item Game\SanMirado.pck out\
+          Get-ChildItem out | Format-Table Length, Name
+          Get-ChildItem out, Game -Recurse -Include *.exe | Get-AuthenticodeSignature | Format-Table Status, Path -AutoSize | Out-String -Width 200
+      - name: Microsoft Defender looks at every file
+        shell: pwsh
+        run: |
+          $mp = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1
+          if (-not $mp) { $mp = Get-Item "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" }
+          & $mp.FullName -SignatureUpdate | Out-Host
+          Get-MpComputerStatus | Select-Object AMProductVersion, AntivirusSignatureVersion | Format-List | Out-String
+          $bad = 0
+          foreach ($f in @(Get-ChildItem out -File) + @(Get-ChildItem Game -Recurse -File)) {
+            $o = & $mp.FullName -Scan -ScanType 3 -File $f.FullName -DisableRemediation 2>&1 | Out-String
+            if ($LASTEXITCODE -ne 0) { $bad++; "FOUND $($f.FullName)"; $o } else { "clean  $($f.FullName)" }
+          }
+          if ($bad -gt 0) { exit 1 }
+      - name: Install, check, play, update, break, uninstall
+        shell: pwsh
+        run: |
+          function Run($exe, $mode) {
+            $log = "$env:RUNNER_TEMP\$mode.log"
+            $p = Start-Process $exe -ArgumentList "--headless", "--log-file", $log, "--", "--autotest=$mode" -PassThru -Wait
+            Get-Content $log -Encoding UTF8 | Select-String "PASS|FAIL|====" | Out-Host
+            if (-not (Select-String -Path $log -Pattern "==== \d+ passed, 0 failed ====")) { Get-Content $log -Tail 40 | Out-Host; throw "$mode failed" }
+          }
+          $setup = (Get-ChildItem out\SanMirado_Setup_*.exe).FullName
+          $dir = "$env:SystemDrive\Игры\San Mirado"
+          $before = (Get-MpPreference | Select-Object ExclusionPath, ExclusionProcess, ExclusionExtension, DisableRealtimeMonitoring | ConvertTo-Json -Compress)
+          $p = Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/CURRENTUSER", "/LANG=ru", "/DIR=`"$dir`"", "/LOG=$env:RUNNER_TEMP\s1.log" -PassThru -Wait
+          "installer: $($p.ExitCode)"; if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\s1.log" -Tail 40; exit 1 }
+          Get-ChildItem $dir | Format-Table Length, Name | Out-Host
+          Run "$dir\SanMirado.exe" "upd_real"
+          Run "$dir\SanMirado.exe" "upd_all"
+          Run "$dir\SanMirado.exe" "life_money"
+          # once more over it: saved games stay
+          Set-Content "$dir\saves\save_1.json" "mine"
+          $p = Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/CURRENTUSER", "/DIR=`"$dir`"" -PassThru -Wait
+          if ($p.ExitCode -ne 0 -or (Get-Content "$dir\saves\save_1.json") -ne "mine" -or (Test-Path "$dir\previous")) { throw "second installation" }
+          "second installation over the first: saved games are there"
+          # protection of Windows as it was before
+          $after = (Get-MpPreference | Select-Object ExclusionPath, ExclusionProcess, ExclusionExtension, DisableRealtimeMonitoring | ConvertTo-Json -Compress)
+          if ($before -ne $after) { throw "settings of Defender changed" }
+          "settings of Defender: untouched"
+          # gone again, without the saved games being taken along
+          $p = Start-Process "$dir\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES" -PassThru -Wait
+          Start-Sleep 5
+          if ((Test-Path "$dir\SanMirado.exe") -or -not (Test-Path "$dir\saves\save_1.json")) { throw "uninstall" }
+          "uninstalled, saved games kept"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: out
+
+  clamav:
+    needs: windows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-release
+          path: out
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq clamav > /dev/null
+          sudo systemctl stop clamav-freshclam || true
+          sudo freshclam --quiet || sudo freshclam || true
+          clamscan --version
+          mkdir pkg && unzip -q out/SanMirado_Windows_x64.zip -d pkg
+          clamscan -r --max-filesize=2000M --max-scansize=2000M --alert-broken=yes out pkg
+
+  publish:
+    if: inputs.publish
+    needs: [build, windows, clamav]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      V: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-release
+          path: out
+      - name: Checksums, list of updates
+        env:
+          UPDATE_KEY: ${{ secrets.UPDATE_KEY }}
+        run: |
+          git fetch -q origin ${{ github.sha }} && git show ${{ github.sha }}:tools/manifest.py > /tmp/manifest.py
+          python3 /tmp/manifest.py --update out "$V" "${{ needs.build.outputs.engine }}" "https://github.com/${{ github.repository }}/releases/download/v$V" > out/update.json
+          cat out/update.json
+          if [ -n "$UPDATE_KEY" ]; then echo "$UPDATE_KEY" > /tmp/k.pem; openssl dgst -sha256 -sign /tmp/k.pem out/update.json | base64 -w0 > out/update.json.sig; rm /tmp/k.pem; fi
+          cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: "out/*"
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git show ${{ github.sha }}:dist/RELEASE.md > /tmp/notes.md
+          echo "" >> /tmp/notes.md; echo '```' >> /tmp/notes.md; cat out/SHA256SUMS.txt >> /tmp/notes.md; echo '```' >> /tmp/notes.md
+          gh release create "v$V" out/* --target "${{ inputs.ref || github.sha }}" --title "San Mirado $V" --notes-file /tmp/notes.md --latest

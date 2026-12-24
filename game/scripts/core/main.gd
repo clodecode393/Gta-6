@@ -29,6 +29,9 @@ func _ready() -> void:
 		if not srv.start(OS.get_cmdline_user_args()):
 			get_tree().quit(1)
 		return
+	if Updater.boot():       # (the new version never got to the menu: the one before it is back)
+		Updater.start_again(get_tree())
+		return
 	get_tree().root.theme = UIStyle.theme()
 	if Device.mobile():
 		add_child(UIFit.new())
@@ -74,6 +77,8 @@ func _ready() -> void:
 			script = "res://scripts/core/sky_test.gd"
 		elif autotest.begins_with("cargo_"):
 			script = "res://scripts/core/cargo_test.gd"
+		elif autotest.begins_with("upd_"):
+			script = "res://scripts/core/update_test.gd"
 		elif autotest.begins_with("mob_"):
 			script = "res://scripts/core/mobile_test.gd"
 		elif autotest.begins_with("mega_"):
@@ -131,10 +136,29 @@ func _ready() -> void:
 	cw.name = "CrashWatch"
 	add_child(cw)
 	show_menu()
+	_look_at_files()
 	if CrashWatch.crashed_last_time:
 		_crash_notice.call_deferred()
 	elif UpdatesPanel.unseen():
 		_updates(true)      # the first start after an update
+
+## the files of the game: their sizes at every start, their contents once for every version
+func _look_at_files() -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	Updater.fine()       # (the menu is on the screen: a new version has proved that it runs)
+	var full := String(Settings.g("checked_files")) != Settings.game_version()
+	var th := Thread.new()
+	th.start(func() -> Array: return Integrity.check(full))
+	while th.is_alive():
+		await get_tree().process_frame
+	var bad: Array = th.wait_to_finish()
+	if bad.is_empty():
+		if full:
+			Settings.data["checked_files"] = Settings.game_version()
+			Settings.save_config()
+	elif is_instance_valid(menu):
+		_text_panel("ПРОБЛЕМА С ФАЙЛАМИ ИГРЫ", Integrity.words(bad))
 
 ## shown once after a session that ended abruptly
 func _crash_notice() -> void:

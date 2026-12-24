@@ -38,6 +38,7 @@ func _defaults() -> Dictionary:
 	return {
 		"language": "ru",
 		"seen_version": "",            # the update whose news the player has seen
+		"checked_files": "",           # the version whose files were compared with their checksums
 		"preset": "medium",
 		"fullscreen": 1,
 		"resolution": "1280x720",
