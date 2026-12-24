@@ -50,7 +50,7 @@ func _ready() -> void:
 	cam.make_current()
 	pl.input_enabled = false
 	world.hud.visible = false
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	Touch.capture()
 	_ui = Control.new()
 	_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -199,5 +199,5 @@ func close() -> void:
 		pl.camera.make_current()
 		if not pl.dead and not world.respawning and not world.hud.menu_open():
 			pl.input_enabled = true
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			Touch.capture()
 	queue_free()

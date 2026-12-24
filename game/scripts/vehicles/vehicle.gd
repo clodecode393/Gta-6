@@ -81,6 +81,10 @@ var last_hit_by_player := 0.0
 var lift_input := 0.0      # heli collective / plane throttle change
 var roll_input := 0.0
 var plane_throttle := 0.0
+var gear_down := true          # the undercarriage of an aeroplane; it takes a moment to go in and out
+var gear_k := 1.0
+var flaps := 0                 # 0 in, 1 for take-off, 2 for landing
+var _legs: MeshInstance3D = null
 var rotor: Node3D
 var tail_rotor: Node3D
 var rotor_speed := 0.0
@@ -574,6 +578,11 @@ func _build_nodes() -> void:
 				tail_rotor = rm
 			else:
 				rotor = rm
+	if data.has("legs"):
+		_legs = MeshInstance3D.new()
+		_legs.mesh = data["legs"]
+		_legs.visibility_range_end = 300.0
+		add_child(_legs)
 	for at: Vector3 in data.get("more_props", []):
 		var r2 := MeshInstance3D.new()
 		r2.mesh = data["prop"]
@@ -694,6 +703,7 @@ func _physics_process(delta: float) -> void:
 		"heli":
 			VPhys.heli(self, delta)
 		"plane":
+			_move_gear(delta)
 			_drive_car(delta)
 			VPhys.plane(self, delta)
 	if rotor:
@@ -770,6 +780,12 @@ func _drive_car(delta: float) -> void:
 		var mount: Vector3 = xf * (w["mount"] as Vector3)
 		var r: float = w["r"]
 		var ray_len := rest_len + r
+		if gear_k < 1.0:
+			ray_len *= gear_k
+			if gear_k < 0.35:
+				w["ground"] = false
+				w["comp"] = 0.0
+				continue
 		_query.from = mount + up * 0.1
 		_query.to = mount - up * ray_len
 		var hit := space.intersect_ray(_query)
@@ -983,6 +999,43 @@ func _impulse(delta: float, thr: float) -> void:
 	if not ahead.is_empty() and (ahead["normal"] as Vector3).y < 0.5:
 		return
 	linear_velocity += dir * add
+
+# ------------------------------------------------------------------ aeroplanes: undercarriage and flaps
+func has_gear() -> bool:
+	return kind == "plane" and _legs != null and not wheels.is_empty()
+
+func on_wheels() -> bool:
+	return wheels.any(func(w: Dictionary) -> bool: return bool(w["ground"]))
+
+func airborne() -> bool:
+	return not wheels.is_empty() and not on_wheels()
+
+## "" or why it does not move
+func toggle_gear() -> String:
+	if not has_gear():
+		return "У этого самолёта шасси не убирается."
+	if gear_down and on_wheels():
+		return "Шасси убирают только в воздухе."
+	gear_down = not gear_down
+	Audio.play_at("car_door", global_position, -4.0, 0.6)
+	return ""
+
+func _move_gear(delta: float) -> void:
+	if not has_gear():
+		return
+	if not gear_down and (driver == null and ai == null or health <= 0.0):
+		gear_down = true              # (nobody aboard: it stands on its wheels again)
+	var was := gear_k
+	gear_k = move_toward(gear_k, 1.0 if gear_down else 0.0, delta / 1.6)
+	if was == gear_k:
+		return
+	_legs.visible = gear_k > 0.04
+	_legs.scale = Vector3(1.0, maxf(gear_k, 0.05), 1.0)
+	_legs.position.y = (1.0 - gear_k) * 1.0
+	for i in wheel_nodes.size():
+		wheel_nodes[i].visible = gear_k > 0.12
+		if gear_k < 1.0:
+			wheel_nodes[i].position.y = (wheels[i]["mount"] as Vector3).y - rest_len * gear_k + (1.0 - gear_k) * 0.35
 
 # ------------------------------------------------------------------ two-wheeler tricks
 func is_bicycle() -> bool:

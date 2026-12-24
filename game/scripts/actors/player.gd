@@ -123,19 +123,21 @@ func _setup_camera() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not input_enabled or cutscene:
 		return
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var s := float(Settings.g("mouse_sens")) * 0.01 * (0.5 if aiming else 1.0)
-		if aiming and Weapons.DATA.get(Game.current_weapon, {}).get("scope", false):
-			s *= 0.35
-		var m := event as InputEventMouseMotion
-		yaw -= m.relative.x * s
-		pitch -= m.relative.y * s * (-1.0 if Settings.g("invert_y") else 1.0)
-		pitch = clampf(pitch, -1.25, 0.9)
-		_mouse_idle = 0.0
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and event.device != InputEvent.DEVICE_ID_EMULATION:
+		look((event as InputEventMouseMotion).relative * float(Settings.g("mouse_sens")) * 0.01)
 	if train_car != null:
 		if ride != null and event.is_action_pressed("camera_toggle"):
 			ride.next_camera()
 		return   # on a train: only looking around; getting off is offered at the stations
+	if vehicle and vehicle.kind == "plane" and event.is_action_pressed("landing_gear"):
+		var ge := vehicle.toggle_gear()
+		Game.notify.emit(ge if ge != "" else ("Шасси выпускается" if vehicle.gear_down else "Шасси убирается"), 1.8)
+		return      # (the same key sets off the mines on foot)
+	if vehicle and vehicle.kind == "plane" and event.is_action_pressed("flaps"):
+		vehicle.flaps = (vehicle.flaps + 1) % 3
+		Game.notify.emit(["Закрылки убраны", "Закрылки: взлёт", "Закрылки: посадка"][vehicle.flaps], 1.8)
+		Audio.play("ui_click", -8.0)
+		return
 	if event.is_action_pressed("detonate"):
 		var nb := GameWorld.instance.projectiles.detonate_all(self) if GameWorld.instance and GameWorld.instance.projectiles else 0
 		if nb == 0 and GameWorld.instance and GameWorld.instance.missions and GameWorld.instance.missions.detonate_mission():
@@ -178,6 +180,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			_reload()
 		elif event.is_action_pressed("crouch") and not swimming:
 			crouching = not crouching
+
+## turns the camera (radians); slower through the sights
+func look(d: Vector2) -> void:
+	if not input_enabled or cutscene:
+		return
+	d *= 0.5 if aiming else 1.0
+	if aiming and Weapons.DATA.get(Game.current_weapon, {}).get("scope", false):
+		d *= 0.35
+	yaw -= d.x
+	pitch = clampf(pitch - d.y * (-1.0 if Settings.g("invert_y") else 1.0), -1.25, 0.9)
+	_mouse_idle = 0.0
 
 func _radio(dir: int) -> void:
 	if vehicle and vehicle.kind in ["car", "bike", "boat"] and not (vehicle.kind == "bike" and vehicle.is_bicycle()):

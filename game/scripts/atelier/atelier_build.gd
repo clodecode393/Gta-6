@@ -64,13 +64,14 @@ static func plane(s: Dictionary) -> Dictionary:
 	else:
 		props.append(Vector3(0, y, nose - 0.12))
 	# gear
-	_p(mb, 1)
+	var legs := MeshBuilder.new()
+	_p(legs, 1)
 	var gx := maxf(r + 0.35, 0.95)
 	var gz := L * 0.02
 	var nz := nose + r * 1.3
 	for sd4: float in [-1.0, 1.0]:
-		mb.add_cylinder(Vector3(sd4 * r * 0.6, y - r * 0.6, gz), Vector3(sd4 * gx, 0.4, gz), 0.05, 0.05, 6)
-	mb.add_cylinder(Vector3(0, y - r * 0.6, nz), Vector3(0, 0.35, nz), 0.05, 0.05, 6)
+		legs.add_cylinder(Vector3(sd4 * r * 0.6, y - r * 0.6, gz), Vector3(sd4 * gx, 0.4, gz), 0.05, 0.05, 6)
+	legs.add_cylinder(Vector3(0, y - r * 0.6, nz), Vector3(0, 0.35, nz), 0.05, 0.05, 6)
 	# glass
 	if eng == 0 or eng == 2:
 		glass.add_sphere(Vector3(0, y + r * 0.42, nose + r * 1.25), Vector3(r * 0.8, r * 0.55, r * 0.95), 12, 6)
@@ -89,7 +90,7 @@ static func plane(s: Dictionary) -> Dictionary:
 	glass.commit(mesh, VehicleCatalog.glass_mat())
 	lights.commit(mesh, VehicleCatalog.lights_mat())
 	var wr := float(s["wr"])
-	var res := {"body": mesh, "wheel": VehicleCatalog._wheel_mesh(wr, 0.16), "wheels": [{"pos": Vector3(-gx, 0.75, gz), "steer": false, "drive": false, "r": wr}, {"pos": Vector3(gx, 0.75, gz), "steer": false, "drive": false, "r": wr},
+	var res := {"body": mesh, "legs": legs.commit(null, VehicleCatalog.paint_mat()), "wheel": VehicleCatalog._wheel_mesh(wr, 0.16), "wheels": [{"pos": Vector3(-gx, 0.75, gz), "steer": false, "drive": false, "r": wr}, {"pos": Vector3(gx, 0.75, gz), "steer": false, "drive": false, "r": wr},
 		{"pos": Vector3(0, 0.75, nz), "steer": true, "drive": false, "r": wr * 0.85}],
 		"seat": Vector3(0, y - 0.35, -L * 0.15 if eng == 1 else nose + r * 1.7), "exit": Vector3(-r - 1.6, 0.3, -L * 0.2), "size": Vector3(2.0, 1.5, L), "center_y": y - 0.1, "lod": mesh, "head_y": y,
 		"boxes": [[Vector3(r * 2.0, r * 2.0, L * 0.94), Vector3(0, y, 0.2)], [Vector3(W * 0.96, 0.2, ch), Vector3(0, wy + 0.05, z0 + ch * 0.5)]],
@@ -326,6 +327,10 @@ static func statue(s: Dictionary, c1: Color, c2: Color) -> Node3D:
 		mi.mesh = data["wheel"]
 		mi.position = Vector3((w["pos"] as Vector3).x, float(w["r"]), (w["pos"] as Vector3).z)
 		root.add_child(mi)
+	if data.has("legs"):
+		var lm := MeshInstance3D.new()
+		lm.mesh = data["legs"]
+		root.add_child(lm)
 	if data.has("prop"):
 		for p: Vector3 in [data["prop_pos"]] + (data.get("more_props", []) as Array):
 			var pm := MeshInstance3D.new()

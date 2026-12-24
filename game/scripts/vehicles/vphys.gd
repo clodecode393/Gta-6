@@ -106,11 +106,11 @@ static func plane(v: Vehicle, delta: float) -> void:
 		var vdir := vel / spd
 		var aoa := -asin(clampf(vdir.dot(up), -1.0, 1.0))
 		var k := v.mass * 9.81 / (36.0 * 36.0)
-		var cl := clampf(0.35 + aoa * 4.0, -0.4, 1.4)
+		var cl := clampf(0.35 + aoa * 4.0 + v.flaps * 0.14, -0.4, 1.4 + v.flaps * 0.2)      # (flaps: more lift at the same speed…)
 		if absf(aoa) > 0.4:
 			cl *= 0.4   # stall
 		v.apply_central_force(up * k * airspeed * absf(airspeed) * cl)
-		v.apply_central_force(-vdir * spd * spd * v.mass * 0.00045 * float(v.spec.get("drag", 1.0)))
+		v.apply_central_force(-vdir * spd * spd * v.mass * 0.00045 * float(v.spec.get("drag", 1.0)) * (1.0 + v.flaps * 0.45 - (0.12 if v.gear_k < 0.5 else 0.0)))     # (…and more drag)
 		# side-slip stability
 		v.apply_central_force(-right * vel.dot(right) * v.mass * 0.4)
 	var eff := clampf(absf(airspeed) / 30.0, 0.0, 1.5)

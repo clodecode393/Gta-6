@@ -195,9 +195,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		stop()
 		_refill()
-	elif event is InputEventKey and event.is_pressed() and (event as InputEventKey).physical_keycode in [KEY_Q, KEY_R]:
+	elif event.is_action_pressed("roll_left") or event.is_action_pressed("reload"):        # Q, R
 		get_viewport().set_input_as_handled()
-		ang = wrapf(ang + (PI / 12.0 if (event as InputEventKey).physical_keycode == KEY_Q else -PI / 12.0), -PI, PI)
+		ang = wrapf(ang + (PI / 12.0 if event.is_action_pressed("roll_left") else -PI / 12.0), -PI, PI)
 
 func place() -> bool:
 	if placing == "" or not _ok:

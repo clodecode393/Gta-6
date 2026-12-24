@@ -449,6 +449,8 @@ const ACTIONS := [
 	["roll_right", "Крен вправо (авиа) / бочка на байке", [KEY_E]],
 	["bike_lean_back", "Байк: наклон назад (вилли, сальто назад)", [KEY_SHIFT]],
 	["bike_lean_fwd", "Байк: наклон вперёд (стоппи, сальто вперёд)", [KEY_CTRL, KEY_C]],
+	["landing_gear", "Самолёт: шасси", [KEY_G]],
+	["flaps", "Самолёт: закрылки", [KEY_Y]],
 	["camera_toggle", "Смена камеры", [KEY_V]],
 	["look_back", "Взгляд назад", [KEY_B]],
 	["phone", "Телефон", [KEY_TAB, KEY_P]],

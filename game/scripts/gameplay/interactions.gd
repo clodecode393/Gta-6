@@ -245,7 +245,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("interact") and not current.is_empty() and String(current.get("action", "")) != "":
 		get_viewport().set_input_as_handled()
 		_do(String(current["action"]), current.get("poi", {}))
-	elif event is InputEventKey and (event as InputEventKey).pressed and (event as InputEventKey).physical_keycode == KEY_Q and not current.is_empty():
+	elif event.is_action_pressed("roll_left") and not current.is_empty():        # (Q)
 		var poi: Dictionary = current.get("poi", {})
 		if poi.has("income") and String(current.get("action", "")) == "door":
 			get_viewport().set_input_as_handled()

@@ -754,7 +754,7 @@ func set_cursor_mode(on: bool) -> void:
 			f.release_focus()
 		if pl and not world.hud.menu_open():
 			pl.input_enabled = true
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			Touch.capture()
 	title_l.text = "◆ ОКНО ЧИТЕРА • КУРСОР" if on else "◆ ОКНО ЧИТЕРА  (F9)"
 	title_l.tooltip_text = "Esc / F9 — вернуться в игру" if on else "F9 — курсор для работы с окном"
 

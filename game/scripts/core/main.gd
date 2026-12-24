@@ -30,6 +30,8 @@ func _ready() -> void:
 			get_tree().quit(1)
 		return
 	get_tree().root.theme = UIStyle.theme()
+	if Device.mobile():
+		add_child(UIFit.new())
 	var lowend_arg := false
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--autotest="):
@@ -72,6 +74,8 @@ func _ready() -> void:
 			script = "res://scripts/core/sky_test.gd"
 		elif autotest.begins_with("cargo_"):
 			script = "res://scripts/core/cargo_test.gd"
+		elif autotest.begins_with("mob_"):
+			script = "res://scripts/core/mobile_test.gd"
 		elif autotest.begins_with("mega_"):
 			script = "res://scripts/core/mega_test.gd"
 		elif autotest.begins_with("energo_"):

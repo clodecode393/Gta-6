@@ -1,0 +1,61 @@
+name: Antivirus check
+
+# Looks at a package with real antivirus programs, file by file. Nothing is switched off, nothing is hidden from them.
+on:
+  workflow_dispatch:
+    inputs:
+      path:
+        description: "zip in the repository, or a URL"
+        default: "Release/SanMirado_Windows_x64.zip"
+
+permissions:
+  contents: read
+
+jobs:
+  defender:
+    name: Microsoft Defender
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack
+        shell: pwsh
+        run: |
+          $p = "${{ inputs.path }}"
+          if ($p -like "http*") { Invoke-WebRequest $p -OutFile pkg.zip } else { Copy-Item $p pkg.zip }
+          Expand-Archive pkg.zip -DestinationPath pkg
+          Get-ChildItem pkg -Recurse -File | Get-FileHash -Algorithm SHA256 | Format-Table Hash, Path -AutoSize | Out-String -Width 220
+      - name: Signatures of the files
+        shell: pwsh
+        run: Get-ChildItem pkg -Recurse -Include *.exe, *.dll | Get-AuthenticodeSignature | Format-Table Status, StatusMessage, Path -AutoSize | Out-String -Width 220
+      - name: Scan
+        shell: pwsh
+        run: |
+          $mp = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1
+          if (-not $mp) { $mp = Get-Item "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" }
+          & $mp.FullName -SignatureUpdate | Out-Host
+          Get-MpComputerStatus | Select-Object AMProductVersion, AntivirusSignatureVersion, AntivirusSignatureLastUpdated, RealTimeProtectionEnabled | Format-List | Out-String
+          $bad = 0
+          $files = @(Get-Item pkg.zip) + @(Get-ChildItem pkg -Recurse -File)
+          foreach ($f in $files) {
+            $out = & $mp.FullName -Scan -ScanType 3 -File $f.FullName -DisableRemediation 2>&1 | Out-String
+            $code = $LASTEXITCODE
+            "{0,-8} {1}" -f $(if ($code -eq 0) { "clean" } else { "FOUND $code" }), $f.FullName
+            if ($code -ne 0) { $bad++; $out }
+          }
+          "files: $($files.Count), detections: $bad"
+          if ($bad -gt 0) { exit 1 }
+
+  clamav:
+    name: ClamAV
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scan
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq clamav > /dev/null
+          sudo systemctl stop clamav-freshclam || true
+          sudo freshclam --quiet || sudo freshclam || true
+          case "${{ inputs.path }}" in http*) curl -sSL -o pkg.zip "${{ inputs.path }}";; *) cp "${{ inputs.path }}" pkg.zip;; esac
+          mkdir pkg && unzip -q pkg.zip -d pkg
+          clamscan --version
+          clamscan -r --max-filesize=2000M --max-scansize=2000M --alert-broken=yes --heuristic-alerts=yes pkg pkg.zip

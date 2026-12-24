@@ -1140,10 +1140,11 @@ static func _plane(s: Dictionary) -> Dictionary:
 	mb.add_box(Vector3(-5.5, 1.75, -1.3), Vector3(5.5, 1.85, 0.2))           # main wing (high wing)
 	mb.add_box(Vector3(-1.9, 1.7, 4.2), Vector3(1.9, 1.76, 5.0))             # tailplane
 	mb.add_box(Vector3(-0.05, 1.75, 4.1), Vector3(0.05, 3.1, 5.0))           # fin
-	_part(mb, 1)
+	var legs := MeshBuilder.new()
+	_part(legs, 1)
 	for sd: float in [-1.0, 1.0]:
-		mb.add_cylinder(Vector3(sd * 0.3, 1.1, -0.2), Vector3(sd * 1.0, 0.35, -0.2), 0.04, 0.04, 5)
-	mb.add_cylinder(Vector3(0, 1.0, -2.8), Vector3(0, 0.35, -2.8), 0.04, 0.04, 5)
+		legs.add_cylinder(Vector3(sd * 0.3, 1.1, -0.2), Vector3(sd * 1.0, 0.35, -0.2), 0.04, 0.04, 5)
+	legs.add_cylinder(Vector3(0, 1.0, -2.8), Vector3(0, 0.35, -2.8), 0.04, 0.04, 5)
 	glass.add_sphere(Vector3(0, 2.0, -1.9), Vector3(0.48, 0.35, 0.8), 10, 5)
 	lights.col = Color(0, 0, 0)
 	lights.add_box(Vector3(-5.2, 1.7, -1.35), Vector3(-4.9, 1.8, -1.3))
@@ -1157,7 +1158,7 @@ static func _plane(s: Dictionary) -> Dictionary:
 	var wheels := [{"pos": Vector3(-1.0, 0.75, -0.2), "steer": false, "drive": false, "r": 0.3}, {"pos": Vector3(1.0, 0.75, -0.2), "steer": false, "drive": false, "r": 0.3},
 		{"pos": Vector3(0, 0.75, -2.8), "steer": true, "drive": false, "r": 0.25}]
 	return {"body": mesh, "wheel": _wheel_mesh(0.3, 0.15), "wheels": wheels, "seat": Vector3(0, 1.15, -1.8), "exit": Vector3(-1.6, 0.2, -1.5),
-		"size": Vector3(2.0, 1.5, 9.0), "center_y": 1.4, "lod": mesh, "prop": prop.commit(null, paint_mat()), "prop_pos": Vector3(0, 1.5, -4.25), "head_y": 1.5}
+		"size": Vector3(2.0, 1.5, 9.0), "center_y": 1.4, "lod": mesh, "legs": legs.commit(null, paint_mat()), "prop": prop.commit(null, paint_mat()), "prop_pos": Vector3(0, 1.5, -4.25), "head_y": 1.5}
 
 # ===================================================================== real cars: bodies & details
 ## proportions per body type (fractions of length from the front / of total height)

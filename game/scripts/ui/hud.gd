@@ -86,7 +86,128 @@ func setup(w: GameWorld) -> void:
 		if d != 0:
 			notify(("+$" if d > 0 else "-$") + Life.fmt(absi(d)), 2.0, UIStyle.MONEY if d > 0 else Color(1, 0.4, 0.4)))
 	_money_shown = Game.money
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if Device.mobile():
+		edge = Control.new()
+		edge.set_anchors_preset(Control.PRESET_FULL_RECT)
+		edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		edge.draw.connect(_draw_edge)
+		add_child(edge)
+		move_child(edge, 0)
+		touch = TouchControls.new()
+		touch.world = w
+		w.add_child(touch)
+		get_viewport().size_changed.connect(arrange)
+		arrange()
+	Touch.capture()
+
+## on a phone: the strips beside a notch belong to nothing, a menu paints them dark
+func _draw_edge() -> void:
+	if overlay == null or not overlay.visible or overlay.has_meta("phone"):
+		return
+	var s := edge.size
+	var r := Device.safe()
+	var c := Color(0.02, 0.02, 0.04, 0.92)
+	edge.draw_rect(Rect2(0, 0, r.position.x, s.y), c)
+	edge.draw_rect(Rect2(r.end.x, 0, s.x - r.end.x, s.y), c)
+	edge.draw_rect(Rect2(r.position.x, 0, r.size.x, r.position.y), c)
+	edge.draw_rect(Rect2(r.position.x, r.end.y, r.size.x, s.y - r.end.y), c)
+
+static func _box(c: Control, al: float, at: float, ar: float, ab: float, x0: float, y0: float, x1: float, y1: float) -> void:
+	c.anchor_left = al
+	c.anchor_top = at
+	c.anchor_right = ar
+	c.anchor_bottom = ab
+	c.offset_left = x0
+	c.offset_top = y0
+	c.offset_right = x1
+	c.offset_bottom = y1
+
+## a phone or a tablet: everything inside the part of the screen nothing covers, out of the way of the thumbs, the
+## middle of the picture free. (The places _build() gives are those of a computer.)
+func arrange() -> void:
+	if not Device.mobile() or root == null:
+		return
+	var u := Device.mm()
+	var full := root.get_viewport_rect().size
+	var r := Device.safe()
+	var tall := Device.portrait()
+	_box(root, 0, 0, 1, 1, r.position.x, r.position.y, r.end.x - full.x, r.end.y - full.y)
+	for c: Control in [blood_rect, fade_rect]:
+		_box(c, 0, 0, 1, 1, -r.position.x, -r.position.y, full.x - r.end.x, full.y - r.end.y)
+	for lb in letterbox:
+		lb.offset_left = -r.position.x
+		lb.offset_right = full.x - r.end.x
+	if touch != null:
+		root.visible = not touch.hidden_all
+		(money_l.get_parent() as Control).modulate.a = 0.0 if touch.more_open else 1.0       # (the «…» panel opens there)
+	edge.queue_redraw()
+	var k := clampf(u / 9.0, 0.75, 1.15)
+	var mw := clampf(27.0 * u, 170.0, 300.0)
+	var mh := mw * 0.62
+	_box(minimap, 0, 0, 0, 0, 0, 0, mw, mh)
+	var bars := stamina_bar.get_parent() as Control
+	_box(bars, 0, 0, 0, 0, 0, mh + 5, mw, mh + 30)
+	hp_bar.custom_minimum_size.x = mw * 0.5 - 2.0
+	armor_bar.custom_minimum_size.x = mw * 0.5 - 2.0
+	stamina_bar.custom_minimum_size.x = mw
+	_box(gps_l, 0, 0, 0, 0, 0, mh + 24, mw * 1.7, mh + 50)
+	gps_l.add_theme_font_size_override("font_size", 17)
+	gps_l.clip_text = true
+	gps_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_box(district_l, 0, 0, 0, 0, mw + 12, mh - 28, mw + 400, mh)
+	_box(notify_box, 0, 0, 0, 0, 0, mh + 52, minf(mw * 1.75, r.size.x * 0.4), mh + 60)
+	# top right: under the row of buttons
+	var tr := money_l.get_parent() as Control
+	_box(tr, 1, 0, 1, 0, -300, 10.4 * u, 0, 10.4 * u)
+	tr.add_theme_constant_override("separation", -2)
+	for s in stars:
+		s.add_theme_font_size_override("font_size", 22)
+	money_l.add_theme_font_size_override("font_size", 27)
+	bank_l.add_theme_font_size_override("font_size", 15)
+	weapon_l.add_theme_font_size_override("font_size", 17)
+	time_l.add_theme_font_size_override("font_size", 17)
+	weather_l.visible = false
+	timer_l.add_theme_font_size_override("font_size", 24)
+	# the middle: orders above, what is said below them, both clear of the character
+	var free := r.size.x - mw - 38.0 * u - 30.0
+	var wide := clampf(free, 320.0, 760.0) if not tall else r.size.x
+	var mid := (mw + r.size.x - 38.0 * u) * 0.5 if not tall else r.size.x * 0.5
+	var top := 0.0 if not tall else mh + 60.0 + 24.0 * u
+	_box(objective_l, 0, 0, 0, 0, mid - wide * 0.5, top, mid + wide * 0.5, top + 30)
+	objective_l.add_theme_font_size_override("font_size", 20)
+	_box(subtitle_l, 0, 0, 0, 0, mid - wide * 0.5, top + 8.0 * u, mid + wide * 0.5, top + 20.0 * u)
+	subtitle_l.add_theme_font_size_override("normal_font_size", 21)
+	_box(banner_box, 0, 0, 0, 0, mid - 200, top + 7.5 * u, mid + 200, top + 9.0 * u)
+	for i in 2:
+		var tl: Label = [trick_l, trick_sub_l][i]
+		_box(tl, 0.5, 0, 0.5, 0, -wide * 0.5, top + 14.0 * u + i * 34, wide * 0.5, top + 14.0 * u + i * 34 + 30)
+		tl.add_theme_font_size_override("font_size", [26, 18][i])
+	big_l.add_theme_font_size_override("font_size", 46)
+	_box(big_l, 0, 0.5, 1, 0.5, 10, -90, -10, -20)
+	big_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	prompt_l.visible = false
+	_box(fuel_info_l, 0.5, 1, 0.5, 1, -minf(260.0, r.size.x * 0.45), -31.0 * u, minf(260.0, r.size.x * 0.45), -23.0 * u)
+	fuel_info_l.add_theme_font_size_override("font_size", 17)
+	# speed: small, at the foot of the picture, or in the upper corner when the phone stands upright
+	var vb := StyleBoxFlat.new()
+	vb.bg_color = Color(0.04, 0.04, 0.07, 0.6)
+	vb.set_corner_radius_all(10)
+	vb.content_margin_left = 12
+	vb.content_margin_right = 12
+	vb.content_margin_top = 1
+	vb.content_margin_bottom = 4
+	veh_panel.add_theme_stylebox_override("panel", vb)
+	(veh_panel.get_child(0) as VBoxContainer).add_theme_constant_override("separation", -4)
+	speed_l.add_theme_font_size_override("font_size", 30)
+	gear_l.add_theme_font_size_override("font_size", 18)
+	veh_name_l.visible = false
+	veh_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	if tall:
+		_box(veh_panel, 0.5, 0, 0.5, 0, -100, top + 5.0 * u, 100, top + 14.0 * u)
+	else:
+		_box(veh_panel, 0.5, 1, 0.5, 1, -100, -8.0 * u, 100, 0)
+	if touch != null:
+		touch.relayout()
 
 func _build() -> void:
 	# minimap (bottom-left)
@@ -368,7 +489,7 @@ func _process(delta: float) -> void:
 		_money_shown = Game.money
 	var mt: String = "$" + world.interactions._fmt(int(round(_money_shown)))
 	if mt.length() != money_l.text.length():      # trillions: smaller, or they reach under the messages
-		money_l.add_theme_font_size_override("font_size", 40 if mt.length() <= 15 else 29)
+		money_l.add_theme_font_size_override("font_size", (40 if mt.length() <= 15 else 29) if not Device.mobile() else (27 if mt.length() <= 15 else 20))
 	money_l.text = mt
 	bank_l.text = "счёт $" + Life.fmt(Bank.balance())
 	_update_call()
@@ -407,9 +528,12 @@ func _process(delta: float) -> void:
 			gear_l.text = "ВЫС %d м" % int(v.global_position.y)
 			if v.kind == "plane":
 				gear_l.text += "  ТЯГА %d%%" % int(v.plane_throttle * 100.0)
+				veh_name_l.text = Lang.t(veh_name_l.text) + ("" if v.gear_down or not v.has_gear() else "   • " + Lang.t("шасси убрано")) + ("" if v.flaps == 0 else "   • " + Lang.t("закрылки %d") % v.flaps)
 		else:
 			speed_l.text = str(int(v.kmh()))
 			gear_l.text = "R" if v.gear == -1 else ("N" if absf(v.speed) < 0.3 else str(v.gear))
+		if Device.mobile():
+			veh_name_l.visible = v.kind == "plane"
 		fuel_bar.value = v.fuel_frac() * 100.0
 		fuel_bar.get_parent().visible = true
 		fuel_bar.modulate = Color(1, 0.35, 0.3) if v.tank_l > 0.0 and v.fuel_frac() < 0.12 else Color.WHITE
@@ -447,6 +571,8 @@ func _process(delta: float) -> void:
 		var a := clampf(maxf(_trick_t, _trick_live_t * 4.0), 0.0, 1.0)
 		trick_l.modulate.a = a
 		trick_sub_l.modulate.a = a
+	if Device.mobile():       # (what is said moves down while a banner is there)
+		subtitle_l.offset_top = banner_box.offset_top + (banner_box.size.y + 8.0 if banner_box.get_child_count() > 0 else 0.0)
 	if not get_tree().paused:
 		_sub_t -= delta
 	if _sub_t <= 0.0:
@@ -555,7 +681,14 @@ func attach_cheats() -> void:
 	root.add_child(cheat_window)
 	cheat_window.setup(world)
 
+var touch: TouchControls = null   # the buttons on the screen of a phone or tablet
+var edge: Control
+var prompt_raw := ""             # the same without its key: a touch screen shows it as a button
+var prompt_act := "interact"
+
 func set_prompt(text: String, action := "interact") -> void:
+	prompt_raw = text
+	prompt_act = action
 	prompt_l.text = ("[%s] %s" % [Settings.binding_text(action), text]) if text != "" else ""
 
 func notify(text: String, duration := 3.0, color := Color.WHITE) -> void:
@@ -585,7 +718,7 @@ func achievement_banner(title: String, text: String) -> void:
 	Audio.play("mission_pass", -12.0)
 
 func _banner(title: String, text: String, col: Color, secs: float) -> void:
-	if banner_box.get_child_count() >= 3:
+	if banner_box.get_child_count() >= (3 if not Device.mobile() else 1):
 		var old := banner_box.get_child(0)
 		banner_box.remove_child(old)
 		old.queue_free()
@@ -768,6 +901,8 @@ func letterbox_on(on: bool) -> void:
 			tw.tween_property(lb, "offset_top", -90.0 if on else 0.0, 0.5)
 	for c in [minimap, veh_panel, prompt_l]:
 		c.visible = not on
+	if Device.mobile():
+		prompt_l.visible = false
 
 func fade(alpha: float, dur: float) -> void:
 	fade_rect.visible = true
@@ -806,7 +941,7 @@ func _on_menu_closed() -> void:
 func _release_player() -> void:
 	if world and world.player:
 		world.player.input_enabled = not world.player.cutscene and not world.respawning
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	Touch.capture()
 
 ## every menu, the phone and the map away (death, arrest: a menu left open kept the controls blocked)
 func close_all() -> void:
@@ -850,6 +985,8 @@ func _open_overlay(pause_tree: bool) -> Control:
 	world.player.input_enabled = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	if edge != null:
+		edge.queue_redraw.call_deferred()
 	return overlay
 
 func _close_overlay() -> void:
@@ -857,6 +994,8 @@ func _close_overlay() -> void:
 	if overlay:
 		overlay.queue_free()
 		overlay = null
+	if edge != null:
+		edge.queue_redraw()
 	get_tree().paused = false
 	_release_player()
 

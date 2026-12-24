@@ -1,0 +1,173 @@
+name: Build & test (Android, iOS)
+
+on:
+  workflow_dispatch:
+    inputs:
+      modes:
+        description: "tests on the emulator and in the simulator"
+        default: "mob_dev"
+
+env:
+  GODOT_VERSION: "4.8"
+
+jobs:
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache Godot
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-android
+      - name: Download Godot + Android templates
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot
+          curl -sSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q godot.zip -d ~/godot && mv ~/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64 ~/godot/godot
+          curl -sSL -o tpl.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          T=~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          mkdir -p "$T"
+          unzip -q -j tpl.tpz templates/version.txt templates/android_release.apk templates/android_debug.apk -d "$T"
+          rm godot.zip tpl.tpz
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Android SDK, signing key
+        env:
+          KEY: ${{ secrets.ANDROID_KEYSTORE }}
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.1.0" "platform-tools" > /dev/null
+          mkdir -p ~/.config/godot
+          keytool -genkeypair -keyalg RSA -keysize 2048 -validity 10000 -alias androiddebugkey -keypass android -storepass android -keystore ~/debug.keystore -dname "CN=Android Debug,O=Android,C=US" -storetype PKCS12
+          cat > ~/.config/godot/editor_settings-${GODOT_VERSION}.tres <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/debug_keystore = "$HOME/debug.keystore"
+          export/android/debug_keystore_pass = "android"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          EOF
+          if [ -n "$KEY" ]; then echo "$KEY" | base64 -d > ~/release.keystore; echo "HAS_KEY=1" >> $GITHUB_ENV; fi
+      - name: Export
+        env:
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+        run: |
+          mkdir -p build
+          ~/godot/godot --headless --path game --import || true
+          if [ -n "$HAS_KEY" ]; then
+            export GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$HOME/release.keystore GODOT_ANDROID_KEYSTORE_RELEASE_USER=sanmirado
+          else
+            export GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$HOME/debug.keystore GODOT_ANDROID_KEYSTORE_RELEASE_USER=androiddebugkey GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=android
+          fi
+          ~/godot/godot --headless --path game --export-release "Android" ../build/SanMirado.apk
+          # the emulator of the test has the processor of a computer
+          sed -i 's#^architectures/arm64-v8a=true#architectures/arm64-v8a=false#; s#^architectures/x86_64=false#architectures/x86_64=true#' game/export_presets.cfg
+          ~/godot/godot --headless --path game --export-debug "Android" ../build/SanMirado-x86_64.apk
+          ls -la build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SanMirado-Android
+          path: build/SanMirado.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SanMirado-Android-emulator
+          path: build/SanMirado-x86_64.apk
+
+  android-test:
+    name: Android emulator
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 34, profile: pixel_7, name: phone }
+          - { api: 30, profile: pixel_c, name: tablet }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: SanMirado-Android-emulator
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: ${{ matrix.profile }}
+          cores: 4
+          ram-size: 4096M
+          disk-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash tools/android_test.sh "${{ inputs.modes }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-test-${{ matrix.name }}
+          path: out
+
+  ios:
+    name: iOS app
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache Godot
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot
+            ~/Library/Application Support/Godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-ios
+      - name: Download Godot + iOS template
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot
+          curl -sSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_macos.universal.zip"
+          unzip -q godot.zip -d ~/godot
+          curl -sSL -o tpl.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          T="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$T"
+          unzip -q -j tpl.tpz templates/version.txt templates/ios.zip -d "$T"
+          rm godot.zip tpl.tpz
+      - name: Export the Xcode project
+        run: |
+          G=~/godot/Godot.app/Contents/MacOS/Godot
+          mkdir -p build/ios out
+          "$G" --headless --path game --import || true
+          "$G" --headless --path game --export-release "iOS" ../build/ios/SanMirado.xcodeproj
+          ls build/ios
+          xcodebuild -version; xcrun simctl list runtimes | tail -5
+      - name: Build for iPhone and iPad (without a signature)
+        run: |
+          cd build/ios
+          xcodebuild -project SanMirado.xcodeproj -scheme SanMirado -configuration Release -sdk iphoneos -derivedDataPath dd CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > ../../out/xcode_device.log 2>&1 || { tail -60 ../../out/xcode_device.log; exit 1; }
+          APP=$(find dd/Build/Products -name "*.app" -maxdepth 3 | head -1)
+          mkdir -p Payload && cp -R "$APP" Payload/ && zip -qry ../SanMirado-unsigned.ipa Payload
+          ls -la ..
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SanMirado-iOS-unsigned
+          path: build/SanMirado-unsigned.ipa
+      - name: Build for the simulator and run
+        run: bash tools/ios_test.sh "${{ inputs.modes }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-test
+          path: out
