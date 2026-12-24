@@ -1,350 +1,83 @@
 [
-[
-"ru",
-"Русский",
-"Русский",
-"Russian"
-],
-[
-"en",
-"English",
-"Английский",
-"English"
-],
-[
-"uk",
-"Українська",
-"Украинский",
-"Ukrainian"
-],
-[
-"pl",
-"Polski",
-"Польский",
-"Polish"
-],
-[
-"de",
-"Deutsch",
-"Немецкий",
-"German"
-],
-[
-"fr",
-"Français",
-"Французский",
-"French"
-],
-[
-"es",
-"Español",
-"Испанский",
-"Spanish"
-],
-[
-"it",
-"Italiano",
-"Итальянский",
-"Italian"
-],
-[
-"pt",
-"Português",
-"Португальский",
-"Portuguese"
-],
-[
-"zh",
-"简体中文",
-"Китайский (упрощённый)",
-"Chinese (Simplified)"
-],
-[
-"zh_hant",
-"繁體中文",
-"Китайский (традиционный)",
-"Chinese (Traditional)"
-],
-[
-"ja",
-"日本語",
-"Японский",
-"Japanese"
-],
-[
-"ko",
-"한국어",
-"Корейский",
-"Korean"
-],
-[
-"tr",
-"Türkçe",
-"Турецкий",
-"Turkish"
-],
-[
-"ar",
-"العربية",
-"Арабский",
-"Arabic"
-],
-[
-"hi",
-"हिन्दी",
-"Хинди",
-"Hindi"
-],
-[
-"af",
-"Afrikaans",
-"Африкаанс",
-"Afrikaans"
-],
-[
-"az",
-"Azərbaycanca",
-"Азербайджанский",
-"Azerbaijani"
-],
-[
-"be",
-"Беларуская",
-"Белорусский",
-"Belarusian"
-],
-[
-"bg",
-"Български",
-"Болгарский",
-"Bulgarian"
-],
-[
-"bn",
-"বাংলা",
-"Бенгальский",
-"Bengali"
-],
-[
-"bs",
-"Bosanski",
-"Боснийский",
-"Bosnian"
-],
-[
-"ca",
-"Català",
-"Каталанский",
-"Catalan"
-],
-[
-"cs",
-"Čeština",
-"Чешский",
-"Czech"
-],
-[
-"da",
-"Dansk",
-"Датский",
-"Danish"
-],
-[
-"el",
-"Ελληνικά",
-"Греческий",
-"Greek"
-],
-[
-"et",
-"Eesti",
-"Эстонский",
-"Estonian"
-],
-[
-"eu",
-"Euskara",
-"Баскский",
-"Basque"
-],
-[
-"fa",
-"فارسی",
-"Персидский",
-"Persian"
-],
-[
-"fi",
-"Suomi",
-"Финский",
-"Finnish"
-],
-[
-"gl",
-"Galego",
-"Галисийский",
-"Galician"
-],
-[
-"gu",
-"ગુજરાતી",
-"Гуджарати",
-"Gujarati"
-],
-[
-"he",
-"עברית",
-"Иврит",
-"Hebrew"
-],
-[
-"hr",
-"Hrvatski",
-"Хорватский",
-"Croatian"
-],
-[
-"hu",
-"Magyar",
-"Венгерский",
-"Hungarian"
-],
-[
-"id",
-"Bahasa Indonesia",
-"Индонезийский",
-"Indonesian"
-],
-[
-"is",
-"Íslenska",
-"Исландский",
-"Icelandic"
-],
-[
-"kn",
-"ಕನ್ನಡ",
-"Каннада",
-"Kannada"
-],
-[
-"lt",
-"Lietuvių",
-"Литовский",
-"Lithuanian"
-],
-[
-"lv",
-"Latviešu",
-"Латышский",
-"Latvian"
-],
-[
-"ml",
-"മലയാളം",
-"Малаялам",
-"Malayalam"
-],
-[
-"mr",
-"मराठी",
-"Маратхи",
-"Marathi"
-],
-[
-"ms",
-"Bahasa Melayu",
-"Малайский",
-"Malay"
-],
-[
-"nb",
-"Norsk",
-"Норвежский",
-"Norwegian"
-],
-[
-"nl",
-"Nederlands",
-"Нидерландский",
-"Dutch"
-],
-[
-"ro",
-"Română",
-"Румынский",
-"Romanian"
-],
-[
-"sk",
-"Slovenčina",
-"Словацкий",
-"Slovak"
-],
-[
-"sl",
-"Slovenščina",
-"Словенский",
-"Slovenian"
-],
-[
-"sq",
-"Shqip",
-"Албанский",
-"Albanian"
-],
-[
-"sr",
-"Српски",
-"Сербский",
-"Serbian"
-],
-[
-"sv",
-"Svenska",
-"Шведский",
-"Swedish"
-],
-[
-"ta",
-"தமிழ்",
-"Тамильский",
-"Tamil"
-],
-[
-"te",
-"తెలుగు",
-"Телугу",
-"Telugu"
-],
-[
-"th",
-"ไทย",
-"Тайский",
-"Thai"
-],
-[
-"tl",
-"Filipino",
-"Филиппинский",
-"Filipino"
-],
-[
-"ug",
-"ئۇيغۇرچە",
-"Уйгурский",
-"Uyghur"
-],
-[
-"ur",
-"اردو",
-"Урду",
-"Urdu"
-],
-[
-"vi",
-"Tiếng Việt",
-"Вьетнамский",
-"Vietnamese"
-]
+["ru", "Русский", "Русский", "Russian"],
+["en", "English", "Английский", "English"],
+["uk", "Українська", "Украинский", "Ukrainian"],
+["pl", "Polski", "Польский", "Polish"],
+["de", "Deutsch", "Немецкий", "German"],
+["fr", "Français", "Французский", "French"],
+["es", "Español", "Испанский", "Spanish"],
+["it", "Italiano", "Итальянский", "Italian"],
+["pt", "Português", "Португальский", "Portuguese"],
+["zh", "简体中文", "Китайский (упрощённый)", "Chinese (Simplified)"],
+["zh_hant", "繁體中文", "Китайский (традиционный)", "Chinese (Traditional)"],
+["ja", "日本語", "Японский", "Japanese"],
+["ko", "한국어", "Корейский", "Korean"],
+["tr", "Türkçe", "Турецкий", "Turkish"],
+["ar", "العربية", "Арабский", "Arabic"],
+["hi", "हिन्दी", "Хинди", "Hindi"],
+["af", "Afrikaans", "Африкаанс", "Afrikaans"],
+["az", "Azərbaycanca", "Азербайджанский", "Azerbaijani"],
+["be", "Беларуская", "Белорусский", "Belarusian"],
+["bg", "Български", "Болгарский", "Bulgarian"],
+["bn", "বাংলা", "Бенгальский", "Bengali"],
+["bs", "Bosanski", "Боснийский", "Bosnian"],
+["ca", "Català", "Каталанский", "Catalan"],
+["cs", "Čeština", "Чешский", "Czech"],
+["da", "Dansk", "Датский", "Danish"],
+["el", "Ελληνικά", "Греческий", "Greek"],
+["et", "Eesti", "Эстонский", "Estonian"],
+["eu", "Euskara", "Баскский", "Basque"],
+["fa", "فارسی", "Персидский", "Persian"],
+["fi", "Suomi", "Финский", "Finnish"],
+["gl", "Galego", "Галисийский", "Galician"],
+["gu", "ગુજરાતી", "Гуджарати", "Gujarati"],
+["he", "עברית", "Иврит", "Hebrew"],
+["hr", "Hrvatski", "Хорватский", "Croatian"],
+["hu", "Magyar", "Венгерский", "Hungarian"],
+["id", "Bahasa Indonesia", "Индонезийский", "Indonesian"],
+["is", "Íslenska", "Исландский", "Icelandic"],
+["kn", "ಕನ್ನಡ", "Каннада", "Kannada"],
+["lt", "Lietuvių", "Литовский", "Lithuanian"],
+["lv", "Latviešu", "Латышский", "Latvian"],
+["ml", "മലയാളം", "Малаялам", "Malayalam"],
+["mr", "मराठी", "Маратхи", "Marathi"],
+["ms", "Bahasa Melayu", "Малайский", "Malay"],
+["nb", "Norsk", "Норвежский", "Norwegian"],
+["nl", "Nederlands", "Нидерландский", "Dutch"],
+["ro", "Română", "Румынский", "Romanian"],
+["sk", "Slovenčina", "Словацкий", "Slovak"],
+["sl", "Slovenščina", "Словенский", "Slovenian"],
+["sq", "Shqip", "Албанский", "Albanian"],
+["sr", "Српски", "Сербский", "Serbian"],
+["sv", "Svenska", "Шведский", "Swedish"],
+["ta", "தமிழ்", "Тамильский", "Tamil"],
+["te", "తెలుగు", "Телугу", "Telugu"],
+["th", "ไทย", "Тайский", "Thai"],
+["tl", "Filipino", "Филиппинский", "Filipino"],
+["ug", "ئۇيغۇرچە", "Уйгурский", "Uyghur"],
+["ur", "اردو", "Урду", "Urdu"],
+["vi", "Tiếng Việt", "Вьетнамский", "Vietnamese"],
+["mt", "Malti", "Мальтийский", "Maltese"],
+["ga", "Gaeilge", "Ирландский", "Irish"],
+["mk", "Македонски", "Македонский", "Macedonian"],
+["eo", "Esperanto", "Эсперанто", "Esperanto"],
+["sw", "Kiswahili", "Суахили", "Swahili"],
+["cy", "Cymraeg", "Валлийский", "Welsh"],
+["ne", "नेपाली", "Непальский", "Nepali"],
+["pa", "ਪੰਜਾਬੀ", "Панджаби", "Punjabi"],
+["si", "සිංහල", "Сингальский", "Sinhala"],
+["km", "ខ្មែរ", "Кхмерский", "Khmer"],
+["my", "မြန်မာ", "Бирманский", "Burmese"],
+["ps", "پښتو", "Пушту", "Pashto"],
+["or", "ଓଡ଼ିଆ", "Ория", "Odia"],
+["as", "অসমীয়া", "Ассамский", "Assamese"],
+["sd", "سنڌي", "Синдхи", "Sindhi"],
+["pap", "Papiamentu", "Папьяменто", "Papiamento"],
+["co", "Corsu", "Корсиканский", "Corsican"],
+["vec", "Vèneto", "Венетский", "Venetian"],
+["li", "Limburgs", "Лимбургский", "Limburgish"],
+["fy", "Frysk", "Фризский", "Frisian"],
+["ht", "Kreyòl ayisyen", "Гаитянский креольский", "Haitian Creole"],
+["scn", "Sicilianu", "Сицилийский", "Sicilian"],
+["mai", "मैथिली", "Майтхили", "Maithili"]
 ]

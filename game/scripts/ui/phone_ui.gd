@@ -334,7 +334,7 @@ func row(text: String, sub: String, cb: Callable, right := "", col := Color(0.12
 
 func _text_height(text: String, size_px: int, width: float) -> float:
 	var f: Font = UIStyle.body_font
-	return f.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, width, size_px).y
+	return f.get_multiline_string_size(Lang.t(text), HORIZONTAL_ALIGNMENT_LEFT, width, size_px).y      # (the translation: it may be longer, its letters taller)
 
 func button(text: String, cb: Callable, col := Color(0.2, 0.45, 0.85), enabled := true) -> Button:
 	return row(text, "", cb, "", col if enabled else Color(0.2, 0.21, 0.25), enabled)

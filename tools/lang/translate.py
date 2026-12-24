@@ -111,6 +111,17 @@ def by_hand(lang):
     if os.path.exists(p): out.update(json.load(open(p, encoding='utf-8')).get(lang, {}))
     return out
 
+def tidy(t, e):
+    """remains of web pages and broken letters: «& # 160;», «& amp;», half a letter; what cannot be repaired stays English"""
+    t = re.sub(r'\s*&\s*#\s*(?:160|xa0)\s*;?\s*(?=[!?.,:;)។៖៕]|$)', '', t, flags=re.I)
+    t = re.sub(r'\s*&\s*(?:#\s*(?:160|xa0)|nbsp)\s*;?\s*', ' ', t, flags=re.I)
+    for a, b in (('amp', '&'), ('quot', '"'), ('apos', "'"), ('lt', '<'), ('gt', '>')): t = re.sub(r'&\s*%s\s*;' % a, b, t, flags=re.I)
+    if '\ufffd' in t or any(c in t and c not in e for c in '♪↩⁇⒒') or re.search(r'&\s*#\s*\d+', t): return numbered(e)
+    loop = r'(.{2,12}?)\1{4,}|([^\W\d_])\2{5,}'          # the machine got stuck on a syllable
+    if len(t) > 12 and re.search(loop, t) and not re.search(loop, e): return numbered(e)
+    if re.search(r'0{7}', t) and not re.search(r'0{7}', e): return numbered(e)
+    return t
+
 def run(lang, en, tr):
     old, done = load_lang(lang), state()
     text, todo = {}, []
@@ -164,6 +175,7 @@ def run(lang, en, tr):
         for r, bits in jobs:
             text[r] = ''.join(shift(b if isinstance(b, str) else done_bits[b], k) for b, k in bits)
         print(lang, 'translated', len(todo), 'in pieces', len(again), flush=True)
+    for ru in text: text[ru] = tidy(text[ru], en[ru])
     for ru, t in text.items():         # a dash or a full stop that the English text does not have
         if not re.match(r'\s*[-–—]', en[ru]): t = re.sub(r'^[-–—] ', '', t)
         if len(en[ru]) < 30 and not re.search(r'[.!?…]\s*$', en[ru]) and '.' not in en[ru]: t = re.sub(r'(?<=\w\w)[.。]$', '', t)

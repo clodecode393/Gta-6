@@ -273,6 +273,12 @@ void fragment() {
 			btn.add_theme_color_override("font_color", UIStyle.ACCENT2)
 			btn.add_theme_font_size_override("font_size", 26)
 		v.add_child(btn)
+	# a language with tall letters (Burmese): a little smaller, so that the last button does not end up under the edge
+	var fit := func() -> void:
+		if is_instance_valid(v) and v.is_inside_tree():
+			v.scale = Vector2.ONE * clampf((v.get_viewport_rect().size.y - v.position.y - 40.0) / maxf(v.get_combined_minimum_size().y, 1.0), 0.5, 1.0)
+	v.minimum_size_changed.connect(fit)
+	fit.call_deferred()
 	var info := UIStyle.label("Версия %s  •  Графика: %s  •  %s" % [UpdatesPanel.version(), Settings.PRESET_NAMES.get(Settings.g("preset"), "?"), RenderingServer.get_video_adapter_name()], 16, Color(1, 1, 1, 0.7))
 	info.anchor_top = 1.0
 	info.offset_top = -36
