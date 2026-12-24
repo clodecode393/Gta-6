@@ -446,8 +446,27 @@ func _mob_menus() -> void:
 # ------------------------------------------------------------------ on the device itself (emulator, simulator, a phone on the cable)
 func _photo(name: String) -> void:
 	await _frames(4)
+	if name in ["a_foot", "b_after_drive", "c_car", "e_upright"]:
+		_world_seen(name)
 	print("SHOT " + name)
 	await get_tree().create_timer(3.0, true, false, true).timeout
+
+## the world has to be in the picture: a white or black screen passes every other test
+func _world_seen(name: String) -> void:
+	var img := get_viewport().get_texture().get_image()
+	if img == null or img.is_empty():
+		_check("world_" + name, false, "no picture")
+		return
+	if img.is_compressed():
+		img.decompress()
+	var seen := {}
+	var mean := 0.0
+	for y in 24:
+		for x in 24:
+			var c := img.get_pixel(int((0.3 + 0.35 * x / 24.0) * img.get_width()), int((0.25 + 0.55 * y / 24.0) * img.get_height()))
+			seen[Vector3i(int(c.r * 12.0), int(c.g * 12.0), int(c.b * 12.0))] = true
+			mean += c.get_luminance() / 576.0
+	_check("world_" + name, seen.size() >= 12 and mean > 0.04 and mean < 0.93, "%d colours, brightness %.2f" % [seen.size(), mean])
 
 func _want(what: String) -> void:
 	print("WANT " + what)

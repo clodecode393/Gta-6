@@ -34,6 +34,8 @@ while [ $((SECONDS-t)) -lt 1500 ]; do
 done
 adb shell dumpsys meminfo $P > out/mem.txt; grep -E "TOTAL|Native Heap|GL mtrack|Graphics" out/mem.txt | head -8
 adb logcat -d > out/all.log
-grep -E "PASS|FAIL|====|LINE|SCRIPT ERROR|USER ERROR|at: " out/$m.log | cut -c1-260 | tail -90
+grep -E "PASS|FAIL|====|LINE" out/$m.log | cut -c1-260 | tail -90
+# what the engine complained about, every kind once, with the lines after it (the message of the driver when a shader fails)
+echo "--- errors"; sed 's/^[0-9-]* [0-9:.]* *[0-9]* *[0-9]* //' out/$m.log | grep -E "^E |^W " | awk '!a[$0]++' | cut -c1-420 | head -90
 grep -E "FATAL|F DEBUG|libc    : Fatal|lowmemorykiller" out/all.log | head -20
 grep -q "==== [0-9]* passed, 0 failed ====" out/$m.log || { echo "Test $m failed"; tail -40 out/$m.log | cut -c1-240; exit 1; }
