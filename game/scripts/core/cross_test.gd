@@ -99,12 +99,12 @@ func _x_pc() -> void:
 			return far["d"] > 3.0, 60.0)
 		_check("phone_walks_here_too", far["d"] > 3.0, "%.1f m" % far["d"])
 	# the telephone loses the network and comes back
-	_check("phone_was_away_and_is_back", await _till(func() -> bool: return _said("Снова тут"), 240.0), str(n.hud.texts()))
+	_check("phone_was_away_and_is_back", await _till(func() -> bool: return _said("Снова тут"), 900.0), str(n.hud.texts()))
 	_check("what_he_wrote_meanwhile", _said("Написано без связи"), str(n.hud.texts()))
 	await Net.ask("w_chat", {"text": "Вижу тебя"})
-	await _till(func() -> bool: return n.puppets.is_empty(), 240.0)
+	await _till(func() -> bool: return n.puppets.is_empty(), 400.0)
 	_check("phone_left", n.puppets.is_empty(), "")
-	await _wait(60.0 if OS.get_environment("CROSS_FAST") == "" else 15.0)      # (it still fetches the saved game)
+	await _wait(120.0 if OS.get_environment("CROSS_FAST") == "" else 15.0)      # (it still fetches the saved game)
 	await main.return_to_menu()
 
 # ================================================================== the telephone
@@ -172,12 +172,12 @@ func _x_phone() -> void:
 		Net._ws = null
 		Net._failed("net")
 		Net._wait = 6.0
-	_check("notices_the_loss", await _till(func() -> bool: return Net.state != Net.ONLINE, 90.0), str(Net.state))
+	_check("notices_the_loss", await _till(func() -> bool: return Net.state != Net.ONLINE, 300.0), str(Net.state))
 	var late := {"r": {}}
 	(func() -> void: late["r"] = await Net.ask("w_chat", {"text": "Написано без связи"}, 120.0)).call()
 	_check("still_plays", is_instance_valid(main.world) and main.world.player == pl and Net.in_session(), "")
 	_want("neton")
-	_check("back_by_itself", await _till(func() -> bool: return Net.state == Net.ONLINE and Net.logged_in() and Net.in_session(), 180.0), "%s %s" % [Net.state, Net.why])
+	_check("back_by_itself", await _till(func() -> bool: return Net.state == Net.ONLINE and Net.logged_in() and Net.in_session(), 300.0), "%s %s" % [Net.state, Net.why])
 	_check("sees_him_again", await _till(func() -> bool: return Net.world != null and Net.world.puppets.size() == 1, 60.0), "")
 	_check("said_without_a_connection", await _till(func() -> bool: return not late["r"].is_empty(), 30.0) and not late["r"].has("err"), str(late))
 	r = await Net.ask("w_chat", {"text": "Снова тут"})

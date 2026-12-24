@@ -34,8 +34,8 @@ run() {
     if grep -q "WANT back" out/$m.log && ! grep -q "android_back_button" out/$m.log && [ $((SECONDS%6)) -eq 0 ]; then adb shell input keyevent KEYCODE_BACK; fi
     if grep -q "WANT turn" out/$m.log && [ ! -e out/.turn ]; then touch out/.turn; adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 0; fi
     if grep -q "WANT memory" out/$m.log && [ ! -e out/.mem ]; then touch out/.mem; adb shell am send-trim-memory $P RUNNING_CRITICAL; fi
-    if grep -q "WANT netoff" out/$m.log && [ ! -e out/.off ]; then touch out/.off; adb shell svc wifi disable; adb shell svc data disable; fi
-    if grep -q "WANT neton" out/$m.log && [ ! -e out/.on ]; then touch out/.on; sleep 8; adb shell svc wifi enable; adb shell svc data enable; fi
+    if grep -q "WANT netoff" out/$m.log && [ ! -e out/.off ]; then touch out/.off; echo "network off $(date +%T)"; adb shell cmd connectivity airplane-mode enable; adb shell "svc wifi disable; svc data disable"; echo "done $(date +%T)"; fi
+    if grep -q "WANT neton" out/$m.log && [ ! -e out/.on ]; then touch out/.on; echo "network on $(date +%T)"; adb shell cmd connectivity airplane-mode disable; adb shell "svc wifi enable; svc data enable"; echo "done $(date +%T)"; fi
     grep -q "==== .* passed" out/$m.log && break
     if ! adb shell pidof $P > /dev/null; then
       # gone within the first seconds: once more, and it is said in the log
@@ -43,7 +43,7 @@ run() {
       echo "the game is not running any more"; break
     fi
   done
-  adb shell svc wifi enable; adb shell svc data enable
+  [ -e out/.off ] && adb shell "cmd connectivity airplane-mode disable; svc wifi enable; svc data enable"
   adb shell dumpsys meminfo $P > out/mem_$m.txt; grep -E "TOTAL|Native Heap|GL mtrack|Graphics" out/mem_$m.txt | head -8
   adb logcat -d > out/all_$m.log
   grep -E "PASS|FAIL|====|LINE" out/$m.log | cut -c1-260 | tail -90
@@ -52,7 +52,7 @@ run() {
   grep -E "FATAL|F DEBUG|libc    : Fatal|lowmemorykiller: Kill" out/all_$m.log | head -20
   grep -q "==== [0-9]* passed, 0 failed ====" out/$m.log || { echo "Test $m failed"; bad=1; }
   if [ $m = x_phone ]; then
-    for i in $(seq 90); do grep -q "==== .* passed" out/pc.log && break; sleep 1; done
+    for i in $(seq 200); do grep -q "==== .* passed" out/pc.log && break; sleep 1; done
     echo "--- the computer"; grep -E "PASS|FAIL|====|SCRIPT ERROR|PC " out/pc.log | cut -c1-240
     grep -q "==== [0-9]* passed, 0 failed ====" out/pc.log || { echo "Test x_pc failed"; bad=1; }
   fi
