@@ -95,6 +95,29 @@ ja|マップ|通話|メッセージ|銀行|仕事|車|住まい|ビジネス|レ
 ko|지도|통화|메시지|은행|일자리|자동차|주택|사업|여가|도시|성장|들어가기:|서스펜션|임무 완료|창|그래픽|소리|게임|예|알림|홈|보닛|엔진|체력
 zh|地图|通话|短信|银行|工作|汽车|住房|生意|休闲|城市|成长|进入:|悬挂|任务完成|窗口|画面|声音|游戏|是|通知|主屏幕|引擎盖|发动机|生命值
 zh_hant|地圖|通話|簡訊|銀行|工作|汽車|住房|生意|休閒|城市|成長|進入:|懸吊|任務完成|視窗|畫面|聲音|遊戲|是|通知|主畫面|引擎蓋|引擎|生命值
+mk|Мапа|Повици|Пораки|Банка|Работа|Автомобили|Домување|Бизнис|Забава|Град|Напредок|Влези:|Суспензија|МИСИЈАТА Е ЗАВРШЕНА|Прозорец|Графика|Звук|Игра|Да|Известувања|Дома|Хауба|Мотор|Здравје
+mt|Mappa|Sejħiet|Messaġġi|Bank|Xogħol|Karozzi|Djar|Negozju|Divertiment|Belt|Progress|Idħol:|Sospensjoni|MISSJONI KOMPLUTA|Tieqa|Grafika|Ħoss|Logħba|Iva|Notifiki|Dar|Bonit|Magna|Saħħa
+ga|Léarscáil|Glaonna|Teachtaireachtaí|Banc|Obair|Carranna|Tithíocht|Gnó|Fóillíocht|Cathair|Dul chun cinn|Téigh isteach:|Crochadh|MISEAN CURTHA I gCRÍCH|Fuinneog|Grafaic|Fuaim|Cluiche|Tá|Fógraí|Baile|Boinéad|Inneall|Sláinte
+cy|Map|Galwadau|Negeseuon|Banc|Gwaith|Ceir|Cartrefi|Busnes|Hamdden|Dinas|Cynnydd|Mynd i mewn:|Hongiad|CENHADAETH WEDI'I CHWBLHAU|Ffenestr|Graffeg|Sain|Gêm|Ie|Hysbysiadau|Cartref|Boned|Injan|Iechyd
+fy|Kaart|Oproppen|Berjochten|Bank|Wurk|Auto's|Wenjen|Bedriuw|Frije tiid|Stêd|Foarútgong|Yngean:|Fearing|MISJE FOLTÔGE|Finster|Byld|Lûd|Spul|Ja|Meldingen|Thús|Motorkape|Motor|Sûnens
+li|Kaart|Oprope|Berichte|Bank|Werk|Auto's|Woeninge|Bedrief|Vrieje tied|Sjtad|Veuroetgank|Eringaon:|Vering|MISSIE VOLTOOID|Vinster|Beeld|Geluid|Sjpel|Jao|Meljinge|Thoes|Motorkap|Motor|Gezondheid
+co|Carta|Chjame|Missaghji|Banca|Travagliu|Vitture|Alloghju|Affari|Divertimentu|Cità|Prugressu|Entre:|Suspensione|MISSIONE COMPIA|Finestra|Grafica|Sonu|Ghjocu|Iè|Nutificazioni|Casa|Coffre di u mutore|Mutore|Salute
+vec|Mapa|Ciamade|Mesaji|Banca|Laoro|Machine|Caxe|Afari|Tenpo libaro|Sità|Progreso|Va rento:|Sospension|MISION CONPLETÀ|Fenestra|Gràfega|Son|Zogo|Sì|Notìfeghe|Caxa|Còfano|Motor|Salute
+scn|Mappa|Chiamati|Missaggi|Banca|Travagghiu|Màchini|Casi|Affari|Divirtimentu|Cità|Prugressu|Trasi:|Suspinzioni|MISSIONI CUMPLITATA|Finestra|Gràfica|Sonu|Jocu|Sì|Nutìfichi|Casa|Còfanu|Muturi|Saluti
+eo|Mapo|Vokoj|Mesaĝoj|Banko|Laboro|Aŭtoj|Loĝado|Negoco|Libertempo|Urbo|Progreso|Eniri:|Pendaro|MISIO PLENUMITA|Fenestro|Grafiko|Sono|Ludo|Jes|Sciigoj|Hejmo|Motorkovrilo|Motoro|Sano
+sw|Ramani|Simu|Ujumbe|Benki|Kazi|Magari|Makazi|Biashara|Burudani|Jiji|Maendeleo|Ingia:|Suspensheni|KAZI IMEKAMILIKA|Dirisha|Michoro|Sauti|Mchezo|Ndiyo|Arifa|Nyumbani|Boneti|Injini|Afya
+ht|Kat|Apèl|Mesaj|Bank|Travay|Machin|Lojman|Biznis|Lwazi|Vil|Pwogrè|Antre:|Sispansyon|MISYON AKONPLI|Fenèt|Grafik|Son|Jwèt|Wi|Notifikasyon|Lakay|Kapo|Motè|Sante
+pap|Mapa|Yamadanan|Mensahenan|Banko|Trabou|Outonan|Kasnan|Negoshi|Rekreo|Stat|Progreso|Drenta:|Suspenshon|MISHON KUMPLÍ|Bentana|Gráfika|Zonido|Wega|Si|Notifikashonnan|Kas|Bònèt|Mòter|Salú
+ne|नक्सा|कलहरू|सन्देशहरू|बैंक|काम|कारहरू|आवास|व्यापार|मनोरञ्जन|शहर|प्रगति|भित्र जानुहोस्:|सस्पेन्सन|मिसन पूरा भयो|विन्डो|ग्राफिक्स|ध्वनि|खेल|हो|सूचनाहरू|घर|बोनेट|इन्जिन|स्वास्थ्य
+mai|नक्शा|कॉल|संदेश|बैंक|काज|कार|आवास|व्यापार|मनोरंजन|शहर|प्रगति|भीतर जाउ:|सस्पेंशन|मिशन पूरा भेल|विंडो|ग्राफिक्स|ध्वनि|खेल|हँ|सूचना|घर|बोनट|इंजन|स्वास्थ्य
+pa|ਨਕਸ਼ਾ|ਕਾਲਾਂ|ਸੁਨੇਹੇ|ਬੈਂਕ|ਕੰਮ|ਕਾਰਾਂ|ਘਰ-ਬਾਰ|ਕਾਰੋਬਾਰ|ਮਨੋਰੰਜਨ|ਸ਼ਹਿਰ|ਤਰੱਕੀ|ਅੰਦਰ ਜਾਓ:|ਸਸਪੈਂਸ਼ਨ|ਮਿਸ਼ਨ ਪੂਰਾ ਹੋਇਆ|ਵਿੰਡੋ|ਗਰਾਫਿਕਸ|ਆਵਾਜ਼|ਗੇਮ|ਹਾਂ|ਸੂਚਨਾਵਾਂ|ਘਰ|ਬੋਨਟ|ਇੰਜਣ|ਸਿਹਤ
+si|සිතියම|ඇමතුම්|පණිවිඩ|බැංකුව|රැකියා|මෝටර් රථ|නිවාස|ව්‍යාපාර|විනෝදය|නගරය|ප්‍රගතිය|ඇතුළු වන්න:|අවලම්බනය|මෙහෙයුම සම්පූර්ණයි|කවුළුව|චිත්‍රක|ශබ්දය|ක්‍රීඩාව|ඔව්|දැනුම්දීම්|නිවස|බොනට්ටුව|එන්ජිම|සෞඛ්‍යය
+or|ମାନଚିତ୍ର|କଲ୍|ସନ୍ଦେଶ|ବ୍ୟାଙ୍କ|କାମ|କାର|ଆବାସ|ବ୍ୟବସାୟ|ମନୋରଞ୍ଜନ|ସହର|ପ୍ରଗତି|ଭିତରକୁ ଯାଆନ୍ତୁ:|ସସପେନସନ|ମିଶନ ସମ୍ପୂର୍ଣ୍ଣ|ୱିଣ୍ଡୋ|ଗ୍ରାଫିକ୍ସ|ଧ୍ୱନି|ଖେଳ|ହଁ|ବିଜ୍ଞପ୍ତି|ଘର|ବୋନେଟ|ଇଞ୍ଜିନ|ସ୍ୱାସ୍ଥ୍ୟ
+as|মানচিত্ৰ|কল|বাৰ্তা|বেংক|কাম|গাড়ী|আবাস|ব্যৱসায়|মনোৰঞ্জন|চহৰ|অগ্ৰগতি|সোমাওক:|ছাছপেনচন|মিছন সম্পূৰ্ণ|উইণ্ড'|গ্ৰাফিক্স|শব্দ|খেল|হয়|জাননী|ঘৰ|বনেট|ইঞ্জিন|স্বাস্থ্য
+km|ផែនទី|ការហៅ|សារ|ធនាគារ|ការងារ|រថយន្ត|លំនៅឋាន|អាជីវកម្ម|កម្សាន្ត|ទីក្រុង|វឌ្ឍនភាព|ចូល:|ប្រព័ន្ធព្យួរ|បេសកកម្មបានបញ្ចប់|បង្អួច|ក្រាហ្វិក|សំឡេង|ហ្គេម|បាទ|ការជូនដំណឹង|ផ្ទះ|គម្របម៉ាស៊ីន|ម៉ាស៊ីន|សុខភាព
+my|မြေပုံ|ခေါ်ဆိုမှုများ|မက်ဆေ့ချ်များ|ဘဏ်|အလုပ်|ကားများ|အိုးအိမ်|စီးပွားရေး|အပန်းဖြေ|မြို့|တိုးတက်မှု|ဝင်ရန်:|ဆိုင်းထိန်းစနစ်|မစ်ရှင်ပြီးမြောက်ပြီ|ဝင်းဒိုး|ဂရပ်ဖစ်|အသံ|ဂိမ်း|ဟုတ်ကဲ့|အသိပေးချက်များ|အိမ်|စက်ဖုံး|အင်ဂျင်|ကျန်းမာရေး
+ps|نقشه|زنګونه|پیغامونه|بانک|کار|موټرونه|کورونه|سوداګري|ساعت تېري|ښار|پرمختګ|ننوتل:|سسپنشن|ماموریت بشپړ شو|کړکۍ|ګرافیک|غږ|لوبه|هو|خبرتیاوې|کور|بونټ|انجن|روغتیا
+sd|نقشو|ڪالون|پيغام|بينڪ|ڪم|گاڏيون|رهائش|ڪاروبار|تفريح|شهر|ترقي|اندر وڃو:|سسپينشن|مشن مڪمل|ونڊو|گرافڪس|آواز|راند|ها|اطلاعون|گهر|بونٽ|انجڻ|صحت
 |Автоимперия|КОНСТРУКТОР|Перед|Зад|Кузов|Салон|В черновики|Сохранить модель|Прижим|Сцепление|Мощность|Средние|Низкие|Высокие|Очень низкие|Ультра|Колёса и шины|Гоночные настройки|Перевод
 uk|Автоімперія|КОНСТРУКТОР|Перед|Зад|Кузов|Салон|До чернеток|Зберегти модель|Притиск|Зчеплення|Потужність|Середні|Низькі|Високі|Дуже низькі|Ультра|Колеса та шини|Гоночні налаштування|Переказ
 be|Аўтаімперыя|КАНСТРУКТАР|Перад|Зад|Кузаў|Салон|У чарнавікі|Захаваць мадэль|Прыціск|Счапленне|Магутнасць|Сярэднія|Нізкія|Высокія|Вельмі нізкія|Ультра|Колы і шыны|Гоначныя налады|Пераклад грошай
