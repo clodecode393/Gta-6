@@ -486,6 +486,8 @@ func _mob_dev() -> void:
 		FileAccess.file_exists("res://mobile/terrain_cache.bin")])
 	_check("really_mobile", Device.real(), "")
 	_quiet()
+	w.god_mode = true            # (part of it takes place on the runway)
+	Vehicle.cheat_god = true
 	Game.life["phone"]["dnd"] = true
 	Touch.reset()
 	await _secs(2.0)
@@ -504,8 +506,10 @@ func _mob_dev() -> void:
 	var car := await _wheel("mirado", Vector3(-2800, WorldGen.CITY_Y + 1.0, 2160), -PI * 0.5)
 	await _secs(1.0)
 	await _photo("c_car")
-	pl.exit_vehicle(true)
-	car.queue_free()
+	if pl.vehicle != null:
+		pl.exit_vehicle(true)
+	if is_instance_valid(car):
+		car.queue_free()
 	for m in ["phone", "map", "pause", "studio", "settings"]:
 		_open(m)
 		await get_tree().create_timer(1.5, true, false, true).timeout

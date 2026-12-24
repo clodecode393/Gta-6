@@ -26,6 +26,7 @@ var config_dir := "user://config"
 var music_dir := "user://assets/music"
 
 var data := {}
+var _ram := -1.0
 var first_run := false
 var current_renderer := "forward_plus"
 ## dynamic resolution: multiplier on render_scale, lowered while the frame rate is below target
@@ -292,13 +293,15 @@ func apply_preset(p: String) -> void:
 
 # ------------------------------------------------------------- phones and tablets
 func ram_gb() -> float:
-	var r := float(OS.get_memory_info().get("physical", 0)) / 1073741824.0
-	if r <= 0.1:       # (Android does not tell the engine; the system itself writes it down here)
-		var f := FileAccess.open("/proc/meminfo", FileAccess.READ)
-		if f != null:
-			var l := f.get_line()          # MemTotal:  3921112 kB
-			r = float(l.get_slice(":", 1).strip_edges().get_slice(" ", 0)) / 1048576.0 if l.begins_with("MemTotal") else 0.0
-	return maxf(r, 0.0)
+	if _ram < 0.0:
+		_ram = maxf(float(OS.get_memory_info().get("physical", 0)) / 1073741824.0, 0.0)
+		if _ram <= 0.1 and OS.get_name() == "Android":       # (the engine does not know it there; the system tells every app)
+			var out := []
+			OS.execute("cat", ["/proc/meminfo"], out)
+			for l: String in "".join(out).split("\n"):
+				if l.begins_with("MemTotal"):                 # MemTotal:  3921112 kB
+					_ram = float(l.get_slice(":", 1).strip_edges().get_slice(" ", 0)) / 1048576.0
+	return _ram
 
 ## 0 very low … 3 high: by the graphics chip and the memory
 func phone_fit_level() -> int:

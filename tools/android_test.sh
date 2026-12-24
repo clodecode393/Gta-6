@@ -51,6 +51,9 @@ run() {
   echo "--- errors of $m"; sed 's/^[0-9-]* [0-9:.]* *[0-9]* *[0-9]* //' out/$m.log | grep -E "^E |^W " | awk '!a[$0]++' | cut -c1-420 | head -90
   grep -E "FATAL|F DEBUG|libc    : Fatal|lowmemorykiller: Kill" out/all_$m.log | head -20
   grep -q "==== [0-9]* passed, 0 failed ====" out/$m.log || { echo "Test $m failed"; bad=1; }
+  # a test that broke off in the middle has not passed, whatever its last line says
+  grep -q "SCRIPT ERROR" out/$m.log && { echo "Test $m: errors in scripts"; bad=1; }
+  if [ $m = mob_dev ] && ! grep -q "PASS\] alive" out/$m.log; then echo "Test $m did not get to its end"; bad=1; fi
   if [ $m = x_phone ]; then
     for i in $(seq 200); do grep -q "==== .* passed" out/pc.log && break; sleep 1; done
     echo "--- the computer"; grep -E "PASS|FAIL|====|SCRIPT ERROR|PC " out/pc.log | cut -c1-240
