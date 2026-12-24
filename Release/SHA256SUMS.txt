@@ -1,0 +1,2 @@
+28b6f7ac8d15310d6a11060c107ccfd577be71c58594b262b711f8086c65905d  SanMirado_Windows_x64.zip
+2fee89178abefbb8d04172d55a31061af4e756ac9ef7ca979b85887a224d2383  SanMirado_Android_test_4.8.apk
