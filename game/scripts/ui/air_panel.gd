@@ -38,6 +38,9 @@ static func open(w: GameWorld, id: String, pg := "buy", a := {}, from_phone := f
 	o.add_child(p)
 	return p
 
+func _enter_tree() -> void:
+	add_to_group("wide")       # (a phone lies down for it, see UIFit)
+
 func _ready() -> void:
 	theme = UIStyle.theme()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

@@ -70,6 +70,9 @@ static func pages(k: String) -> Array:
 		out.append(["slots", "Расстановка"])
 	return out + [["look", "Цвета и свет"], ["name", "Название, продажа"]]
 
+func _enter_tree() -> void:
+	add_to_group("wide")       # (a phone lies down for it, see UIFit)
+
 func _ready() -> void:
 	theme = UIStyle.theme()
 	process_mode = Node.PROCESS_MODE_ALWAYS

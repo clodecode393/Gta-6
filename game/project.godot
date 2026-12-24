@@ -16,6 +16,7 @@ config/custom_user_dir_name="SanMirado"
 run/max_fps=0
 
 [autoload]
+Boot="*res://scripts/core/boot.gd"
 Settings="*res://scripts/autoload/settings.gd"
 Game="*res://scripts/autoload/game_state.gd"
 Audio="*res://scripts/autoload/audio_manager.gd"

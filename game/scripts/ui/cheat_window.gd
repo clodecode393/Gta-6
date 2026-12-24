@@ -810,12 +810,12 @@ func content_min_width() -> float:
 	return (get_child(1) as Control).get_combined_minimum_size().x + 16.0
 
 func _clamp() -> void:
-	var vp := get_viewport_rect().size
+	var vp := (get_parent() as Control).size if get_parent() is Control else get_viewport_rect().size
 	size.x = clampf(size.x, MIN_SIZE.x, maxf(MIN_SIZE.x, vp.x))
 	position = Vector2(clampf(position.x, 0.0, maxf(0.0, vp.x - size.x)), clampf(position.y, 0.0, maxf(0.0, vp.y - 40.0)))
 
 func _restore_rect() -> void:
-	var vp := get_viewport_rect().size
+	var vp := (get_parent() as Control).size if get_parent() is Control and Device.mobile() else get_viewport_rect().size
 	var r: Array = Settings.g("cheat_rect") if Settings.g("cheat_rect") is Array else []
 	if r.size() == 4:
 		position = Vector2(float(r[0]), float(r[1]))

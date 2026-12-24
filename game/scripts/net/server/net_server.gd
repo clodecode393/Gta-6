@@ -641,10 +641,50 @@ func _commands() -> void:
 		"password": _c_password, "recovery": _c_recovery, "devices": _c_devices, "drop_device": _c_drop_device, "me": _c_me, "profile": _c_profile,
 		"set": _c_set, "rename": _c_rename, "activity": _c_activity,
 		"friends": _c_friends, "find": _c_find, "add": _c_add, "answer": _c_answer, "unfriend": _c_unfriend, "block": _c_block, "report": _c_report,
-		"recent": _c_recent, "dm": _c_dm, "dms": _c_dms}
+		"recent": _c_recent, "dm": _c_dm, "dms": _c_dms,
+		"s_list": _c_s_list, "s_put": _c_s_put, "s_get": _c_s_get}
 	_cmd.merge(groups.commands())
 	for k: String in NetSession.COMMANDS:
 		_cmd[k] = func(c: Conn, a: Dictionary) -> Dictionary: return c.sess.call("_" + k, c.uid, a) if c.sess != null else err("not_in")
+
+# ------------------------------------------------------------------ saved games of the single game, kept with the account
+func _cloud(uid: String) -> Dictionary:
+	var a := acc(uid)
+	if not a.get("cloud") is Dictionary:
+		a["cloud"] = {}
+	return a["cloud"]
+
+func _c_s_list(c: Conn, _a: Dictionary) -> Dictionary:
+	return {"list": _cloud(c.uid).duplicate(true)}
+
+## base: the revision this device last saw. Somebody else wrote since then? Nothing is overwritten.
+func _c_s_put(c: Conn, a: Dictionary) -> Dictionary:
+	var slot := str(clampi(int(a.get("slot", 0)) if a.get("slot") is int else 0, 0, 5))
+	var l := _cloud(c.uid)
+	var have := int((l.get(slot, {}) as Dictionary).get("rev", 0))
+	if have != (int(a["base"]) if a.get("base") is int else 0):
+		return err("conflict", (l.get(slot, {}) as Dictionary).duplicate())
+	var b := Marshalls.base64_to_raw(str(a.get("data", "")))
+	if b.size() < 20 or b.size() > 1000000 or not allow("cloud", c.uid, 60, 600):
+		return err("bad")
+	if not store.put_blob("cloud_" + slot, c.uid, b):
+		return err("busy")
+	var q: Dictionary = a["about"] if a.get("about") is Dictionary else {}
+	var d := {"rev": have + 1, "t": NetStore.now(), "md5": str(a.get("md5", "")).substr(0, 40)}
+	for k: String in ["day", "money", "play"]:
+		d[k] = int(q[k]) if q.get(k) is int else 0
+	for k: String in ["ver", "dev", "at"]:
+		d[k] = str(q.get(k, "")).substr(0, 30)
+	l[slot] = d
+	save_acc(c.uid)
+	return {"info": d.duplicate()}
+
+func _c_s_get(c: Conn, a: Dictionary) -> Dictionary:
+	var slot := str(clampi(int(a.get("slot", 0)) if a.get("slot") is int else 0, 0, 5))
+	var l := _cloud(c.uid)
+	if not l.has(slot):
+		return err("empty")
+	return {"info": (l[slot] as Dictionary).duplicate(), "data": Marshalls.raw_to_base64(store.get_blob("cloud_" + slot, c.uid))}
 
 func _c_hello(c: Conn, a: Dictionary) -> Dictionary:
 	c.ver = {}

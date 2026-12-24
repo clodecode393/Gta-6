@@ -76,6 +76,7 @@ func _defaults() -> Dictionary:
 		"subtitles": true,
 		"auto_lowend_checked": false,
 		"phone_cool": true,
+		"cloud_saves": true,           # saved games go along with the account
 		"phone_level": -1,             # the step „Auto" has come to on this device
 		"cheat_window": false,
 		"cheat_rect": [],

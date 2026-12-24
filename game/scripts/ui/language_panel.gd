@@ -37,7 +37,7 @@ func _ready() -> void:
 		mc.add_theme_constant_override(m, 36)
 	add_child(mc)
 	var p := PanelContainer.new()
-	p.custom_minimum_size.x = 1000
+	p.custom_minimum_size.x = minf(1000.0, Device._view().x - 30.0)
 	p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.06, 0.06, 0.09, 1.0)
@@ -58,7 +58,7 @@ func _ready() -> void:
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	v.add_child(sc)
 	_list = GridContainer.new()
-	_list.columns = 3
+	_list.columns = 3 if Device._view().x > 900.0 else 2
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(_list)
 	_note = UIStyle.label("Перевод сделан программой, возможны неточности. Русский текст — оригинал.", 16, Color(0.7, 0.7, 0.76))

@@ -139,6 +139,9 @@ class Plan extends Control:
 		draw_line(Vector2(10, 10) + Vector2(e[0]) * CELL, Vector2(10, 10) + Vector2(e[1]) * CELL, c, w)
 
 ## how many blocks round it a building serves the chosen need; -1: not at all
+func _enter_tree() -> void:
+	add_to_group("wide")       # (a phone lies down for it, see UIFit)
+
 func serves(k: String) -> int:
 	var q := OwnCity.lot(k)
 	if not OwnCity.ready(q):

@@ -1215,3 +1215,75 @@ func _net_shots() -> void:
 	await _shot("34_place")
 	n.build.stop()
 	await _cmd("quit")
+
+# ================================================================== saved games with the account: computer and phone
+func _save_as(d: String, slot: int, day: int, money: int) -> void:
+	Settings.saves_dir = d
+	DirAccess.make_dir_recursive_absolute(d)
+	var f := FileAccess.open(d + "/save_%d.json" % slot, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"version": 1, "day": day, "money": money, "stats": {"play_time": day * 3600.0}, "saved_at": "2026-12-24 10:00"}))
+	f.close()
+
+func _day(d: String, slot: int) -> int:
+	Settings.saves_dir = d
+	return int(NetCloud.read(slot).get("day", 0))
+
+func _net_cloud() -> void:
+	await _serve({"iterations": 20000})
+	var keep := Settings.saves_dir
+	var pc := dir + "/pc"
+	var ph := dir + "/phone"
+	for d in [pc, ph]:
+		DirAccess.make_dir_recursive_absolute(d)
+	Net._file = dir + "/client_main.dat"
+	Net.use_server(addr)
+	await _till(func() -> bool: return Net.state == Net.ONLINE and not Net.server.is_empty())
+	var r: Dictionary = await Net.register("Cloudy", PW, PW, true)
+	_check("in", r.has("me") and NetCloud.on(), _err(r))
+	_save_as(pc, 1, 5, 1000)
+	var ask := await NetCloud.sync()
+	_check("goes_up", ask.is_empty() and int(NetCloud.list["1"]["rev"]) == 1 and int(NetCloud.list["1"]["day"]) == 5, str(NetCloud.list))
+	Settings.saves_dir = ph
+	ask = await NetCloud.sync()
+	_check("comes_down", ask.is_empty() and _day(ph, 1) == 5, str(_day(ph, 1)))
+	_check("nothing_to_do", NetCloud.plan(1) == "", NetCloud.plan(1))
+	# played on the phone, then on the computer
+	_save_as(ph, 1, 8, 5000)
+	await NetCloud.sync()
+	Settings.saves_dir = pc
+	ask = await NetCloud.sync()
+	_check("on_at_the_computer", ask.is_empty() and _day(pc, 1) == 8 and FileAccess.file_exists(pc + "/before_cloud_1.json"), str(_day(pc, 1)))
+	# played on both: nobody is overwritten
+	_save_as(pc, 1, 20, 9000)
+	await NetCloud.sync()
+	_save_as(ph, 1, 11, 7000)
+	ask = await NetCloud.sync()
+	_check("asks", ask == [1] and _day(ph, 1) == 11 and int(NetCloud.list["1"]["day"]) == 20, "%s %d" % [ask, _day(ph, 1)])
+	_check("server_refuses", await NetCloud.put(1) == "conflict" and int(NetCloud.list["1"]["day"]) == 20, "")
+	_check("both", await NetCloud.both(1) == "" and _day(ph, 1) == 20 and _day(ph, 2) == 11, "%d %d" % [_day(ph, 1), _day(ph, 2)])
+	_save_as(ph, 1, 21, 1)
+	Settings.saves_dir = pc
+	_save_as(pc, 1, 25, 2)
+	await NetCloud.sync()
+	Settings.saves_dir = ph
+	ask = await NetCloud.sync()
+	_check("this_device_wins", ask == [1] and await NetCloud.put(1, true) == "" and int(NetCloud.list["1"]["day"]) == 21, "")
+	Settings.saves_dir = pc
+	ask = await NetCloud.sync()
+	_check("then_the_other_follows", ask.is_empty() and _day(pc, 1) == 21 and _day(pc, 2) == 11, "%s %d" % [ask, _day(pc, 1)])
+	# a save of a newer version is not touched by an older game
+	NetCloud.list["1"]["rev"] = 99
+	NetCloud.list["1"]["ver"] = "99.0"
+	NetCloud.list["1"]["md5"] = "x"
+	_check("newer_game", NetCloud.plan(1) == "newer", NetCloud.plan(1))
+	# another account on the same computer starts from its own book
+	await Net.logout()
+	r = await Net.register("Other", PW, PW, true)
+	NetCloud.list = {}
+	Settings.saves_dir = dir + "/fresh"
+	DirAccess.make_dir_recursive_absolute(Settings.saves_dir)
+	ask = await NetCloud.sync()
+	_check("accounts_apart", NetCloud.list.is_empty() and Game.latest_slot() < 0, str(NetCloud.list))
+	_check("odd_requests", _err(await Net.ask("s_put", {"slot": "a", "base": [], "data": 5})) == "bad" and _err(await Net.ask("s_get", {"slot": 3})) == "empty", "")
+	Settings.saves_dir = keep
+	Net.stop()

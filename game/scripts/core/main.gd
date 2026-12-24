@@ -29,9 +29,6 @@ func _ready() -> void:
 		if not srv.start(OS.get_cmdline_user_args()):
 			get_tree().quit(1)
 		return
-	if Updater.boot():       # (the new version never got to the menu: the one before it is back)
-		Updater.start_again(get_tree())
-		return
 	get_tree().root.theme = UIStyle.theme()
 	if Device.mobile():
 		add_child(UIFit.new())
@@ -143,10 +140,28 @@ func _ready() -> void:
 	elif UpdatesPanel.unseen():
 		_updates(true)      # the first start after an update
 
+var _cloud_asked := false
+func _process(_d: float) -> void:
+	if _cloud_asked or autotest != "" or not is_instance_valid(menu) or not NetCloud.on() or Net.me.is_empty():
+		return
+	_cloud_asked = true
+	var n := Game.latest_slot()
+	var ask := await NetCloud.sync()
+	if not is_instance_valid(menu):
+		return
+	if not ask.is_empty():
+		CloudPanel.open(self)
+	elif n < 0 and Game.latest_slot() >= 0 and not is_instance_valid(_window):
+		_clear_menu()       # (the saves of the other device are here: „Continue" appears)
+		show_menu()
+
 ## the files of the game: their sizes at every start, their contents once for every version
 func _look_at_files() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
+	if Boot.note == "back" and is_instance_valid(menu):
+		_text_panel("ОБНОВЛЕНИЯ", ["Обновление не запустилось. Возвращена прежняя версия игры."])
+		Boot.note = ""
 	Updater.fine()       # (the menu is on the screen: a new version has proved that it runs)
 	var full := String(Settings.g("checked_files")) != Settings.game_version()
 	var th := Thread.new()
@@ -196,7 +211,7 @@ void fragment() {
 	vec3 low = vec3(1.0, 0.72, 0.35);
 	vec3 c = mix(top, mid, smoothstep(0.0, 0.62, uv.y));
 	c = mix(c, low, smoothstep(0.55, 0.75, uv.y));
-	float sun = smoothstep(0.17, 0.16, distance(uv * vec2(1.78, 1.0), vec2(1.25, 0.62)));
+	float sun = smoothstep(0.17, 0.16, length((uv - vec2(0.702, 0.62)) * vec2(SCREEN_PIXEL_SIZE.y / SCREEN_PIXEL_SIZE.x, 1.0)));
 	c = mix(c, vec3(1.0, 0.9, 0.6), sun * step(uv.y, 0.7));
 	// skyline silhouette
 	float x = uv.x * 40.0 + t * 8.0;
@@ -395,6 +410,7 @@ func _load_menu() -> void:
 		var s := slot
 		var txt := "%s  —  %s  —  $%d  —  %s" % ["Автосохранение" if slot == 0 else "Слот %d" % slot, String(d.get("saved_at", "")).replace("T", " "), int(d.get("money", 0)), Game.save_progress_text(d)]
 		v.add_child(UIStyle.button(txt, func() -> void: _continue(s), 20))
+	v.add_child(UIStyle.button("Сохранения в аккаунте", func() -> void: CloudPanel.open(self), 20))
 	v.add_child(UIStyle.button("Перенос сохранений из другой версии", func() -> void:
 		p.queue_free()
 		# (with new saves the menu gets the button «Продолжить»)

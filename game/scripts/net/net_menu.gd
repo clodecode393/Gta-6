@@ -28,6 +28,9 @@ var _busy := false
 var _stamp := ""
 var _find := {"q": "", "owner": "", "access": "", "region": "", "mode": "", "sort": "popular", "same": false, "fav": false, "free": false, "min": 0}
 
+func _enter_tree() -> void:
+	add_to_group("wide")       # (a phone lies down for it, see UIFit)
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	theme = UIStyle.theme().duplicate()
@@ -481,6 +484,8 @@ func _p_server() -> void:
 		else:
 			f.text = a
 			say("Адрес найден. Нажмите «Подключиться»"))
+	if Device.real():      # (a phone does not let a program run on in the background: the server lives on a computer)
+		return
 	body.add_child(HSeparator.new())
 	body.add_child(UIStyle.label("Мой сервер на этом компьютере", 22, Color.WHITE))
 	var h: Dictionary = Net.cfg["host"]

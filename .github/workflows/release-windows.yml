@@ -26,6 +26,7 @@ jobs:
     outputs:
       version: ${{ steps.v.outputs.version }}
       engine: ${{ steps.v.outputs.engine }}
+      base: ${{ steps.e.outputs.base }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -53,6 +54,7 @@ jobs:
           echo "version=$(sed -n 's#^config/version="\(.*\)"#\1#p' game/project.godot)" >> $GITHUB_OUTPUT
           V=$(~/godot/godot --version | tail -1); echo "engine=${V##*.}" >> $GITHUB_OUTPUT
       - name: Export
+        id: e
         env:
           UPDATE_KEY: ${{ secrets.UPDATE_KEY }}
         run: |
@@ -63,6 +65,7 @@ jobs:
           PATH=$HOME/godot:$PATH bash tools/package.sh > /dev/null
           ls -la build/Game build/Game/config
           test ! -e build/Game/SanMirado.console.exe
+          echo "base=$(sed 's/.*"id": "//; s/".*//' game/data/base.json)" >> $GITHUB_OUTPUT
       - uses: actions/upload-artifact@v4
         with:
           name: Game
@@ -130,7 +133,7 @@ jobs:
           function Run($exe, $mode) {
             $log = "$env:RUNNER_TEMP\$mode.log"
             $p = Start-Process $exe -ArgumentList "--headless", "--log-file", $log, "--", "--autotest=$mode" -PassThru -Wait
-            Get-Content $log -Encoding UTF8 | Select-String "PASS|FAIL|====" | Out-Host
+            Get-Content $log -Encoding UTF8 | Select-String "PASS|FAIL|====|WHO" | Out-Host
             if (-not (Select-String -Path $log -Pattern "==== \d+ passed, 0 failed ====")) { Get-Content $log -Tail 40 | Out-Host; throw "$mode failed" }
           }
           $setup = (Get-ChildItem out\SanMirado_Setup_*.exe).FullName
@@ -139,7 +142,13 @@ jobs:
           $p = Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/CURRENTUSER", "/LANG=ru", "/DIR=`"$dir`"", "/LOG=$env:RUNNER_TEMP\s1.log" -PassThru -Wait
           "installer: $($p.ExitCode)"; if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\s1.log" -Tail 40; exit 1 }
           Get-ChildItem $dir | Format-Table Length, Name | Out-Host
+          # an update the way the game does it: laid beside, used from the next start on; without reaching the menu it is left out again
           Run "$dir\SanMirado.exe" "upd_real"
+          foreach ($want in "WHO 99 pack=99.0", "WHO 99 pack=99.0", "note=back") {
+            Run "$dir\SanMirado.exe" "upd_who"
+            if (-not (Select-String -Path "$env:RUNNER_TEMP\upd_who.log" -SimpleMatch $want)) { throw "expected $want" }
+          }
+          Get-ChildItem "$dir\update" | Format-Table Length, Name | Out-Host
           Run "$dir\SanMirado.exe" "upd_all"
           Run "$dir\SanMirado.exe" "life_money"
           # once more over it: saved games stay
@@ -200,7 +209,7 @@ jobs:
           UPDATE_KEY: ${{ secrets.UPDATE_KEY }}
         run: |
           git fetch -q origin ${{ github.sha }} && git show ${{ github.sha }}:tools/manifest.py > /tmp/manifest.py
-          python3 /tmp/manifest.py --update out "$V" "${{ needs.build.outputs.engine }}" "https://github.com/${{ github.repository }}/releases/download/v$V" > out/update.json
+          python3 /tmp/manifest.py --update out "$V" "${{ needs.build.outputs.engine }}" "${{ needs.build.outputs.base }}" "https://github.com/${{ github.repository }}/releases/download/v$V" > out/update.json
           cat out/update.json
           if [ -n "$UPDATE_KEY" ]; then echo "$UPDATE_KEY" > /tmp/k.pem; openssl dgst -sha256 -sign /tmp/k.pem out/update.json | base64 -w0 > out/update.json.sig; rm /tmp/k.pem; fi
           cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt

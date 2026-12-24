@@ -29,6 +29,9 @@ static func open(w: GameWorld, cars: Array, start := 0) -> CollectionView:
 	o.add_child(s)
 	return s
 
+func _enter_tree() -> void:
+	add_to_group("wide")       # (a phone lies down for it, see UIFit)
+
 func _ready() -> void:
 	theme = UIStyle.theme()
 	process_mode = Node.PROCESS_MODE_ALWAYS

@@ -5,6 +5,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT/game"
 rm -rf "$ROOT/build"
 mkdir -p "$ROOT/build/Game"
+python3 "$ROOT/tools/manifest.py" --base "$ROOT/game"
 godot --headless --path . --import > /dev/null 2>&1 || true
 godot --headless --path . --export-release "Windows Desktop" ../build/Game/SanMirado.exe > "$ROOT/build/export.log" 2>&1
 G="$ROOT/build/Game"

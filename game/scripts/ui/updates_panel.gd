@@ -276,7 +276,7 @@ func setup(fresh: bool) -> void:
 	mc.add_theme_constant_override("margin_bottom", 40)
 	add_child(mc)
 	var p := PanelContainer.new()
-	p.custom_minimum_size = Vector2(980, 0)
+	p.custom_minimum_size = Vector2(minf(980.0, Device._view().x - 30.0), 0)
 	p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.06, 0.06, 0.09, 1.0)
@@ -349,6 +349,8 @@ func _updates_row(v: VBoxContainer) -> void:
 		else:
 			var e := await up.fetch(found)
 			if e == "":
+				say.text = "Готово. Игра запустится снова."
+				await get_tree().create_timer(1.2).timeout
 				Updater.start_again(get_tree())
 				return
 			say.text = e

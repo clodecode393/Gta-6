@@ -22,6 +22,8 @@ func _ready() -> void:
 	await get_tree().process_frame
 	if get_parent().autotest == "upd_real":
 		_real()
+	elif get_parent().autotest == "upd_who":
+		_who()
 	else:
 		dir = OS.get_cache_dir().path_join("sm_upd_%d/" % OS.get_process_id())
 		OS.set_environment("SM_UPDATE_DIR", dir)
@@ -49,25 +51,18 @@ func _set_up() -> void:
 func _all() -> void:
 	_check("newer", Updater.newer("4.10", "4.9") and Updater.newer("5.0", "4.9.9") and not Updater.newer("4.8", "4.8") and not Updater.newer("4.7", "4.8") and Updater.newer("4.8.1", "4.8"), "")
 	_set_up()
+	_check("versions", Boot.number("4.10") > Boot.number("4.9.9") and Boot.number("4.7.1") > Boot.number("4.7") and Boot.number("5.0") > Boot.number("4.99"), "")
 	_check("files_right", Integrity.check(true, dir).is_empty(), str(Integrity.check(true, dir)))
 	var d := {"v": "9.0", "pck": {"size": 12, "sha256": "new contents".sha256_text(), "url": ""}}
-	_file(dir + "update/new.part", "new kontents")
-	var e := Updater.put(dir + "update/new.part", d)
-	_check("damaged_refused", e != "" and _text(dir + "SanMirado.pck") == "old contents" and not FileAccess.file_exists(dir + "update/new.part"), e)
-	_file(dir + "update/new.part", "new contents")
-	e = Updater.put(dir + "update/new.part", d)
-	_check("put", e == "" and _text(dir + "SanMirado.pck") == "new contents" and _text(dir + "update/old.pck") == "old contents", e)
-	_check("saves_stay", _text(dir + "saves/save_1.json") == "{}", "")
-	_check("list_follows", Integrity.check(true, dir).is_empty(), str(Integrity.check(true, dir)))
-	_check("first_start", not Updater.boot(), "")
-	_check("second_start_goes_back", Updater.boot() and _text(dir + "SanMirado.pck") == "old contents" and not Updater.boot(), "")
-	_check("list_follows_back", Integrity.check(true, dir).is_empty(), "")
-	_file(dir + "update/new.part", "new contents")
-	Updater.put(dir + "update/new.part", d)
-	Updater.boot()
-	Updater.fine()
-	_check("stays_when_fine", not Updater.boot() and _text(dir + "SanMirado.pck") == "new contents" and Updater.has_old(), "")
-	_check("back_by_hand", Updater.back() and _text(dir + "SanMirado.pck") == "old contents", "")
+	_file(dir + "new.part", "new kontents")
+	var e := Updater.put(dir + "new.part", d)
+	_check("damaged_refused", e != "" and not FileAccess.file_exists(dir + "new.part") and not FileAccess.file_exists(dir + "state.json"), e)
+	_file(dir + "new.part", "new contents")
+	e = Updater.put(dir + "new.part", d)
+	_check("ready", e == "" and _text(dir + "SanMirado_9.0.pck") == "new contents" and String(Boot.read(dir + "state.json")["v"]) == "9.0", e)
+	_check("installation_untouched", _text(dir + "SanMirado.pck") == "old contents" and _text(dir + "saves/save_1.json") == "{}" and Integrity.check(true, dir).is_empty(), "")
+	_check("back", Updater.back() and not FileAccess.file_exists(dir + "state.json"), "")
+	_set_up()
 	# files
 	_file(dir + "SanMirado.pck", "old kontents")
 	_check("changed_seen", Integrity.check(true, dir) == [["SanMirado.pck", "changed"]] and Integrity.check(false, dir).is_empty(), "")
@@ -98,21 +93,26 @@ func _all() -> void:
 		add_child(u)
 		var r: Dictionary = await u.look(url + "/update.json")
 		_check("look", not r.has("err") and bool(r["new"]) and not bool(r["whole"]), str(r))
-		_check("fetch", await u.fetch(r) == "" and _text(dir + "SanMirado.pck") == "new contents", "")
+		_check("fetch", await u.fetch(r) == "" and _text(dir + "SanMirado_99.0.pck") == "new contents", "")
 		_check("no_list", (await u.look(url + "/nothing.json")).has("err"), "")
 		var r2: Dictionary = r.duplicate(true)
 		r2["pck"]["sha256"] = "0"
-		_check("wrong_sum", await u.fetch(r2) != "" and _text(dir + "SanMirado.pck") == "new contents", "")
+		_check("wrong_sum", await u.fetch(r2) != "" and _text(dir + "SanMirado.pck") == "old contents", "")
 		_check("dead_server", (await u.look("http://127.0.0.1:9/update.json")).has("err"), "")
 
+## in the finished game: the contents of this very version laid beside it as version 99.0. The script around it starts the game
+## again and looks what it says about itself (upd_who).
 func _real() -> void:
 	var b := Integrity.dir()
-	_check("here", Updater.works(), b)
-	_check("files", Integrity.check(true).is_empty() and Integrity.list().size() > 3, str(Integrity.check(true)))
-	DirAccess.make_dir_recursive_absolute(b + "update")
-	_check("copy", DirAccess.copy_absolute(b + "SanMirado.pck", b + "update/new.part") == OK, "")
-	var sum := FileAccess.get_sha256(b + "SanMirado.pck")
-	var e := Updater.put(b + "update/new.part", {"v": "99.0", "pck": {"size": FileAccess.open(b + "SanMirado.pck", FileAccess.READ).get_length(), "sha256": sum}})
-	_check("swap_while_running", e == "" and Updater.has_old(), e)
-	_check("runs_on", load("res://scripts/ui/snake_game.gd") != null and FileAccess.get_sha256(b + "SanMirado.pck") == sum, "")
-	_check("and_back", Updater.back() and not Updater.has_old() and Updater.works(), "")
+	_check("here", Updater.works(), Updater.dir())
+	_check("files", Integrity.check(true).is_empty() and not Integrity.list().is_empty(), str(Integrity.check(true)))
+	var part := Updater.dir() + "new.part"
+	_check("copy", DirAccess.copy_absolute(b + "SanMirado.pck", part) == OK, "")
+	var e := Updater.put(part, {"v": "99.0", "pck": {"size": FileAccess.open(part, FileAccess.READ).get_length(), "sha256": FileAccess.get_sha256(part)}})
+	_check("ready", e == "", e)
+
+func _who() -> void:
+	print("WHO %s pack=%s own=%s note=%s says=%s" % [Settings.game_version(), Boot.pack, Boot.own, Boot.note, NetProto.version()])
+	_check("classes", load("res://scripts/ui/snake_game.gd") != null and Lang.t("x") == "x", "")
+	if OS.get_environment("SM_FINE") != "":
+		Updater.fine()

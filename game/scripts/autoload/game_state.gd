@@ -383,6 +383,7 @@ func save_game(slot: int) -> bool:
 	if mp_dir == "" and Settings.base_dir != "user://" and not Settings.testing():
 		SaveTransfer.mirror(slot, Settings.saves_dir, Settings.base_dir, Settings.game_version())
 	notify.emit("Игра сохранена (слот %d)" % slot, 3.0)
+	NetCloud.saved(slot)
 	return true
 
 func read_save(slot: int) -> Dictionary:

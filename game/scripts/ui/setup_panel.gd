@@ -33,6 +33,9 @@ static func open(w: GameWorld, record: Dictionary, vehicle: Vehicle = null, clos
 	o.add_child(s)
 	return s
 
+func _enter_tree() -> void:
+	add_to_group("wide")       # (a phone lies down for it, see UIFit)
+
 func up() -> Dictionary:
 	if is_instance_valid(car):
 		return car.upgrades

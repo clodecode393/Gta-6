@@ -8,3 +8,5 @@ Game/
 __pycache__/
 *.pyc
 game/mobile/
+game/data/base.json
+game/data/update_key.pub

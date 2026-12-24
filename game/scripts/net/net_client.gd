@@ -363,7 +363,7 @@ func _logged(r: Dictionary) -> void:
 
 # ------------------------------------------------------------------ account
 static func device() -> String:
-	return "%s • %s" % [OS.get_name(), {"windows": "ПК"}.get(OS.get_name().to_lower(), "ПК")]
+	return "%s • %s" % [OS.get_name(), "ПК" if not Device.mobile() else ("Планшет" if Device.tablet() else "Телефон")]
 
 func register(n: String, pw: String, pw2: String, keep: bool) -> Dictionary:
 	cfg["keep"] = keep

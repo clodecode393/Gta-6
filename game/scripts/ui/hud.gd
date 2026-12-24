@@ -924,7 +924,9 @@ func open_menu(title: String, items: Array, on_close := Callable()) -> void:
 	menu.offset_top = 110
 	if Device.mobile():
 		menu.offset_left = -500
+		menu.offset_right = -4
 		menu.offset_top = 8
+		menu.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	root.add_child(menu)
 	menu.open(title, items, on_close)
 	menu.closed.connect(_on_menu_closed)
@@ -1044,6 +1046,7 @@ func open_map() -> void:
 	h.position = Vector2(420, 14)
 	o.add_child(h)
 	if Device.mobile():
+		h.visible = not Device.portrait()
 		h.text = "Два пальца — масштаб • Палец — сдвиг\nКасание значка или двойное касание — маршрут"
 		_close_button(o)
 	_map_legend(o, m)
