@@ -108,7 +108,10 @@ func _real() -> void:
 	_check("files", Integrity.check(true).is_empty() and not Integrity.list().is_empty(), str(Integrity.check(true)))
 	var part := Updater.dir() + "new.part"
 	_check("copy", DirAccess.copy_absolute(b + "SanMirado.pck", part) == OK, "")
-	var e := Updater.put(part, {"v": "99.0", "pck": {"size": FileAccess.open(part, FileAccess.READ).get_length(), "sha256": FileAccess.get_sha256(part)}})
+	var h := FileAccess.open(part, FileAccess.READ)
+	var n := h.get_length()
+	h.close()              # (Windows does not rename a file somebody still holds)
+	var e := Updater.put(part, {"v": "99.0", "pck": {"size": n, "sha256": FileAccess.get_sha256(part)}})
 	_check("ready", e == "", e)
 
 func _who() -> void:
