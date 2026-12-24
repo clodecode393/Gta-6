@@ -54,7 +54,9 @@ var _gps_msg_t := 0.0
 const GPS_ARRIVE_FOOT := 7.0     # arrival radius on foot (m)
 const GPS_ARRIVE_CAR := 15.0     # in a car / on a bike
 const GPS_ARRIVE_AIR := 40.0     # helicopter / plane / boat
-var _money_shown := 0.0
+var _money_goal := 0
+var _money_t := 0.0
+var _money_shown := 0             # (whole numbers: a fraction stood still at 8 999 999 999 999 99… below nine quadrillion)
 var _district_t := 0.0
 var _last_district := -1
 var _big_t := 0.0
@@ -484,10 +486,13 @@ func _process(delta: float) -> void:
 	var pl := world.player
 	if pl == null:
 		return
-	_money_shown = lerpf(_money_shown, float(Game.money), clampf(delta * 6.0, 0.0, 1.0))
-	if absf(_money_shown - Game.money) < 1.0:
-		_money_shown = Game.money
-	var mt: String = "$" + world.interactions._fmt(int(round(_money_shown)))
+	var to_go := Game.money - _money_shown
+	var step := int(float(to_go) * clampf(delta * 6.0, 0.0, 1.0))
+	# the last thousandth of the way, or a step of less than a dollar: there it is
+	_money_t = _money_t + delta if _money_goal == Game.money else 0.0
+	_money_goal = Game.money
+	_money_shown = Game.money if step == 0 or _money_t > 1.5 or absi(to_go) <= absi(Game.money) / 1000 else _money_shown + step
+	var mt: String = "$" + world.interactions._fmt(_money_shown)
 	if mt.length() != money_l.text.length():      # trillions: smaller, or they reach under the messages
 		money_l.add_theme_font_size_override("font_size", (40 if mt.length() <= 15 else 29) if not Device.mobile() else (27 if mt.length() <= 15 else 20))
 	money_l.text = mt

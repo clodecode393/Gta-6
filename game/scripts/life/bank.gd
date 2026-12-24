@@ -20,7 +20,11 @@ static func st() -> Dictionary:
 	return Game.life["bank"]
 
 static func balance() -> int:
-	return int(st()["balance"])
+	var b: Variant = st()["balance"]
+	if b is float:                   # (just loaded: the exact sum is written beside it as text)
+		b = Game.exact(b, st().get("balance_s"))
+		st()["balance"] = b
+	return int(b)
 
 static func card() -> Dictionary:
 	return CARDS.get(String(st()["card"]), CARDS["debit"])

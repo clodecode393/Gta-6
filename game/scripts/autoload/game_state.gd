@@ -185,8 +185,13 @@ func _reset_stats() -> void:
 		"missions": 0, "deaths": 0, "arrests": 0, "jobs": 0, "play_time": 0.0}
 
 # ----------------------------------------------------------- money
-## 9 quadrillion: the save file (JSON) keeps whole numbers exactly up to about this size
-const MAX_MONEY := 9_000_000_000_000_000
+## 10 quadrillion. A number in the save file (JSON) is exact only up to nine, so there the sums are written as text as well
+const MAX_MONEY := 10_000_000_000_000_000
+
+## the sum as it was: the text beside the number, unless somebody has changed the number
+static func exact(n: Variant, text: Variant) -> int:
+	var a := int(n)
+	return int(text) if text is String and (text as String).is_valid_int() and absi(int(text) - a) <= 2 else a
 
 ## `money` is the cash in the pocket; the account is in Bank. Purchases go through spend(): cash, or the card when
 ## the cash is not enough (or the other way round, as chosen in the bank app).
@@ -356,8 +361,9 @@ func save_path(slot: int) -> String:
 	return (mp_dir if mp_dir != "" else Settings.saves_dir) + "/save_%d.json" % slot
 
 func to_dict() -> Dictionary:
+	Bank.st()["balance_s"] = str(Bank.balance())
 	return {
-		"version": SAVE_VERSION, "money": money, "health": health, "max_health": max_health, "armor": armor, "time": time_hours, "day": day,
+		"version": SAVE_VERSION, "money": money, "money_s": str(money), "health": health, "max_health": max_health, "armor": armor, "time": time_hours, "day": day,
 		"weather": weather, "appearance": appearance, "outfit": outfit, "owned_clothes": owned_clothes,
 		"owned_vehicles": owned_vehicles, "owned_properties": owned_properties, "weapons": weapons, "ammo": ammo,
 		"current_weapon": current_weapon, "story_index": story_index, "missions_done": missions_done,
@@ -416,7 +422,7 @@ func load_game(slot: int) -> bool:
 	var d := read_save(slot)
 	if d.is_empty():
 		return false
-	money = int(d.get("money", 0))
+	money = exact(d.get("money", 0), d.get("money_s"))
 	max_health = clampf(float(d.get("max_health", 100.0)), 100.0, 200.0)
 	paused_time = false
 	health = clampf(float(d.get("health", 100.0)), 1.0, max_health)

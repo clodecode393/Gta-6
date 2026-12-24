@@ -42,7 +42,53 @@ func setup(w: GameWorld) -> void:
 	world = w
 	_rng.randomize()
 
+# ---------------------------------------------------------------- kept from one evening to the next
+## [key, name, the switch]
+const KEPT := [["god", "Бессмертие"], ["police_off", "Полиция отключена"], ["stamina", "Бесконечная выносливость"], ["invisible", "Невидимость"], ["time_paused", "Время остановлено"],
+	["car_god", "Неуязвимость транспорта"], ["car_speed", "Скорость транспорта"], ["emp_mats", "Бесконечные материалы и краска"], ["emp_room", "Бесконечное место на складах"], ["emp_speed", "Скорость завода"]]
+var _quiet := false
+
+## a switch of the window: written to the settings of this computer at once (leaving the game without saving does not lose
+## it). In a shared world nothing is kept: there everybody starts with the same
+func _keep(key: String, v: Variant) -> void:
+	if _quiet or Net.in_session():
+		return
+	var d: Dictionary = (Settings.g("cheats") as Dictionary).duplicate()
+	d[key] = v
+	Settings.data["cheats"] = d
+	Settings.save_config()
+
+## the next game: everything as it was left. Without the window nothing comes on (nobody could switch it off again)
+func restore() -> void:
+	var d: Variant = Settings.g("cheats")
+	if not d is Dictionary or (d as Dictionary).is_empty() or not bool(Settings.g("cheat_window")) or Net.in_session():
+		return
+	_quiet = true
+	var on := []
+	for k: Array in KEPT:
+		if not (d as Dictionary).has(k[0]):
+			continue
+		var v: Variant = d[k[0]]
+		match String(k[0]):
+			"god": if bool(v): set_god(true)
+			"police_off": if bool(v): set_police_off(true)
+			"stamina": if bool(v): set_inf_stamina(true)
+			"invisible": if bool(v): set_invisible(true)
+			"time_paused": if bool(v): set_time_paused(true)
+			"car_god": set_car_god(bool(v))
+			"car_speed": set_car_speed(float(v))
+			"emp_mats": if EmpireCheat.mats() != bool(v): empire_mats(bool(v))
+			"emp_room": if EmpireCheat.room() != bool(v): empire_room(bool(v))
+			"emp_speed": if EmpireCheat.speed() != int(v): empire_speed(int(v))
+		if v is bool and v or not v is bool and float(v) > 1.0:
+			on.append(Lang.t(String(k[1])) + ("" if v is bool else " ×%s" % str(snappedf(float(v), 0.1)).trim_suffix(".0")))
+	_quiet = false
+	if not on.is_empty():
+		world.hud.notify(Lang.t("Окно читера, как в прошлый раз:") + " " + ", ".join(on), 6.0, Color(0.45, 1.0, 0.55))
+
 func msg(text: String, ok := true) -> bool:
+	if _quiet:
+		return ok
 	last_text = text
 	last_ok = ok
 	message.emit(text, ok)
@@ -541,14 +587,17 @@ func gift_building(kind: String) -> bool:
 
 func empire_mats(on: bool) -> bool:
 	EmpireCheat.put("mats", on)
+	_keep("emp_mats", on)
 	return msg("Бесконечные материалы: " + ("включены" if on else "выключены"))
 
 func empire_room(on: bool) -> bool:
 	EmpireCheat.put("room", on)
+	_keep("emp_room", on)
 	return msg("Бесконечное место на складах: " + ("включено" if on else "выключено"))
 
 func empire_speed(k: int) -> bool:
 	EmpireCheat.put("speed", k)
+	_keep("emp_speed", k)
 	return msg("Завод собирает машины в %d раз быстрее" % k if k > 1 else "Завод работает с обычной скоростью")
 
 ## all floors and all places of the underground car parks
@@ -698,10 +747,12 @@ func refuel_vehicle() -> bool:
 
 func set_car_god(on: bool) -> bool:
 	Vehicle.cheat_god = on
+	_keep("car_god", on)
 	return msg("Неуязвимость транспорта: %s" % ("ВКЛ" if on else "выкл"))
 
 func set_car_speed(mult: float) -> bool:
 	Vehicle.cheat_speed = clampf(mult, 1.0, 4.0)
+	_keep("car_speed", Vehicle.cheat_speed)
 	return msg("Мощность и скорость транспорта: ×%s" % str(snappedf(Vehicle.cheat_speed, 0.1)))
 
 # ================================================================ player
@@ -753,6 +804,7 @@ func give_all_weapons() -> bool:
 
 func set_god(on: bool) -> bool:
 	world.god_mode = on
+	_keep("god", on)
 	return msg("Бессмертие: %s" % ("ВКЛ" if on else "выкл"))
 
 func heal() -> bool:
@@ -766,10 +818,12 @@ func max_health() -> bool:
 
 func set_inf_stamina(on: bool) -> bool:
 	inf_stamina = on
+	_keep("stamina", on)
 	return msg("Бесконечная выносливость: %s" % ("ВКЛ" if on else "выкл"))
 
 func set_invisible(on: bool) -> bool:
 	invisible = on
+	_keep("invisible", on)
 	var mi := world.player.body.mesh_instance
 	mi.transparency = 0.72 if on else 0.0
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if on else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -834,6 +888,7 @@ func set_weather(w: String) -> bool:
 
 func set_time_paused(on: bool) -> bool:
 	Game.paused_time = on
+	_keep("time_paused", on)
 	return msg("Время %s" % ("остановлено" if on else "снова идёт"))
 
 # ================================================================ police
@@ -855,6 +910,7 @@ func clear_wanted() -> bool:
 
 func set_police_off(on: bool) -> bool:
 	police_off = on
+	_keep("police_off", on)
 	world.police.disabled = on
 	if on:
 		world.police.reset_all()

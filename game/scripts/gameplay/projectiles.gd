@@ -6,6 +6,8 @@ extends Node3D
 
 const GRAV := Vector3(0, -9.8, 0)
 const MAX_C4 := 10
+const ROCKET_TOP := 130.0      # m/s, reached after a second and a half
+const ROCKET_ACC := 50.0
 
 var world: GameWorld
 var list: Array = []     # {kind, node, pos, vel, owner, t, fuse, target, stuck, stuck_to, local, armed}
@@ -75,8 +77,10 @@ func _physics_process(delta: float) -> void:
 			continue
 		var vel: Vector3 = p["vel"]
 		if kind == "rocket":
+			# it flies where the sight points, without falling: it used to come down to the road after a hundred metres and
+			# went under the cars before that. It also gets faster, so that a car on the move is still there
 			vel = _rocket_steer(p, vel, delta)
-			vel += GRAV * 0.08 * delta
+			vel = vel.normalized() * minf(vel.length() + ROCKET_ACC * delta, maxf(ROCKET_TOP, vel.length()))
 		else:
 			vel += GRAV * delta
 		var from: Vector3 = p["pos"]
@@ -91,6 +95,8 @@ func _physics_process(delta: float) -> void:
 			ex.append(world.player.vehicle.get_rid())
 		_ray.exclude = ex
 		var hit := space.intersect_ray(_ray)
+		if hit.is_empty() and kind == "rocket":
+			hit = _graze(space, from, to, float(p["t"]))
 		if not hit.is_empty():
 			var hp: Vector3 = hit["position"]
 			var hn: Vector3 = hit["normal"]
@@ -136,6 +142,23 @@ func _physics_process(delta: float) -> void:
 	_update_fires(delta)
 	_update_smokes(delta)
 
+## a rocket is no thin line: what it passes close by is hit as well, cars and people only (the further away, the more so)
+func _graze(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3, t: float) -> Dictionary:
+	var dir := (to - from).normalized()
+	var side := dir.cross(Vector3.UP if absf(dir.y) < 0.98 else Vector3.RIGHT).normalized()
+	var up := side.cross(dir)
+	var r := 0.35 + clampf(t * 0.25, 0.0, 0.55)
+	var hit := {}
+	_ray.collision_mask = Layers.VEHICLE | Layers.PED
+	for o: Vector3 in [up, -up, side, -side]:
+		_ray.from = from + o * r
+		_ray.to = to + o * r
+		hit = space.intersect_ray(_ray)
+		if not hit.is_empty():
+			break
+	_ray.collision_mask = Layers.WORLD | Layers.VEHICLE | Layers.PED | Layers.PROP
+	return hit
+
 ## homing: the rocket turns towards a locked target (a helicopter, a car)
 func _rocket_steer(p: Dictionary, vel: Vector3, delta: float) -> Vector3:
 	var tg: Node3D = p["target"]
@@ -148,7 +171,7 @@ func _rocket_steer(p: Dictionary, vel: Vector3, delta: float) -> Vector3:
 	var ang := cur.angle_to(want)
 	if ang < 0.0001:
 		return vel
-	var turn := minf(ang, 2.2 * delta)
+	var turn := minf(ang, 2.2 * delta * maxf(vel.length() / 60.0, 1.0))      # (faster: the same circle)
 	var axis := cur.cross(want)
 	if axis.length() < 0.0001:
 		return vel

@@ -284,6 +284,7 @@ func build_world() -> void:
 	await get_tree().process_frame
 	print("[world] built in %d ms" % (Time.get_ticks_msec() - t0))
 	ready_done = true
+	cheats.restore()
 	Game.playing = true
 	ready_to_play.emit()
 	if Law.jailed():

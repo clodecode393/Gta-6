@@ -81,6 +81,8 @@ func _defaults() -> Dictionary:
 		"phone_level": -1,             # the step „Auto" has come to on this device
 		"cheat_window": false,
 		"cheat_rect": [],
+		"cheats": {},                  # what is switched on in the cheat window (Cheats.restore)
+		"cheat_ui": {},                # what is chosen in it
 		"bindings": {},
 	}
 

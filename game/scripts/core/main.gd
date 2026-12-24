@@ -115,6 +115,8 @@ func _ready() -> void:
 			script = "res://scripts/core/town_test.gd"
 		elif autotest.begins_with("resc_"):
 			script = "res://scripts/core/rescue_test.gd"
+		elif autotest.begins_with("fix_"):
+			script = "res://scripts/core/fix_test.gd"
 		elif autotest.begins_with("x_"):
 			script = "res://scripts/core/cross_test.gd"
 		elif autotest.begins_with("net_"):

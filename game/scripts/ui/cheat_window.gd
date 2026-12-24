@@ -56,6 +56,7 @@ func setup(w: GameWorld) -> void:
 	_build()
 	cheats.message.connect(_on_message)
 	_restore_rect()
+	_ui_restore()
 	refresh_enabled()
 	Settings.changed.connect(refresh_enabled)
 
@@ -515,7 +516,11 @@ func _tab_3(col: VBoxContainer) -> void:
 	r4.add_child(UIStyle.label("Скорость:", 14))
 	for m in [[1.0, "×1"], [1.5, "×1.5"], [2.0, "×2"], [3.0, "×3"]]:
 		var mm: float = m[0]
-		_btn(r4, 3, String(m[1]), func() -> void: cheats.set_car_speed(mm), "Скорость транспорта " + String(m[1]))
+		var sb := _btn(r4, 3, String(m[1]), func() -> void:
+			cheats.set_car_speed(mm)
+			_sync_toggles(), "Скорость транспорта " + String(m[1]))
+		sb.set_meta("x", mm)
+		_car_speed.append(sb)
 
 func spawn_selected_car() -> void:
 	var sel := _car_list.get_selected_items()
@@ -723,6 +728,7 @@ func close_window() -> void:
 	set_cursor_mode(false)
 	reopen_btn.visible = bool(Settings.g("cheat_window"))
 	_save_rect()
+	_ui_save()
 
 func toggle_collapsed() -> void:
 	collapsed = not collapsed
@@ -809,6 +815,67 @@ func _on_grip_input(event: InputEvent) -> void:
 func content_min_width() -> float:
 	return (get_child(1) as Control).get_combined_minimum_size().x + 16.0
 
+# ---------------------------------------------------------------- what is chosen in the window stays chosen
+var _ui_was := {}
+var _car_speed: Array = []            # the buttons ×1 … ×3
+
+func _picked(l: ItemList, ids: Array) -> String:
+	var s := l.get_selected_items()
+	return String(ids[s[0]]) if not s.is_empty() and s[0] < ids.size() else ""
+
+func _ui_state() -> Dictionary:
+	return {"tab": ORDER[tabs.current_tab], "small": collapsed, "closed": has_meta("closed"), "npc": _picked(_npc_list, _npc_ids), "npc_n": int(_npc_count.value), "npc_b": _npc_behavior.selected,
+		"npc_w": _npc_where.selected, "car": _picked(_car_list, _car_ids), "car_n": int(_car_count.value), "car_w": _car_where.selected, "car_in": _car_enter.button_pressed,
+		"ammo_n": _ammo_amount.selected, "ammo": String(_ammo_ids[_ammo_target.selected]) if _ammo_target.selected >= 0 and _ammo_target.selected < _ammo_ids.size() else "",
+		"sum": _amount.text, "stock_n": int(_e_count.value), "sort": mine.sort.selected, "fav": mine.only_fav.button_pressed}
+
+func _ui_save() -> void:
+	if tabs == null or world == null:
+		return
+	var s := _ui_state()
+	if s != _ui_was:
+		_ui_was = s
+		Settings.data["cheat_ui"] = s
+		Settings.save_config()
+
+func _ui_restore() -> void:
+	var s: Variant = Settings.g("cheat_ui")
+	if s is Dictionary and not (s as Dictionary).is_empty():
+		var d: Dictionary = s
+		var pick := func(o: OptionButton, key: String) -> void:
+			if d.has(key) and int(d[key]) >= 0 and int(d[key]) < o.item_count:
+				o.select(int(d[key]))
+		if ORDER.has(int(d.get("tab", 0))):
+			show_tab(int(d.get("tab", 0)))
+		for q: Array in [[_npc_list, _npc_ids, "npc"], [_car_list, _car_ids, "car"]]:
+			var at := (q[1] as Array).find(String(d.get(q[2], "")))
+			if at >= 0:
+				(q[0] as ItemList).select(at)
+				(q[0] as ItemList).ensure_current_is_visible.call_deferred()
+		_npc_count.value = int(d.get("npc_n", 1))
+		_car_count.value = int(d.get("car_n", 1))
+		_e_count.value = int(d.get("stock_n", 10))
+		_car_enter.button_pressed = bool(d.get("car_in", true))
+		_amount.text = String(d.get("sum", ""))
+		pick.call(_npc_behavior, "npc_b")
+		pick.call(_npc_where, "npc_w")
+		pick.call(_car_where, "car_w")
+		pick.call(_ammo_amount, "ammo_n")
+		pick.call(mine.sort, "sort")
+		mine.only_fav.set_pressed_no_signal(bool(d.get("fav", false)))
+		if String(d.get("ammo", "")) != "" and _ammo_ids.has(String(d["ammo"])):
+			_ammo_target.select(_ammo_ids.find(String(d["ammo"])))
+			_ammo_show()
+		if bool(d.get("small", false)) != collapsed:
+			toggle_collapsed()
+		if bool(d.get("closed", false)):
+			set_meta("closed", true)
+			visible = false
+	_ui_was = _ui_state()
+
+func _exit_tree() -> void:
+	_ui_save()
+
 func _clamp() -> void:
 	var vp := (get_parent() as Control).size if get_parent() is Control else get_viewport_rect().size
 	size.x = clampf(size.x, MIN_SIZE.x, maxf(MIN_SIZE.x, vp.x))
@@ -843,6 +910,9 @@ func _sync_toggles() -> void:
 			var cb := c as CheckButton
 			if cb.button_pressed != bool(state.get(key, false)):
 				cb.set_pressed_no_signal(bool(state.get(key, false)))
+	for b: Button in _car_speed:                       # the speed that is on is green
+		for c in ["font_color", "font_hover_color", "font_focus_color"]:
+			b.add_theme_color_override(c, Color(0.55, 1.0, 0.65) if is_equal_approx(float(b.get_meta("x")), Vehicle.cheat_speed) else Color(0.8, 0.82, 0.9))
 
 func _process(delta: float) -> void:
 	if world == null:
@@ -876,3 +946,4 @@ func _process(delta: float) -> void:
 		_time_slider.value = snappedf(Game.time_hours, 0.25)
 		_time_slider.remove_meta("sync")
 	_sync_toggles()
+	_ui_save()

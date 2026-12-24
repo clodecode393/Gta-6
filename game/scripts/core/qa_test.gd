@@ -1546,8 +1546,8 @@ func _cheats() -> void:
 	var exact := true
 	for i in 3:
 		var d2: Dictionary = JSON.parse_string(JSON.stringify(Game.to_dict(), "\t"))
-		exact = exact and int(d2["money"]) == Game.MAX_MONEY - 7 and int(d2["life"]["bank"]["balance"]) == Game.MAX_MONEY - 1234567891
 		Bank.st()["balance"] = d2["life"]["bank"]["balance"]      # (a float after loading)
+		exact = exact and Game.exact(d2["money"], d2["money_s"]) == Game.MAX_MONEY - 7 and Bank.balance() == Game.MAX_MONEY - 1234567891
 		file = "%s / %s" % [str(d2["money"]), str(d2["life"]["bank"]["balance"])]
 	await _secs(3.0)
 	var vr := get_viewport().get_visible_rect()
