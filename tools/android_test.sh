@@ -6,6 +6,8 @@ which convert > /dev/null || (sudo apt-get update -qq; sudo apt-get install -y -
 adb install -r -g SanMirado-x86_64.apk || exit 1
 adb shell wm size; adb shell wm density; adb shell getprop ro.product.model
 sleep 25      # (an emulator that has only just started is still busy with itself)
+# the note of Android about the full screen lies over the game and takes the "back" button
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb logcat -c
 A=$(adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER $P | tail -1)
 echo "activity $A"; adb shell am start -W -n "$A"

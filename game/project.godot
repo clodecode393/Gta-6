@@ -36,6 +36,8 @@ window/handheld/orientation=4
 theme/custom_font=""
 
 [input_devices]
+sensors/enable_gravity=true
+sensors/enable_accelerometer=true
 pointing/emulate_touch_from_mouse=false
 
 [internationalization]
@@ -73,6 +75,7 @@ lights_and_shadows/positional_shadow/atlas_size=2048
 environment/defaults/default_clear_color=Color(0.5, 0.6, 0.75, 1)
 anti_aliasing/quality/msaa_3d=0
 limits/opengl/max_renderable_lights=32
+limits/opengl/max_renderable_lights.mobile=16
 reflections/sky_reflections/roughness_layers=6
 reflections/sky_reflections/ggx_samples=16
 global_illumination/gi/use_half_resolution=true

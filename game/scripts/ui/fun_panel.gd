@@ -63,7 +63,7 @@ func _draw() -> void:
 		y += 34.0
 	_text(Vector2(o.x, y + 24), hint, 18, Color(0.9, 0.92, 0.6), true, w)
 	if board:
-		_draw_board()
+		_draw_board(o.y + h if Device.mobile() else 0.0)
 
 func _box() -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -73,9 +73,13 @@ func _box() -> StyleBoxFlat:
 	sb.set_corner_radius_all(14)
 	return sb
 
-func _draw_board() -> void:
+## top: the lower edge of the strip when that is above the board (phones)
+func _draw_board(top: float) -> void:
 	var c := Vector2(size.x * 0.5, size.y * 0.4)
 	var R := minf(size.y * 0.3, 230.0)
+	if top > 0.0:
+		R = minf(minf(R, size.x * 0.4), (size.y - top - 24.0) / 2.36)
+		c.y = top + 12.0 + R * 1.18
 	draw_circle(c, R * 1.18, Color(0.06, 0.06, 0.07))
 	for i in 20:
 		var a0 := (i - 0.5) * TAU / 20.0 - PI / 2.0
