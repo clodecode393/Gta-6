@@ -37,6 +37,8 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--autotest="):
 			autotest = a.split("=")[1]
+			if autotest == "@file":      # (the test build for a telephone: which test comes next is written into its folder)
+				autotest = FileAccess.get_file_as_string("user://autotest").strip_edges()
 		elif a.begins_with("--lang="):
 			Lang.use(a.split("=")[1])
 		elif a == "--lowend":
@@ -113,6 +115,8 @@ func _ready() -> void:
 			script = "res://scripts/core/town_test.gd"
 		elif autotest.begins_with("resc_"):
 			script = "res://scripts/core/rescue_test.gd"
+		elif autotest.begins_with("x_"):
+			script = "res://scripts/core/cross_test.gd"
 		elif autotest.begins_with("net_"):
 			script = "res://scripts/core/net_test.gd"
 		elif autotest.begins_with("bus_"):

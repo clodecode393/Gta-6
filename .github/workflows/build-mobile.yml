@@ -5,7 +5,7 @@ on:
     inputs:
       mode:
         description: "test on the emulator and in the simulator"
-        default: "mob_dev"
+        default: "mob_dev x_phone"
       what:
         description: "all, android or ios"
         default: "all"
@@ -79,7 +79,7 @@ jobs:
           fi
           ~/godot/godot --headless --path game --export-release "Android" ../build/SanMirado.apk
           # the emulator of the test has the processor of a computer
-          sed -i 's#^architectures/arm64-v8a=true#architectures/arm64-v8a=false#; s#^architectures/x86_64=false#architectures/x86_64=true#; s#^command_line/extra_args=""#command_line/extra_args="-- --autotest=${{ inputs.mode }}"#' game/export_presets.cfg
+          sed -i 's#^architectures/arm64-v8a=true#architectures/arm64-v8a=false#; s#^architectures/x86_64=false#architectures/x86_64=true#; s#^command_line/extra_args=""#command_line/extra_args="-- --autotest=@file"#' game/export_presets.cfg
           grep extra_args game/export_presets.cfg
           # The driver of the emulator (SwiftShader) counts the tables of lights as ordinary values of a shader and refuses more than 261
           # of them; OpenGL ES does not count them. So only this test build has room for 6 lights: without it the world stays white there.
@@ -112,6 +112,21 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: SanMirado-Android-emulator
+      - name: Cache Godot
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ~/godot-pc
+          key: godot-${{ env.GODOT_VERSION }}-pc
+      - name: The game of the computer beside it (x_phone, both play in one world)
+        if: contains(inputs.mode, 'x_phone')
+        run: |
+          if [ ! -x ~/godot-pc/godot ]; then
+            mkdir -p ~/godot-pc
+            curl -sSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+            unzip -q godot.zip -d ~/godot-pc && mv ~/godot-pc/Godot_v${GODOT_VERSION}-stable_linux.x86_64 ~/godot-pc/godot
+          fi
+          ~/godot-pc/godot --headless --path game --import > /dev/null 2>&1 || true
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

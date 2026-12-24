@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds the game for the iPhone and iPad simulators and lets it test itself; pictures and logs go to out/, small ones into this log
-B=io.github.clodecode393.sanmirado; m=$1
+B=io.github.clodecode393.sanmirado; m=${1%% *}
 ROOT=$PWD; mkdir -p out; cd build/ios
 xcodebuild -project SanMirado.xcodeproj -scheme SanMirado -configuration Release -sdk iphonesimulator -arch $(uname -m) -derivedDataPath ds CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" build > $ROOT/out/xcode_sim.log 2>&1 || { grep -E "error:|ld: " $ROOT/out/xcode_sim.log | head -20; tail -30 $ROOT/out/xcode_sim.log; exit 1; }
 APP=$(find ds/Build/Products -name "*.app" -maxdepth 3 | head -1); cd $ROOT
