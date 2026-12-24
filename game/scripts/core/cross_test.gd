@@ -157,6 +157,8 @@ func _x_phone() -> void:
 	pl.yaw = atan2(pl.global_position.x - p.global_position.x, pl.global_position.z - p.global_position.z)
 	await _wait(1.0)
 	print("SHOT x_together")
+	if OS.get_environment("AUTOTEST_SHOTS") != "":
+		await _shot("x_together")
 	await _wait(3.0)
 	await Net.ask("w_chat", {"text": "Иду"})
 	var from := pl.global_position

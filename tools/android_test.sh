@@ -20,7 +20,7 @@ run() {
   adb logcat -G 8M; adb logcat -c
   if [ $m = x_phone ]; then (~/godot-pc/godot --headless --path game -- --autotest=x_pc > out/pc.log 2>&1 &); sleep 20; fi
   adb shell am start -W -n "$A"
-  while [ $((SECONDS-t)) -lt 1500 ]; do
+  while [ $((SECONDS-t)) -lt 2700 ]; do
     sleep 1
     adb logcat -d -s godot:V > out/$m.log
     n=$(grep -c "SHOT " out/$m.log)

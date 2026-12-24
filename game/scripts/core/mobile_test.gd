@@ -299,13 +299,13 @@ func _mob_drive() -> void:
 	j.button_index = JOY_BUTTON_A
 	j.pressed = true
 	Input.parse_input_event(j)
-	await _secs(0.3)
+	await _till_ok(func() -> bool: return Touch.how == "pad" and not t.pad.visible)
 	_check("pad_hides_buttons", Touch.how == "pad" and not t.pad.visible, Touch.how)
 	j = j.duplicate()
 	j.pressed = false
 	Input.parse_input_event(j)
 	await _tap_at(Vector2(700, 300))
-	await _secs(0.3)
+	await _till_ok(func() -> bool: return Touch.how == "touch" and t.pad.visible)
 	_check("touch_brings_them_back", Touch.how == "touch" and t.pad.visible, Touch.how)
 
 ## buttons over each other, or off the screen, on any screen and in any situation
@@ -467,6 +467,13 @@ func _world_seen(name: String) -> void:
 			seen[Vector3i(int(c.r * 12.0), int(c.g * 12.0), int(c.b * 12.0))] = true
 			mean += c.get_luminance() / 576.0
 	_check("world_" + name, seen.size() >= 12 and mean > 0.04 and mean < 0.93, "%d colours, brightness %.2f" % [seen.size(), mean])
+
+## (an emulator draws one or two pictures a second)
+func _till_ok(f: Callable) -> void:
+	var t0 := Time.get_ticks_msec()
+	await get_tree().process_frame
+	while not f.call() and Time.get_ticks_msec() - t0 < 6000:
+		await get_tree().process_frame
 
 func _want(what: String) -> void:
 	print("WANT " + what)

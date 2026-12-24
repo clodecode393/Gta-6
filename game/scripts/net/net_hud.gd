@@ -87,7 +87,6 @@ func _arrange() -> void:
 	box.alignment = BoxContainer.ALIGNMENT_BEGIN
 	box.grow_vertical = Control.GROW_DIRECTION_END
 	HUD._box(field, 0.5, 0, 0.5, 0, -300, 4, 300, 52)
-	side.offset_top = 25.0 * Device.mm()
 	side.offset_left = -240
 	side.offset_right = 0
 	side.modulate.a = 0.9
@@ -133,9 +132,14 @@ func refresh() -> void:
 		rows.append([tr("Нет связи с сервером, подключаюсь…"), Color(1.0, 0.6, 0.4)])
 	elif bool(Net.cfg["stats"]):
 		rows.append(["%d ms • ↓ %d KB • ↑ %d KB" % [Net.ping, Net.down / 1024, Net.up / 1024], Color(0.75, 0.75, 0.8)])
-	rows.append([tr("Касса группы: $%s") % Life.fmt(net.fund), UIStyle.MONEY])
-	for t: Dictionary in net.tasks:
-		rows.append([task_text(t), Color(1.0, 0.85, 0.5)])
+	if Device.mobile():        # (right under the clock, wherever that ends)
+		var top := net.world.hud.money_l.get_parent() as Control
+		side.offset_top = top.position.y + top.size.y + 2.0
+	# a phone has no room for the rest beside the buttons: it stands on the page of the group
+	if not Device.mobile() or Device.tablet():
+		rows.append([tr("Касса группы: $%s") % Life.fmt(net.fund), UIStyle.MONEY])
+		for t: Dictionary in net.tasks:
+			rows.append([task_text(t), Color(1.0, 0.85, 0.5)])
 	var key := str(rows)
 	if key == _side_key:
 		return
