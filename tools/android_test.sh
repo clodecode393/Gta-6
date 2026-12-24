@@ -5,6 +5,7 @@ mkdir -p out
 which convert > /dev/null || (sudo apt-get update -qq; sudo apt-get install -y -qq imagemagick) > /dev/null 2>&1
 adb install -r -g SanMirado-x86_64.apk || exit 1
 adb shell wm size; adb shell wm density; adb shell getprop ro.product.model
+sleep 25      # (an emulator that has only just started is still busy with itself)
 adb logcat -c
 A=$(adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER $P | tail -1)
 echo "activity $A"; adb shell am start -W -n "$A"
@@ -25,7 +26,11 @@ while [ $((SECONDS-t)) -lt 1500 ]; do
   if grep -q "WANT turn" out/$m.log && [ ! -e out/.turn ]; then touch out/.turn; adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 0; fi
   if grep -q "WANT memory" out/$m.log && [ ! -e out/.mem ]; then touch out/.mem; adb shell am send-trim-memory $P RUNNING_CRITICAL; fi
   grep -q "==== .* passed" out/$m.log && break
-  adb shell pidof $P > /dev/null || { echo "the game is not running any more"; break; }
+  if ! adb shell pidof $P > /dev/null; then
+    # gone within the first seconds: once more, and it is said in the log
+    if [ -z "$again" ] && [ $((SECONDS-t)) -lt 60 ]; then again=1; echo "the game closed at once, started a second time"; adb logcat -d | tail -400 > out/first.log; grep -E "godot|ActivityManager|ActivityTaskManager" out/first.log | tail -25 | cut -c1-220; adb shell am start -W -n "$A"; continue; fi
+    echo "the game is not running any more"; break
+  fi
 done
 adb shell dumpsys meminfo $P > out/mem.txt; grep -E "TOTAL|Native Heap|GL mtrack|Graphics" out/mem.txt | head -8
 adb logcat -d > out/all.log
