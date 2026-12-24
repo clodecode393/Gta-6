@@ -508,6 +508,23 @@ func _mob_dev() -> void:
 			await get_tree().process_frame
 		_check("android_back_button", w.hud.menu_open(), "")
 		w.hud.close_all()
+		# the phone held upright, then lying again
+		Touch.put("rotate", "any")
+		Phone.turn()
+		_want("turn")
+		s0 = Time.get_ticks_msec()
+		while not Device.portrait() and Time.get_ticks_msec() - s0 < 20000:
+			await get_tree().process_frame
+		await _secs(0.5)
+		if not Device.tablet() or Device.portrait():
+			_check("upright", Device.portrait() and _btn("stick") != Vector2.INF and Device.safe().has_point(_btn("jump")), str(get_tree().root.size))
+			await _photo("e_upright")
+		Touch.put("rotate", "landscape")
+		Phone.turn()
+		s0 = Time.get_ticks_msec()
+		while Device.portrait() and Time.get_ticks_msec() - s0 < 20000:
+			await get_tree().process_frame
+		_check("lying_again", not Device.portrait(), str(get_tree().root.size))
 		_want("memory")
 		await get_tree().create_timer(5.0, true, false, true).timeout
 	print("LINE memory at the end %d MB, video %d MB" % [OS.get_static_memory_usage() / 1048576, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576])
