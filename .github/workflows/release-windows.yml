@@ -65,7 +65,10 @@ jobs:
           PATH=$HOME/godot:$PATH bash tools/package.sh > /dev/null
           ls -la build/Game build/Game/config
           test ! -e build/Game/SanMirado.console.exe
-          echo "base=$(sed 's/.*"id": "//; s/".*//' game/data/base.json)" >> $GITHUB_OUTPUT
+          B=$(sed 's/.*"id": "//; s/".*//' game/data/base.json); echo "base=$B" >> $GITHUB_OUTPUT
+          # another mark than the last version: its players cannot update from inside the game and have to fetch the installer
+          L=$(curl -sSL "https://github.com/${{ github.repository }}/releases/latest/download/update.json" | sed -n 's/.*"base": "\(.*\)".*/\1/p')
+          if [ -n "$L" ] && [ "$L" != "$B" ]; then echo "::warning::update from inside the game is not possible: mark $B, the last version has $L (project.godot or boot.gd changed)"; fi
       - uses: actions/upload-artifact@v4
         with:
           name: Game

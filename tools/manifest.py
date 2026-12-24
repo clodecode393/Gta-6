@@ -16,8 +16,10 @@ def files(d):
             p = os.path.join(r, f); q = os.path.relpath(p, d).replace(os.sep, '/')
             if not q.startswith(SKIP): out[q] = {'sha256': sha(p), 'size': os.path.getsize(p)}
     return dict(sorted(out.items()))
+# the version, and settings that only a phone reads: a computer can be updated from inside the game all the same
+PHONE = ('config/version=', 'sensors/', 'limits/opengl/max_renderable_lights.mobile=')
 if sys.argv[1] == '--base':
-    g = sys.argv[2]; l = [x for x in open(g + '/project.godot', encoding='utf-8') if not x.startswith('config/version=')]
+    g = sys.argv[2]; l = [x for x in open(g + '/project.godot', encoding='utf-8') if not x.startswith(PHONE)]
     i = hashlib.sha256((''.join(l) + open(g + '/scripts/core/boot.gd', encoding='utf-8').read()).encode()).hexdigest()[:16]
     open(g + '/data/base.json', 'w').write(json.dumps({'id': i})); print('base', i)
 elif sys.argv[1] == '--update':
