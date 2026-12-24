@@ -35,6 +35,7 @@ func _ready() -> void:
 	get_tree().root.theme = UIStyle.theme()
 	if Device.mobile():
 		add_child(UIFit.new())
+		add_child(Phone.new())
 	var lowend_arg := false
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--autotest="):

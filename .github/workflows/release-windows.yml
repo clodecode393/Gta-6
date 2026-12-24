@@ -76,10 +76,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: Game
-          path: Game
+          path: pkg/Game
       - name: Folders that were empty
         shell: pwsh
-        run: New-Item -ItemType Directory -Force Game\saves, Game\config, Game\assets\music, out | Out-Null
+        run: New-Item -ItemType Directory -Force pkg\Game\saves, pkg\Game\config, pkg\Game\assets\music, out | Out-Null
       - name: Sign the game (only with a real certificate)
         shell: pwsh
         env:
@@ -90,27 +90,27 @@ jobs:
           [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\c.pfx", [Convert]::FromBase64String($env:PFX))
           $st = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1).FullName
           "SIGNTOOL=$st" >> $env:GITHUB_ENV
-          & $st sign /f "$env:RUNNER_TEMP\c.pfx" /p $env:PASS /fd sha256 /tr http://timestamp.digicert.com /td sha256 /d "San Mirado" Game\SanMirado.exe
+          & $st sign /f "$env:RUNNER_TEMP\c.pfx" /p $env:PASS /fd sha256 /tr http://timestamp.digicert.com /td sha256 /d "San Mirado" pkg\Game\SanMirado.exe
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          & $st verify /pa /v Game\SanMirado.exe
+          & $st verify /pa /v pkg\Game\SanMirado.exe
           if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: Installer
         shell: pwsh
         env:
           PASS: ${{ secrets.WIN_CERT_PASS }}
         run: |
-          python tools/manifest.py Game
+          python tools/manifest.py pkg/Game
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
-          $a = @("/Qp", "/DVer=${{ needs.build.outputs.version }}", "/DSrc=$PWD\Game", "/DOut=$PWD\out")
+          $a = @("/Qp", "/DGameVer=${{ needs.build.outputs.version }}", "/DSrc=$PWD\pkg\Game", "/DOut=$PWD\out")
           if ($env:SIGNTOOL) { $a += "/DSign"; $a += "/Ssmsign=`$q$env:SIGNTOOL`$q sign /f `$q$env:RUNNER_TEMP\c.pfx`$q /p $env:PASS /fd sha256 /tr http://timestamp.digicert.com /td sha256 `$f" }
           & $iscc @a tools\installer\sanmirado.iss
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          Remove-Item Game\files.lst
-          Compress-Archive -Path Game -DestinationPath out\SanMirado_Windows_x64.zip -CompressionLevel Optimal
-          Copy-Item Game\SanMirado.pck out\
+          Remove-Item pkg\Game\files.lst
+          Compress-Archive -Path pkg\Game -DestinationPath out\SanMirado_Windows_x64.zip -CompressionLevel Optimal
+          Copy-Item pkg\Game\SanMirado.pck out\
           Get-ChildItem out | Format-Table Length, Name
-          Get-ChildItem out, Game -Recurse -Include *.exe | Get-AuthenticodeSignature | Format-Table Status, Path -AutoSize | Out-String -Width 200
+          Get-ChildItem out, pkg -Recurse -Include *.exe | Get-AuthenticodeSignature | Format-Table Status, Path -AutoSize | Out-String -Width 200
       - name: Microsoft Defender looks at every file
         shell: pwsh
         run: |
@@ -119,7 +119,7 @@ jobs:
           & $mp.FullName -SignatureUpdate | Out-Host
           Get-MpComputerStatus | Select-Object AMProductVersion, AntivirusSignatureVersion | Format-List | Out-String
           $bad = 0
-          foreach ($f in @(Get-ChildItem out -File) + @(Get-ChildItem Game -Recurse -File)) {
+          foreach ($f in @(Get-ChildItem out -File) + @(Get-ChildItem pkg -Recurse -File)) {
             $o = & $mp.FullName -Scan -ScanType 3 -File $f.FullName -DisableRemediation 2>&1 | Out-String
             if ($LASTEXITCODE -ne 0) { $bad++; "FOUND $($f.FullName)"; $o } else { "clean  $($f.FullName)" }
           }

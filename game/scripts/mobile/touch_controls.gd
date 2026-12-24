@@ -87,6 +87,8 @@ func _ready() -> void:
 	layer = 9
 	name = "TouchControls"
 	Touch.view = self
+	if editing:
+		ctx = edit_ctx
 	pad = Control.new()
 	pad.set_anchors_preset(Control.PRESET_FULL_RECT)
 	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -203,7 +205,7 @@ func _rig() -> bool:
 	return not editing and world.player.vehicle != null and world.player.vehicle.rig != null
 
 func relayout() -> void:
-	if not is_inside_tree() or world == null:
+	if not is_inside_tree() or world == null and not editing:
 		return
 	var u := Device.mm()
 	var safe := Device.safe()
@@ -228,11 +230,11 @@ func relayout() -> void:
 		if tall and String(r[1]) == "br":
 			if x > 28.0:                     # (no room beside the stick when the phone stands upright: one floor up)
 				x -= 26.0
-				y += 34.0
+				y += 43.5
 			y += 26.0
-		elif tall and String(r[1]) == "bl" and x > 34.0:
-			x -= 28.0
-			y += 12.0
+		elif tall and String(r[1]) == "bl" and x > 30.0:
+			x -= 23.0
+			y += 10.5
 		var sx := 1.0 if String(r[1])[1] == "l" else -1.0
 		var sy := 1.0 if String(r[1])[0] == "t" else -1.0
 		var corner := Vector2(safe.position.x if sx > 0.0 else safe.end.x, safe.position.y if sy > 0.0 else safe.end.y)
@@ -328,10 +330,7 @@ func _input(e: InputEvent) -> void:
 ## a gamepad or a keyboard picked up, the screen touched again: the buttons go and come
 func _which(e: InputEvent) -> void:
 	var now := Touch.how
-	var want := String(Touch.cfg("input"))
-	if want != "auto":
-		now = want
-	elif e is InputEventScreenTouch:
+	if e is InputEventScreenTouch:
 		now = "touch"
 	elif e is InputEventJoypadButton or e is InputEventJoypadMotion and absf((e as InputEventJoypadMotion).axis_value) > 0.5:
 		now = "pad"
@@ -544,7 +543,7 @@ func _process(delta: float) -> void:
 			_sig = s
 			relayout()
 		_pill_text()
-	pad.visible = editing or ctx != "none" and not hidden_all
+	pad.visible = ctx != "none" and not hidden_all
 	if editing or ctx == "none":
 		return
 	_steer(delta)

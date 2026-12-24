@@ -1,19 +1,19 @@
-; The Windows installer of San Mirado (Inno Setup 6).  ISCC /DVer=4.8 /DSrc=...\Game /DOut=... sanmirado.iss
+; The Windows installer of San Mirado (Inno Setup 6).  ISCC /DGameVer=4.8 /DSrc=...\Game /DOut=... sanmirado.iss
 ; It copies files into the folder the player chooses, checks them, makes shortcuts. It starts nothing but the game, asks for
 ; no administrator, touches no setting of Windows, of Defender or of another antivirus and makes no exceptions there.
-#ifndef Ver
-  #define Ver "0.0"
+#ifndef GameVer
+  #define GameVer "0.0"
 #endif
 [Setup]
 AppId={{6E0B9C1E-5C0F-4B52-9C1D-2E6B7A5D4C31}
 AppName=San Mirado
-AppVersion={#Ver}
-AppVerName=San Mirado {#Ver}
+AppVersion={#GameVer}
+AppVerName=San Mirado {#GameVer}
 AppPublisher=San Mirado Project
 AppPublisherURL=https://github.com/clodecode393/Gta-6
 AppSupportURL=https://github.com/clodecode393/Gta-6/issues
 AppUpdatesURL=https://github.com/clodecode393/Gta-6/releases/latest
-VersionInfoVersion={#Ver}
+VersionInfoVersion={#GameVer}
 VersionInfoCompany=San Mirado Project
 VersionInfoDescription=San Mirado Setup
 VersionInfoProductName=San Mirado
@@ -28,7 +28,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 OutputDir={#Out}
-OutputBaseFilename=SanMirado_Setup_{#Ver}
+OutputBaseFilename=SanMirado_Setup_{#GameVer}
 SetupIconFile=..\..\game\icon.ico
 UninstallDisplayIcon={app}\SanMirado.exe
 UninstallDisplayName=San Mirado

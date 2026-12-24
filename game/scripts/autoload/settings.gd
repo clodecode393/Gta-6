@@ -7,7 +7,10 @@ signal changed
 const PRESETS := ["very_low", "low", "medium", "high", "ultra", "lowend"]
 const PRESET_NAMES := {
 	"very_low": "Очень низкие", "low": "Низкие", "medium": "Средние",
-	"high": "Высокие", "ultra": "Ультра", "lowend": "LOW-END PC", "custom": "Свои"}
+	"high": "Высокие", "ultra": "Ультра", "lowend": "LOW-END PC", "custom": "Свои",
+	"phone_auto": "Автоматически", "phone_very_low": "Очень низкие", "phone_low": "Низкие", "phone_medium": "Средние", "phone_high": "Высокие"}
+## phones and tablets have steps of their own; the ones above belong to the computer
+const PHONE_PRESETS := ["phone_auto", "phone_very_low", "phone_low", "phone_medium", "phone_high"]
 const DRAW_DIST := [350.0, 550.0, 900.0, 1400.0, 2200.0]
 const PED_COUNT := [8, 16, 26, 38, 52]
 const CAR_COUNT := [6, 12, 20, 30, 42]
@@ -72,6 +75,8 @@ func _defaults() -> Dictionary:
 		"vol_ambient": 0.8,
 		"subtitles": true,
 		"auto_lowend_checked": false,
+		"phone_cool": true,
+		"phone_level": -1,             # the step „Auto" has come to on this device
 		"cheat_window": false,
 		"cheat_rect": [],
 		"bindings": {},
@@ -99,6 +104,24 @@ func _preset_values(p: String) -> Dictionary:
 			return {"render_scale": 1.0, "shadow_quality": 4, "draw_distance": 4, "texture_quality": 3, "npc_density": 4,
 				"traffic_density": 4, "reflection_quality": 3, "lighting_quality": 4, "effects_quality": 4,
 				"vegetation_density": 4, "antialiasing": 3}
+		"phone_auto":
+			return _preset_values(PHONE_PRESETS[1 + phone_level()])
+		"phone_very_low":
+			return {"render_scale": 0.5, "shadow_quality": 0, "draw_distance": 0, "texture_quality": 0, "npc_density": 0,
+				"traffic_density": 0, "reflection_quality": 0, "lighting_quality": 0, "effects_quality": 0,
+				"vegetation_density": 0, "antialiasing": 0, "fps_limit": 30}
+		"phone_low":
+			return {"render_scale": 0.6, "shadow_quality": 0, "draw_distance": 0, "texture_quality": 1, "npc_density": 0,
+				"traffic_density": 0, "reflection_quality": 0, "lighting_quality": 1, "effects_quality": 0,
+				"vegetation_density": 1, "antialiasing": 0, "fps_limit": 30}
+		"phone_medium":
+			return {"render_scale": 0.7, "shadow_quality": 1, "draw_distance": 1, "texture_quality": 1, "npc_density": 1,
+				"traffic_density": 1, "reflection_quality": 0, "lighting_quality": 1, "effects_quality": 1,
+				"vegetation_density": 1, "antialiasing": 0, "fps_limit": 60}
+		"phone_high":
+			return {"render_scale": 0.85, "shadow_quality": 2, "draw_distance": 2, "texture_quality": 2, "npc_density": 2,
+				"traffic_density": 2, "reflection_quality": 1, "lighting_quality": 2, "effects_quality": 2,
+				"vegetation_density": 2, "antialiasing": 2, "fps_limit": 60}
 		"lowend":
 			# Special mode for weak PCs: minimal GPU/CPU load, OpenGL renderer, all gameplay intact.
 			return {"render_scale": 0.7, "shadow_quality": 0, "draw_distance": 0, "texture_quality": 0, "npc_density": 0,
@@ -190,8 +213,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # ---------------------------------------------------------------- paths
 func _setup_paths() -> void:
-	if OS.has_feature("editor"):
-		base_dir = "user://"
+	if OS.has_feature("editor") or Device.real():
+		base_dir = "user://"        # (on a phone every app has a folder of its own)
 	else:
 		base_dir = OS.get_executable_path().get_base_dir() + "/"
 		# make sure we can write next to the exe (e.g. not in Program Files)
@@ -208,6 +231,15 @@ func _setup_paths() -> void:
 	music_dir = base_dir + "assets/music"
 	for d in [saves_dir, config_dir, music_dir]:
 		DirAccess.make_dir_recursive_absolute(d)
+	if Device.real():
+		# the terrain worked out beforehand comes along with the app: the first start is much shorter
+		for f in ["terrain_cache.bin", "terrain_cache_isles.bin"]:
+			var from := "res://mobile/" + String(f)
+			var to := config_dir + "/" + String(f)
+			if FileAccess.file_exists(from) and (not FileAccess.file_exists(to) or FileAccess.get_md5(from) != FileAccess.get_md5(to)):
+				var w := FileAccess.open(to, FileAccess.WRITE)
+				if w:
+					w.store_buffer(FileAccess.get_file_as_bytes(from))
 	if base_dir != "user://" and not testing():
 		SaveTransfer.first_start(base_dir, SaveTransfer.usual_places())
 		SaveTransfer.remember(base_dir, game_version())
@@ -250,14 +282,65 @@ func apply_preset(p: String) -> void:
 	for k in vals.keys():
 		data[k] = vals[k]
 	data["preset"] = p
+	if p == "phone_auto":
+		data["phone_level"] = phone_level()
 	if p == "lowend":
 		data["renderer"] = "gl_compatibility"
 	apply()
 	save_config()
 
+# ------------------------------------------------------------- phones and tablets
+func ram_gb() -> float:
+	return float(OS.get_memory_info().get("physical", 0)) / 1073741824.0
+
+## 0 very low … 3 high: by the graphics chip and the memory
+func phone_fit_level() -> int:
+	var a := RenderingServer.get_video_adapter_name().to_lower()
+	var lv := 1
+	var num := RegEx.create_from_string("(adreno|mali-g|apple a|apple m)\\D*(\\d+)").search(a)
+	if num != null:
+		var n := int(num.get_string(2))
+		match num.get_string(1):
+			"adreno": lv = 3 if n >= 725 else (2 if n >= 640 else (1 if n >= 610 else 0))
+			"mali-g": lv = 3 if n >= 610 or n == 78 else (2 if n in [68, 76, 77] else (1 if n < 100 else 2))
+			"apple a": lv = 3 if n >= 14 else (2 if n >= 12 else 1)
+			"apple m": lv = 3
+	elif a.contains("immortalis") or a.contains("xclipse"):
+		lv = 3
+	elif a.contains("swiftshader") or a.contains("llvmpipe") or a.contains("mali-4") or a.contains("mali-t"):
+		lv = 0
+	var r := ram_gb()
+	if r > 0.1:
+		lv = mini(lv, 0 if r < 2.6 else (1 if r < 3.7 else (2 if r < 5.5 else 3)))
+	return lv
+
+func phone_fit() -> String:
+	return PHONE_PRESETS[1 + phone_fit_level()]
+
+func phone_level() -> int:
+	var l := int(g("phone_level"))
+	return clampi(l, 0, 3) if l >= 0 else phone_fit_level()
+
+func phone_choice() -> String:
+	return String(g("preset"))
+
+## one step simpler; false when it is the simplest already
+func phone_down() -> bool:
+	if phone_level() <= 0:
+		return false
+	data["phone_level"] = phone_level() - 1
+	apply_preset("phone_auto")
+	return true
+
 ## Called on first run: pick a sensible default for the detected GPU.
 func auto_detect() -> String:
 	## Picks a preset for the detected GPU. Weak integrated GPUs get the OpenGL renderer (needs one restart).
+	if Device.mobile():
+		data["auto_lowend_checked"] = true
+		data["renderer"] = current_renderer
+		data["fullscreen"] = 1
+		apply_preset("phone_auto")
+		return "phone_auto"
 	var adapter := RenderingServer.get_video_adapter_name().to_lower()
 	var t := RenderingServer.get_video_adapter_type()
 	var preset := "medium"
@@ -283,10 +366,10 @@ func draw_distance() -> float:
 	return DRAW_DIST[clampi(int(g("draw_distance")), 0, 4)]
 
 func ped_count() -> int:
-	return PED_COUNT[clampi(int(g("npc_density")), 0, 4)]
+	return PED_COUNT[clampi(int(g("npc_density")), 0, 4)] * 3 / 4 if Device.mobile() else PED_COUNT[clampi(int(g("npc_density")), 0, 4)]
 
 func car_count() -> int:
-	return CAR_COUNT[clampi(int(g("traffic_density")), 0, 4)]
+	return maxi(CAR_COUNT[clampi(int(g("traffic_density")), 0, 4)] * 3 / 4, 5) if Device.mobile() else CAR_COUNT[clampi(int(g("traffic_density")), 0, 4)]
 
 func street_light_count() -> int:
 	return STREET_LIGHTS[clampi(int(g("lighting_quality")), 0, 4)]
@@ -320,7 +403,7 @@ func apply() -> void:
 	var win := get_window()
 	# window mode
 	var fs := int(g("fullscreen"))
-	if not DisplayServer.get_name().contains("headless"):
+	if not DisplayServer.get_name().contains("headless") and not Device.mobile():
 		match fs:
 			0:
 				if win.mode != Window.MODE_WINDOWED:
@@ -375,7 +458,7 @@ func apply() -> void:
 
 ## The renderer can only change at startup; we write override.cfg next to the exe.
 func _write_renderer_override() -> void:
-	if OS.has_feature("editor"):
+	if OS.has_feature("editor") or Device.real():
 		return
 	var want := String(g("renderer"))
 	var path := OS.get_executable_path().get_base_dir() + "/override.cfg"
@@ -388,7 +471,7 @@ func _write_renderer_override() -> void:
 	cf.save(path)
 
 func renderer_restart_needed() -> bool:
-	return String(g("renderer")) != current_renderer
+	return not Device.mobile() and String(g("renderer")) != current_renderer
 
 # ------------------------------------------------------------- audio
 func _setup_audio_buses() -> void:

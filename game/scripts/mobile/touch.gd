@@ -67,7 +67,13 @@ static func reset() -> void:
 
 ## are the buttons on the screen in use (not with a gamepad or a keyboard connected and used)?
 static func on() -> bool:
-	return Device.mobile() and how == "touch"
+	if not Device.mobile():
+		return false
+	match String(cfg("input")):
+		"touch": return true
+		"pad": return Input.get_connected_joypads().is_empty()      # (no pad there: not left without any control)
+		"keys": return false
+	return how == "touch"
 
 ## the mouse pointer: on a touch screen it is neither caught nor hidden
 static func capture() -> void:

@@ -61,6 +61,12 @@ func setup(g: WorldGen) -> void:
 		add_child(m)
 		_markers.append(m)
 
+## the rooms nobody is in (a phone short of memory)
+func forget_rooms() -> void:
+	if inside == null:
+		_exit_tree()
+		_interior_cache.clear()
+
 func _exit_tree() -> void:
 	for k in _interior_cache.keys():
 		var root: Node = _interior_cache[k]["root"]

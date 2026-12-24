@@ -1,0 +1,150 @@
+class_name Phone
+extends Node
+## What only a phone does to a game: a call comes in, the player looks at something else, the screen turns, the keyboard
+## covers the lower half, memory runs short, it gets warm. One node for the whole time the program runs.
+
+static var me: Phone = null
+var _shift := 0.0
+var _away_at := 0
+var _slow := 0.0
+var _t := 0.0
+var _n := 0
+var _said_memory := false
+var away := false
+
+func _ready() -> void:
+	name = "Phone"
+	me = self
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	process_priority = 100
+	get_tree().quit_on_go_back = false
+	turn()
+
+static func world() -> GameWorld:
+	return GameWorld.instance if is_instance_valid(GameWorld.instance) and GameWorld.instance.ready_done else null
+
+## which way up the picture may be. Big work tables (drawing a car, a factory) need the width: there it stays lying down
+static func turn(wide := false) -> void:
+	if not Device.real():
+		return
+	var any := String(Touch.cfg("rotate")) == "any" and not wide
+	DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR if any else DisplayServer.SCREEN_SENSOR_LANDSCAPE)
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_PAUSED: leave()
+		NOTIFICATION_APPLICATION_RESUMED: back()
+		NOTIFICATION_APPLICATION_FOCUS_OUT:
+			if Device.real():
+				_pause_game()        # (a call, the notification shade: the car does not drive on)
+		NOTIFICATION_WM_GO_BACK_REQUEST: go_back()
+		NOTIFICATION_OS_MEMORY_WARNING: short_of_memory()
+
+## the app goes into the background: it may be ended there without another word, so everything is written down first
+func leave() -> void:
+	if away:
+		return
+	away = true
+	_away_at = Time.get_ticks_msec()
+	Settings.save_config()
+	Touch.save()
+	var w := world()
+	if w != null:
+		if Touch.view != null:
+			Touch.view.drop_all()
+		if Net.world != null:
+			Net.world.save_progress()
+		elif w.can_save():
+			w.try_save(0)
+		_pause_game()
+	AudioServer.set_bus_mute(0, true)
+
+func back() -> void:
+	if not away:
+		return
+	away = false
+	AudioServer.set_bus_mute(0, false)
+	UIFit.scale_now()
+	var w := world()
+	if w != null:
+		w.hud.arrange()
+
+func _pause_game() -> void:
+	var w := world()
+	if w != null and Net.world == null and not w.hud.menu_open() and not w.player.cutscene and w.player.input_enabled and w.hud.visible:
+		w.hud.open_pause()
+
+## the back button of Android does what Esc does
+func go_back() -> void:
+	for on in [true, false]:
+		var e := InputEventKey.new()
+		e.keycode = KEY_ESCAPE
+		e.physical_keycode = KEY_ESCAPE
+		e.pressed = on
+		Input.parse_input_event(e)
+
+func short_of_memory() -> void:
+	var w := world()
+	if w == null:
+		return
+	w.interactions.forget_rooms()
+	if int(Settings.g("draw_distance")) > 0 or int(Settings.g("vegetation_density")) > 0:
+		Settings.data["draw_distance"] = 0
+		Settings.data["vegetation_density"] = 0
+		Settings.data["texture_quality"] = mini(int(Settings.g("texture_quality")), 1)
+		Settings.apply()
+	if not _said_memory:
+		_said_memory = true
+		Game.notify.emit("Устройству не хватает памяти: детализация снижена.", 5.0)
+
+func _process(delta: float) -> void:
+	_keyboard(delta)
+	_t += delta
+	_n += 1
+	if _t < 2.0:
+		return
+	var fps := _n / _t
+	_t = 0.0
+	_n = 0
+	var w := world()
+	var playing := w != null and not get_tree().paused and not w.hud.menu_open()
+	if Device.real():
+		DisplayServer.screen_set_keep_on(playing)
+	# menus and the phone on the screen need no 60 pictures a second: the battery and the hand thank for it
+	var lim := int(Settings.g("fps_limit"))
+	Engine.max_fps = mini(lim, 30) if bool(Settings.g("phone_cool")) and not playing and w != null else lim
+	if playing:
+		watch(fps)
+
+## „Auto": too slow for half a minute although the picture is as coarse as it may be (a weak or a hot device): one step down
+func watch(fps: float) -> void:
+	if String(Settings.g("preset")) != "phone_auto":
+		return
+	var goal := minf(float(Settings.g("fps_limit")), 60.0) * 0.72
+	_slow = _slow + 2.0 if fps < goal and Settings.dyn_scale < 0.85 else maxf(_slow - 1.0, 0.0)
+	if _slow >= 30.0:
+		_slow = 0.0
+		if Settings.phone_down():
+			Game.notify.emit("Графика упрощена, чтобы игра шла плавно.", 4.0)
+
+## the line being typed in stays above the keyboard of the screen
+func _keyboard(delta: float) -> void:
+	var want := 0.0
+	var f := get_viewport().gui_get_focus_owner()
+	var h := float(DisplayServer.virtual_keyboard_get_height()) if DisplayServer.has_feature(DisplayServer.FEATURE_VIRTUAL_KEYBOARD) else 0.0
+	if h > 0.0 and (f is LineEdit or f is TextEdit):
+		var view := get_viewport().get_visible_rect().size
+		var top := view.y - h * view.y / maxf(float(get_tree().root.size.y), 1.0)
+		want = maxf(f.get_global_rect().end.y + _shift + 14.0 - top, 0.0)
+	if absf(want - _shift) < 0.5 and want == 0.0 and _shift == 0.0:
+		return
+	_shift = lerpf(_shift, want, clampf(delta * 14.0, 0.0, 1.0)) if absf(want - _shift) > 0.6 else want
+	var l: Node = f if f != null else _last
+	_last = l
+	while l != null and not l is CanvasLayer:
+		l = l.get_parent()
+	if l is CanvasLayer:
+		(l as CanvasLayer).offset.y = -_shift
+	else:
+		get_tree().root.canvas_transform.origin.y = -_shift
+var _last: Node = null

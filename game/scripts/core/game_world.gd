@@ -756,6 +756,10 @@ func teleport(pos: Vector3, yaw: float) -> void:
 	player.cam_pivot.global_position = pos + Vector3(0, 1.6, 0)
 
 ## save helper (refuses while wanted / on mission)
+## nothing stands in the way of saving just now (without a word about it)
+func can_save() -> bool:
+	return not respawning and not player.dead and Game.wanted == 0 and missions.active == null and (fuel == null or fuel.debt.is_empty())
+
 func try_save(slot: int) -> bool:
 	if respawning or player.dead:
 		Game.notify.emit("Сейчас сохраниться нельзя!", 3.0)
