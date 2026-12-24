@@ -81,10 +81,6 @@ jobs:
           # the emulator of the test has the processor of a computer
           sed -i 's#^architectures/arm64-v8a=true#architectures/arm64-v8a=false#; s#^architectures/x86_64=false#architectures/x86_64=true#; s#^command_line/extra_args=""#command_line/extra_args="-- --autotest=@file"#' game/export_presets.cfg
           grep extra_args game/export_presets.cfg
-          # The driver of the emulator (SwiftShader) counts the tables of lights as ordinary values of a shader and refuses more than 261
-          # of them; OpenGL ES does not count them. So only this test build has room for 6 lights: without it the world stays white there.
-          sed -i 's#^limits/opengl/max_renderable_lights.mobile=.*#limits/opengl/max_renderable_lights.mobile=6#' game/project.godot
-          grep max_renderable game/project.godot
           ~/godot/godot --headless --path game --export-debug "Android" ../build/SanMirado-x86_64.apk
           ls -la build
       - uses: actions/upload-artifact@v4
@@ -141,7 +137,8 @@ jobs:
           cores: 4
           ram-size: 4096M
           disk-size: 4096M
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          # (not swiftshader_indirect: with that old driver even an empty Godot 4.8 project with one cube is black and white)
+          emulator-options: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: bash tools/android_test.sh "${{ inputs.mode }}"
       - uses: actions/upload-artifact@v4

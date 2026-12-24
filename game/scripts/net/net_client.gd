@@ -42,6 +42,7 @@ var _seen_t := 0.0
 var _file := ""
 var _beat := 0.0
 var menu_open := false
+var _away := false             # the connection broke while in a shared world, the place there is not taken again yet
 var _in := false              # the server knows who we are on this connection (after a reconnection: once the token went through)
 var _told := -100000
 
@@ -170,6 +171,7 @@ func _failed(code: String) -> void:
 	state = WAITING
 	_tries += 1
 	_wait = minf(20.0, [0.5, 1.0, 2.0, 4.0, 8.0, 12.0, 20.0][mini(_tries - 1, 6)]) + randf() * 0.5
+	_away = in_session()
 	if was == ONLINE:
 		if Time.get_ticks_msec() - _told > 60000:
 			_told = Time.get_ticks_msec()
@@ -286,7 +288,7 @@ func ask(cmd: String, a := {}, secs := 15.0) -> Dictionary:
 		q["n"] = "%x%x" % [randi(), randi()]
 	var o := [JSON.stringify(q), false, null, cmd]
 	_open[i] = o
-	if state == ONLINE and (_in or cmd in ["hello", "token", "login", "register", "reset", "ping"]):
+	if state == ONLINE and (_in or cmd in ["hello", "token", "login", "register", "reset", "ping"]) and not (_away and cmd.begins_with("w_")):
 		_put(o)
 	var t := 0.0
 	while o[2] == null and t < secs:
@@ -349,7 +351,7 @@ func _logged(r: Dictionary) -> void:
 	save_cfg()
 	# what was asked while there was no connection
 	for o: Array in _open.values():
-		if o[2] == null and not String(o[3]) in ["ping", "hello", "token"]:
+		if o[2] == null and not String(o[3]) in ["ping", "hello", "token"] and not (_away and String(o[3]).begins_with("w_")):
 			_put(o)
 	for n: Dictionary in me.get("notes", []):
 		_note(String(n["k"]), n["d"])
@@ -496,6 +498,7 @@ func enter(gid: String, code := "") -> Dictionary:
 	var a := {"g": gid}
 	if code != "":
 		a["code"] = code
+	_away = false
 	var r := await ask("g_enter", a)
 	if r.has("err"):
 		return r
@@ -505,6 +508,7 @@ func enter(gid: String, code := "") -> Dictionary:
 func leave_world() -> void:
 	if not in_session():
 		return
+	_away = false
 	group = {}
 	world = null
 	await ask("g_exit")
@@ -514,6 +518,12 @@ func leave_world() -> void:
 ## the connection is back: the same place in the same world
 func _return() -> void:
 	var r := await ask("g_enter", {"g": group["id"], "again": true})
+	# what was said and done in the shared world without a connection: only now does the server know where we are
+	if state == ONLINE:
+		_away = false
+		for o: Array in _open.values():
+			if o[2] == null and String(o[3]).begins_with("w_"):
+				_put(o)
 	if r.has("err"):
 		_thrown_out(String(r["err"]))
 	elif world != null:
