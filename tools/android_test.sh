@@ -1,25 +1,32 @@
 #!/bin/bash
-# Installs the game on the running Android emulator and lets it test itself; pictures and logs go to out/
-P=io.github.clodecode393.sanmirado
+# Installs the game on the running Android emulator and lets it test itself; pictures and logs go to out/, small ones into this log
+P=io.github.clodecode393.sanmirado; m=$1
 mkdir -p out
 adb install -r -g SanMirado-x86_64.apk || exit 1
-adb shell wm size; adb shell getprop ro.product.model
-bad=0
-for m in $1; do
-  adb logcat -c
-  adb shell am force-stop $P
-  adb shell am start -W -n $P/com.godot.game.GodotApp --esa command_line_params "--,--autotest=$m" || adb shell monkey -p $P -c android.intent.category.LAUNCHER 1
-  t=0
-  while [ $t -lt 600 ]; do
-    sleep 10; t=$((t+10))
-    adb exec-out screencap -p > out/${m}_$(printf %03d $t).png 2>/dev/null
-    adb logcat -d -s godot:V > out/$m.log
-    grep -q "==== .* passed" out/$m.log && break
-    adb shell pidof $P > /dev/null || { echo "the game is not running any more"; adb logcat -d > out/${m}_all.log; break; }
+adb shell wm size; adb shell wm density; adb shell getprop ro.product.model
+adb logcat -c
+A=$(adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER $P | tail -1)
+echo "activity $A"; adb shell am start -W -n "$A"
+seen=0; t=$SECONDS
+while [ $((SECONDS-t)) -lt 1500 ]; do
+  sleep 1
+  adb logcat -d -s godot:V > out/$m.log
+  n=$(grep -c "SHOT " out/$m.log)
+  while [ $seen -lt $n ]; do
+    seen=$((seen+1)); s=$(grep "SHOT " out/$m.log | sed -n ${seen}p | sed 's/.*SHOT //' | tr -d '\r')
+    adb exec-out screencap -p > out/$s.png
+    convert out/$s.png -resize 900x900 -quality 45 out/$s.jpg && echo "PIC $s $(base64 -w0 out/$s.jpg)"
   done
-  adb shell dumpsys meminfo $P > out/${m}_mem.txt
-  adb logcat -d > out/${m}_all.log
-  grep -E "PASS|FAIL|====|LINE|SCRIPT ERROR" out/$m.log | tail -60
-  grep -q "==== [0-9]* passed, 0 failed ====" out/$m.log || { echo "Test $m failed"; bad=1; }
+  # what a telephone does to a game: home, back again; the test waits for it
+  if grep -q "WANT home" out/$m.log && [ ! -e out/.home ]; then touch out/.home; adb shell input keyevent KEYCODE_HOME; sleep 6; adb shell am start -n "$A" > /dev/null; fi
+  if grep -q "WANT back" out/$m.log && [ ! -e out/.back ]; then touch out/.back; adb shell input keyevent KEYCODE_BACK; fi
+  if grep -q "WANT turn" out/$m.log && [ ! -e out/.turn ]; then touch out/.turn; adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 3; fi
+  if grep -q "WANT memory" out/$m.log && [ ! -e out/.mem ]; then touch out/.mem; adb shell am send-trim-memory $P RUNNING_CRITICAL; fi
+  grep -q "==== .* passed" out/$m.log && break
+  adb shell pidof $P > /dev/null || { echo "the game is not running any more"; break; }
 done
-exit $bad
+adb shell dumpsys meminfo $P > out/mem.txt; grep -E "TOTAL|Native Heap|GL mtrack|Graphics" out/mem.txt | head -8
+adb logcat -d > out/all.log
+grep -E "PASS|FAIL|====|LINE|SCRIPT ERROR|USER ERROR|at: " out/$m.log | cut -c1-260 | tail -90
+grep -E "FATAL|F DEBUG|libc    : Fatal|lowmemorykiller" out/all.log | head -20
+grep -q "==== [0-9]* passed, 0 failed ====" out/$m.log || { echo "Test $m failed"; tail -40 out/$m.log | cut -c1-240; exit 1; }

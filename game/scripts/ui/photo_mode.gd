@@ -61,7 +61,23 @@ func _ready() -> void:
 	_hint.offset_top = -64
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_ui.add_child(_hint)
-	_hint.text = "ЛКМ — снять   •   колесо — ближе и дальше   •   C — селфи   •   Esc — убрать камеру"
+	_hint.text = "" if Device.mobile() else "ЛКМ — снять   •   колесо — ближе и дальше   •   C — селфи   •   Esc — убрать камеру"
+	if Device.mobile():
+		_hint.text = "Два пальца — ближе и дальше"
+		_hint.offset_top = -30
+		var bar := VBoxContainer.new()
+		bar.theme = UIStyle.theme()
+		bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT, Control.PRESET_MODE_MINSIZE, 30)
+		bar.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		bar.grow_vertical = Control.GROW_DIRECTION_BOTH
+		bar.add_theme_constant_override("separation", 14)
+		_ui.add_child(bar)
+		for q: Array in [["Снять", snap], ["Селфи", func() -> void: selfie = not selfie], ["Закрыть", close]]:
+			var b := UIStyle.button(String(q[0]), q[1], 24)
+			b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+			b.custom_minimum_size = Vector2(150, 64)
+			b.focus_mode = Control.FOCUS_NONE
+			bar.add_child(b)
 	_flash = ColorRect.new()
 	_flash.color = Color(1, 1, 1, 0)
 	_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -116,6 +132,8 @@ func _input(e: InputEvent) -> void:
 	if _over:
 		return
 	var done := true
+	if e.device == InputEvent.DEVICE_ID_EMULATION and e is InputEventMouseButton or e is InputEventScreenTouch or e is InputEventScreenDrag:
+		return           # (a finger: the buttons on the screen take the picture)
 	if e is InputEventMouseMotion:
 		var s := float(Settings.g("mouse_sens")) * 0.01 * _fov / 62.0
 		_yaw -= (e as InputEventMouseMotion).relative.x * s

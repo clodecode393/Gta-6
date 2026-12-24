@@ -97,6 +97,37 @@ func short_of_memory() -> void:
 		_said_memory = true
 		Game.notify.emit("Устройству не хватает памяти: детализация снижена.", 5.0)
 
+var _touch := {}
+var _wide := 0.0
+
+## two fingers apart or together over a menu: what the wheel of the mouse does there (map, workbench, camera)
+func _input(e: InputEvent) -> void:
+	if e is InputEventScreenTouch:
+		var t := e as InputEventScreenTouch
+		if t.pressed:
+			_touch[t.index] = t.position
+		else:
+			_touch.erase(t.index)
+		_wide = 0.0
+	elif e is InputEventScreenDrag:
+		var d := e as InputEventScreenDrag
+		_touch[d.index] = d.position
+		if _touch.size() != 2 or Touch.view != null and is_instance_valid(Touch.view) and Touch.view.ctx != "none" and not Touch.view.editing:
+			return
+		var q: Array = _touch.values()
+		var now := maxf((q[0] as Vector2).distance_to(q[1]), 1.0)
+		if _wide == 0.0:
+			_wide = now
+		while now > _wide * 1.07 or now < _wide / 1.07:
+			var up := now > _wide
+			_wide *= 1.07 if up else 1.0 / 1.07
+			var m := InputEventMouseButton.new()
+			m.button_index = MOUSE_BUTTON_WHEEL_UP if up else MOUSE_BUTTON_WHEEL_DOWN
+			m.position = ((q[0] as Vector2) + (q[1] as Vector2)) * 0.5
+			m.global_position = m.position
+			m.pressed = true
+			get_viewport().push_input(m, true)
+
 func _process(delta: float) -> void:
 	_keyboard(delta)
 	_t += delta

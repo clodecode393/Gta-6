@@ -27,8 +27,14 @@ func open(title: String, its: Array, close_cb := Callable()) -> void:
 	head.add_child(t)
 	money_label = UIStyle.label(_funds(), 20, UIStyle.MONEY, true)
 	head.add_child(money_label)
+	if Device.mobile():
+		var x := UIStyle.button("✕", close, 24)
+		x.custom_minimum_size = Vector2(56, 44)
+		x.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		x.focus_mode = Control.FOCUS_NONE
+		head.add_child(x)
 	scroll = ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(460, mini(its.size() * 40 + 10, 450))
+	scroll.custom_minimum_size = Vector2(460, mini(its.size() * (40 if not Device.mobile() else 58) + 10, 450 if not Device.mobile() else int(get_viewport_rect().size.y) - 200))
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	v.add_child(scroll)
 	list = VBoxContainer.new()
@@ -44,6 +50,8 @@ func open(title: String, its: Array, close_cb := Callable()) -> void:
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.add_theme_font_size_override("font_size", 19)
 		b.disabled = bool(it.get("disabled", false))
+		if Device.mobile():
+			b.custom_minimum_size.y = 52
 		if it.has("color"):
 			var sw := StyleBoxFlat.new()
 			sw.bg_color = it["color"]
@@ -60,6 +68,7 @@ func open(title: String, its: Array, close_cb := Callable()) -> void:
 		buttons.append(b)
 	var hint := UIStyle.label("↑↓ выбор   Enter/E купить   Esc закрыть", 15, Color(0.7, 0.7, 0.75))
 	v.add_child(hint)
+	hint.visible = not Device.mobile()
 	Game.money_changed.connect(_on_money)
 	Game.bank_changed.connect(_on_money)
 	var first := 0

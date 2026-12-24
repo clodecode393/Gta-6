@@ -57,6 +57,14 @@ func setup(w: GameWorld, h: HUD) -> void:
 	frame.offset_right = -26.0
 	frame.offset_top = -H - 22.0
 	frame.offset_bottom = -22.0
+	if Device.mobile():
+		var room := get_viewport_rect().size
+		frame.offset_bottom = -2.0
+		frame.offset_top = -minf(H + 60.0, Device.safe().size.y - 4.0) - 2.0
+		if Device.portrait():
+			frame.offset_left = -minf(W * 1.4, Device.safe().size.x - 8.0) - (Device.safe().size.x - minf(W * 1.4, Device.safe().size.x - 8.0)) * 0.5
+			frame.offset_right = frame.offset_left + minf(W * 1.4, Device.safe().size.x - 8.0)
+			frame.offset_top = -minf(room.y * 0.72, 1000.0)
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.055, 0.06, 0.085, 1.0)
 	sb.border_color = Color(0.2, 0.21, 0.25)

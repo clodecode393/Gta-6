@@ -7,3 +7,4 @@ build/
 Game/
 __pycache__/
 *.pyc
+game/mobile/

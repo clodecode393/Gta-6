@@ -341,3 +341,174 @@ func _mob_places() -> void:
 				_check("places_%s_%s_%s" % [s, c, how], bad.is_empty(), ", ".join(bad))
 		t.editing = false
 	Touch.data["steer"] = "buttons"
+
+# ------------------------------------------------------------------ every menu on a small screen
+func _open(what: String) -> void:
+	var h := w.hud
+	match what:
+		"pause": h.open_pause()
+		"map": h.open_map()
+		"phone": h.open_phone()
+		"phone_bank": h.open_phone("bank")
+		"phone_firm": h.open_phone("firm")
+		"phone_msg": h.open_phone("messages")
+		"phone_map": h.open_phone("map")
+		"shop": w.interactions._do("door", _poi("guns"))
+		"save": h.open_save_menu()
+		"studio": CarStudio.open(w)
+		"atelier": AtelierPanel.draw_new(w, "plane")
+		"race": RacePanel.open(w)
+		"build": BuildPanel.open(w, "down", "tower")
+		"factory": BuildPanel.open(w, "down", "factory")
+		"air": AirPanel.open(w, "")
+		"auction": AuctionPanel.open(w)
+		"collection": CollectionView.open(w, Game.owned_vehicles)
+		"setup": SetupPanel.open(w, Game.owned_vehicles[0])
+		"photo": PhotoMode.open(w)
+		"city": h.open_city()
+		"cheat":
+			Settings.data["cheat_window"] = true
+			h.cheat_window.refresh_enabled()
+			h.cheat_window.open_window()
+		"dealer": w.interactions._do("door", _poi("dealer"))
+		"settings":
+			h.open_pause()
+			var sp := SettingsPanel.new()
+			h.overlay.add_child(sp)
+			for t in sp.find_children("*", "TabContainer", true, false):
+				(t as TabContainer).current_tab = int(OS.get_environment("TAB")) if OS.get_environment("TAB") != "" else 2
+
+const MENUS := ["pause", "map", "phone", "phone_bank", "phone_firm", "shop", "save", "studio", "atelier", "race", "build", "air", "auction", "collection", "setup", "photo", "cheat", "settings"]
+
+func _mob_menus() -> void:
+	_quiet()
+	Game.life["phone"]["dnd"] = true
+	Game.money = 2000000000
+	Touch.reset()
+	Game.owned_vehicles.clear()
+	Game.add_owned_vehicle("kronos", Color.RED, Color.BLACK)
+	Land.st()["down"] = {"kind": "", "land_paid": 0, "since": 1}
+	await _secs(1.0)
+	var only := OS.get_environment("ONLY").split(",", false)
+	for m: String in MENUS:
+		if not only.is_empty() and not m in only:
+			continue
+		_open(m)
+		await _secs(0.9)
+		await _shot("m_" + m)
+		if m == "photo":
+			for c in w.get_children():
+				if c is PhotoMode:
+					(c as PhotoMode).close()
+		w.hud.close_all()
+		if w.interactions.inside != null:
+			w.interactions._do("exit", {})
+			await _secs(1.2)
+		if m == "cheat":
+			w.hud.cheat_window.visible = false
+			Settings.data["cheat_window"] = false
+		await _secs(0.3)
+	if not only.is_empty() and not "main" in only:
+		return
+	await main.return_to_menu()
+	await _frames(20)
+	await _shot("n_main")
+	main._open_settings()
+	await _frames(10)
+	await _shot("n_settings")
+	main.show_menu()
+	await _frames(5)
+	main._updates()
+	await _frames(10)
+	await _shot("n_updates")
+	main._controls()
+	await _frames(10)
+	await _shot("n_controls")
+	main._load_menu()
+	await _frames(10)
+	await _shot("n_load")
+	LanguagePanel.open(main.menu)
+	await _frames(10)
+	await _shot("n_language")
+	for c in get_tree().root.find_children("*", "LanguagePanel", true, false):
+		c.queue_free()
+	main.open_multiplayer()
+	await _frames(10)
+	await _shot("n_net")
+	main._new_game()
+	await _frames(30)
+	await _shot("n_char")
+	var te := TouchEditor.open(main)
+	await _frames(10)
+	await _shot("n_editor")
+	te.close()
+
+# ------------------------------------------------------------------ on the device itself (emulator, simulator, a phone on the cable)
+func _photo(name: String) -> void:
+	await _frames(4)
+	print("SHOT " + name)
+	await get_tree().create_timer(3.0, true, false, true).timeout
+
+func _want(what: String) -> void:
+	print("WANT " + what)
+
+func _mob_dev() -> void:
+	var vp := get_viewport().get_visible_rect().size
+	print("LINE device %s %s, %s, window %s, dpi %d, view %s, safe %s, mm %.1f, tablet %s" % [OS.get_name(), OS.get_model_name(), RenderingServer.get_video_adapter_name(), get_tree().root.size,
+		DisplayServer.screen_get_dpi(), vp, Device.safe(), Device.mm(), Device.tablet()])
+	print("LINE preset %s level %d, ram %.1f, renderer %s, user %s, terrain %s" % [Settings.g("preset"), Settings.phone_level(), Settings.ram_gb(), RenderingServer.get_current_rendering_method(), OS.get_user_data_dir(),
+		FileAccess.file_exists("res://mobile/terrain_cache.bin")])
+	_check("really_mobile", Device.real(), "")
+	_quiet()
+	Game.life["phone"]["dnd"] = true
+	Touch.reset()
+	await _secs(2.0)
+	await _photo("a_foot")
+	await _mob_touch()
+	await _photo("b_after_drive")
+	w.teleport(Vector3(1150, 5, 120), 0.0)
+	await _secs(2.0)
+	var n := 0
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 10000:
+		await get_tree().process_frame
+		n += 1
+	print("LINE downtown %.1f fps, static memory %d MB, video %d MB, draw calls %d, scale %.2f" % [n / 10.0, OS.get_static_memory_usage() / 1048576, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576,
+		RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), Settings.effective_render_scale()])
+	var car := await _wheel("mirado", Vector3(-2800, WorldGen.CITY_Y + 1.0, 2160), -PI * 0.5)
+	await _secs(1.0)
+	await _photo("c_car")
+	pl.exit_vehicle(true)
+	car.queue_free()
+	for m in ["phone", "map", "pause", "studio", "settings"]:
+		_open(m)
+		await get_tree().create_timer(1.5, true, false, true).timeout
+		await _photo("m_" + m)
+		w.hud.close_all()
+		await _secs(0.4)
+	# away and back: everything is saved, the game waits
+	DirAccess.remove_absolute(Settings.saves_dir + "/save_0.json")
+	Phone.me.set_meta("was_away", 0)
+	_want("home")
+	var s0 := Time.get_ticks_msec()
+	while Phone.me._away_at == 0 and Time.get_ticks_msec() - s0 < 40000:
+		await get_tree().process_frame
+	while Phone.me.away and Time.get_ticks_msec() - s0 < 60000:
+		await get_tree().process_frame
+	await get_tree().create_timer(2.0, true, false, true).timeout
+	_check("away_and_back", Phone.me._away_at > 0 and not Phone.me.away, "after %d ms" % (Phone.me._away_at - s0))
+	_check("saved_on_leaving", FileAccess.file_exists(Settings.saves_dir + "/save_0.json"), "")
+	_check("waits_in_pause", w.hud.menu_open(), "")
+	await _photo("d_back")
+	w.hud.close_all()
+	if OS.get_name() == "Android":
+		_want("back")
+		s0 = Time.get_ticks_msec()
+		while not w.hud.menu_open() and Time.get_ticks_msec() - s0 < 20000:
+			await get_tree().process_frame
+		_check("android_back_button", w.hud.menu_open(), "")
+		w.hud.close_all()
+		_want("memory")
+		await get_tree().create_timer(5.0, true, false, true).timeout
+	print("LINE memory at the end %d MB, video %d MB" % [OS.get_static_memory_usage() / 1048576, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576])
+	_check("alive", is_instance_valid(w) and is_instance_valid(pl), "")

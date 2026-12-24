@@ -214,15 +214,26 @@ void fragment() {
 	m.shader = sh
 	bg.material = m
 	menu.add_child(bg)
-	var title := UIStyle.label("САН-МИРАДО", 110, Color(1, 1, 1), true, 18)
-	title.position = Vector2(70, 50)
+	var small := Device.mobile()
+	var safe := Device.safe() if small else Rect2()
+	var title := UIStyle.label("САН-МИРАДО", 110 if not small else 72, Color(1, 1, 1), true, 18 if not small else 12)
+	title.position = Vector2(70, 50) if not small else safe.position + Vector2(24, 10)
 	menu.add_child(title)
 	var sub := UIStyle.label("ОТКРЫТЫЙ МИР  •  ГОРОД ВОЗМОЖНОСТЕЙ", 26, Color(1.0, 0.85, 0.6), false, 6)
-	sub.position = Vector2(78, 185)
+	sub.position = Vector2(78, 185) if not small else safe.position + Vector2(28, 100)
+	if small:
+		sub.add_theme_font_size_override("font_size", 20)
 	menu.add_child(sub)
-	var v := VBoxContainer.new()
+	var v: Container = VBoxContainer.new()
 	v.position = Vector2(80, 235)
 	v.add_theme_constant_override("separation", 7)
+	if small:                       # (two columns: large enough for a thumb, none of them under the edge)
+		v.free()
+		v = GridContainer.new()
+		(v as GridContainer).columns = 2
+		v.add_theme_constant_override("h_separation", 12)
+		v.add_theme_constant_override("v_separation", 10)
+		v.position = safe.position + Vector2(24, 142)
 	menu.add_child(v)
 	var has_save := Game.latest_slot() >= 0
 	var btns := [["Новая игра", _new_game]]
@@ -238,7 +249,7 @@ void fragment() {
 	for b in btns:
 		var cb: Callable = b[1]
 		var btn := UIStyle.button(String(b[0]), cb, 23)      # (nine of them fit on a 720 px screen)
-		btn.custom_minimum_size = Vector2(360, 42)
+		btn.custom_minimum_size = Vector2(360, 42) if not small else Vector2(minf(330.0, safe.size.x * 0.5 - 36.0), 60)
 		if String(b[0]) == "Мультиплеер":
 			btn.add_theme_color_override("font_color", UIStyle.ACCENT2)
 			btn.add_theme_font_size_override("font_size", 26)
@@ -246,7 +257,7 @@ void fragment() {
 	var info := UIStyle.label("Версия %s  •  Графика: %s  •  %s" % [UpdatesPanel.version(), Settings.PRESET_NAMES.get(Settings.g("preset"), "?"), RenderingServer.get_video_adapter_name()], 16, Color(1, 1, 1, 0.7))
 	info.anchor_top = 1.0
 	info.offset_top = -36
-	info.offset_left = 20
+	info.offset_left = 20 + safe.position.x
 	menu.add_child(info)
 	if not SaveTransfer.taken.is_empty():
 		var tk := UIStyle.label("Сохранения прошлой версии перенесены сюда: %d. Настройки тоже." % int(SaveTransfer.taken["n"]), 18, UIStyle.ACCENT2)
@@ -305,11 +316,23 @@ func _text_panel(title: String, lines: Array) -> PanelContainer:
 	p.add_child(v)
 	v.add_child(UIStyle.label(title, 30, UIStyle.ACCENT, true))
 	var vp := get_viewport().get_visible_rect().size
+	var into := v
+	if Device.mobile():       # (long texts scroll, the button below them stays in sight)
+		var sc := ScrollContainer.new()
+		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		v.add_child(sc)
+		into = VBoxContainer.new()
+		into.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sc.add_child(into)
+		(func() -> void:
+			if is_instance_valid(sc) and is_instance_valid(into):
+				sc.custom_minimum_size = Vector2(into.get_combined_minimum_size().x + 14.0, minf(into.get_combined_minimum_size().y, get_viewport().get_visible_rect().size.y - 170.0))
+				p.size = Vector2.ZERO).call_deferred()
 	for l in lines:
 		var lb := UIStyle.label(String(l), 19)
 		lb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lb.custom_minimum_size = Vector2(minf(900.0, vp.x - 120.0), 0)
-		v.add_child(lb)
+		into.add_child(lb)
 	v.add_child(UIStyle.button("Закрыть", p.queue_free))
 	(func() -> void:
 		if is_instance_valid(p):
@@ -318,6 +341,16 @@ func _text_panel(title: String, lines: Array) -> PanelContainer:
 	return p
 
 func _controls() -> void:
+	if Device.mobile():
+		_text_panel("УПРАВЛЕНИЕ", ["Слева — джойстик: он появляется под пальцем. Отведите его подальше, чтобы бежать. Справа проведите пальцем, чтобы повернуть камеру.",
+			"Кнопки меняются сами: пешком, с оружием, за рулём, в вертолёте, в самолёте, на лодке. Буква на кнопке — клавиша из подсказок: «[E] …» значит кнопка с буквой E.",
+			"Когда рядом есть дело — дверь, магазин, работа, — внизу появляется большая кнопка с его названием.",
+			"Машина: справа педали газа и тормоза, стрелка назад — задний ход, рядом ручник. Руль: кнопки, рулевое колесо или наклон телефона — выбирается в настройках.",
+			"Вертолёт: джойстик — наклон, стрелки — выше и ниже. Самолёт: стрелки — тяга, джойстик — нос и крылья, рядом шасси и закрылки.",
+			"«…» — остальное: радио, поворотники, сохранение, чат и «Скрыть всё» для красивых снимков. Касание экрана вернёт кнопки.",
+			"Кнопки можно двигать и менять их размер: Настройки → Мобильное управление → Расположение и размер кнопок.",
+			"Геймпад, клавиатура и мышь тоже подходят: как только вы их тронете, кнопки с экрана уйдут."])
+		return
 	_text_panel("УПРАВЛЕНИЕ", ["Пешком: WASD — ходьба, Shift — бег/спринт, Alt — шаг, Пробел — прыжок, C — присесть",
 		"ЛКМ — атака/выстрел/бросок, ПКМ — прицел, R — перезарядка, колесо/1/3 — оружие. С огнестрельным оружием персонаж смотрит туда же, куда камера, прицел всегда на экране",
 		"G — взорвать мины C4. РПГ: держите ПКМ на вертолёте или машине — рамка покраснеет, ракета сама наведётся. Гранаты летят туда, куда смотрит прицел",
@@ -350,7 +383,7 @@ func _about() -> void:
 
 func _load_menu() -> void:
 	var p := PanelContainer.new()
-	p.position = Vector2(460, 200)
+	p.position = Vector2(460, 200) if not Device.mobile() else Device.safe().position + Vector2(60, 40)
 	_show_window(p)
 	var v := VBoxContainer.new()
 	p.add_child(v)

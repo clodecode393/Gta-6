@@ -922,6 +922,9 @@ func open_menu(title: String, items: Array, on_close := Callable()) -> void:
 	menu.anchor_right = 1.0
 	menu.offset_left = -520
 	menu.offset_top = 110
+	if Device.mobile():
+		menu.offset_left = -500
+		menu.offset_top = 8
 	root.add_child(menu)
 	menu.open(title, items, on_close)
 	menu.closed.connect(_on_menu_closed)
@@ -1040,7 +1043,19 @@ func open_map() -> void:
 	var h := UIStyle.label("Колесо — масштаб • Перетаскивание — сдвиг • Клик по значку или двойной клик — маршрут\nПКМ / K — отменить маршрут • M/Esc — закрыть", 16, Color(0.8, 0.8, 0.85))
 	h.position = Vector2(420, 14)
 	o.add_child(h)
+	if Device.mobile():
+		h.text = "Два пальца — масштаб • Палец — сдвиг\nКасание значка или двойное касание — маршрут"
+		_close_button(o)
 	_map_legend(o, m)
+
+## a phone has no Esc: whatever has no button of its own to close it gets one
+func _close_button(o: Control) -> void:
+	var x := UIStyle.button("✕ Закрыть", _close_overlay, 22)
+	x.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 8)
+	x.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	x.custom_minimum_size.y = 50
+	x.process_mode = Node.PROCESS_MODE_ALWAYS
+	o.add_child(x)
 
 class LegendIcon extends Control:
 	var kind := ""
@@ -1269,10 +1284,10 @@ func open_pause() -> void:
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	o.add_child(bg)
 	var v := VBoxContainer.new()
-	v.position = Vector2(80, 70)
-	v.add_theme_constant_override("separation", 8)
+	v.position = Vector2(80, 70) if not Device.mobile() else Vector2(40, 12)
+	v.add_theme_constant_override("separation", 8 if not Device.mobile() else 6)
 	o.add_child(v)
-	v.add_child(UIStyle.label("ПАУЗА", 52, UIStyle.ACCENT, true, 8))
+	v.add_child(UIStyle.label("ПАУЗА", 52 if not Device.mobile() else 38, UIStyle.ACCENT, true, 8))
 	v.add_child(UIStyle.label(WorldGen.DISTRICT_NAMES[WorldGen.district_at(world.map_pos().x, world.map_pos().z)] + "  •  " + Game.time_string(), 22))
 	for b in ([["Продолжить", _close_overlay], ["Моя группа", func() -> void: Net.world.hud.open_group()]] if Net.world != null else [["Продолжить", _close_overlay]]) + [["Карта", func() -> void: open_map()], ["Сохранить игру", func() -> void:
 				get_tree().paused = false
@@ -1305,6 +1320,7 @@ func open_pause() -> void:
 	help.offset_bottom = -12
 	help.grow_vertical = Control.GROW_DIRECTION_BEGIN   # three lines: the last one ran off the bottom of the screen
 	o.add_child(help)
+	help.visible = not Device.mobile()
 
 func _controls_help() -> String:
 	return "WASD — движение/газ • Shift — бег • Пробел — прыжок/ручник • C — присесть • F — сесть/выйти • E — действие • ЛКМ/ПКМ — атака/прицел\nH — сигнал/сирена • L — фары • Z/X — поворотники • N/колесо — радио • V — камера • M — карта • K — отменить маршрут • J — закончить смену • Tab — телефон • F5 — сохранение\nНа байке: Shift/Ctrl — вилли/стоппи и сальто • A/D, Q/E в воздухе — повороты и бочка • Пробел на велосипеде — банни-хоп"

@@ -474,7 +474,7 @@ func _gui_input(event: InputEvent) -> void:
 		elif mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed and not _dragged:
 			# single click on an icon: route to that place
 			var best: Array = []
-			var bd := 13.0
+			var bd := 13.0 if not Device.mobile() else 30.0
 			for h in _hits:
 				var dd := (h[0] as Vector2).distance_to(mb.position)
 				if dd < bd:
