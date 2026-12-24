@@ -42,7 +42,7 @@ class Mad:
         bad = [t for t in part if len(got[t]) > 3.2 * len(t) + 20 or len(got[t]) < 0.15 * len(t) or re.search(r'(.{4,}?)\1{3,}', got[t])]
         for t, h in zip(bad, self.go(tag, bad, 4)): got[t] = h[0] if len(h[0]) <= 3.2 * len(t) + 20 and not re.search(r'(.{4,}?)\1{3,}', h[0]) else t
     def short(self, tag, part, got):
-        hs = [[h for h in dict.fromkeys(x) if h and len(h) < 4 * len(t) + 16][:3] for t, x in zip(part, self.go(tag, part, 3, 3))]
+        hs = [[h for h in dict.fromkeys(x) if h and len(h) < 4 * len(t) + 16][:3] for t, x in zip(part, self.go(tag, part, 2, 2))]
         back = self.go('en', [h for x in hs for h in x]); k = 0
         for t, x in zip(part, hs):
             best = (0.0, t)

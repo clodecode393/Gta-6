@@ -195,6 +195,11 @@ race_test | race_abort | race_ui | race_pad | race_seat`.
 
 Проверка: `--autotest=sea_ways | sea_decks | sea_ferry | sea_cruise | sea_fleet | sea_yacht | sea_port | sea_club | sea_ui | sea_save`.
 
+## 81 язык (4.8)
+
+- Русский и английский тексты написаны вручную, 56 языков переведены моделями Firefox Translations, ещё 23 — моделью MADLAD-400 3B-MT от Google (Apache 2.0); обе работают без интернета, см. `tools/lang/README.md`. Русский текст — оригинал.
+- Слова главного меню на всех языках записаны вручную (`tools/lang/core.txt`).
+
 ## Корпорация и живой город (4.7)
 
 - **Небоскрёб** — вид `tower` в `Firm.KINDS`, `scripts/firm/tower.gd` (износ, ремонт, интерьер), `firm_tower.gd` (здание, лифт, этаж корпорации, крыша); издалека виден простой блок (`EmpireWorld._far_towers`).

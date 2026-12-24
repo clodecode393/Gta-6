@@ -4,7 +4,7 @@ import os, re, sys, json, hashlib, unicodedata
 H = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(H, '..', '..', 'game', 'lang')
 MT = os.environ.get('MT_HOME', '')
-CYRILLIC = ('uk', 'be', 'bg', 'sr')
+CYRILLIC = ('uk', 'be', 'bg', 'sr', 'mk')
 PH = re.compile(r'%[-+0-9.]*[sdfx%]')
 MASK = ['371', '482', '593', '614', '725', '836', '947', '158', '269', '813', '924', '735']
 LEAD = re.compile(r'^(?:[^\w%\[({"$“]|_)*')
@@ -28,7 +28,8 @@ UNIT = re.compile(r'(?<![\w/])(km/h|km|kg|hp|mm|min|bar|rpm|m|s|h|l)(?![\w/])')
 UNITS = {'uk': {'km/h': 'км/год', 'km': 'км', 'kg': 'кг', 'hp': 'к.с.', 'mm': 'мм', 'min': 'хв', 'bar': 'бар', 'rpm': 'об/хв', 'm': 'м', 's': 'с', 'h': 'год', 'l': 'л'},
     'be': {'km/h': 'км/г', 'km': 'км', 'kg': 'кг', 'hp': 'к.с.', 'mm': 'мм', 'min': 'хв', 'bar': 'бар', 'rpm': 'аб/хв', 'm': 'м', 's': 'с', 'h': 'г', 'l': 'л'},
     'bg': {'km/h': 'км/ч', 'km': 'км', 'kg': 'кг', 'hp': 'к.с.', 'mm': 'мм', 'min': 'мин', 'bar': 'бар', 'rpm': 'об/мин', 'm': 'м', 's': 'с', 'h': 'ч', 'l': 'л'},
-    'sr': {'km/h': 'км/ч', 'km': 'км', 'kg': 'кг', 'hp': 'КС', 'mm': 'мм', 'min': 'мин', 'bar': 'бар', 'rpm': 'о/мин', 'm': 'м', 's': 'с', 'h': 'ч', 'l': 'л'}}
+    'sr': {'km/h': 'км/ч', 'km': 'км', 'kg': 'кг', 'hp': 'КС', 'mm': 'мм', 'min': 'мин', 'bar': 'бар', 'rpm': 'о/мин', 'm': 'м', 's': 'с', 'h': 'ч', 'l': 'л'},
+    'mk': {'km/h': 'км/ч', 'km': 'км', 'kg': 'кг', 'hp': 'КС', 'mm': 'мм', 'min': 'мин', 'bar': 'бар', 'rpm': 'врт/мин', 'm': 'м', 's': 'с', 'h': 'ч', 'l': 'л'}}
 HP = {'pl': 'KM', 'de': 'PS', 'fr': 'ch', 'es': 'CV', 'it': 'CV', 'pt': 'cv', 'ca': 'CV', 'gl': 'CV', 'cs': 'k', 'sk': 'k', 'sv': 'hk', 'nb': 'hk', 'da': 'hk', 'fi': 'hv', 'nl': 'pk', 'af': 'pk', 'tr': 'BG', 'hu': 'LE',
     'ro': 'CP', 'hr': 'KS', 'bs': 'KS', 'sl': 'KM', 'et': 'hj', 'lt': 'AG', 'lv': 'ZS', 'ja': '馬力', 'zh': '马力', 'zh_hant': '馬力', 'ko': '마력', 'id': 'PK', 'ms': 'kk'}
 
@@ -145,12 +146,12 @@ def run(lang, en, tr):
             t = restore(x, p[0], p[2], p[3], len(p[4]))
             if t is None or not x.strip() or len(x) > 6 * len(p[1]) + 40: again.append(i); t = ''
             done_bits.append(t)
-        # a number got lost: the pieces between the numbers one by one
+        # a number got lost: the pieces between the numbers one by one (all of them go to the machine together)
+        split = {i: re.split('(' + '|'.join(MASK[:max(len(pre[i][4]), 1)]) + ')', pre[i][1]) for i in again}
+        words = list(dict.fromkeys(b for bits in split.values() for b in bits if re.search(r'[A-Za-z]{2}', b) and b not in MASK))
+        got = dict(zip(words, tr([w.strip() for w in words]))) if words else {}
         for i in again:
-            p = pre[i]
-            bits = re.split('(' + '|'.join(MASK[:max(len(p[4]), 1)]) + ')', p[1])
-            words = [b for b in bits if re.search(r'[A-Za-z]{2}', b) and b not in MASK]
-            got = dict(zip(words, tr([w.strip() for w in words]))) if words else {}
+            p, bits = pre[i], split[i]
             out = ''
             for b in bits:
                 if b in MASK: out += '{%d}' % (MASK.index(b) + 1)

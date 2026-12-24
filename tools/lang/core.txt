@@ -55,6 +55,29 @@ ja|つづける|ニューゲーム|ロード|セーブ|アップデート|設定
 ko|계속하기|새 게임|불러오기|저장|업데이트|설정|조작법|게임 정보|종료|닫기|뒤로|켜짐|꺼짐|일시정지
 zh|继续|新游戏|读取存档|保存|更新|设置|操作|关于游戏|退出|关闭|返回|开|关|暂停
 zh_hant|繼續|新遊戲|讀取存檔|儲存|更新|設定|操作|關於遊戲|離開|關閉|返回|開|關|暫停
+mk|Продолжи|Нова игра|Вчитај|Зачувај|Ажурирања|Поставки|Контроли|За играта|Излез|Затвори|Назад|Вкл.|Искл.|ПАУЗА
+mt|Kompli|Logħba ġdida|Tella'|Issejvja|Aġġornamenti|Settings|Kontrolli|Dwar il-logħba|Oħroġ|Agħlaq|Lura|Mixgħul|Mitfi|WAQFA
+ga|Lean ar aghaidh|Cluiche nua|Lódáil|Sábháil|Nuashonruithe|Socruithe|Rialtáin|Faoin gcluiche|Scoir|Dún|Siar|Ar siúl|As|AR SOS
+cy|Parhau|Gêm newydd|Llwytho|Cadw|Diweddariadau|Gosodiadau|Rheolyddion|Am y gêm|Gadael|Cau|Yn ôl|Ymlaen|I ffwrdd|SAIB
+fy|Trochgean|Nij spul|Lade|Bewarje|Fernijings|Ynstellingen|Betsjinning|Oer it spul|Ofslute|Slute|Werom|Oan|Ut|PAUZE
+li|Doorgaon|Nui sjpel|Laje|Opslaon|Updates|Instellinge|Besjturing|Euver 't sjpel|Aafsjlete|Sjlete|Trök|Aan|Oet|PAUZE
+co|Cuntinuà|Partita nova|Caricà|Salvà|Attualizazioni|Preferenze|Cumandi|À prupositu di u ghjocu|Esce|Chjode|Ritornu|Attivu|Spentu|PAUSA
+vec|Continua|Partìa nova|Carga|Salva|Azornamenti|Inpostasion|Comandi|Sora el zogo|Va fora|Sara|Indrìo|Inpisà|Stuà|PAUSA
+scn|Cuntinua|Partita nova|Càrrica|Sarva|Aggiurnamenti|Mpustazzioni|Cumanni|Supra lu jocu|Nesci|Chiudi|Arreri|Addumatu|Astutatu|PAUSA
+eo|Daŭrigi|Nova ludo|Ŝargi|Konservi|Ĝisdatigoj|Agordoj|Regado|Pri la ludo|Eliri|Fermi|Reen|Ŝaltita|Malŝaltita|PAŬZO
+sw|Endelea|Mchezo mpya|Pakia|Hifadhi|Masasisho|Mipangilio|Vidhibiti|Kuhusu mchezo|Toka|Funga|Rudi|Washa|Zima|IMESITISHWA
+ht|Kontinye|Nouvo jwèt|Chaje|Anrejistre|Mizajou|Paramèt|Kontwòl|Konsènan jwèt la|Soti|Fèmen|Retounen|Limen|Etenn|POZ
+pap|Sigui|Wega nobo|Karga|Warda|Aktualisashonnan|Konfigurashon|Kontròl|Tokante e wega|Sali|Sera|Bèk|Sendé|Pagá|PAUSA
+ne|जारी राख्नुहोस्|नयाँ खेल|लोड गर्नुहोस्|सुरक्षित गर्नुहोस्|अद्यावधिकहरू|सेटिङहरू|नियन्त्रण|खेलको बारेमा|बाहिर निस्कनुहोस्|बन्द गर्नुहोस्|पछाडि|चालु|बन्द|रोकिएको
+mai|जारी राखू|नव खेल|लोड करू|सहेजू|अद्यतन|सेटिंग|नियंत्रण|खेलक बारेमे|बाहर जाउ|बन्द करू|पाछाँ|चालू|बन्द|विराम
+pa|ਜਾਰੀ ਰੱਖੋ|ਨਵੀਂ ਗੇਮ|ਲੋਡ ਕਰੋ|ਸੰਭਾਲੋ|ਅੱਪਡੇਟ|ਸੈਟਿੰਗਾਂ|ਕੰਟਰੋਲ|ਗੇਮ ਬਾਰੇ|ਬਾਹਰ ਜਾਓ|ਬੰਦ ਕਰੋ|ਪਿੱਛੇ|ਚਾਲੂ|ਬੰਦ|ਰੋਕਿਆ
+si|ඉදිරියට|නව ක්‍රීඩාව|පූරණය කරන්න|සුරකින්න|යාවත්කාලීන|සැකසීම්|පාලන|ක්‍රීඩාව ගැන|ඉවත් වන්න|වසන්න|ආපසු|සක්‍රියයි|අක්‍රියයි|විරාමය
+or|ଜାରି ରଖନ୍ତୁ|ନୂଆ ଖେଳ|ଲୋଡ୍ କରନ୍ତୁ|ସଞ୍ଚୟ କରନ୍ତୁ|ଅଦ୍ୟତନ|ସେଟିଂସ|ନିୟନ୍ତ୍ରଣ|ଖେଳ ବିଷୟରେ|ପ୍ରସ୍ଥାନ|ବନ୍ଦ କରନ୍ତୁ|ପଛକୁ|ଚାଲୁ|ବନ୍ଦ|ବିରତି
+as|অব্যাহত ৰাখক|নতুন খেল|ল'ড কৰক|সংৰক্ষণ কৰক|আপডেটসমূহ|ছেটিংছ|নিয়ন্ত্ৰণ|খেলৰ বিষয়ে|প্ৰস্থান|বন্ধ কৰক|উভতি যাওক|অন|অফ|বিৰতি
+km|បន្ត|ហ្គេមថ្មី|ផ្ទុក|រក្សាទុក|បច្ចុប្បន្នភាព|ការកំណត់|ការបញ្ជា|អំពីហ្គេម|ចាកចេញ|បិទ|ថយក្រោយ|បើក|បិទ|ផ្អាក
+my|ဆက်ကစားရန်|ဂိမ်းအသစ်|ဖွင့်ရန်|သိမ်းရန်|အပ်ဒိတ်များ|ဆက်တင်များ|ထိန်းချုပ်မှုများ|ဂိမ်းအကြောင်း|ထွက်ရန်|ပိတ်ရန်|နောက်သို့|ဖွင့်|ပိတ်|ခဏရပ်ထားသည်
+ps|ادامه ورکړئ|نوې لوبه|پورته کول|خوندي کول|تازه کول|تنظیمات|کنټرولونه|د لوبې په اړه|وتل|تړل|شاته|چالان|بند|ځنډول شوی
+sd|جاري رکو|نئين راند|لوڊ ڪريو|محفوظ ڪريو|تازه ڪاريون|سيٽنگون|ڪنٽرول|راند بابت|ٻاهر نڪرو|بند ڪريو|پوئتي|آن|آف|روڪيل
 |Карта|Звонки|Сообщения|Банк|Работа|Авто|Жильё|Бизнес|Отдых|Город|Развитие|Войти:|Подвеска|МИССИЯ ВЫПОЛНЕНА|Окно|Графика|Звук|Игра|Да|Уведомления|Домой|Капот|Двигатель|Здоровье
 uk|Карта|Дзвінки|Повідомлення|Банк|Робота|Авто|Житло|Бізнес|Дозвілля|Місто|Розвиток|Увійти:|Підвіска|Місію виконано|Вікно|Графіка|Звук|Гра|Так|Сповіщення|Додому|Капот|Двигун|Здоров'я
 be|Карта|Званкі|Паведамленні|Банк|Праца|Аўто|Жыллё|Бізнес|Адпачынак|Горад|Развіццё|Увайсці:|Падвеска|Місія выканана|Акно|Графіка|Гук|Гульня|Так|Апавяшчэнні|Дадому|Капот|Рухавік|Здароўе
