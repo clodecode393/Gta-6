@@ -91,6 +91,10 @@ func _draw_race() -> void:
 	# place, lap, time
 	var y := 250.0
 	var h := 118.0 if kind in ["race", "elim"] else 150.0
+	var small := Device.mobile()          # (a phone: under the little map, and the order beside it; the thumbs are where it is elsewhere)
+	var map := rw.world.hud.minimap
+	if small:
+		draw_set_transform(Vector2(-24.0, 0) * 0.74 + Vector2(0, map.offset_bottom + 32.0 - y * 0.74), 0.0, Vector2(0.74, 0.74))
 	_panel(Rect2(24, y, 252, h))
 	if kind in ["race", "elim"]:
 		_txt(Vector2(38, y + 50), str(int(me["pos"])), 50, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, -1, true)
@@ -112,16 +116,20 @@ func _draw_race() -> void:
 			for k in 3:
 				draw_circle(Vector2(46 + k * 80, y + 108), 7, [Color(1, 0.82, 0.25), Color(0.82, 0.85, 0.9), Color(0.8, 0.5, 0.25)][k])
 				_txt(Vector2(30 + k * 80, y + 138), Motorsport.time_text(float(ev.trial[k])), 15, Color(0.85, 0.87, 0.92))
+	if small:
+		draw_set_transform(Vector2.ZERO)
 	if _lap_t > 0.0:
 		_txt(Vector2(cx - 200, 190), ("" if _lap_ok else Lang.t("Не засчитан") + "  ") + _lap_text, 34, Color(0.6, 1, 0.65) if _lap_ok else Color(1, 0.5, 0.4), HORIZONTAL_ALIGNMENT_CENTER, 400, true)
 	# the order
 	if ev.cars.size() > 1:
 		var ox := size.x - 276.0
 		var ly := 222.0
-		var n := mini(ev.cars.size(), 8)
+		var n := mini(ev.cars.size(), 8 if not small else 4)
+		if small:
+			draw_set_transform(Vector2(map.offset_right + 12.0, 0) - Vector2(ox, ly) * 0.85, 0.0, Vector2(0.85, 0.85))
 		draw_rect(Rect2(ox, ly, 252, n * 20 + 8), Color(0.03, 0.035, 0.055, 0.6))
 		var lead: Dictionary = ev.cars[0]
-		var from := clampi(int(me["pos"]) - 6, 0, maxi(ev.cars.size() - n, 0))
+		var from := clampi(int(me["pos"]) - (6 if not small else 3), 0, maxi(ev.cars.size() - n, 0))
 		for k in n:
 			var e: Dictionary = ev.cars[from + k]
 			var mine := is_same(e, me)
@@ -135,9 +143,12 @@ func _draw_race() -> void:
 			elif from + k > 0:
 				g2 = _gap(lead, e)
 			_txt(Vector2(ox + 172, yy), g2, 15, Color(0.75, 0.77, 0.85), HORIZONTAL_ALIGNMENT_RIGHT, 72)
-	_draw_plan()
+	if small:
+		draw_set_transform(Vector2.ZERO)
+	else:
+		_draw_plan()
 	if ev.state == "run" and (kind == "practice" or ev.clock < 8.0 or ev.quit_t > 0.0):
-		_txt(Vector2(cx - 300, size.y - 26), Lang.t("Держите [%s]: закончить заезд") % Settings.binding_text("interact"), 16, Color(0.85, 0.87, 0.92, 0.85), HORIZONTAL_ALIGNMENT_CENTER, 600)
+		_txt(Vector2(cx - 300, size.y - 26 if not small else size.y - 12.0 * Device.mm()), Lang.t("Держите [%s]: закончить заезд") % Settings.binding_text("interact"), 16, Color(0.85, 0.87, 0.92, 0.85), HORIZONTAL_ALIGNMENT_CENTER, 600)
 		if ev.quit_t > 0.0:
 			draw_rect(Rect2(cx - 100, size.y - 18, 200.0 * minf(ev.quit_t / 1.1, 1.0), 4), UIStyle.ACCENT)
 

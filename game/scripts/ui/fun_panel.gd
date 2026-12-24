@@ -32,6 +32,8 @@ func _draw() -> void:
 	var w := 620.0
 	var h := 96.0 + gauges.size() * 34.0 + (54.0 if not frames.is_empty() else 0.0)
 	var o := Vector2((size.x - w) * 0.5, size.y - h - 34.0)
+	if Device.mobile():        # (below are the thumbs)
+		o.y = 6.0
 	draw_style_box(_box(), Rect2(o, Vector2(w, h)))
 	_text(o + Vector2(22, 36), title, 24, COL)
 	var f := UIStyle.title_font

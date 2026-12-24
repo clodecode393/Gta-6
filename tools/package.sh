@@ -19,7 +19,7 @@ printf 'Тексты диалогов и реплик (для справки и 
 # pre-generated terrain cache -> faster first start
 CACHE="$HOME/.local/share/godot/app_userdata/SanMirado/config/terrain_cache.bin"
 [ -f "$CACHE" ] || CACHE="$HOME/.local/share/SanMirado/config/terrain_cache.bin"
-[ -f "$CACHE" ] && cp "$CACHE" "$G/config/terrain_cache.bin"
+[ -f "$CACHE" ] && cp "$CACHE" "$G/config/terrain_cache.bin" && cp "${CACHE%.bin}_isles.bin" "$G/config/" 2>/dev/null || true
 python3 "$ROOT/tools/manifest.py" "$G" && rm "$G/files.lst"
 mkdir -p "$ROOT/Release"
 rm -f "$ROOT/Release/SanMirado_Windows_x64.zip"

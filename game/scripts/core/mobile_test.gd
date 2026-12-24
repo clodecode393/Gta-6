@@ -512,3 +512,56 @@ func _mob_dev() -> void:
 		await get_tree().create_timer(5.0, true, false, true).timeout
 	print("LINE memory at the end %d MB, video %d MB" % [OS.get_static_memory_usage() / 1048576, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576])
 	_check("alive", is_instance_valid(w) and is_instance_valid(pl), "")
+
+## a race, a mini-game, a flight as a passenger, a cutscene: what else can be on the screen
+func _mob_look2() -> void:
+	_quiet()
+	Game.life["phone"]["dnd"] = true
+	Touch.reset()
+	await _secs(0.5)
+	var ph := OS.get_environment("ONLY")
+	if ph in ["", "race"]:
+		await w.fade_teleport(Vector3(-3720, 4.6, 1360), 0.0)
+		await _secs(1.0)
+		w.race.fast = true
+		w.race.go({"id": "t", "kind": "race", "cls": "gt", "track": "short", "laps": 3, "rivals": 7, "weather": "", "seed": 5, "prize": 5000, "fee": 0}, "hire")
+		for k in 14:
+			await _secs(1.0)
+			if w.race.hud.visible and w.race.hud.ev != null and float(w.race.hud.ev.clock) > 2.0:
+				break
+		await _shot("l_race")
+		return
+	if ph in ["", "fun"]:
+		for q: String in ["darts", "bowling"]:
+			if w.life.fun.has_method("start_" + q):
+				w.life.fun.call("start_" + q)
+				await _secs(1.0)
+				await _shot("l_" + q)
+				w.life.fun.stop()
+	if ph in ["", "cine"]:
+		pl.cutscene = true
+		w.hud.letterbox_on(true)
+		w.hud.subtitle("Рэй", "Слушай внимательно: второй раз повторять не буду. Груз придёт ночью.", Color(0.5, 0.8, 1.0), 9.0)
+		await _secs(1.0)
+		await _shot("l_cine")
+		pl.cutscene = false
+		w.hud.letterbox_on(false)
+	if ph in ["", "gun"]:
+		Game.give_weapon("rifle", 90)
+		Game.current_weapon = "rifle"
+		pl._update_weapon_mesh()
+		w.teleport(Vector3(1150, 5, 120), 0.0)
+		await _secs(1.5)
+		await _shot("l_gun")
+
+func _mob_mem() -> void:
+	for k in [Performance.MEMORY_STATIC, Performance.OBJECT_COUNT, Performance.OBJECT_RESOURCE_COUNT, Performance.OBJECT_NODE_COUNT]:
+		print("LINE mon %d = %.1f" % [k, Performance.get_monitor(k) / (1048576.0 if k == Performance.MEMORY_STATIC else 1.0)])
+	print("LINE peak %.0f" % (OS.get_static_memory_peak_usage() / 1048576.0))
+	var m0 := OS.get_static_memory_usage()
+	Audio.sounds.clear() if "sounds" in Audio else null
+	print("LINE audio %.1f" % ((m0 - OS.get_static_memory_usage()) / 1048576.0))
+	for q in ["buildings", "edges", "nodes", "cells", "pois", "height", "heights", "hm", "isles", "chunks"]:
+		if q in w.gen:
+			var v: Variant = w.gen.get(q)
+			print("LINE gen.%s %s" % [q, str(v.size()) if v is Array or v is Dictionary or v is PackedFloat32Array else str(typeof(v))])

@@ -53,6 +53,9 @@ func setup(n: NetWorld) -> void:
 	side.add_theme_constant_override("separation", 0)
 	side.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(side)
+	if Device.mobile():
+		get_viewport().size_changed.connect(_arrange)
+		_arrange()
 	line("", tr("Вы в мире группы «%s». [%s] — чат, [%s] — группа") % [Net.group["name"], Settings.binding_text("chat"), Settings.binding_text("group")], UIStyle.ACCENT2)
 
 func _exit_tree() -> void:
@@ -75,6 +78,19 @@ func line(who: String, txt: String, col: Color) -> void:
 		var o := box.get_child(0)
 		box.remove_child(o)
 		o.queue_free()
+
+## a phone: the chat under the little map, the line to type in at the top, where the keyboard does not reach
+func _arrange() -> void:
+	var m := net.world.hud.minimap
+	var w := minf(330.0, m.get_parent_area_size().x * 0.4)
+	HUD._box(box, 0, 0, 0, 0, 0, m.offset_bottom + 58.0, w, m.offset_bottom + 170.0)
+	box.alignment = BoxContainer.ALIGNMENT_BEGIN
+	box.grow_vertical = Control.GROW_DIRECTION_END
+	HUD._box(field, 0.5, 0, 0.5, 0, -300, 4, 300, 52)
+	side.offset_top = 25.0 * Device.mm()
+	side.offset_left = -240
+	side.offset_right = 0
+	side.modulate.a = 0.9
 
 func texts() -> Array:
 	return box.get_children().map(func(l: Label) -> String: return l.text)
@@ -111,7 +127,7 @@ static func task_text(t: Dictionary) -> String:
 	return TranslationServer.translate("Собраться всем у отметки: %d из %d") % [int(t["have"]), int(t["goal"])]
 
 func refresh() -> void:
-	side.visible = net.world.hud.overlay == null
+	side.visible = net.world.hud.overlay == null and (not Device.mobile() or net.world.player.vehicle == null)
 	var rows := [["%s • %d/%d" % [Net.group.get("name", ""), net.puppets.size() + 1, int(Net.group.get("max", 8))], UIStyle.ACCENT2]]
 	if Net.state != Net.ONLINE:
 		rows.append([tr("Нет связи с сервером, подключаюсь…"), Color(1.0, 0.6, 0.4)])

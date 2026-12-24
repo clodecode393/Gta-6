@@ -2,6 +2,7 @@
 # Installs the game on the running Android emulator and lets it test itself; pictures and logs go to out/, small ones into this log
 P=io.github.clodecode393.sanmirado; m=$1
 mkdir -p out
+which convert > /dev/null || (sudo apt-get update -qq; sudo apt-get install -y -qq imagemagick) > /dev/null 2>&1
 adb install -r -g SanMirado-x86_64.apk || exit 1
 adb shell wm size; adb shell wm density; adb shell getprop ro.product.model
 adb logcat -c
@@ -19,7 +20,8 @@ while [ $((SECONDS-t)) -lt 1500 ]; do
   done
   # what a telephone does to a game: home, back again; the test waits for it
   if grep -q "WANT home" out/$m.log && [ ! -e out/.home ]; then touch out/.home; adb shell input keyevent KEYCODE_HOME; sleep 6; adb shell am start -n "$A" > /dev/null; fi
-  if grep -q "WANT back" out/$m.log && [ ! -e out/.back ]; then touch out/.back; adb shell input keyevent KEYCODE_BACK; fi
+  # (the first press may only close the note of Android about the full screen)
+  if grep -q "WANT back" out/$m.log && ! grep -q "android_back_button" out/$m.log && [ $((SECONDS%6)) -eq 0 ]; then adb shell input keyevent KEYCODE_BACK; fi
   if grep -q "WANT turn" out/$m.log && [ ! -e out/.turn ]; then touch out/.turn; adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 3; fi
   if grep -q "WANT memory" out/$m.log && [ ! -e out/.mem ]; then touch out/.mem; adb shell am send-trim-memory $P RUNNING_CRITICAL; fi
   grep -q "==== .* passed" out/$m.log && break

@@ -84,7 +84,7 @@ var _wheel := 0.0
 var tilt := 0.0
 
 func _ready() -> void:
-	layer = 9
+	layer = 11
 	name = "TouchControls"
 	process_mode = Node.PROCESS_MODE_ALWAYS       # (a pause has to hide the buttons)
 	Touch.view = self

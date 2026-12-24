@@ -6,12 +6,19 @@ on:
       mode:
         description: "test on the emulator and in the simulator"
         default: "mob_dev"
+      what:
+        description: "all, android or ios"
+        default: "all"
+      mac:
+        description: "kind of Mac"
+        default: "macos-15"
 
 env:
   GODOT_VERSION: "4.8"
 
 jobs:
   android:
+    if: inputs.what != 'ios'
     name: Android APK
     runs-on: ubuntu-latest
     steps:
@@ -125,8 +132,9 @@ jobs:
           path: out
 
   ios:
+    if: inputs.what != 'android'
     name: iOS app
-    runs-on: macos-latest
+    runs-on: ${{ inputs.mac }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4

@@ -896,9 +896,9 @@ func letterbox_on(on: bool) -> void:
 		var lb := letterbox[i]
 		var tw := lb.create_tween()
 		if i == 0:
-			tw.tween_property(lb, "offset_bottom", 90.0 if on else 0.0, 0.5)
+			tw.tween_property(lb, "offset_bottom", (90.0 if not Device.mobile() else 46.0) if on else 0.0, 0.5)
 		else:
-			tw.tween_property(lb, "offset_top", -90.0 if on else 0.0, 0.5)
+			tw.tween_property(lb, "offset_top", (-90.0 if not Device.mobile() else -46.0) if on else 0.0, 0.5)
 	for c in [minimap, veh_panel, prompt_l]:
 		c.visible = not on
 	if Device.mobile():
