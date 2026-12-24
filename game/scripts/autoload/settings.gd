@@ -292,7 +292,13 @@ func apply_preset(p: String) -> void:
 
 # ------------------------------------------------------------- phones and tablets
 func ram_gb() -> float:
-	return float(OS.get_memory_info().get("physical", 0)) / 1073741824.0
+	var r := float(OS.get_memory_info().get("physical", 0)) / 1073741824.0
+	if r <= 0.1:       # (Android does not tell the engine; the system itself writes it down here)
+		var f := FileAccess.open("/proc/meminfo", FileAccess.READ)
+		if f != null:
+			var l := f.get_line()          # MemTotal:  3921112 kB
+			r = float(l.get_slice(":", 1).strip_edges().get_slice(" ", 0)) / 1048576.0 if l.begins_with("MemTotal") else 0.0
+	return maxf(r, 0.0)
 
 ## 0 very low … 3 high: by the graphics chip and the memory
 func phone_fit_level() -> int:
