@@ -60,7 +60,7 @@ jobs:
           ~/godot/godot --headless --path game --import || true
           # the terrain is worked out once here, so that the first start is quicker
           timeout 900 ~/godot/godot --headless --path game -- --autotest=life_money | tail -3
-          bash tools/package.sh > /dev/null
+          PATH=$HOME/godot:$PATH bash tools/package.sh > /dev/null
           ls -la build/Game build/Game/config
           test ! -e build/Game/SanMirado.console.exe
       - uses: actions/upload-artifact@v4
