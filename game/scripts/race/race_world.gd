@@ -14,7 +14,7 @@ var tree: Array = []              # the lamps of the drag races
 var board: Label3D
 var crowds: Array = []
 var sprays: GPUParticles3D
-var _roll: RaceAI
+var _roll: VehicleAI
 var ev: RaceEvent                 # the running race
 var test: TestGround
 var hud: RaceHud
@@ -856,7 +856,7 @@ func roll_out(e: RaceEvent) -> void:
 	var v: Vehicle = e.me["v"]
 	if not is_instance_valid(v) or world.player.vehicle != v:
 		return
-	var ai := RaceAI.new()
+	var ai: VehicleAI = Late.of("RaceAI").new()
 	ai.field = e.cars
 	ai.me = e.me
 	ai.start(e.track, v)

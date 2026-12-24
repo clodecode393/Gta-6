@@ -29,6 +29,9 @@ var off_t := 0.0                    # seconds beside the asphalt
 const WIDE := 0.8                  # how much of the drift off the line is steered against
 var _k := {}
 
+func _init() -> void:
+	racer = true
+
 func start(t: RaceLine, v: Vehicle, wet := 0.0, snow := 0.0) -> void:
 	goal = Goal.RACE
 	track = t

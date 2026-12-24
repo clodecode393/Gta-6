@@ -596,7 +596,7 @@ static func call_jet(id: int, to: String) -> String:
 ## the player is in this one just now
 static func flying(id: int) -> bool:
 	var w := GameWorld.instance
-	return w != null and w.air != null and w.air.flight is JetFlight and (w.air.flight as JetFlight).jet_id == id
+	return w != null and w.air != null and "jet_id" in w.air.flight and int(w.air.flight.get("jet_id")) == id
 
 static func next_seq() -> int:
 	var n := int(st().get("seq", 0)) + 1

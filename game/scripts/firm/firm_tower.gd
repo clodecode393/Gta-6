@@ -6,7 +6,7 @@ extends FirmBuild
 const R := 13.0            # half of the shaft
 const G := 6.4             # the ground floor
 const FH := 3.5
-const GLASS := Color(0.12, 0.2, 0.3)
+const GLASS := Tower.GLASS
 
 var _cx := 0.0             # middle of the shaft (z)
 

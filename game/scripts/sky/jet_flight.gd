@@ -49,8 +49,8 @@ func board(a: AirWorld, j: Dictionary, plane: Airliner, airline: String, stand_:
 	say(CAPT, "Добро пожаловать на борт! Всё готово. Куда летим?", 5.0)
 	world.hud.notify("Выберите, куда лететь: [%s]. Вид — [%s]" % [Settings.binding_text("interact"), Settings.binding_text("camera_toggle")], 6.0, COL)
 
-func _cab() -> JetCabin:
-	return cabin as JetCabin
+func _cab() -> Cabin:
+	return cabin as Cabin
 
 func at_gate() -> String:
 	return ""
@@ -178,7 +178,7 @@ func leave() -> void:
 
 # ------------------------------------------------------------------ in the cabin
 func sit() -> void:
-	var id := _cab().seat_near(local)
+	var id: Variant = _cab().seat_near(local)
 	if id == "":
 		var bd := 1e9
 		for q: String in cabin.plan["seats"]:
@@ -264,7 +264,7 @@ func _crew_step(_delta: float) -> void:
 
 func talk() -> void:
 	var sp := type_()
-	var lines := ["Это %s. %s." % [sp["name"], Lang.t(String(sp["text"]))], "Салон: %s." % Lang.t(String(Wings.TRIMS[JetCabin.trim_of(al)])).to_lower(),
+	var lines := ["Это %s. %s." % [sp["name"], Lang.t(String(sp["text"]))], "Салон: %s." % Lang.t(String(Wings.TRIMS[Late.of("JetCabin").trim_of(al)])).to_lower(),
 		"Налёт %.0f ч, состояние %d %%." % [float(jet.get("hrs", 0.0)), int(jet.get("cond", 100.0))] if not hired else "Если понравится, такой самолёт можно купить: приложение «Империя», «Авиация»."]
 	if x >= 0.0 and not arrived:
 		lines.append("До прилёта в %s — %s." % [Lang.t(Air.PORT_NAME[t["to"]]), _mins(way.total - x)])
@@ -279,14 +279,14 @@ func prompt() -> Dictionary:
 		return {"text": "Меню пассажира" if goal != NONE or x >= 0.0 and not arrived else "Куда летим?", "action": "life", "cb": menu}
 	if node.door > 0.9 and at_door():
 		return {"text": "Выйти из самолёта", "action": "life", "cb": leave}
-	var b := _cab().block_near(local)
+	var b: Variant = _cab().block_near(local)
 	match b:
 		"galley": return {"text": "Кухня: поесть", "action": "life", "cb": food}
 		"wc": return {"text": "Умыться", "action": "life", "cb": wash}
 		"shower": return {"text": "Принять душ", "action": "life", "cb": shower}
 		"tv", "bar": return {"text": "Включить экран: карта полёта" if x >= 0.0 and not arrived else "Включить новости", "action": "life", "cb": screen}
 		"desk": return {"text": "Поработать: дела империи", "action": "life", "cb": work}
-	var s := _cab().seat_near(local)
+	var s: Variant = _cab().seat_near(local)
 	if s != "":
 		return {"text": "Лечь в кровать" if String(cabin.plan["seats"][s]["what"]) == "bed" else "Сесть", "action": "life", "cb": sit}
 	for c: Dictionary in _crew:

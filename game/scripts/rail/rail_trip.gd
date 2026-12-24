@@ -13,7 +13,7 @@ var pl: Player
 var rw: Railway
 var tr := {}
 var ci := 0                      # the car he is in
-var rooms := {}                  # car -> {r: TrainRooms, n: Node3D}
+var rooms := {}                  # car -> {r: ShipDecks, n: Node3D}
 var local := Vector3.ZERO
 var face := 0.0
 var cam := 1                     # 0 eyes, 1 behind him, 2 the train from outside
@@ -55,9 +55,9 @@ func begin(r: Railway, train: Dictionary) -> void:
 		t = Rail.ticket_for(_was, rw.heading(tr))
 	var k := String(tr["kinds"][ci])
 	_open(ci)
-	var q: TrainRooms = rooms[ci]["r"]
+	var q: ShipDecks = rooms[ci]["r"]
 	# in by the nearer door
-	local = Vector3(0, TrainRooms.FY, clampf(-9.5 if local.z < 0.0 else 9.5, q.z0 + 1.0, q.z1 - 1.0))
+	local = Vector3(0, Late.of("TrainRooms").FY, clampf(-9.5 if local.z < 0.0 else 9.5, q.z0 + 1.0, q.z1 - 1.0))
 	face = PI if rw.heading(tr) > 0 else 0.0
 	pl.board_train(tr["cars"][ci], local)
 	pl.ride = self
@@ -91,7 +91,7 @@ func save_place() -> Vector3:
 func car() -> Node3D:
 	return tr["cars"][ci]
 
-func room() -> TrainRooms:
+func room() -> ShipDecks:
 	return rooms[ci]["r"]
 
 # ------------------------------------------------------------------ the cars
@@ -99,8 +99,8 @@ func _open(i: int) -> void:
 	if rooms.has(i) or i < 0 or i >= Railway.CARS:
 		return
 	var look := {"band": tr["look"]["band"]} if not (tr["look"] as Dictionary).is_empty() else {}
-	var r := TrainRooms.room(tr["kinds"][i], -1.0 if i == 0 else (1.0 if i == Railway.CARS - 1 else 0.0), look)
-	var n := r.finish()
+	var r: Variant = Late.of("TrainRooms").room(tr["kinds"][i], -1.0 if i == 0 else (1.0 if i == Railway.CARS - 1 else 0.0), look)
+	var n: Variant = r.finish()
 	(tr["cars"][i] as Node3D).add_child(n)
 	rooms[i] = {"r": r, "n": n}
 
@@ -208,7 +208,7 @@ func _step(delta: float) -> void:
 		mv = mv.normalized()
 		face = lerp_angle(face, atan2(-mv.x, -mv.z), clampf(delta * 10.0, 0.0, 1.0))
 		local = room().walk.go(local, mv * _walk_v * delta)
-		if absf(local.z) > TrainRooms.HL + Railway.CAR_GAP * 0.5:
+		if absf(local.z) > Late.of("TrainRooms").HL + Railway.CAR_GAP * 0.5:
 			_to_car(ci + int(signf(local.z)))
 	pl.body.play(("run" if _walk_v > 3.0 else "walk") if _walk_v > 0.3 else "idle", 0.15, clampf(_walk_v / 1.6, 0.6, 1.6) if _walk_v > 0.3 else 1.0)
 
@@ -262,7 +262,7 @@ func camera(_delta: float) -> void:
 		var dir := rot * Basis(Vector3.RIGHT, clampf(pl.pitch, -1.2, 0.5)) * Vector3(0, 0, 1)
 		while len < 2.6:
 			var p := piv + dir * (len + 0.25)
-			if absf(p.x) > TrainRooms.HW - 0.1 or p.y > TrainRooms.TOP - 0.1 or (p.y < TrainRooms.FY + 1.25 and absf(p.x) > 0.55) or p.z < room().z0 + 0.2 or p.z > room().z1 - 0.2:
+			if absf(p.x) > Late.of("TrainRooms").HW - 0.1 or p.y > Late.of("TrainRooms").TOP - 0.1 or (p.y < Late.of("TrainRooms").FY + 1.25 and absf(p.x) > 0.55) or p.z < room().z0 + 0.2 or p.z > room().z1 - 0.2:
 				break
 			len += 0.1
 	elif cam == 2:
@@ -427,8 +427,8 @@ func sit(e: Dictionary) -> void:
 func stand() -> void:
 	var p: Vector3 = seat["p"] if seat.has("p") else local
 	seat = {}
-	local = Vector3(0, TrainRooms.FY, clampf(p.z, room().z0 + 0.6, room().z1 - 0.6))
-	if room().walk.hits(0.0, TrainRooms.FY + 0.45, TrainRooms.FY + 1.65, local.z, 0.27):
+	local = Vector3(0, Late.of("TrainRooms").FY, clampf(p.z, room().z0 + 0.6, room().z1 - 0.6))
+	if room().walk.hits(0.0, Late.of("TrainRooms").FY + 0.45, Late.of("TrainRooms").FY + 1.65, local.z, 0.27):
 		local = room().start
 
 func eat() -> void:
@@ -473,7 +473,7 @@ func walk_to(i: int) -> void:
 	await world.hud.fade(1.0, 0.25)
 	if not _over:
 		seat = {}
-		local = Vector3(0, TrainRooms.FY, 0)
+		local = Vector3(0, Late.of("TrainRooms").FY, 0)
 		ci = i
 		pl.train_car = car()
 		for k: String in _folk:
@@ -483,7 +483,7 @@ func walk_to(i: int) -> void:
 		var r := room()
 		local = r.start
 		for a: Dictionary in r.acts:
-			local = Vector3(-0.1, TrainRooms.FY, (a["p"] as Vector3).z)
+			local = Vector3(-0.1, Late.of("TrainRooms").FY, (a["p"] as Vector3).z)
 		_place()
 	await world.hud.fade(0.0, 0.25)
 	_busy = false
@@ -519,7 +519,7 @@ func cab() -> void:
 	cam = 0
 	seat = {}
 	var dir := rw.heading(tr)
-	local = Vector3(0, TrainRooms.FY + 0.1, dir * (TrainRooms.HL - 7.6))
+	local = Vector3(0, Late.of("TrainRooms").FY + 0.1, dir * (Late.of("TrainRooms").HL - 7.6))
 	face = PI if dir > 0 else 0.0
 	pl.yaw = face
 	pl.pitch = -0.04
@@ -540,8 +540,8 @@ func _start_hand() -> void:
 func _dashboard(dir: int) -> void:
 	var k := BuildKit.new(Transform3D(Basis(Vector3.UP, PI if dir > 0 else 0.0), Vector3(0, 0, 0)), null)
 	k.indoor = true
-	var z := -(TrainRooms.HL - 7.6) - 0.62
-	var y := TrainRooms.FY + 0.1
+	var z: Variant = -(Late.of("TrainRooms").HL - 7.6) - 0.62
+	var y: Variant = Late.of("TrainRooms").FY + 0.1
 	k.box(Vector3(-1.3, y, z - 0.5), Vector3(1.3, y + 0.86, z), Color(0.2, 0.22, 0.26), false)
 	for i in 3:
 		k.glow(Vector3(-0.72 + i * 0.5, y + 0.861, z - 0.42), Vector3(-0.3 + i * 0.5, y + 0.875, z - 0.14), [Color(0.1, 0.5, 0.75), Color(0.1, 0.6, 0.35), Color(0.65, 0.45, 0.1)][i])
@@ -643,7 +643,7 @@ func _out_of_cab() -> void:
 	if is_instance_valid(_dash):
 		_dash.queue_free()
 	cam = 1
-	local = Vector3(0, TrainRooms.FY, room().z0 + 1.6 if room().nose_at(-1.0) else room().z1 - 1.6)
+	local = Vector3(0, Late.of("TrainRooms").FY, room().z0 + 1.6 if room().nose_at(-1.0) else room().z1 - 1.6)
 	_shells()
 	world.hud.trick_live("")
 

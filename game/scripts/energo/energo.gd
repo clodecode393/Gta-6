@@ -4,6 +4,7 @@ extends RefCounted
 ## enterprises to the network; demand by the hour and the weather, tariff, wear and breakdowns. Game.life["energo"].
 ## Power in MW, energy in MWh, prices in dollars for a MWh.
 
+const AREA := Rect2(-3378, -266, 276, 212)      # the energy park in the desert
 const PRICE := 6500000
 ## station: name, what it is, cost, MW at best, upkeep a day, how many at most
 const PLANTS := {

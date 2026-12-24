@@ -475,7 +475,7 @@ func _forest(key: Vector2i) -> Array:
 				continue
 			if (dd >= WorldGen.D.ISLE_AURORA or dd == WorldGen.D.FARMLAND) and Isles.cleared(x, z):
 				continue
-			if EnergoWorld.AREA.has_point(Vector2(x, z)):
+			if Energo.AREA.has_point(Vector2(x, z)):
 				continue
 			out.append([type, _xf_rand(Vector3(x, h - 0.2, z), rng, 0.8, 1.5)])
 	return out

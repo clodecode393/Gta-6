@@ -106,7 +106,7 @@ func home() -> void:
 	ui.row("Постоянные маршруты", "Договоров: %d из %d" % [Haul.routes().size(), Haul.MOST_ROUTES], func() -> void: ui.push("Постоянные маршруты", contracts), "", Color(0.15, 0.38, 0.32))
 	ui.row("Своя торговля и склад", "На складе %d из %d т • в пути %d т" % [int(Haul.stored()), int(Haul.room()), int(_moving())], func() -> void: ui.push("Торговля", trade), "", Color(0.38, 0.32, 0.1))
 	ui.row("Грузовые самолёты", "Самолётов: %d из %d" % [Haul.planes().size(), Haul.MOST_PLANES], func() -> void: ui.push("Грузовые самолёты", air), "", Color(0.15, 0.28, 0.5))
-	ui.row("Контейнеровозы и порт", "Приложение «Море»", func() -> void: ui.push("Море", PhoneSea.at(ui, world).home), "", Color(0.1, 0.3, 0.42))
+	ui.row("Контейнеровозы и порт", "Приложение «Море»", func() -> void: ui.push("Море", Late.of("PhoneSea").at(ui, world).home), "", Color(0.1, 0.3, 0.42))
 	if Haul.hubs().is_empty():
 		ui.info("Постройте логистический центр на своём участке: там помещается больше грузовиков, есть склад, ремонт и своя заправка.", 15, GREY)
 	else:

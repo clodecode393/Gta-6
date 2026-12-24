@@ -4,6 +4,7 @@ extends RefCounted
 ## who lives there. The rest (floors, people, money) is in Firm like for all others.
 
 ## style: name, rent, how dear the work is
+const GLASS := Color(0.12, 0.2, 0.3)
 const STYLES := {
 	"plain": ["Простая отделка", 1.0, 0.0],
 	"loft": ["Лофт", 1.14, 0.05],

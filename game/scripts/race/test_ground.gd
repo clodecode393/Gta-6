@@ -43,7 +43,7 @@ var _x0 := 0.0
 var _marks := {}
 var _slow_t := 0.0
 var _best_v := 0.0
-var _ai: RaceAI
+var _ai: VehicleAI
 var _track: RaceLine
 var _ang := 0.0
 var _hist: Array = []
@@ -236,7 +236,7 @@ func _run(m: Mission, id: String, by_driver: bool) -> Dictionary:
 	_hist = []
 	_ang = 0.0
 	_laps = 0
-	_ai = RaceAI.new()
+	_ai = Late.of("RaceAI").new()
 	_cones_up()
 	match id:
 		"strip":

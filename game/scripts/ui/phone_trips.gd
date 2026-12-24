@@ -22,14 +22,14 @@ func home() -> void:
 			ui.row(t[0], t[1], t[2], "", Color(0.12, 0.38, 0.3))
 	ui.section("Прямо сейчас")
 	ui.row("Такси", "Довезёт до метки на карте", func() -> void: world.hud._phone_taxi(), "", Color(0.5, 0.4, 0.06))
-	ui.row("Роботакси", PhoneStreets.at(ui, world)._cab_text(), func() -> void: ui.push("Роботакси", PhoneStreets.at(ui, world).cab_page), "", Color(0.1, 0.35, 0.45))
+	ui.row("Роботакси", Late.of("PhoneStreets").at(ui, world)._cab_text(), func() -> void: ui.push("Роботакси", Late.of("PhoneStreets").at(ui, world).cab_page), "", Color(0.1, 0.35, 0.45))
 	ui.section("Расписание и билеты")
 	var id := Air.nearest(p)
 	var fl := Air.board(id, Air.now(), 1)
 	ui.row("Самолёты", "Из аэропорта %s: %s" % [Lang.t(String(Air.PORT_NAME[id])), "%s, %s" % [Air.clock(float(fl[0]["t0"])), Lang.t(String(Air.PORT_NAME[fl[0]["to"]]))] if not fl.is_empty() else "—"], func() -> void: ui.push("Самолёты", flights), "", Color(0.15, 0.3, 0.5))
-	ui.row("Скоростные поезда", "Три вокзала, поезд каждые несколько минут", func() -> void: ui.push("Скоростные поезда", PhoneRail.at(ui, world).board), "", Color(0.4, 0.15, 0.2))
-	ui.row("Паромы и круизы", "Пять портов", func() -> void: ui.push("Паромы и круизы", PhoneSea.at(ui, world).board), "", Color(0.08, 0.35, 0.42))
-	ui.row("Автобусы", "Когда придёт и куда едет", func() -> void: ui.push("Остановки", PhoneStreets.at(ui, world).stops_page), "", Color(0.15, 0.38, 0.2))
+	ui.row("Скоростные поезда", "Три вокзала, поезд каждые несколько минут", func() -> void: ui.push("Скоростные поезда", Late.of("PhoneRail").at(ui, world).board), "", Color(0.4, 0.15, 0.2))
+	ui.row("Паромы и круизы", "Пять портов", func() -> void: ui.push("Паромы и круизы", Late.of("PhoneSea").at(ui, world).board), "", Color(0.08, 0.35, 0.42))
+	ui.row("Автобусы", "Когда придёт и куда едет", func() -> void: ui.push("Остановки", Late.of("PhoneStreets").at(ui, world).stops_page), "", Color(0.15, 0.38, 0.2))
 	ui.row("Метро", "Ближайшая станция: %s" % _near_metro()[0], func() -> void: ui.push("Метро", metro), "", Color(0.35, 0.25, 0.45))
 
 ## every ticket there is: [[what, when, tap]…]
@@ -40,9 +40,9 @@ func _tickets() -> Array:
 			var f := Air.by_key(String(t["key"])) if t.has("key") else {}
 			out.append([Lang.t("Самолёт: %s") % (Air.title(f) if not f.is_empty() else String(t.get("no", ""))), "%s, %s" % [Air.day_text(int(float(f["t0"]) / 24.0)), Air.clock(float(f["t0"]))] if not f.is_empty() else "", func() -> void: AirPanel.open(world, Air.nearest(world.map_pos()), "mine", {}, true)])
 	for t2: Dictionary in Rail.tickets():
-		out.append([Lang.t("Поезд: %s") % ("%s — %s" % [Rail.station(int(t2["a"])), Rail.station(int(t2["b"]))]), "Действует сегодня", func() -> void: ui.push("Скоростные поезда", PhoneRail.at(ui, world).board)])
+		out.append([Lang.t("Поезд: %s") % ("%s — %s" % [Rail.station(int(t2["a"])), Rail.station(int(t2["b"]))]), "Действует сегодня", func() -> void: ui.push("Скоростные поезда", Late.of("PhoneRail").at(ui, world).board)])
 	for t3: Dictionary in Sea.tickets():
-		out.append([Lang.t("Корабль: %s") % ("%s — %s" % [PhoneSea.pn(String(t3["from"])), PhoneSea.pn(String(t3["to"]))]), "Посадка в порту", func() -> void: ui.push("Билет", PhoneSea.at(ui, world).ticket.bind(t3))])
+		out.append([Lang.t("Корабль: %s") % ("%s — %s" % [Late.of("PhoneSea").pn(String(t3["from"])), Late.of("PhoneSea").pn(String(t3["to"]))]), "Посадка в порту", func() -> void: ui.push("Билет", Late.of("PhoneSea").at(ui, world).ticket.bind(t3))])
 	return out
 
 var _port_of := "?"

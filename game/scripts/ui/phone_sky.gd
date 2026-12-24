@@ -359,7 +359,7 @@ func shop() -> void:
 	for t: String in Air.JET_ORDER:
 		var sp: Dictionary = Air.TYPES[t]
 		ui.section(String(sp["name"]))
-		ui.info("%s • %d км/ч • салон %.0f м: %s" % [Lang.t(String(sp["text"])), int(sp["kmh"]), float(sp["room"]), ", ".join((JetCabin.ROOMS[t] as Array).map(func(r: Array) -> String: return Lang.t(String(ROOM[r[0]]))))], 14, GREY)
+		ui.info("%s • %d км/ч • салон %.0f м: %s" % [Lang.t(String(sp["text"])), int(sp["kmh"]), float(sp["room"]), ", ".join((Late.of("JetCabin").ROOMS[t] as Array).map(func(r: Array) -> String: return Lang.t(String(ROOM[r[0]]))))], 14, GREY)
 		for how: String in ["new", "used"]:
 			ui.row("Новый" if how == "new" else "С пробегом", "", func() -> void: ui.act(Wings.buy_jet(t, how), "Самолёт ждёт у VIP-терминала"), m(Wings.jet_price(t, how)))
 

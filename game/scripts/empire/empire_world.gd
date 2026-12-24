@@ -687,7 +687,7 @@ func _far_towers() -> void:
 
 func _far_block(id: String, h: float, c: Color) -> MeshInstance3D:
 	var mb := MeshBuilder.new()
-	mb.col = c.darkened(0.25).lerp(FirmTower.GLASS, 0.35)
+	mb.col = c.darkened(0.25).lerp(Tower.GLASS, 0.35)
 	mb.add_box(Vector3(-13, 0, -13), Vector3(13, h, 13))
 	mb.col = c
 	var y := 8.0

@@ -10,7 +10,7 @@ var pl: Player
 var sw: StreetWorld
 var c := {}                      # the car in the traffic
 var q := {}                      # the bus of the timetable ({}: a robotaxi)
-var room: BusRooms
+var room: ShipDecks
 var node: Node3D
 var v: Vehicle
 var local := Vector3.ZERO
@@ -47,7 +47,7 @@ func begin(s: StreetWorld, car: Dictionary, bus: Dictionary) -> void:
 		pl.pitch = -0.05
 		say("Роботакси", "Добрый день! Маршрут построен, пристегнитесь, пожалуйста.")
 	else:
-		room = BusRooms.room(v.data["size"], v.color1)
+		room = Late.of("BusRooms").room(v.data["size"], v.color1)
 		node = room.finish()
 		v.add_child(node)
 		local = room.start
@@ -216,7 +216,7 @@ func camera(_delta: float) -> void:
 		var dir := rot * Basis(Vector3.RIGHT, clampf(pl.pitch, -1.2, 0.5)) * Vector3(0, 0, 1)
 		while len < 2.4:
 			var p := piv + dir * (len + 0.25)
-			if absf(p.x) > room.hw - 0.1 or p.y > room.top - 0.1 or (p.y < BusRooms.FY + 1.15 and absf(p.x) > 0.3) or p.z < room.z0 + 0.2 or p.z > room.z1 - 0.2:
+			if absf(p.x) > room.hw - 0.1 or p.y > room.top - 0.1 or (p.y < Late.of("BusRooms").FY + 1.15 and absf(p.x) > 0.3) or p.z < room.z0 + 0.2 or p.z > room.z1 - 0.2:
 				break
 			len += 0.1
 	elif cam == 2:
@@ -338,8 +338,8 @@ func sit(e: Dictionary) -> void:
 func stand() -> void:
 	var z: float = (seat["p"] as Vector3).z if seat.has("p") else room.start.z
 	seat = {}
-	local = Vector3(0.12, BusRooms.FY, clampf(z, room.z0 + 2.0, room.z1 - 0.6))
-	if room.walk.hits(local.x, BusRooms.FY + 0.45, BusRooms.FY + 1.65, local.z, 0.27):
+	local = Vector3(0.12, Late.of("BusRooms").FY, clampf(z, room.z0 + 2.0, room.z1 - 0.6))
+	if room.walk.hits(local.x, Late.of("BusRooms").FY + 0.45, Late.of("BusRooms").FY + 1.65, local.z, 0.27):
 		local = room.start
 
 func menu() -> void:

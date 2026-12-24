@@ -225,7 +225,20 @@ func _physics_process(delta: float) -> void:
 	Game.player_pos = global_position
 	Game.player_yaw = yaw
 
+## the right stick of a gamepad turns the camera; its triggers are gas and brake at the wheel
+static func pad_axis(a: JoyAxis) -> float:
+	var best := 0.0
+	for d in Input.get_connected_joypads():
+		var v := Input.get_joy_axis(d, a)
+		if absf(v) > absf(best):
+			best = v
+	return best if absf(best) > 0.15 else 0.0
+
 func _process(delta: float) -> void:
+	if not Input.get_connected_joypads().is_empty():
+		var st := Vector2(pad_axis(JOY_AXIS_RIGHT_X), pad_axis(JOY_AXIS_RIGHT_Y))
+		if st != Vector2.ZERO:
+			look(st * st.length() * delta * Vector2(3.2, 2.2))
 	_update_camera(delta)
 	_update_lock(delta)
 	if camera:
@@ -681,6 +694,9 @@ func _drive(delta: float) -> void:
 	var on := input_enabled and not cutscene
 	v.throttle = Input.get_action_strength("move_forward") if on else 0.0
 	v.brake = Input.get_action_strength("move_back") if on else (0.5 if v.kind != "plane" else 0.0)
+	if on and not Input.get_connected_joypads().is_empty() and v.kind != "plane" and v.kind != "heli":
+		v.throttle = maxf(v.throttle, pad_axis(JOY_AXIS_TRIGGER_RIGHT))
+		v.brake = maxf(v.brake, pad_axis(JOY_AXIS_TRIGGER_LEFT))
 	v.steer = (Input.get_action_strength("move_right") - Input.get_action_strength("move_left")) if on else 0.0
 	v.handbrake = on and Input.is_action_pressed("jump")
 	if not on and v.kind in ["car", "bike"] and absf(v.speed) < 1.5:

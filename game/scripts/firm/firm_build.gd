@@ -36,12 +36,12 @@ var rng := RandomNumberGenerator.new()
 static func build(k: BuildKit, rec: Dictionary, place: Dictionary, own_: bool, id_: String) -> Dictionary:
 	var f: FirmBuild
 	match String(rec["kind"]):
-		"park", "power", "pad", "strip", "marina": f = FirmYard.new()
-		"auction", "lab", "workshop", "aqua", "garden", "uni", "film", "tv", "fashion", "tech": f = FirmMore.new()
-		"port", "yacht": f = FirmSea.new()
-		"tower": f = FirmTower.new()
-		"hub": f = FirmHub.new()
-		"station": f = FirmStation.new()
+		"park", "power", "pad", "strip", "marina": f = Late.of("FirmYard").new()
+		"auction", "lab", "workshop", "aqua", "garden", "uni", "film", "tv", "fashion", "tech": f = Late.of("FirmMore").new()
+		"port", "yacht": f = Late.of("FirmSea").new()
+		"tower": f = Late.of("FirmTower").new()
+		"hub": f = Late.of("FirmHub").new()
+		"station": f = Late.of("FirmStation").new()
 		_: f = FirmBuild.new()
 	f.kit = k
 	f.b = rec

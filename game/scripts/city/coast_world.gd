@@ -353,7 +353,7 @@ func alive(n: Node3D) -> void:
 	if Coast.lv("bridge") < 2:
 		return
 	var o := isle_mid() + Vector3(12.0, 0.05, -2.0)
-	wheel = ResortWorld.make_wheel(n, up["col"], o)
+	wheel = Late.of("ResortWorld").make_wheel(n, up["col"], o)
 	spot("wheel", o + Vector3(0, 0.6, 4.6), 3.6, func() -> String: return wheel.prompt() if wheel != null else "", func() -> void:
 		if wheel != null:
 			wheel.board())

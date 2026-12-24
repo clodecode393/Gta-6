@@ -99,7 +99,7 @@ func _give_drivers() -> void:
 	for e in cars:
 		if is_same(e, me):
 			continue
-		var ai := RaceAI.new()
+		var ai: VehicleAI = Late.of("RaceAI").new()
 		ai.skill = float(e["skill"])
 		ai.bold = float(e.get("bold", 0.5))
 		ai.field = cars
@@ -489,7 +489,7 @@ func duel(car: Vehicle, rival: Dictionary, dist: float) -> Dictionary:
 			break
 	rw.set_tree(-1 if foul else 5)
 	Audio.play("beep_high" if not foul else "ui_error", -2.0)
-	var ai := RaceAI.new()
+	var ai: VehicleAI = Late.of("RaceAI").new()
 	ai.skill = 1.0
 	ai.field = []
 	ai.start(track, rv, wet(), snow())
@@ -514,8 +514,8 @@ func duel(car: Vehicle, rival: Dictionary, dist: float) -> Dictionary:
 		if w.player.vehicle != car and clock > 12.0:
 			break
 	state = "finish"
-	if is_instance_valid(rv) and rv.ai is RaceAI:
-		(rv.ai as RaceAI).top = 0.0
+	if is_instance_valid(rv) and rv.ai is VehicleAI and (rv.ai as VehicleAI).racer:
+		(rv.ai as VehicleAI).top = 0.0
 	var mt := float(me["done"])
 	var ht := float(he["done"])
 	var won := not foul and mt > 0.0 and (ht <= 0.0 or mt < ht)

@@ -40,12 +40,12 @@ var space: SpaceWorld
 var under: UnderWorld
 var ski: SkiWorld
 var robo: RoboWorld
-var expo: ExpoWorld
-var manor: ManorWorld
-var resort: ResortWorld
-var natpark: NatParkWorld
-var coast: CoastWorld
-var energo: EnergoWorld
+var expo: HallWorld
+var manor: HallWorld
+var resort: OpenSite
+var natpark: OpenSite
+var coast: OpenSite
+var energo: OpenSite
 var rescue: RescueWorld
 var projectiles: Projectiles
 var metro: Metro
@@ -84,6 +84,8 @@ func build_world() -> void:
 	var t0 := Time.get_ticks_msec()
 	loading.emit(0.02, "Генерация острова Сан-Мирадо...")
 	await get_tree().process_frame
+	Late.warm()
+	print("[world] late classes: %d ms" % (Time.get_ticks_msec() - t0))
 	gen = WorldGen.new()
 	gen_ref = gen
 	gen.generate(Settings.config_dir + "/terrain_cache.bin")
@@ -236,27 +238,27 @@ func build_world() -> void:
 	robo.name = "Robo"
 	add_child(robo)
 	robo.setup(self)
-	expo = ExpoWorld.new()
+	expo = Late.of("ExpoWorld").new()
 	expo.name = "Expo"
 	add_child(expo)
 	expo.setup(self)
-	manor = ManorWorld.new()
+	manor = Late.of("ManorWorld").new()
 	manor.name = "Manor"
 	add_child(manor)
 	manor.setup(self)
-	resort = ResortWorld.new()
+	resort = Late.of("ResortWorld").new()
 	resort.name = "Resort"
 	add_child(resort)
 	resort.setup(self)
-	natpark = NatParkWorld.new()
+	natpark = Late.of("NatParkWorld").new()
 	natpark.name = "NatPark"
 	add_child(natpark)
 	natpark.setup(self)
-	coast = CoastWorld.new()
+	coast = Late.of("CoastWorld").new()
 	coast.name = "Coast"
 	add_child(coast)
 	coast.setup(self)
-	energo = EnergoWorld.new()
+	energo = Late.of("EnergoWorld").new()
 	energo.name = "Energo"
 	add_child(energo)
 	energo.setup(self)

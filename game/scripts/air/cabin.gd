@@ -84,7 +84,7 @@ static func prepare(t: String, airline: String) -> void:
 	if _cache.has(t + airline):
 		return
 	if Air.TYPES[t].has("jet"):
-		JetCabin.make(t, airline)
+		Late.of("JetCabin").make(t, airline)
 		return
 	var s := Airliner.Shape.new(t, airline)
 	var p := layout(t)

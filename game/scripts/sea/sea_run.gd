@@ -105,12 +105,12 @@ func _setup() -> void:
 		node = Node3D.new()
 		add_child(node)
 		var k := BuildKit.new(Transform3D.IDENTITY, null)
-		FirmYard.yacht(k, Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO), 1.25, Color(0.96, 0.96, 0.95), false)
+		Late.of("FirmYard").yacht(k, Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO), 1.25, Color(0.96, 0.96, 0.95), false)
 		k.mb("matte").col = Color(0.2, 0.4, 0.5)
 		for q: Vector3 in [Vector3(-0.9, 1.25, 3.6), Vector3(0.9, 1.25, 3.6), Vector3(-0.9, 1.25, 5.0), Vector3(0.9, 1.25, 5.0)]:
 			k.box(q + Vector3(-0.35, 0, -0.35), q + Vector3(0.35, 0.42, 0.35), Color(0.9, 0.88, 0.8), false)
 			if q.x > 0.0 or q.z < 4.0:
-				FirmYard.dummy(k.mb("matte"), q + Vector3(0, 0.42, 0), Color.from_hsv(q.z * 0.17 + q.x * 0.1 + 0.4, 0.55, 0.85))
+				Late.of("FirmYard").dummy(k.mb("matte"), q + Vector3(0, 0.42, 0), Color.from_hsv(q.z * 0.17 + q.x * 0.1 + 0.4, 0.55, 0.85))
 		node.add_child(k.finish())
 		_pose(node, 0.0, 0.0, 8.0)
 		pl.board_train(node, Vector3(-0.9, 1.6, 5.0))

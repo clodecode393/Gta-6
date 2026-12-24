@@ -104,7 +104,7 @@ func _sky_marks() -> Array:
 	if Wings.hangar() > 0:
 		_sky.append([fr * Vector3(-332, 0, 160), "plane", Color(0.3, 1.0, 0.4), "Частный ангар"])
 	for q: String in Sea.PORTS:
-		_sky.append([PhoneSea.gate(q), "boat", Color(0.55, 0.9, 1.0), tr("Морской порт") + ": " + tr(Sea.port_name(q))])
+		_sky.append([Late.of("PhoneSea").gate(q), "boat", Color(0.55, 0.9, 1.0), tr("Морской порт") + ": " + tr(Sea.port_name(q))])
 	if world.streets != null:
 		var had := {}
 		for s: Array in world.streets.signs:

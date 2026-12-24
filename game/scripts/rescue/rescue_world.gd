@@ -147,11 +147,11 @@ func _answer(s: RescueScene) -> void:
 	if s.fires() > 0.0 and not need.has("pump"):
 		need["pump"] = 1
 	for t: String in need:
-		if s.has_later([t]) and not crews.any(func(x: RescueCrew) -> bool: return x.kind == t and x.scene == s):
+		if s.has_later([t]) and not crews.any(func(x: ServiceUnit) -> bool: return x.kind == t and x.scene == s):
 			_send(s, t, {})
 
-func _send(s: RescueScene, type: String, u: Dictionary) -> RescueCrew:
-	var x := RescueCrew.new()
+func _send(s: RescueScene, type: String, u: Dictionary) -> ServiceUnit:
+	var x: ServiceUnit = Late.of("RescueCrew").new()
 	add_child(x)
 	if x.begin(s, type, u) != "":
 		x.queue_free()
@@ -288,7 +288,7 @@ func bring(t: String, p: Vector3, yaw: float) -> Vehicle:
 				world.hud.notify("Место занято: отгоните машину.", 2.5)
 				return null
 	var v := world.spawner.spawn(String(Rescue.TYPES[t]["model"]), p + Vector3(0, 0.4, 0), yaw, Vehicle.Mode.PARKED)
-	RescueCrew.dress(v)
+	Late.of("RescueCrew").dress(v)
 	v.refuel_full()
 	v.set_meta("free", true)
 	v.set_meta("mine_out", true)

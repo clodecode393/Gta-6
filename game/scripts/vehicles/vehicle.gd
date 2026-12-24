@@ -294,7 +294,7 @@ func _update_road(delta: float, aspeed: float) -> void:
 		road_k = Tyres.grip(tyre, wet, snow, cond)
 		if player_drives:
 			road_k *= 1.0 + 0.008 * Progress.skill_level("drive")
-		elif not ai is RaceAI:                    # (racing drivers have the same grip as the player)
+		elif not (ai is VehicleAI and (ai as VehicleAI).racer):                    # (racing drivers have the same grip as the player)
 			road_k = lerpf(1.0, road_k, 0.4)      # (the others know their city: they brake earlier)
 
 # ------------------------------------------------------------------ tuning parts that show
@@ -889,7 +889,7 @@ func _drive_car(delta: float) -> void:
 		apply_central_force(-right * v_side * mass * 2.2 * fade)
 	# the general damping of the physics world (0.1) used to stop a small hatchback at 110 km/h instead of the
 	# 155 in its papers: with the throttle open it is taken back, so cars really get near their top speed
-	if thr > 0.0 and not reverse and grounded > 0 and (driver is Player or ai is RaceAI) and kind in ["car", "bike"] and aspeed < top_ms * pm:
+	if thr > 0.0 and not reverse and grounded > 0 and (driver is Player or ai is VehicleAI and (ai as VehicleAI).racer) and kind in ["car", "bike"] and aspeed < top_ms * pm:
 		apply_central_force(linear_velocity * mass * 0.1 * thr)
 	# aerodynamics
 	var drag := power * pm * 0.3 / (top_ms * top_ms * pm * pm)

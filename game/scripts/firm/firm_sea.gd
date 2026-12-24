@@ -410,7 +410,7 @@ func _salon(gate: int) -> void:
 		kit.box(Vector3(c.x - 1.0, 0.0, c.z - 1.6), Vector3(c.x + 1.0, 0.3, c.z + 1.6), DARK, true, "gloss")
 	# the big ones as models under glass
 	kit.box(Vector3(18.6, FY, -11.6), Vector3(22.6, 0.95, -9.6), WHITE)
-	FirmYard.yacht(kit, Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(20.6, 1.15, -10.6)), 0.3, WHITE, false)
+	Late.of("FirmYard").yacht(kit, Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(20.6, 1.15, -10.6)), 0.3, WHITE, false)
 	var at := chain(gate, [Vector3(20.5, 0.05, 1.0), Vector3(20.5, FY, -5.4)])
 	spot(Vector3(20.5, FY, -8.6), 0.0, "idle", at, "car", 16.0)
 	spot(Vector3(22.6, FY, -13.0), -PI * 0.5, "talk", at, "car", 16.0)
@@ -448,7 +448,7 @@ func _yard_shed() -> void:
 	for z2: float in [-34.6, -28.4]:
 		kit.beam(Vector3(c - 1.6, 0.1, z2), Vector3(c - 0.7, 1.4, z2), 0.2, DARK)
 		kit.beam(Vector3(c + 1.6, 0.1, z2), Vector3(c + 0.7, 1.4, z2), 0.2, DARK)
-	FirmYard.yacht(kit, Transform3D(Basis(), Vector3(c, 1.8, -31.5)), 1.0, WHITE, true)
+	Late.of("FirmYard").yacht(kit, Transform3D(Basis(), Vector3(c, 1.8, -31.5)), 1.0, WHITE, true)
 	man(Vector3(c - 3.4, FY, -30.0), -PI * 0.5, "work", "mech")
 	man(Vector3(c + 3.4, FY, -33.0), PI * 0.5, "work", "mech")
 	kit.lamp(Vector3(c, 6.0, -31), 13.0, 1.1, Color(1.0, 0.95, 0.85))
@@ -501,7 +501,7 @@ func _pier() -> void:
 			for sx: float in [-1.0, 1.0]:
 				if rng.randf() < 0.82:
 					var big := rng.randf_range(1.0, 1.55)
-					FirmYard.yacht(kit, Transform3D(Basis(Vector3.UP, PI if rng.randf() < 0.6 else 0.0), Vector3(x + sx * 4.4, sea_y, zc - 12.5)), big, [WHITE, WHITE, acc, Color(0.12, 0.16, 0.25), Color(0.9, 0.86, 0.75)][rng.randi() % 5], rng.randf() < 0.45)
+					Late.of("FirmYard").yacht(kit, Transform3D(Basis(Vector3.UP, PI if rng.randf() < 0.6 else 0.0), Vector3(x + sx * 4.4, sea_y, zc - 12.5)), big, [WHITE, WHITE, acc, Color(0.12, 0.16, 0.25), Color(0.9, 0.86, 0.75)][rng.randi() % 5], rng.randf() < 0.45)
 				else:
 					free_ += 1
 	info["free"] = free_

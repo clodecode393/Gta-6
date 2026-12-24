@@ -51,16 +51,16 @@ func rows(id: String) -> void:
 		"auction":
 			ui.row("Торги", "Сегодня лотов: %d" % Auction.lots().size(), func() -> void: ui.push("Аукцион", auction), "", Color(0.5, 0.35, 0.12))
 		"port":
-			ui.row("Торговля и заказы порта", "Груз: %d / %d • заказов в работе: %d" % [Harbour.used(), Harbour.room(), (Harbour.st()["jobs"] as Array).size()], func() -> void: ui.push("Порт", PhoneSea.at(ui, world).trade), "", Color(0.15, 0.35, 0.6))
-			ui.row("Свои корабли", "Приложение «Море»", func() -> void: ui.push("Море", PhoneSea.at(ui, world).home))
+			ui.row("Торговля и заказы порта", "Груз: %d / %d • заказов в работе: %d" % [Harbour.used(), Harbour.room(), (Harbour.st()["jobs"] as Array).size()], func() -> void: ui.push("Порт", Late.of("PhoneSea").at(ui, world).trade), "", Color(0.15, 0.35, 0.6))
+			ui.row("Свои корабли", "Приложение «Море»", func() -> void: ui.push("Море", Late.of("PhoneSea").at(ui, world).home))
 		"hub":
-			ui.row("Грузоперевозки", "Грузовиков: %d из %d • на складе %d из %d т" % [Haul.trucks().size(), Haul.most(), int(Haul.stored()), int(Haul.room())], func() -> void: ui.push("Грузоперевозки", PhoneCargo.at(ui, world).home), "", Color(0.45, 0.25, 0.1))
+			ui.row("Грузоперевозки", "Грузовиков: %d из %d • на складе %d из %d т" % [Haul.trucks().size(), Haul.most(), int(Haul.stored()), int(Haul.room())], func() -> void: ui.push("Грузоперевозки", Late.of("PhoneCargo").at(ui, world).home), "", Color(0.45, 0.25, 0.1))
 		"station":
-			ui.row("Спасательная служба", "Машин: %d из %d • вызовов сейчас: %d" % [Rescue.units().size(), Rescue.most(), Rescue.calls().size()], func() -> void: ui.push("Спасательная служба", PhoneRescue.at(ui, world).home), "", Color(0.5, 0.12, 0.12))
+			ui.row("Спасательная служба", "Машин: %d из %d • вызовов сейчас: %d" % [Rescue.units().size(), Rescue.most(), Rescue.calls().size()], func() -> void: ui.push("Спасательная служба", Late.of("PhoneRescue").at(ui, world).home), "", Color(0.5, 0.12, 0.12))
 		"yacht":
 			ui.info("Регата вокруг буёв: победителю %s, а клубу — добрая слава. Экскурсия отходит от конца пирса." % m(SeaRun.PRIZE[0]), 15, GREY)
 			ui.button("Маршрут к пирсу", func() -> void: ui.go_to(SeaRun.pier_end(), "Пирс яхт-клуба"), DARK)
-			ui.row("Свои яхты", "Приложение «Море»", func() -> void: ui.push("Море", PhoneSea.at(ui, world).home))
+			ui.row("Свои яхты", "Приложение «Море»", func() -> void: ui.push("Море", Late.of("PhoneSea").at(ui, world).home))
 		"workshop":
 			ui.info("Мастерских в сети: %d. Каждая следующая приводит клиентов и к остальным. Свои машины здесь чинят почти вдвое дешевле." % Firm.of_kind("workshop").size(), 15, GREY)
 

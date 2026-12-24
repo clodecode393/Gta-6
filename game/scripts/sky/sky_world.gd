@@ -256,15 +256,15 @@ func board(id: int) -> void:
 		_task = -1
 	var g := int(jets[id]["g"])
 	var node := _leave(id, true)
-	var fl := JetFlight.new()
+	var fl: AirFlight = Late.of("JetFlight").new()
 	fl.name = "Flight"
 	aw.flight = fl
 	aw.add_child(fl)
 	fl.board(aw, rec(id), node, _al(id), g)
 
 ## he has got off (or was taken away from it): the aeroplane stands where it is and waits
-func take_back(fl: JetFlight) -> void:
-	var id := fl.jet_id
+func take_back(fl: AirFlight) -> void:
+	var id: Variant = fl.jet_id
 	var j := rec(id)
 	if j.is_empty() or not is_instance_valid(fl.node):
 		if is_instance_valid(fl.node):

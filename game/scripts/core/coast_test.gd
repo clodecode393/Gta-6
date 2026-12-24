@@ -55,8 +55,8 @@ func _coast_walk() -> void:
 	var c := w.coast
 	_check("there", not c.up.is_empty(), "")
 	for q: Array in [["bench", -1290.0, 7.0, 2.6, "моря"], ["sun", -1410.0, 1.0, 1.8, "Позагорать"], ["sail", -1569.0, 16.0, 2.6, "прогулка"], ["fly", -1034.0, 12.0, 2.6, "Гидросамолёт"], ["grand", -1330.0, 36.0, 2.6, "отдохнуть"], ["port", -850.0, 0.0, 0.0, "контейнер"]]:
-		var z := c.shore(q[1], q[3]) - float(q[2])
-		var p := c.on(q[1], z, 0.8)
+		var z: Variant = c.shore(q[1], q[3]) - float(q[2])
+		var p: Variant = c.on(q[1], z, 0.8)
 		if q[0] == "port":
 			p = Vector3(-850.0, c.gen.surface_at(-820.0, c.shore(-820.0, 2.4) - 26.0) + 1.0, c.shore(-820.0, 2.4) - 26.0 + 19.0)
 		w.teleport(p, 0.0)

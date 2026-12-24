@@ -590,6 +590,13 @@ func _setup_input_map() -> void:
 	_add_joy_btn("horn", JOY_BUTTON_RIGHT_STICK)
 	_add_joy_btn("bike_lean_back", JOY_BUTTON_LEFT_SHOULDER)
 	_add_joy_btn("bike_lean_fwd", JOY_BUTTON_RIGHT_SHOULDER)
+	_add_joy("attack", JOY_AXIS_TRIGGER_RIGHT, 1.0)       # (at the wheel the triggers are the pedals, see Player._drive)
+	_add_joy("aim", JOY_AXIS_TRIGGER_LEFT, 1.0)
+	_add_joy_btn("reload", JOY_BUTTON_X)
+	_add_joy_btn("weapon_next", JOY_BUTTON_DPAD_RIGHT)
+	_add_joy_btn("weapon_prev", JOY_BUTTON_DPAD_LEFT)
+	_add_joy_btn("camera_toggle", JOY_BUTTON_DPAD_DOWN)
+	_add_joy_btn("phone", JOY_BUTTON_DPAD_UP)
 
 func _add_joy(action: String, axis: int, val: float) -> void:
 	var e := InputEventJoypadMotion.new()

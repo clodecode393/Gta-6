@@ -5,7 +5,7 @@ extends OpenSite
 ## what has burnt through, cleans the panels and can ride up to the gondola of the first turbine.
 
 const MID := Vector2(-3240, -160)
-const AREA := Rect2(-3378, -266, 276, 212)
+const AREA := Energo.AREA
 const WHITE := Color(0.93, 0.94, 0.95)
 const STEEL := Color(0.62, 0.65, 0.69)
 const DARK := Color(0.16, 0.18, 0.22)

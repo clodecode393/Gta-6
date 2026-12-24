@@ -565,3 +565,21 @@ func _mob_mem() -> void:
 		if q in w.gen:
 			var v: Variant = w.gen.get(q)
 			print("LINE gen.%s %s" % [q, str(v.size()) if v is Array or v is Dictionary or v is PackedFloat32Array else str(typeof(v))])
+
+## what is asked for with Late.of has to work like the class itself
+func _mob_late() -> void:
+	_check("constants", Late.of("TrainRooms").FY is float and Late.of("BusRooms").FY is float and (Late.of("JetCabin").ROOMS as Dictionary).size() > 0, "")
+	_check("statics", Late.of("PhoneSea").has_method("at") or Late.of("PhoneSea").pn("") is String, "")
+	for n: String in Late.ALL:
+		if Late.of(n) == null or not Late.of(n).can_instantiate():
+			_check("late_" + n, false, "")
+	_check("all", Late._have.size() == Late.ALL.size(), str(Late._have.size()))
+	w.hud.open_phone("firm")
+	await _secs(0.3)
+	var ph: PhoneUI = w.hud.overlay.get_child(0)
+	for page in ["sea", "rail", "streets", "cargo", "rescue", "special", "city", "space", "under", "corp", "energo", "regions", "hq", "natpark", "resort", "manor", "expo", "atelier", "robo", "ski"]:
+		w.hud.open_phone("firm", page)
+		await _frames(3)
+		ph = w.hud.overlay.get_child(0)
+		_check("page_" + String(page), ph.body.get_child_count() > 1, str(ph.body.get_child_count()))
+	w.hud.close_all()

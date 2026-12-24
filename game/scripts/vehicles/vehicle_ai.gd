@@ -6,6 +6,7 @@ enum Goal {GOTO, PURSUE, FLEE, RACE, FOLLOW, WANDER, STOP}
 
 static var gen: WorldGen
 
+var racer := false            # a racing driver (RaceAI)
 var goal := Goal.WANDER
 var target: Node3D
 var target_pos := Vector3.ZERO

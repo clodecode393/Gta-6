@@ -14,7 +14,7 @@ static func at(u: PhoneUI, w: GameWorld) -> PhoneAtelier:
 
 func _draw(kind: String, id := "") -> void:
 	var w := world
-	AtelierPanel.draw_new(w, kind, id, func() -> void: w.hud.open_phone("firm", "atelier"))
+	Late.of("AtelierPanel").draw_new(w, kind, id, func() -> void: w.hud.open_phone("firm", "atelier"))
 
 func home() -> void:
 	ui.info("Рисуйте технику своей марки: дизайн, размер, двигатель, материалы, комплектацию, цвета и логотип. Готовую модель строят и продают партнёры, а одну можно построить себе.", 16)

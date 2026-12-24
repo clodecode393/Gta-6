@@ -149,7 +149,7 @@ func _input(event: InputEvent) -> void:
 	if not event.is_pressed():
 		return
 	var key := (event as InputEventKey).physical_keycode if event is InputEventKey else KEY_NONE
-	if event.is_action_pressed("phone"):
+	if event.is_action_pressed("phone") and not event is InputEventJoypadButton:      # (up on the cross goes up in the list)
 		get_viewport().set_input_as_handled()
 		close()
 	elif event.is_action_pressed("pause") or key == KEY_BACKSPACE:

@@ -280,7 +280,7 @@ func _energo_bridge() -> void:
 	_quiet()
 	await _bridge_all()
 	var c := w.coast
-	var a := c._foot()
+	var a: Variant = c._foot()
 	var v := w.spawner.spawn("bee", a + Vector3(0, 1.0, -9), PI, Vehicle.Mode.PARKED)
 	w.teleport(a + Vector3(3, 1, -9), 0.0)
 	await _secs(2.0)
@@ -323,7 +323,7 @@ func _energo_shots2() -> void:
 	Game.life["phone"]["dnd"] = true
 	_quiet()
 	await _bridge_all()
-	var c := w.coast.isle_mid()
+	var c: Variant = w.coast.isle_mid()
 	await _view("00_bridge", c + Vector3(120, 40, -40), c + Vector3(0, 8, -110), 75.0)
 	await _view("01_deck", c + Vector3(0, 9, -210), c + Vector3(0, 8, -100), 75.0)
 	await _view("02_isle", c + Vector3(30, 26, -70), c + Vector3(0, 10, 0), 75.0)

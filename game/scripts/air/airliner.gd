@@ -250,7 +250,7 @@ func set_gear(k: float) -> void:
 
 func cabin_on(f: Dictionary) -> Cabin:
 	if cabin == null:
-		cabin = Cabin.new(type, al, f) if not spec.has("jet") else JetCabin.new(type, al, f)
+		cabin = Cabin.new(type, al, f) if not spec.has("jet") else Late.of("JetCabin").new(type, al, f)
 		add_child(cabin.root)
 	return cabin
 

@@ -219,7 +219,7 @@ func _touch_tab() -> Control:
 	_touch_choice(g, "Бег: отвести джойстик подальше", "auto_run", ["Нет", "Да"], [false, true])
 	_touch_slider(g, "Размер кнопок", "size", 0.7, 1.5)
 	_touch_slider(g, "Расстояние между кнопками", "spread", 0.85, 1.35)
-	_touch_slider(g, "Прозрачность кнопок", "opacity", 0.15, 1.0)
+	_row(g, "Прозрачность кнопок", _slider(1.0 - float(Touch.cfg("opacity")), 0.0, 0.85, 0.05, func(x: float) -> void: Touch.put("opacity", 1.0 - x)))
 	_touch_choice(g, "Буквы клавиш на кнопках", "badges", ["Нет", "Да"], [false, true])
 	_touch_choice(g, "Вибрация", "vibration", ["Нет", "Да"], [false, true])
 	_touch_choice(g, "Чем играть", "input", ["Само: экран, геймпад или клавиатура", "Экран", "Геймпад", "Клавиатура и мышь"], ["auto", "touch", "pad", "keys"])

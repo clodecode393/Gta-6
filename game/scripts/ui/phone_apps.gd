@@ -22,8 +22,8 @@ func open(id: String) -> void:
 		"fun": ui.push("Отдых", _fun)
 		"news": ui.push("Новости", _news)
 		"stats": ui.push("Статистика", _stats)
-		"trips": ui.push("Поездки", PhoneTrips.at(ui, world).home)
-		"camera": ui.push("Камера", PhoneTrips.at(ui, world).camera)
+		"trips": ui.push("Поездки", Late.of("PhoneTrips").at(ui, world).home)
+		"camera": ui.push("Камера", Late.of("PhoneTrips").at(ui, world).camera)
 
 ## straight to one page of an app: a business, a home, a car
 func open_page(app: String, arg: String) -> void:

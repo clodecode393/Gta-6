@@ -37,47 +37,47 @@ static func open_page(arg: String) -> void:
 	elif _me != null and arg == "heli":
 		_me.ui.push("Вертолётная компания", PhoneSky.on(_me.ui, _me.world).heli)
 	elif _me != null and arg == "sea":
-		_me.ui.push("Море", PhoneSea.at(_me.ui, _me.world).home)
+		_me.ui.push("Море", Late.of("PhoneSea").at(_me.ui, _me.world).home)
 	elif _me != null and arg == "rail":
-		_me.ui.push("Поезда и метро", PhoneRail.at(_me.ui, _me.world).home)
+		_me.ui.push("Поезда и метро", Late.of("PhoneRail").at(_me.ui, _me.world).home)
 	elif _me != null and arg == "streets":
-		_me.ui.push("Городской транспорт", PhoneStreets.at(_me.ui, _me.world).home)
+		_me.ui.push("Городской транспорт", Late.of("PhoneStreets").at(_me.ui, _me.world).home)
 	elif _me != null and arg == "cargo":
-		_me.ui.push("Грузоперевозки", PhoneCargo.at(_me.ui, _me.world).home)
+		_me.ui.push("Грузоперевозки", Late.of("PhoneCargo").at(_me.ui, _me.world).home)
 	elif _me != null and arg == "rescue":
-		_me.ui.push("Спасательная служба", PhoneRescue.at(_me.ui, _me.world).home)
+		_me.ui.push("Спасательная служба", Late.of("PhoneRescue").at(_me.ui, _me.world).home)
 	elif _me != null and arg == "special":
-		_me.ui.push("Спецтехника", PhoneRescue.at(_me.ui, _me.world).special)
+		_me.ui.push("Спецтехника", Late.of("PhoneRescue").at(_me.ui, _me.world).special)
 	elif _me != null and arg == "city":
-		_me.ui.push("Свой город", PhoneCity.at(_me.ui, _me.world).home)
+		_me.ui.push("Свой город", Late.of("PhoneCity").at(_me.ui, _me.world).home)
 	elif _me != null and arg == "space":
-		_me.ui.push("Космос", PhoneSpace.at(_me.ui, _me.world).home)
+		_me.ui.push("Космос", Late.of("PhoneSpace").at(_me.ui, _me.world).home)
 	elif _me != null and arg == "under":
-		_me.ui.push("Подземный город", PhoneUnder.at(_me.ui, _me.world).home)
+		_me.ui.push("Подземный город", Late.of("PhoneUnder").at(_me.ui, _me.world).home)
 	elif _me != null and arg == "corp":
-		_me.ui.push("Корпорация", PhoneCorp.at(_me.ui, _me.world).home)
+		_me.ui.push("Корпорация", Late.of("PhoneCorp").at(_me.ui, _me.world).home)
 	elif _me != null and arg == "energo":
-		_me.ui.push("Энергокомпания", PhoneEnergo.at(_me.ui, _me.world).home)
+		_me.ui.push("Энергокомпания", Late.of("PhoneEnergo").at(_me.ui, _me.world).home)
 	elif _me != null and arg == "regions":
-		_me.ui.push("Регионы", PhoneRegions.at(_me.ui, _me.world).home)
+		_me.ui.push("Регионы", Late.of("PhoneRegions").at(_me.ui, _me.world).home)
 	elif _me != null and arg == "hq":
-		_me.ui.push("Центр управления", PhoneHq.at(_me.ui, _me.world).home)
+		_me.ui.push("Центр управления", Late.of("PhoneHq").at(_me.ui, _me.world).home)
 	elif _me != null and arg == "natpark":
-		_me.ui.push("Национальный парк", PhoneNatPark.at(_me.ui, _me.world).home)
+		_me.ui.push("Национальный парк", Late.of("PhoneNatPark").at(_me.ui, _me.world).home)
 	elif _me != null and arg == "resort":
-		_me.ui.push("Курорт", PhoneResort.at(_me.ui, _me.world).home)
+		_me.ui.push("Курорт", Late.of("PhoneResort").at(_me.ui, _me.world).home)
 	elif _me != null and arg == "manor":
-		_me.ui.push("Умный особняк", PhoneManor.at(_me.ui, _me.world).home)
+		_me.ui.push("Умный особняк", Late.of("PhoneManor").at(_me.ui, _me.world).home)
 	elif _me != null and arg == "expo":
-		_me.ui.push("Выставочный центр", PhoneExpo.at(_me.ui, _me.world).home)
+		_me.ui.push("Выставочный центр", Late.of("PhoneExpo").at(_me.ui, _me.world).home)
 	elif _me != null and arg == "atelier":
-		_me.ui.push("Дизайнерская студия", PhoneAtelier.at(_me.ui, _me.world).home)
+		_me.ui.push("Дизайнерская студия", Late.of("PhoneAtelier").at(_me.ui, _me.world).home)
 	elif _me != null and arg == "robo":
-		_me.ui.push("Завод роботов", PhoneRobo.at(_me.ui, _me.world).home)
+		_me.ui.push("Завод роботов", Late.of("PhoneRobo").at(_me.ui, _me.world).home)
 	elif _me != null and arg == "ski":
-		_me.ui.push("Горнолыжный курорт", PhoneSki.at(_me.ui, _me.world).home)
+		_me.ui.push("Горнолыжный курорт", Late.of("PhoneSki").at(_me.ui, _me.world).home)
 	elif _me != null and arg == "trade":
-		_me.ui.push("Порт", PhoneSea.at(_me.ui, _me.world).trade)
+		_me.ui.push("Порт", Late.of("PhoneSea").at(_me.ui, _me.world).trade)
 	elif _me != null and arg == "auction":
 		PhoneMore.on(_me.ui, _me.world).page("auction", "")
 	elif _me != null and (arg.begins_with("works_") or arg.begins_with("courses_")):
@@ -124,9 +124,9 @@ func _home() -> void:
 	var bad := Firm.owned().filter(func(i: String) -> bool: return Firm.estimate(i) < 0)
 	if not bad.is_empty():
 		ui.info("Работают в убыток: %s" % ", ".join(bad.map(func(i: String) -> String: return "«%s»" % Firm.rec(i)["name"])), 15, WARN)
-	ui.row("Центр управления", "Все компании, деньги, проблемы, директор, конкуренты", func() -> void: ui.push("Центр управления", PhoneHq.at(ui, world).home), "", Color(0.45, 0.32, 0.05))
-	ui.row("Корпорация", ("«%s» • отделов: %d • филиалов: %d" % [Corp.title(), Corp.DORDER.filter(func(d: String) -> bool: return Corp.dep(d) > 0).size(), (Corp.st()["far"] as Dictionary).size()]) if Corp.has() else "Все компании под одним именем: отделы, филиалы, логотип", func() -> void: ui.push("Корпорация", PhoneCorp.at(ui, world).home), "", Color(0.3, 0.22, 0.45))
-	ui.row("Регионы", "Пять краёв мира: развитие, места, праздники, дорога туда", func() -> void: ui.push("Регионы", PhoneRegions.at(ui, world).home), "", Color(0.12, 0.35, 0.42))
+	ui.row("Центр управления", "Все компании, деньги, проблемы, директор, конкуренты", func() -> void: ui.push("Центр управления", Late.of("PhoneHq").at(ui, world).home), "", Color(0.45, 0.32, 0.05))
+	ui.row("Корпорация", ("«%s» • отделов: %d • филиалов: %d" % [Corp.title(), Corp.DORDER.filter(func(d: String) -> bool: return Corp.dep(d) > 0).size(), (Corp.st()["far"] as Dictionary).size()]) if Corp.has() else "Все компании под одним именем: отделы, филиалы, логотип", func() -> void: ui.push("Корпорация", Late.of("PhoneCorp").at(ui, world).home), "", Color(0.3, 0.22, 0.45))
+	ui.row("Регионы", "Пять краёв мира: развитие, места, праздники, дорога туда", func() -> void: ui.push("Регионы", Late.of("PhoneRegions").at(ui, world).home), "", Color(0.12, 0.35, 0.42))
 	ui.section("Мои предприятия")
 	if Firm.owned().is_empty():
 		ui.info("Пока ничего. Постройте отель, торговый центр, музей или парк на своём участке или купите целый остров.")
@@ -139,24 +139,24 @@ func _home() -> void:
 	ui.section("Транспорт")
 	ui.row("Авиация", ("«%s» • самолётов: %d • джетов: %d" % [Wings.al()["name"], Wings.fleet().size(), Wings.jets().size()]) if Wings.founded() else "Своя авиакомпания и частные самолёты", func() -> void: ui.push("Авиация", PhoneSky.on(ui, world).home), m(Wings.estimate()) if Wings.founded() else "", GREEN if Wings.founded() and Wings.estimate() >= 0 else Color(0.15, 0.35, 0.6))
 	ui.row("Вертолётная компания", ("«%s» • вертолётов: %d • площадок на крышах: %d" % [Rotor.st()["name"], Rotor.units().size(), (Rotor.st()["roofs"] as Dictionary).size()]) if Rotor.founded() else "Линии, экскурсии, частные перелёты, спасатели", func() -> void: ui.push("Вертолётная компания", PhoneSky.on(ui, world).heli), m(Rotor.estimate()) if Rotor.founded() else "", GREEN if Rotor.founded() and Rotor.estimate() >= 0 else Color(0.15, 0.35, 0.6))
-	ui.row("Море", ("«%s» • кораблей: %d • яхт: %d" % [Fleet.co()["name"], Fleet.fleet().size(), Fleet.yachts().size()]) if Fleet.founded() else "Паромы, круизы, свои корабли, яхты, порт", func() -> void: ui.push("Море", PhoneSea.at(ui, world).home), m(Fleet.estimate()) if Fleet.founded() else "", GREEN if Fleet.founded() and Fleet.estimate() >= 0 else Color(0.15, 0.35, 0.6))
-	ui.row("Поезда и метро", ("«%s» • поездов: %d • линий метро: %d" % [Rail.co()["name"], Rail.fleet().size(), Rail.metro().size()]) if Rail.founded() else "Билеты, свои скоростные поезда, линии метро", func() -> void: ui.push("Поезда и метро", PhoneRail.at(ui, world).home), m(Rail.estimate()) if Rail.founded() else "", GREEN if Rail.founded() and Rail.estimate() >= 0 else Color(0.15, 0.35, 0.6))
-	ui.row("Городской транспорт", ("«%s» • автобусов: %d • роботакси: %d" % [Transit.co()["name"], Transit.buses().size(), Transit.robos().size()]) if Transit.founded() else "Автобусы, роботакси, свои линии и зарядки", func() -> void: ui.push("Городской транспорт", PhoneStreets.at(ui, world).home), m(Transit.estimate()) if Transit.founded() else "", GREEN if Transit.founded() and Transit.estimate() >= 0 else Color(0.15, 0.35, 0.6))
-	ui.row("Грузоперевозки", ("«%s» • грузовиков: %d • самолётов: %d" % [Haul.co()["name"], Haul.trucks().size(), Haul.planes().size()]) if Haul.founded() else "Свои грузовики, водители, заказы, склады, грузовые самолёты", func() -> void: ui.push("Грузоперевозки", PhoneCargo.at(ui, world).home), "", Color(0.45, 0.25, 0.1))
-	ui.row("Спасательная служба", ("«%s» • машин: %d • вызовов сейчас: %d" % [Rescue.co()["name"], Rescue.units().size(), Rescue.calls().size()]) if Rescue.founded() else "Пожарные, спасатели, скорая: свои экипажи на вызовах города", func() -> void: ui.push("Спасательная служба", PhoneRescue.at(ui, world).home), "", Color(0.5, 0.12, 0.12))
-	ui.row("Спецтехника", "Пожарные, краны, экскаваторы, уборочные • коллекция %d из %d" % [Special.had().size(), Special.LIST.size()], func() -> void: ui.push("Спецтехника", PhoneRescue.at(ui, world).special), "", Color(0.45, 0.35, 0.08))
+	ui.row("Море", ("«%s» • кораблей: %d • яхт: %d" % [Fleet.co()["name"], Fleet.fleet().size(), Fleet.yachts().size()]) if Fleet.founded() else "Паромы, круизы, свои корабли, яхты, порт", func() -> void: ui.push("Море", Late.of("PhoneSea").at(ui, world).home), m(Fleet.estimate()) if Fleet.founded() else "", GREEN if Fleet.founded() and Fleet.estimate() >= 0 else Color(0.15, 0.35, 0.6))
+	ui.row("Поезда и метро", ("«%s» • поездов: %d • линий метро: %d" % [Rail.co()["name"], Rail.fleet().size(), Rail.metro().size()]) if Rail.founded() else "Билеты, свои скоростные поезда, линии метро", func() -> void: ui.push("Поезда и метро", Late.of("PhoneRail").at(ui, world).home), m(Rail.estimate()) if Rail.founded() else "", GREEN if Rail.founded() and Rail.estimate() >= 0 else Color(0.15, 0.35, 0.6))
+	ui.row("Городской транспорт", ("«%s» • автобусов: %d • роботакси: %d" % [Transit.co()["name"], Transit.buses().size(), Transit.robos().size()]) if Transit.founded() else "Автобусы, роботакси, свои линии и зарядки", func() -> void: ui.push("Городской транспорт", Late.of("PhoneStreets").at(ui, world).home), m(Transit.estimate()) if Transit.founded() else "", GREEN if Transit.founded() and Transit.estimate() >= 0 else Color(0.15, 0.35, 0.6))
+	ui.row("Грузоперевозки", ("«%s» • грузовиков: %d • самолётов: %d" % [Haul.co()["name"], Haul.trucks().size(), Haul.planes().size()]) if Haul.founded() else "Свои грузовики, водители, заказы, склады, грузовые самолёты", func() -> void: ui.push("Грузоперевозки", Late.of("PhoneCargo").at(ui, world).home), "", Color(0.45, 0.25, 0.1))
+	ui.row("Спасательная служба", ("«%s» • машин: %d • вызовов сейчас: %d" % [Rescue.co()["name"], Rescue.units().size(), Rescue.calls().size()]) if Rescue.founded() else "Пожарные, спасатели, скорая: свои экипажи на вызовах города", func() -> void: ui.push("Спасательная служба", Late.of("PhoneRescue").at(ui, world).home), "", Color(0.5, 0.12, 0.12))
+	ui.row("Спецтехника", "Пожарные, краны, экскаваторы, уборочные • коллекция %d из %d" % [Special.had().size(), Special.LIST.size()], func() -> void: ui.push("Спецтехника", Late.of("PhoneRescue").at(ui, world).special), "", Color(0.45, 0.35, 0.08))
 	ui.section("Острова")
-	ui.row("Национальный парк", ("«%s» • гостей в день: %d • покой природы %d %%" % [NatPark.title(), int(NatPark.guests()), int(float(NatPark.st()["calm"]))]) if NatPark.has() else "Остров Туманов: тропы, вышки, кемпинг, звери", func() -> void: ui.push("Национальный парк", PhoneNatPark.at(ui, world).home), m(NatPark.net()) if NatPark.has() else m(NatPark.PRICE), Color(0.12, 0.35, 0.18))
-	ui.row("Курорт", ("«%s» • гостей: %s • номеров: %d" % [Resort.title(), Life.fmt(int(Resort.guests())), Resort.rooms()]) if Resort.has() else "Коралловая бухта: гостиницы, бассейны, концерты, экскурсии", func() -> void: ui.push("Курорт", PhoneResort.at(ui, world).home), m(Resort.net()) if Resort.has() else m(Resort.PRICE), Color(0.05, 0.4, 0.42))
-	ui.row("Умный особняк", ("«%s» • уют %d %%" % [Manor.title(), Manor.comfort()]) if Manor.has() else "Ворота, свет, шторы, камеры, гости: всё с телефона", func() -> void: ui.push("Умный особняк", PhoneManor.at(ui, world).home), "" if Manor.has() else m(Manor.PRICE), Color(0.25, 0.3, 0.2))
-	ui.row("Выставочный центр", ("«%s» • %s" % [Expo.title(), Lang.t(String(Expo.EVENTS[Expo.st()["now"]["k"]][0])) if Expo.running() else Lang.t("можно объявить выставку")]) if Expo.has() else "Автосалоны, премьеры, форумы: билеты, стенды, слава вашим моделям", func() -> void: ui.push("Выставочный центр", PhoneExpo.at(ui, world).home), "" if Expo.has() else m(Expo.PRICE), Color(0.1, 0.25, 0.5))
-	ui.row("Дизайнерская студия", ("Моделей: %d • в день %s" % [Atelier.models().size(), m(Atelier.net())]) if Atelier.has() else "Мотоциклы, автобусы, грузовики, самолёты, катера и яхты вашей марки", func() -> void: ui.push("Дизайнерская студия", PhoneAtelier.at(ui, world).home), "", Color(0.5, 0.15, 0.3))
-	ui.row("Энергокомпания", ("«%s» • станций: %d • подключено: %d" % [Energo.title(), Energo.n("wind") + Energo.n("solar") + Energo.n("gas"), (Energo.st()["lines"] as Dictionary).size()]) if Energo.has() else "Ветер, солнце, газ и накопители: свет для регионов, городов и компаний", func() -> void: ui.push("Энергокомпания", PhoneEnergo.at(ui, world).home), "", Color(0.12, 0.35, 0.42))
-	ui.row("Завод роботов", ("«%s» • линий: %d • на складе %d из %d паллет" % [Robo.title(), Robo.lines().size(), int(Robo.pallets()), int(Robo.room())]) if Robo.has() else "Детали, двигатели, шины, электроника, техника: всё делают роботы", func() -> void: ui.push("Завод роботов", PhoneRobo.at(ui, world).home), m(Robo.net()) if Robo.has() else m(Robo.PRICE), Color(0.45, 0.25, 0.08))
-	ui.row("Горнолыжный курорт", ("«%s» • гостей в день: %d • трасс: %d" % [Ski.title(), int(Ski.guests()), Ski.open_runs().size()]) if Ski.has() else "Белая гора: трассы, подъёмники, отель, соревнования", func() -> void: ui.push("Горнолыжный курорт", PhoneSki.at(ui, world).home), m(Ski.net()) if Ski.has() else m(Ski.PRICE), Color(0.2, 0.35, 0.5))
-	ui.row("Подземный город", ("«%s» • уровней: %d • людей: %d" % [UnderCity.title(), UnderCity.levels().size(), UnderCity.people()]) if UnderCity.has() else "Уровни под островом Надежды и тоннель в Сан-Мирадо", func() -> void: ui.push("Подземный город", PhoneUnder.at(ui, world).home), m(int(UnderCity.rent() + UnderCity.toll()) - UnderCity.upkeep()) if UnderCity.has() else m(UnderCity.PRICE), Color(0.3, 0.24, 0.16))
-	ui.row("Космос", ("«%s» • спутников: %d • пусков: %d" % [Cosmos.co()["name"], Cosmos.sats().size(), int(Cosmos.co()["runs"])]) if Cosmos.has() else "Остров Орион: космодром, ракеты, спутники, Луна", func() -> void: ui.push("Космос", PhoneSpace.at(ui, world).home), m(int(Cosmos.income()) - Cosmos.upkeep()) if Cosmos.has() else m(Cosmos.PRICE), Color(0.16, 0.18, 0.45))
-	ui.row("Свой город", ("«%s» • жителей: %s • довольны %d %%" % [OwnCity.title(), Life.fmt(int(OwnCity.st()["pop"])), int(OwnCity.now()["joy"])]) if OwnCity.has() else "Остров Надежды: улицы, дома, небоскрёбы, жители", func() -> void: ui.push("Свой город", PhoneCity.at(ui, world).home), m(int(OwnCity.now()["net"])) if OwnCity.has() else m(OwnCity.LAND), Color(0.1, 0.42, 0.38))
+	ui.row("Национальный парк", ("«%s» • гостей в день: %d • покой природы %d %%" % [NatPark.title(), int(NatPark.guests()), int(float(NatPark.st()["calm"]))]) if NatPark.has() else "Остров Туманов: тропы, вышки, кемпинг, звери", func() -> void: ui.push("Национальный парк", Late.of("PhoneNatPark").at(ui, world).home), m(NatPark.net()) if NatPark.has() else m(NatPark.PRICE), Color(0.12, 0.35, 0.18))
+	ui.row("Курорт", ("«%s» • гостей: %s • номеров: %d" % [Resort.title(), Life.fmt(int(Resort.guests())), Resort.rooms()]) if Resort.has() else "Коралловая бухта: гостиницы, бассейны, концерты, экскурсии", func() -> void: ui.push("Курорт", Late.of("PhoneResort").at(ui, world).home), m(Resort.net()) if Resort.has() else m(Resort.PRICE), Color(0.05, 0.4, 0.42))
+	ui.row("Умный особняк", ("«%s» • уют %d %%" % [Manor.title(), Manor.comfort()]) if Manor.has() else "Ворота, свет, шторы, камеры, гости: всё с телефона", func() -> void: ui.push("Умный особняк", Late.of("PhoneManor").at(ui, world).home), "" if Manor.has() else m(Manor.PRICE), Color(0.25, 0.3, 0.2))
+	ui.row("Выставочный центр", ("«%s» • %s" % [Expo.title(), Lang.t(String(Expo.EVENTS[Expo.st()["now"]["k"]][0])) if Expo.running() else Lang.t("можно объявить выставку")]) if Expo.has() else "Автосалоны, премьеры, форумы: билеты, стенды, слава вашим моделям", func() -> void: ui.push("Выставочный центр", Late.of("PhoneExpo").at(ui, world).home), "" if Expo.has() else m(Expo.PRICE), Color(0.1, 0.25, 0.5))
+	ui.row("Дизайнерская студия", ("Моделей: %d • в день %s" % [Atelier.models().size(), m(Atelier.net())]) if Atelier.has() else "Мотоциклы, автобусы, грузовики, самолёты, катера и яхты вашей марки", func() -> void: ui.push("Дизайнерская студия", Late.of("PhoneAtelier").at(ui, world).home), "", Color(0.5, 0.15, 0.3))
+	ui.row("Энергокомпания", ("«%s» • станций: %d • подключено: %d" % [Energo.title(), Energo.n("wind") + Energo.n("solar") + Energo.n("gas"), (Energo.st()["lines"] as Dictionary).size()]) if Energo.has() else "Ветер, солнце, газ и накопители: свет для регионов, городов и компаний", func() -> void: ui.push("Энергокомпания", Late.of("PhoneEnergo").at(ui, world).home), "", Color(0.12, 0.35, 0.42))
+	ui.row("Завод роботов", ("«%s» • линий: %d • на складе %d из %d паллет" % [Robo.title(), Robo.lines().size(), int(Robo.pallets()), int(Robo.room())]) if Robo.has() else "Детали, двигатели, шины, электроника, техника: всё делают роботы", func() -> void: ui.push("Завод роботов", Late.of("PhoneRobo").at(ui, world).home), m(Robo.net()) if Robo.has() else m(Robo.PRICE), Color(0.45, 0.25, 0.08))
+	ui.row("Горнолыжный курорт", ("«%s» • гостей в день: %d • трасс: %d" % [Ski.title(), int(Ski.guests()), Ski.open_runs().size()]) if Ski.has() else "Белая гора: трассы, подъёмники, отель, соревнования", func() -> void: ui.push("Горнолыжный курорт", Late.of("PhoneSki").at(ui, world).home), m(Ski.net()) if Ski.has() else m(Ski.PRICE), Color(0.2, 0.35, 0.5))
+	ui.row("Подземный город", ("«%s» • уровней: %d • людей: %d" % [UnderCity.title(), UnderCity.levels().size(), UnderCity.people()]) if UnderCity.has() else "Уровни под островом Надежды и тоннель в Сан-Мирадо", func() -> void: ui.push("Подземный город", Late.of("PhoneUnder").at(ui, world).home), m(int(UnderCity.rent() + UnderCity.toll()) - UnderCity.upkeep()) if UnderCity.has() else m(UnderCity.PRICE), Color(0.3, 0.24, 0.16))
+	ui.row("Космос", ("«%s» • спутников: %d • пусков: %d" % [Cosmos.co()["name"], Cosmos.sats().size(), int(Cosmos.co()["runs"])]) if Cosmos.has() else "Остров Орион: космодром, ракеты, спутники, Луна", func() -> void: ui.push("Космос", Late.of("PhoneSpace").at(ui, world).home), m(int(Cosmos.income()) - Cosmos.upkeep()) if Cosmos.has() else m(Cosmos.PRICE), Color(0.16, 0.18, 0.45))
+	ui.row("Свой город", ("«%s» • жителей: %s • довольны %d %%" % [OwnCity.title(), Life.fmt(int(OwnCity.st()["pop"])), int(OwnCity.now()["joy"])]) if OwnCity.has() else "Остров Надежды: улицы, дома, небоскрёбы, жители", func() -> void: ui.push("Свой город", Late.of("PhoneCity").at(ui, world).home), m(int(OwnCity.now()["net"])) if OwnCity.has() else m(OwnCity.LAND), Color(0.1, 0.42, 0.38))
 	for i: String in PrivateIsles.ORDER:
 		var own := PrivateIsles.owned(i)
 		ui.row(PrivateIsles.isle_name(i), "Ваш • туристов в день: %d" % int(Firm.tourism(i)) if own else "%d участков • %.1f км" % [PrivateIsles.sites(i).size(), _km(i)], func() -> void: ui.push(PrivateIsles.isle_name(i), _isle.bind(i)), "" if own else m(PrivateIsles.price(i)))
