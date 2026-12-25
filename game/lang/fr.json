@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "Boucle du centre-ville",
 "Sprint côtier",
@@ -5128,7 +5128,7 @@
 "Sur la gauche se trouve un joystick: il apparaît sous votre pouce. Poussez-le plus loin pour courir. Sur la droite, balayez pour tourner la caméra.",
 "Les boutons changent d'eux-mêmes: à pied, avec une arme, au volant, dans un hélicoptère, dans un avion, dans un bateau. La lettre sur un bouton est la clé nommée dans les indices: \"[E]...\" signifie le bouton avec la lettre E.",
 "Quand il y a quelque chose à faire à proximité (une porte, un magasin, un travail), un grand bouton avec son nom apparaît en bas.",
-"Voiture: à droite se trouvent les pédales d'essence et de frein, la flèche arrière est la marche arrière, à côté du frein à main. Direction: boutons, un volant ou basculer le téléphone, choisi dans les réglages.",
+"Voiture: à droite se trouvent les pédales d'essence et de frein. Maintenez le frein après que la voiture se soit arrêtée et qu'elle tourne en arrière; le bouton R va en arrière à la fois. À côté, il y a le frein à main. Direction: boutons, un volant ou basculer le téléphone, choisi dans les réglages.",
 "Hélicoptère: le joystick l'incline, les flèches le prennent de haut en bas. Plan: les flèches sont la poussée, le joystick déplace le nez et les ailes, à côté se trouvent le train d'atterrissage et les volets.",
 "\"...\" tient le reste: radio, clignotants, sauvegarde, chat et \"Cacher tout\" pour de belles images. Toucher l'écran ramène les boutons.",
 "Vous pouvez déplacer les boutons et modifier leur taille: Paramètres → Commandes mobiles → Position et taille des boutons.",
@@ -10327,6 +10327,8 @@
 "Le téléchargement a été interrompu. Le jeu n'a pas été changé.",
 "Le fichier de mise à jour est endommagé: la somme de contrôle ne correspond pas. Le jeu n'a pas été changé.",
 "La mise à jour n'a pas pu être installée. Le jeu n'a pas été changé.",
+"Engrenage inversé",
+"Téléphone: après l'arrêt, la pédale de frein va vers l'arrière, comme sur un ordinateur; le bouton inverse est plus grand et montre la lettre R",
 "Droit sur la cible",
 "Les fusées volent là où pointe le collion: une voiture lointaine n'est plus épargnée, et la fusée est plus rapide qu'avant",
 "La fenêtre de triche se souvient de tout, même après avoir quitté le jeu: les triches qui sont allumées, les voitures et les personnages choisis, l'onglet",

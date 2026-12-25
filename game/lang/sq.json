@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "Në qendër të qytetit Loop",
 "Sprint Bregdetar",
@@ -5128,7 +5128,7 @@
 "Në të majtë është një joystick: ajo shfaqet nën gishtin e madh. Shtyjeni më tej për të vrapuar. Në të djathtë, rrëshqitni për të kthyer kamerën.",
 "Butonat ndryshojnë vetë: në këmbë, me një armë, në timon, në një helikopter, në një aeroplan, në një varkë. Letra në një buton është çelësi i quajtur në aludime: \"[E] ...\" do të thotë butoni me shkronjën E.",
 "Kur ka diçka për të bërë afër (një derë, një dyqan, një punë), një buton i madh me emrin e tij shfaqet në fund.",
-"Makina: në të djathtë janë pedalet e gazit dhe frenave, shigjeta mbrapa është ingranazhi i kundërt, pranë tij frena e dorës. Drejtimi: butona, një timon ose anim i telefonit, i zgjedhur në cilësimet.",
+"Makina: në të djathtë janë pedalet e gazit dhe frenave. Vazhdoni të mbani frenat pasi makina të jetë ndalur dhe ajo shkon prapa; butoni R shkon prapa menjëherë. Pranë saj është frena e dorës. Drejtimi: butona, një timon ose anim i telefonit, i zgjedhur në cilësimet.",
 "Helikopteri: joystick anon atë, shigjetat e marrin lart dhe poshtë. Aeroplani: shigjetat janë shtytje, joystick lëviz hundën dhe krahët, pranë saj janë ingranazhi i uljes dhe flaps.",
 "\"\"\"\" mban pjesën tjetër: radio, sinjale kthesë, duke kursyer, biseduar dhe \"Fshih gjithçka\" për fotografi të bukura. Prekja e ekranit sjell butonat përsëri.",
 "Ju mund të lëvizni butonat dhe të ndryshoni madhësinë e tyre: Cilësimet → Kontrollet mobile → Pozicioni dhe madhësia e butonave.",
@@ -10327,6 +10327,8 @@
 "Shkarkimi u ndërpre. Loja nuk është ndryshuar.",
 "Dosja e përditësimit është e dëmtuar: checksum nuk përputhet. Loja nuk është ndryshuar.",
 "Përditësimi nuk mund të instalohet. Loja nuk është ndryshuar.",
+"Ingranazh i kundërt",
+"Telefon: pas ndalimit, pedali i frenave shkon prapa, ashtu si në një kompjuter; butoni i kundërt është më i madh dhe tregon shkronjën R",
 "E drejta në objektiv",
 "Raketat fluturojnë ku pikat e karriges: një makinë e largët nuk kursehet më, dhe raketa është më e shpejtë se më parë",
 "Dritarja e mashtrimit kujton gjithçka, edhe pasi të largoheni nga loja: cheats që janë në, makinat e zgjedhura dhe personazhet, skeda",

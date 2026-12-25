@@ -10,3 +10,4 @@ __pycache__/
 game/mobile/
 game/data/base.json
 game/data/update_key.pub
+game/lang/*.json.new

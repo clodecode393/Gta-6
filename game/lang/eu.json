@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "Erdiguneko begizta",
 "Kostaldeko Sprint",
@@ -5128,7 +5128,7 @@
 "Ezkerrean joystick bat dago: zure hatz lodiaren azpian agertzen da. Bultza ezazu gehiago korrika egiteko. Eskuinean, irristatu kamera biratzeko.",
 "Botoiak berez aldatzen dira: oinez, arma batekin, gurpilean, helikoptero batean, hegazkin batean, itsasontzi batean. Botoi bateko letra da iradokizunetan izendatutako tekla: \"[E] ...\" E letra duen botoia esan nahi du.",
 "Inguruan zerbait egin behar denean (ate bat, denda bat, lan bat), bere izena duen botoi handi bat agertzen da behealdean.",
-"Autoa: eskuinean gas eta balazta pedalak daude, geziaren atzealdea alderantzizko engranajea da, ondoan eskuko balazta. Zuzendaritza: botoiak, bolante bat edo telefonoa okertzea, ezarpenetan aukeratua.",
+"Autoa: eskuinean gas eta balazta pedalak daude. Jarraitu balaztari eusten autoa gelditu eta atzera egin ondoren; R botoia atzerantz doa aldi berean. Ondoan esku-balazta dago. Zuzendaritza: botoiak, bolante bat edo telefonoa okertzea, ezarpenetan aukeratua.",
 "Helikopteroa: joystick-ak okertzen du, geziek gora eta behera hartzen dute. Hegazkina: geziak bultzada dira, joystick-ak sudurra eta hegoak mugitzen ditu, ondoan lurreratzeko trena eta hegalak.",
 "\"...\" gainerakoa gordetzen du: irratia, piztu seinaleak, gorde, txateatu eta \"Ezkutatu dena\" irudi ederretarako. Pantaila ukitzeak botoiak itzultzen ditu.",
 "Botoiak mugitu eta tamaina alda dezakezu: Ezarpenak → Mugikorreko kontrolak → Botoien posizioa eta tamaina.",
@@ -10327,6 +10327,8 @@
 "Deskarga eten egin zen. Jokoa ez da aldatu.",
 "Eguneratze-fitxategia hondatuta dago: egiaztapen-suma ez dator bat. Jokoa ez da aldatu.",
 "Ezin izan da eguneratzea instalatu. Jokoa ez da aldatu.",
+"Alderantzizko engranajea",
+"Telefonoa: gelditu ondoren, balazta-pedala atzerantz doa, ordenagailu batean bezala; alderantzizko botoia handiagoa da eta R letra erakusten du",
 "Helburuan bertan",
 "Suziriek bidegurutzea adierazten duten lekuan hegan egiten dute: urruneko auto bat jada ez da aurrezten, eta kohetea lehen baino azkarragoa da",
 "Cheat leihoak dena gogoratzen du, baita jokoa utzi ondoren ere: dauden iruzurrak, aukeratutako autoak eta pertsonaiak, fitxa",

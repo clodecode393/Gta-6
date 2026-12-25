@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "El centro de Loop",
 "Sprint Costero",
@@ -5128,7 +5128,7 @@
 "A la izquierda hay un joystick: aparece debajo de tu pulgar. Empújalo más para correr. A la derecha, deslice el dedo para girar la cámara.",
 "Los botones cambian por sí solos: a pie, con un arma, al volante, en un helicóptero, en un avión, en un barco. La letra de un botón es la tecla nombrada en pistas: \"[E] ...\" significa el botón con la letra E.",
 "Cuando hay algo que hacer cerca (una puerta, una tienda, un trabajo), aparece un gran botón con su nombre en la parte inferior.",
-"Coche: a la derecha están los pedales de gasolina y freno, la flecha hacia atrás es la marcha atrás, junto a ella el freno de mano. Dirección: botones, un volante o inclinando el teléfono, elegidos en los ajustes.",
+"Coche: a la derecha están los pedales de gasolina y freno. Mantenga el freno después de que el automóvil se haya detenido y se vaya hacia atrás; el botón R va hacia atrás de inmediato. Junto a él está el freno de mano. Dirección: botones, un volante o inclinando el teléfono, elegidos en los ajustes.",
 "Helicóptero: el joystick lo inclina, las flechas lo llevan hacia arriba y hacia abajo. Avión: las flechas son el empuje, el joystick mueve la nariz y las alas, junto a él están el tren de aterrizaje y las solapas.",
 "\"...\" sostiene el resto: radio, señales de giro, guardar, chatear y \"Ocultar todo\" para hermosas imágenes. Tocar la pantalla trae los botones de vuelta.",
 "Puede mover los botones y cambiar su tamaño: Ajustes → Controles móviles → Posición y tamaño de los botones.",
@@ -10327,6 +10327,8 @@
 "La descarga fue interrumpida. El juego no ha sido cambiado.",
 "El archivo de actualización está dañado: la suma de comprobación no coincide. El juego no ha sido cambiado.",
 "La actualización no se pudo instalar. El juego no ha sido cambiado.",
+"Engranaja inversa",
+"Teléfono: después de detenerse, el pedal del freno va hacia atrás, al igual que en una computadora; el botón inverso es más grande y muestra la letra R",
 "Justo en el objetivo",
 "Los cohetes vuelan donde apunta la mira: un automóvil distante ya no se salva, y el cohete es más rápido que antes",
 "La ventana de trucos recuerda todo, incluso después de que dejas el juego: los tramposos que están encendidos, los coches y personajes elegidos, la pestaña",

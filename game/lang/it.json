@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "Downtown Loop",
 "Sprint costiero",
@@ -5128,7 +5128,7 @@
 "Sulla sinistra c'è un joystick: appare sotto il pollice. Spingerlo ulteriormente per correre. Sulla destra, scorrere per girare la telecamera.",
 "I pulsanti cambiano da soli: a piedi, con un'arma, al volante, in elicottero, in aereo, in barca. La lettera su un pulsante è la chiave denominata in suggerimenti: \"[E] ...\" significa il pulsante con la lettera E.",
 "Quando c'è qualcosa da fare nelle vicinanze (una porta, un negozio, un lavoro), appare in basso un grande pulsante con il suo nome.",
-"Auto: sulla destra ci sono i pedali del gas e dei freni, la freccia indietro è la retromarcia, accanto ad essa il freno a mano. Sterzo: pulsanti, un volante o inclinando il telefono, scelto nelle impostazioni.",
+"Auto: sulla destra ci sono i pedali del gas e dei freni. Continua a tenere premuto il freno dopo che l'auto si è fermata e va all'indietro; il pulsante R va indietro in una volta. Accanto c'è il freno a mano. Sterzo: pulsanti, un volante o inclinando il telefono, scelto nelle impostazioni.",
 "Elicottero: il joystick lo inclina, le frecce lo prendono su e giù. Piano: le frecce sono la spinta, il joystick muove il naso e le ali, accanto ad esso sono il carrello di atterraggio e i lembi.",
 "\"...\" tiene il resto: radio, segnali di svolta, salvataggio, chat e \"Nascondi tutto\" per belle immagini. Toccare lo schermo riporta i pulsanti.",
 "È possibile spostare i pulsanti e modificarne la dimensione: Impostazioni → Controlli mobili → Posizione e dimensioni dei pulsanti.",
@@ -10327,6 +10327,8 @@
 "Il download è stato interrotto. Il gioco non è stato cambiato.",
 "Il file di aggiornamento è danneggiato: il checksum non corrisponde. Il gioco non è stato cambiato.",
 "L'aggiornamento non è stato possibile installare. Il gioco non è stato cambiato.",
+"Ingranaggi inversi",
+"Telefono: dopo l'arresto, il pedale del freno va all'indietro, proprio come su un computer; il pulsante inverso è più grande e mostra la lettera R",
 "Diritto sul bersaglio",
 "I razzi volano dove il mirino punta: un'auto lontana non è più risparmiata, e il razzo è più veloce di prima",
 "La finestra cheat ricorda tutto, anche dopo aver lasciato il gioco: gli imbroglioni che sono accesi, le auto e i personaggi scelti, la scheda",

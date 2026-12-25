@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "Downtown Loop",
 "Coastal Sprint",
@@ -5128,7 +5128,7 @@
 "On the left is a joystick: it appears under your thumb. Push it further to run. On the right, swipe to turn the camera.",
 "The buttons change by themselves: on foot, with a weapon, at the wheel, in a helicopter, in a plane, in a boat. The letter on a button is the key named in hints: \"[E] …\" means the button with the letter E.",
 "When there is something to do nearby (a door, a shop, a job), a large button with its name appears at the bottom.",
-"Car: on the right are the gas and brake pedals, the arrow back is the reverse gear, next to it the handbrake. Steering: buttons, a steering wheel or tilting the phone, chosen in the settings.",
+"Car: on the right are the gas and brake pedals. Keep holding the brake after the car has stopped and it goes backwards; the button R goes backwards at once. Next to it is the handbrake. Steering: buttons, a steering wheel or tilting the phone, chosen in the settings.",
 "Helicopter: the joystick tilts it, the arrows take it up and down. Plane: the arrows are the thrust, the joystick moves the nose and the wings, next to it are the landing gear and the flaps.",
 "\"…\" holds the rest: radio, turn signals, saving, chat and \"Hide everything\" for beautiful pictures. Touching the screen brings the buttons back.",
 "You can move the buttons and change their size: Settings → Mobile controls → Position and size of the buttons.",
@@ -10327,6 +10327,8 @@
 "The download was interrupted. The game has not been changed.",
 "The update file is damaged: the checksum does not match. The game has not been changed.",
 "The update could not be installed. The game has not been changed.",
+"Reverse gear",
+"Phone: after stopping, the brake pedal goes backwards, just like on a computer; the reverse button is larger and shows the letter R",
 "Right on target",
 "Rockets fly where the crosshair points: a distant car is no longer spared, and the rocket is faster than before",
 "The cheat window remembers everything, even after you leave the game: the cheats that are on, the chosen cars and characters, the tab",

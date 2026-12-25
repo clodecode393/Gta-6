@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "Centrum města Loop",
 "Pobřežní sprint",
@@ -5128,7 +5128,7 @@
 "Vlevo je joystick: objeví se pod palcem. Posuňte ji dál, aby utekla. Vpravo přejeďte prstem, abyste otočili kameru.",
 "Tlačítka se mění sama: pěšky, se zbraní, za volantem, ve vrtulníku, v letadle, na lodi. Písmeno na tlačítku je klíč pojmenovaný v nápovědách: \"[E] ...\" znamená tlačítko s písmenem E.",
 "Když je v blízkosti něco dělat (dveře, obchod, práce), objeví se ve spodní části velké tlačítko s jeho názvem.",
-"Auto: vpravo jsou plynové a brzdové pedály, šíp zpět je zpátečka, vedle něj ruční brzda. Řízení: tlačítka, volant nebo naklánění telefonu, vybrané v nastavení.",
+"Auto: vpravo jsou plynové a brzdové pedály. Po zastavení vozu stále držte brzdu a jde dozadu; tlačítko R jde dozadu najednou. Vedle ní je ruční brzda. Řízení: tlačítka, volant nebo naklánění telefonu, vybrané v nastavení.",
 "Vrtulník: joystick to naklání, šípy to berou nahoru a dolů. Letadlo: šípy jsou tah, joystick pohybuje nosem a křídly, vedle něj jsou podvozky a klapky.",
 "\"...\" drží zbytek: rádio, směrové signály, ukládání, chatování a \"Skrýt všechno\" pro krásné obrázky. Dotknutím se obrazovky se vrátí tlačítka.",
 "Můžete přesunout tlačítka a změnit jejich velikost: Nastavení → Mobilní ovládací prvky → Pozice a velikost tlačítek.",
@@ -10327,6 +10327,8 @@
 "Stahování bylo přerušeno. Hra nebyla změněna.",
 "Soubor aktualizace je poškozen: kontrolní součet neodpovídá. Hra nebyla změněna.",
 "Aktualizace nebyla nainstalována. Hra nebyla změněna.",
+"Reverzní převod",
+"Telefon: po zastavení jde brzdový pedál dozadu, stejně jako na počítači; zpětné tlačítko je větší a ukazuje písmeno R",
 "Přímo na cíl",
 "Rakety létají tam, kde křížové body: vzdálené auto už není ušetřeno a raketa je rychlejší než dříve",
 "Okno cheatu si pamatuje všechno, a to i poté, co hru opustíte: cheaty, které jsou zapnuté, vybraná auta a postavy, karta",

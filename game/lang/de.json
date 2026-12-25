@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "Downtown Loop-Stadt",
 "Küstensprint",
@@ -5128,7 +5128,7 @@
 "Auf der linken Seite ist ein Joystick: Er erscheint unter dem Daumen. Drücken Sie weiter, um zu rennen. Auf der rechten Seite wischen Sie, um die Kamera zu drehen.",
 "Die Knöpfe ändern sich von selbst: zu Fuß, mit einer Waffe, am Steuer, in einem Hubschrauber, in einem Flugzeug, in einem Boot. Der Buchstabe auf einer Schaltfläche ist die Taste in den Hinweisen: \"[E] ...\" bedeutet die Schaltfläche mit dem Buchstaben E.",
 "Wenn es in der Nähe etwas zu tun gibt (eine Tür, ein Geschäft, ein Job), erscheint unten ein großer Knopf mit seinem Namen.",
-"Auto: auf der rechten Seite sind die Gas- und Bremspedale, der Pfeil zurück ist der Rückwärtsgang, daneben die Handbremse. Lenkung: Tasten, ein Lenkrad oder das Kippen des Telefons, in den Einstellungen gewählt.",
+"Auto: auf der rechten Seite sind die Gas- und Bremspedale. Halten Sie die Bremse, nachdem das Auto angehalten hat, und es geht nach hinten; der Knopf R geht auf einmal nach hinten. Daneben befindet sich die Handbremse. Lenkung: Tasten, ein Lenkrad oder das Kippen des Telefons, in den Einstellungen gewählt.",
 "Hubschrauber: Der Joystick neigt ihn, die Pfeile nehmen ihn auf und ab. Flugzeug: Die Pfeile sind der Schub, der Joystick bewegt die Nase und die Flügel, daneben sind das Fahrwerk und die Klappen.",
 "\"...\" hält den Rest: Radio, Blinker, Speichern, Chatten und \"Alles ausblenden\" für schöne Bilder. Wenn Sie den Bildschirm berühren, werden die Tasten zurück.",
 "Sie können die Tasten verschieben und ihre Größe ändern: Einstellungen → Mobile-Steuerelemente → Position und Größe der Schaltflächen.",
@@ -10327,6 +10327,8 @@
 "Der Download wurde unterbrochen. Das Spiel wurde nicht verändert.",
 "Die Update-Datei ist beschädigt: Die Prüfsumme stimmt nicht überein. Das Spiel wurde nicht verändert.",
 "Das Update konnte nicht installiert werden. Das Spiel wurde nicht verändert.",
+"Rückwärtsgang",
+"Telefon: Nach dem Anhalten geht das Bremspedal rückwärts, genau wie auf einem Computer; die Rücktaste ist größer und zeigt den Buchstaben R an",
 "Direkt am Ziel",
 "Raketen fliegen dort, wo das Fadenkreuz zeigt: Ein entferntes Auto wird nicht mehr verschont, und die Rakete ist schneller als zuvor",
 "Das Cheat-Fenster erinnert sich an alles, auch nachdem Sie das Spiel verlassen haben: die Cheats, die auf, die ausgewählten Autos und Charaktere, die Registerkarte",

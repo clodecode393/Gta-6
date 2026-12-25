@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "Downtown Loop",
 "Mto Sprint",
@@ -5128,7 +5128,7 @@
 "Kwenye kushoto ni joystick: inaonekana chini ya vidole vyako. Push zaidi kukimbia. Juu ya kulia, swipe kugeuka kamera.",
 "Vifungo mabadiliko kwa wenyewe: kwa miguu, na silaha, katika gurudumu, katika helikopta, katika ndege, katika boti. barua juu ya kifungo ni muhimu jina katika hints: \"[E] …\" ina maana ya kifungo na herufi E.",
 "Wakati kuna kitu cha kufanya karibu (mlango, duka, kazi), kifungo kikubwa na jina lake inaonekana chini.",
-"Gari: juu ya kulia ni pedals gesi na breki, mshale nyuma ni gear kinyume, karibu na handbrake. Steering: vifungo, wheelbarrow au tilting simu, kuchaguliwa katika mipangilio.",
+"Gari: juu ya kulia ni pedals gesi na breki. Kuendelea kushika breki baada ya gari imeacha na inakwenda nyuma; kifungo R anaenda nyuma mara moja. Mbali na ni handbrake. Uongozi: vifungo, wheelbarrow au tilting simu, kuchaguliwa katika mipangilio.",
 "Helikopta: joystick tilts ni, mishale kuchukua juu na chini. Ndege: mishale ni kusukuma, joystick huenda pua na mabawa, karibu na ni vifaa ya kutua na flaps.",
 "\"... inashikilia mapumziko: redio, ishara ya kugeuka, kuokoa, kuzungumza na \"Ficha kila kitu\" kwa picha nzuri. Kugusa skrini huleta vifungo nyuma.",
 "Unaweza kusonga vifungo na kubadilisha ukubwa wao: Mipangilio → Mobile kudhibiti → Msimamo na ukubwa wa vifungo.",
@@ -10327,6 +10327,8 @@
 "Upakiaji ulivunjika. Mchezo haukubadilishwa.",
 "Faili ya kuboresha ni kuharibiwa: checksum hailingani. mchezo imekuwa si kubadilishwa.",
 "Uboreshaji haukuweza kuwekwa. Mchezo haujabadilishwa.",
+"Reverse gear",
+"Simu: baada ya kuacha, breki pedal huenda nyuma, kama kwenye kompyuta; kifungo reverse ni kubwa na inaonyesha barua R",
 "Haki juu ya lengo",
 "Rockets ndege ambapo pointi crosshair: gari mbali si tena kuokolewa, na roketi ni haraka kuliko kabla",
 "Dirisha cheat anakumbuka kila kitu, hata baada ya kuondoka mchezo: cheats kwamba ni juu, magari na wahusika waliochaguliwa, tab",

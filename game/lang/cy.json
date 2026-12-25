@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "Downtown Loop",
 "Coastal Sprint",
@@ -5128,7 +5128,7 @@
 "Ar y chwith mae ffon rheoli: mae'n ymddangos o dan eich thumb. Gwasgwch hi i fyny i redeg. Ar y dde, swipe i droi'r camera.",
 "Mae'r botymau'n newid yn eu hunain: ar droed, gydag arf, wrth y llyw, mewn helicapter, mewn awyren, mewn llong. Y llythyren ar bob botwm yw'r allwedd a enwir yn y cynghorion: \"[E]...\" yw'r botwm gyda'r llythyren E.",
 "Pan fo rhywbeth i'w wneud yn agos (dor, siop, swydd), fe fydd botwm mawr gyda'i enw yn ymddangos ar y gwaelod.",
-"Car: ar y dde mae'r pedali gas a breciau, y saeth yn ôl yw'r beic gwrthdro, ac wrth ei ochr mae'r brec llaw. Ystyrio: botymau, cefnlen neu llywio'r ffôn, wedi'i ddewis yn y gosodiadau.",
+"Car: ar y dde mae'r pedali gas a brecio. Cadwch y brec ar ôl i'r car stopio ac mae'n mynd yn ôl; mae'r botwm R yn mynd yn ôl yn syth. Y tu ôl iddo mae'r brec llaw. Storio: botymau, olwyn storio neu llywio'r ffôn, wedi'i ddewis yn y gosodiadau.",
 "Helicópter: mae'r ffon rheoli yn ei llywio, mae'r saeth yn ei symud i fyny ac i lawr. Awyren: mae'r saeth yn ei dynnu, mae'r ffon rheoli yn symud y nos a'r cylchoedd, ac wrth ei ochr mae'r offer hedfan a'r flapiau.",
 "Mae \"…\" yn cadw'r gweddill: radio, cofnodion troelli, cadw, sgwrsio a \"Cuddio popeth\" am luniau hardd. Mae taro'r sgrin yn dod â'r botymau yn ôl.",
 "Gallwch symud y botymau a newid eu maint: Gosodiadau → Rheoli symudol → Lleoliad a maint y botymau.",
@@ -10327,6 +10327,8 @@
 "Erthylwyd y lawrlwythiad. Nid yw' r gêm wedi newid.",
 "Mae' r ffeil diweddaru wedi llygru: nid yw' r cyfanswm gwirio yn cydweddu. Ni newidiwyd y gêm.",
 "Methu gosod y diweddariad. Ni newidiwyd y gêm.",
+"Reverse gear",
+"Ffôn: ar ôl stopio, mae'r pedal breciau yn mynd yn ôl, fel ar gyfrifiadur; mae'r botwm gwrthdroi yn fwy a dangos y llythyren R",
 "De ar y targed",
 "Mae'r rociau yn hedfan i ble mae'r croeslin yn pwyntio: ni elwir car pell yn ôl mwyach, ac mae'r rocad yn gyflymach na'r blaen",
 "Mae'r ffenestr twyll yn cofio popeth, hyd yn oed ar ôl i chi adael y gêm: y twyllau sydd ar waith, y ceir a'r nodweddion a ddewiswyd, y tab",

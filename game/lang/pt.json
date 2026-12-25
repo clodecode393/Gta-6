@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "Centro de Loop",
 "Sprint Costeira",
@@ -5128,7 +5128,7 @@
 "À esquerda está um joystick: ele aparece sob o seu polegar. Empurre-o ainda mais para correr. À direita, deslize para virar a câmera.",
 "Os botões mudam por si só: a pé, com uma arma, ao volante, em um helicóptero, em um avião, em um barco. A letra em um botão é a chave nomeada em dicas: \"[E] ...\" significa o botão com a letra E.",
 "Quando há algo para fazer nas proximidades (uma porta, uma loja, um trabalho), um grande botão com seu nome aparece na parte inferior.",
-"Carro: à direita estão os pedais de gás e freio, a seta para trás é a marcha-atrás, ao lado do freio de mão. Direção: botões, um volante ou inclinar o telefone, escolhido nas configurações.",
+"Carro: à direita são os pedais de gás e freio. Continue segurando o freio depois que o carro parou e ele vai para trás; o botão R vai para trás de uma só vez. Ao lado está o freio de mão. Direção: botões, um volante ou inclinar o telefone, escolhido nas configurações.",
 "Helicóptero: o joystick inclina-o, as flechas levam-no para cima e para baixo. Plano: as flechas são o empuxo, o joystick move o nariz e as asas, ao lado dele estão o trem de pouso e as abas.",
 "\"...\" segura o resto: rádio, sinais de giro, salvar, conversar e \"Esconder tudo\" para belas fotos. Tocar na tela traz os botões de volta.",
 "Você pode mover os botões e alterar o tamanho: Configurações → Controles móveis → Posição e tamanho dos botões.",
@@ -10327,6 +10327,8 @@
 "O download foi interrompido. O jogo não foi alterado.",
 "O arquivo de atualização está danificado: a soma de verificação não corresponde. O jogo não foi alterado.",
 "A atualização não pôde ser instalada. O jogo não foi alterado.",
+"Equipamento inverso",
+"Telefone: depois de parar, o pedal do freio vai para trás, assim como em um computador; o botão inverso é maior e mostra a letra R",
 "Direita no alvo",
 "Foguetes voam onde a mira aponta: um carro distante não é mais poupado, e o foguete é mais rápido do que antes",
 "A janela de trapaças lembra tudo, mesmo depois que você sai do jogo: as trapaças que estão ligadas, os carros e personagens escolhidos, a guia",

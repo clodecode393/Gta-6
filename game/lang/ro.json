@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "Buclă din centru",
 "Sprintul de coastă",
@@ -5128,7 +5128,7 @@
 "În stânga este un joystick: apare sub degetul mare. Împingeți-l mai departe pentru a rula. În dreapta, glisează pentru a întoarce camera.",
 "Butoanele se schimbă singure: pe jos, cu o armă, la volan, într-un elicopter, într-un avion, într-o barcă. Litera de pe un buton este cheia numită în indicii: \"[E] ...\" înseamnă butonul cu litera E.",
 "Când există ceva de făcut în apropiere (o ușă, un magazin, un loc de muncă), un buton mare cu numele său apare în partea de jos.",
-"Mașina: în dreapta sunt benzile de gaz și frână, săgeata înapoi este treapta inversă, lângă frâna de mână. Direcționar: butoane, un volan sau înclinarea telefonului, ales în setări.",
+"Autostradă: în dreapta sunt pedalele de gaz și frână. Continuați să țineți frâna după ce mașina s-a oprit și se duce înapoi; butonul R merge înapoi deodată. Alături de ea se află frâna de mână. Direcția: butoane, un volan sau înclinarea telefonului, aleasă în setări.",
 "Elicopter: joystick-ul îl înclină, săgețile o iau în sus și în jos. Avion: săgețile sunt împingerea, joystick-ul mișcă nasul și aripile, lângă el sunt trenul de aterizare și clapetele.",
 "\"\"\" deține restul: radio, întoarce semnale, salvarea, chat-ul și \"Ascundeți totul\" pentru imagini frumoase. Atingerea ecranului aduce butonul înapoi.",
 "Puteți muta butoanele și schimba dimensiunea acestora: Configurări → Comenzi mobile → Poziție și dimensiunea butoanelor.",
@@ -10327,6 +10327,8 @@
 "Descărcarea a fost întreruptă. Jocul nu a fost schimbat.",
 "Fișierul de actualizare este deteriorat: verificările nu se potrivește. Jocul nu a fost schimbat.",
 "Actualizarea nu a putut fi instalată. Jocul nu a fost schimbat.",
+"Echipament inversat",
+"Telefon: după oprire, pedala de frână merge înapoi, la fel ca pe un computer; butonul invers este mai mare și arată litera R",
 "Dreaptă la țintă",
 "Rachetele zboară acolo unde punctele de pe cros: o mașină îndepărtată nu mai este rezervată, iar racheta este mai rapidă decât înainte",
 "Fereastra cheat isi aminteste totul, chiar si dupa ce parasi jocul: trietele care sunt pe, masinile si personajele alese, fila",

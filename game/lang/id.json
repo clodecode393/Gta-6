@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "Pusat kota Loop",
 "Sprint Pesisir",
@@ -5128,7 +5128,7 @@
 "Di sebelah kiri adalah joystick: itu muncul di bawah ibu jari Anda. Dorong lebih jauh untuk menjalankan. Di sebelah kanan, geser untuk memutar kamera.",
 "Tombol berubah dengan sendirinya: dengan berjalan kaki, dengan senjata, di belakang kemudi, di helikopter, di pesawat, di perahu. Surat pada tombol adalah kunci yang disebutkan dalam petunjuk: \"[E] ...\" berarti tombol dengan huruf E.",
 "Ketika ada sesuatu yang harus dilakukan di dekatnya (pintu, toko, pekerjaan), tombol besar dengan namanya muncul di bagian bawah.",
-"Mobil: di sebelah kanan adalah pedal gas dan rem, panah ke belakang adalah gigi terbalik, di sebelahnya rem tangan. Kemudi: tombol, roda kemudi atau memiringkan telepon, dipilih dalam pengaturan.",
+"Mobil: di sebelah kanan adalah pedal gas dan rem. Terus memegang rem setelah mobil berhenti dan mundur; tombol R pergi ke belakang sekaligus. Di sebelahnya adalah rem tangan. Kemudi: tombol, roda kemudi atau memiringkan telepon, dipilih dalam pengaturan.",
 "Helikopter: joystick memiringkannya, panah mengambilnya ke atas dan ke bawah. Pesawat: panah adalah dorong, joystick menggerakkan hidung dan sayap, di sebelahnya adalah roda pendaratan dan flaps.",
 "\"... memegang sisanya: radio, sinyal belok, menyimpan, chatting dan \"Hidasi segalanya\" untuk gambar yang indah. Menyentuh layar membawa tombol kembali.",
 "Anda dapat memindahkan tombol dan mengubah ukurannya: Pengaturan → Kontrol seluler → Posisi dan ukuran tombol.",
@@ -10327,6 +10327,8 @@
 "Download itu terganggu. Permainan belum berubah.",
 "File pembaruan rusak: checksum tidak cocok. Permainan belum berubah.",
 "Pembaruan tidak dapat diinstal. Permainan belum berubah.",
+"Gigi terbalik",
+"Telepon: setelah berhenti, pedal rem berjalan mundur, seperti pada komputer; tombol terbalik lebih besar dan menunjukkan huruf R",
 "Tepat pada target",
 "Roket terbang di mana titik crosshair: mobil yang jauh tidak lagi terhindar, dan roket lebih cepat dari sebelumnya",
 "Jendela cheat mengingat semuanya, bahkan setelah Anda meninggalkan permainan: menipu yang ada di, mobil dan karakter yang dipilih, tab",

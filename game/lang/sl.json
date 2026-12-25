@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "Središče mesta Loop",
 "Obalni sprint",
@@ -5128,7 +5128,7 @@
 "Na levi je igralna palica: pojavi se pod palcem. Pritisnite še dlje, da boste lahko tekli. Na desni, povlecite, da obrnete kamero.",
 "Gumbi se spreminjajo sami: peš, z orožjem, za volanom, v helikopterju, v letalu, v čolnu. Črka na gumbu je ključ, imenovan v namigih: \"[E] ...\" pomeni gumb s črko E.",
 "Ko je v bližini nekaj za početi (vrata, trgovina, delo), se na dnu prikaže velik gumb z njegovim imenom.",
-"Avto: na desni so pedala za plin in zavorno stopalko, puščica nazaj je vzvratna prestava, poleg nje pa ročne zavore. Krmiljenje: gumbi, volan ali nagibanje telefona, izbrano v nastavitvah.",
+"Avto: na desni so pedali za plin in zavoro. Še naprej držite zavoro, ko se avto ustavi in gre nazaj; gumb R gre nazaj naenkrat. Zraven je ročne zavore. Krmiljenje: gumbi, volan ali nagibanje telefona, izbrano v nastavitvah.",
 "Helikopter: igralna palica ga nagne, puščice ga vzamejo gor in dol. Letalo: puščice so potisk, igralna palica premakne nos in krila, poleg njega pa so podvozje in lopute.",
 "\"...\" drži ostalo: radio, obrača signale, shranjevanje, klepet in \"Skrij vse\" za lepe slike. Dotik zaslona prinese gumbe nazaj.",
 "Premaknete lahko gumbe in spremenite njihovo velikost: Nastavitve → Mobilni kontrolniki → Položaj in velikost gumbov.",
@@ -10327,6 +10327,8 @@
 "Prenos je bil prekinjen. Igra ni bila spremenjena.",
 "Poškodovana datoteka je poškodovana: čeki se ne ujemajo. Igra ni bila spremenjena.",
 "Posodobitve ni bilo mogoče namestiti. Igra ni bila spremenjena.",
+"Vzvratna oprema",
+"Telefon: po ustavljanju se zavorna pedala obrne nazaj, tako kot na računalniku; gumb za vzvratno vožnjo je večji in prikazuje črko R",
 "Desno na tarči",
 "Rakete letijo tam, kjer kažejo križne žezle: oddaljeni avtomobil ni več prihranjen, raketa pa je hitrejša kot prej.",
 "Okno za goljufanje si zapomni vse, tudi po tem, ko zapustite igro: goljufi, ki so vklopljeni, izbrani avtomobili in znaki, zavihek",

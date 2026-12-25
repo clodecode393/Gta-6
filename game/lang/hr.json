@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "Loop u centru grada",
 "Obalni Sprint",
@@ -5128,7 +5128,7 @@
 "S lijeve strane je joystick: pojavljuje se pod vašim palcem. Gurnite ga dalje da trči. S desne strane prijeđite prstom da biste okrenuli kameru.",
 "Gumbi se mijenjaju sami: pješice, oružjem, za volanom, helikopterom, u avionu, u čamcu. Slovo na gumbu je ključ naveden u naznakama: \"[E] ...\" znači gumb sa slovom E.",
 "Kada u blizini ima nešto za raditi (vrata, trgovina, posao), na dnu se pojavljuje veliki gumb s imenom.",
-"Automobil: s desne strane su papučice gasa i kočnice, strelica natrag je brzina unatrag, pored njega ručna kočnica. Upravljanje: gumbi, upravljač ili naginjanje telefona, odabrani u postavkama.",
+"Automobil: s desne strane su papučice gasa i kočnice. Držite kočnicu nakon što se automobil zaustavi i on ide unatrag; gumb R ide unatrag odjednom. Pored njega je ručni kočnica. Upravljanje: gumbi, upravljač ili naginjanje telefona, odabrani u postavkama.",
 "Helikopter: joystick ga naginje, strijele ga uzimaju gore-dolje. Ravnina: strijele su potisak, joystick pomiče nos i krila, pored njega su stajni trap i preklopi.",
 "\"...\" drži ostatak: radio, pokazivači smjera, spremanje, chat i \"Sakrij sve\" za lijepe slike. Dodirivanje zaslona vraća gumbe.",
 "Možete premjestiti gumbe i promijeniti njihovu veličinu: Postavke → Mobilne kontrole → Položaj i veličina gumba.",
@@ -10327,6 +10327,8 @@
 "Preuzimanje je prekinuto. Igra nije promijenjena.",
 "Datoteka ažuriranja je oštećena: kontrolni zbroj se ne podudara. Igra nije promijenjena.",
 "Ažuriranje nije bilo moguće instalirati. Igra nije promijenjena.",
+"Obrnuti zupčanik",
+"Telefon: nakon zaustavljanja, papučica kočnice ide unatrag, baš kao i na računalu; gumb za vožnju unatrag je veći i prikazuje slovo R",
 "Pravo na cilj",
 "Rakete lete tamo gdje se križ pokazuje: udaljeni automobil više nije pošteđen, a raketa je brža nego prije",
 "Varati prozor pamti sve, čak i nakon što napustite igru: varalice koje su na, odabrani automobili i likovi, kartica",

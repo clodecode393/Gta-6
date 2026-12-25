@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "Miðbæ Loop",
 "Strandsvæði Sprint",
@@ -5128,7 +5128,7 @@
 "Á vinstri er stýripinna: það birtist undir þumalfingri. Ýttu því frekar til að hlaupa. Til hægri skaltu strjúka til að snúa myndavélinni.",
 "Hnapparnir breytast sjálfir: á fæti, með vopn, við stýrið, í þyrlu, í flugvél, í bát. Stafurinn á hnappi er lykillinn sem nefndur er í vísbendingum: \"[E] ...\" þýðir hnappurinn með bókstafnum E.",
 "Þegar það er eitthvað að gera í nágrenninu (hurð, búð, starf) birtist stór hnappur með nafni sínu neðst.",
-"Bíll: Hægra megin eru gas- og hemlafótstig, örin til baka er andstæða gír, við hliðina á henni handbremsa. Stýri: hnappar, stýri eða halla símanum, valið í stillingum.",
+"Bíll: til hægri eru gas og bremsa pedali. Haltu áfram að bremsa eftir að bíllinn hefur hætt og hann fer aftur á bak; hnappurinn R fer aftur á bak í einu. Við hliðina á henni er handbremsan. Stýri: hnappar, stýri eða halla símanum, valið í stillingum.",
 "Þyrla: stýripinninn hallar honum, örvarnar taka hann upp og niður. Plane: Örvarnar eru þrýstingur, stýripinninn færir nefið og vængina, við hliðina á henni eru lendingarbúnaðurinn og fliparnir.",
 "\"...\" heldur restina: útvarp, snúa merki, vista, spjalla og \"fela allt\" fyrir fallegar myndir. Að snerta skjáinn færir hnappana aftur.",
 "Þú getur fært hnappa og breyta stærð þeirra: Stillingar → Mobile stjórna → Staða og stærð hnappa.",
@@ -10327,6 +10327,8 @@
 "Niðurhalið var truflað. Leiknum hefur ekki verið breytt.",
 "Uppfærsluskráin er skemmd: prófsumman passar ekki. Leiknum hefur ekki verið breytt.",
 "Uppfærslan var ekki hægt að setja upp. Leiknum hefur ekki verið breytt.",
+"Afturábak gír",
+"Sími: Eftir að hætt er, fer bremsa pedali aftur á bak, rétt eins og á tölvu; andstæða hnappurinn er stærri og sýnir stafinn R",
 "Rétt á skotmarkinu",
 "Eldflaugar fljúga þar sem krosshárin eru: fjarlægum bíl er ekki lengur hlíft og eldflaugin er hraðari en áður",
 "Svindlarinn man allt, jafnvel eftir að þú yfirgefur leikinn: svindlararnir sem eru á, valdir bílar og persónur, flipinn",

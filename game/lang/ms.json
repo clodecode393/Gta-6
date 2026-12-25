@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "Pusat Bandar Loop",
 "Pecut Pantai",
@@ -5128,7 +5128,7 @@
 "Di sebelah kiri terdapat kayu bedik: ia muncul di bawah ibu jari anda. Tolak lagi untuk lari. Di sebelah kanan, sapu untuk menghidupkan kamera.",
 "Butang berubah sendiri: dengan berjalan kaki, dengan senjata, di roda, dalam helikopter, di dalam kapal terbang, di dalam bot. Huruf pada butang ialah kunci yang dinamakan dalam petunjuk: \"[E] ...\" bermaksud butang dengan huruf E.",
 "Apabila terdapat sesuatu yang boleh dilakukan berdekatan (pintu, kedai, pekerjaan), butang besar dengan namanya muncul di bahagian bawah.",
-"Kereta: di sebelah kanan ialah pedal gas dan brek, anak panah belakang ialah gear terbalik, di sebelahnya brek tangan. Pemandu: butang, stereng atau condongkan telefon, dipilih dalam tetapan.",
+"Kereta: di sebelah kanan ialah pedal gas dan brek. Terus memegang brek selepas kereta telah berhenti dan ia pergi ke belakang; butang R pergi ke belakang sekaligus. Di sebelahnya ialah brek tangan. Pemandu: butang, stereng atau condongkan telefon, dipilih dalam tetapan.",
 "Helikopter: kayu bedik condong, anak panah mengambil ia ke atas dan ke bawah. Pesawat: anak panah ialah tujahan, kayu bedik menggerakkan hidung dan sayap, di sebelahnya ialah gear pendaratan dan flaps.",
 "\"...\" memegang yang lain: radio, isyarat bertukar, menyimpan, berbual dan \"Sembunyikan segala-galanya\" untuk gambar-gambar yang indah. Menyentuh skrin membawa butang ke belakang.",
 "Anda boleh mengalihkan butang dan menukar saiznya: Tetapan → Kawalan mudah alih → Kedudukan dan saiz butang.",
@@ -10327,6 +10327,8 @@
 "Muat turun telah terganggu. Permainan tidak boleh diubah.",
 "Fail kemas kini rosak: checksum tidak sepadan. Permainan tidak boleh diubah.",
 "Kemas kini tidak boleh dipasang. Permainan tidak boleh diubah.",
+"Reverse gear",
+"Telefon: selepas berhenti, pedal brek pergi ke belakang, seperti pada komputer; butang terbalik lebih besar dan menunjukkan huruf R",
 "Betul pada sasaran",
 "Roket terbang di mana titik crosshair: kereta jauh tidak lagi terlepas, dan roket lebih cepat daripada sebelum ini",
 "Tingkap menipu mengingati segala-galanya, walaupun selepas anda meninggalkan permainan: menipu yang ada, kereta dan watak-watak yang dipilih, tab",

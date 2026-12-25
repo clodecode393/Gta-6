@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "Downtown Loop",
 "Piekrastes sprints",
@@ -5128,7 +5128,7 @@
 "Kreisajā pusē ir kursorsvira: tas parādās zem īkšķa. Push to tālāk, lai palaistu. Pa labi, pārvelciet, lai ieslēgtu kameru.",
 "Pogas mainās pašas par sevi: kājām, ar ieroci, pie stūres, helikopterā, lidmašīnā, laivā. Burts uz pogas ir atslēga, kas nosaukta mājienos: \"[E] ...\" nozīmē pogu ar burtu E.",
 "Ja tuvumā ir kaut kas darāms (durvis, veikals, darbs), apakšā parādās liela poga ar nosaukumu.",
-"Auto: labajā pusē ir gāzes un bremžu pedāļi, bultas atpakaļ ir atpakaļgaitas pārnesums, blakus tam rokas bremze. Stūrēšana: pogas, stūres rats vai tālruņa noliekšana, kas izvēlēta iestatījumos.",
+"Auto: labajā pusē ir gāzes un bremžu pedāļi. Turpiniet bremzēt pēc tam, kad automašīna ir apstājusies, un tā iet atpakaļ; poga R iet atpakaļ uzreiz. Blakus tam ir rokas bremze. Stūrēšana: pogas, stūres rats vai tālruņa noliekšana, kas izvēlēta iestatījumos.",
 "Helikopters: kursorsvira to noliec, bultas ņem to uz augšu un uz leju. Lidmašīna: bultas ir vilces, kursorsvira pārvieto degunu un spārnus, blakus tam ir nolaišanās mehānisms un atloki.",
 "\"...\" tur pārējo: radio, pagrieziet signālus, ietaupot, tērzējiet un \"Slēpt visu\" skaistiem attēliem. Pieskaroties ekrānam, pogas atgriežas.",
 "Jūs varat pārvietot pogas un mainīt to lielumu: Iestatījumi → Mobilās vadīklas → Pogu pozīcija un izmērs.",
@@ -10327,6 +10327,8 @@
 "Lejupielāde tika pārtraukta. Spēle nav mainīta.",
 "Atjauninājuma fails ir bojāts: čekss nesakrīt. Spēle nav mainīta.",
 "Atjauninājumu nevarēja instalēt. Spēle nav mainīta.",
+"Reversais pārnesums",
+"Tālrunis: pēc apstāšanās bremžu pedālis iet atpakaļ, tāpat kā datorā; atpakaļgaitas poga ir lielāka un parāda burtu R",
 "Tiesības uz mērķi",
 "Raķetes lido, kur krusta mati punkti: tāls auto vairs netiek saudzēts, un raķete ir ātrāka nekā iepriekš",
 "Krāpšanas logs atceras visu, pat pēc tam, kad jūs atstājat spēli: mīklas, kas ir ieslēgtas, izvēlētās automašīnas un rakstzīmes, cilne",

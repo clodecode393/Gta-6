@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "Downtown Döngəsi",
 "Sahil Sprint",
@@ -5128,7 +5128,7 @@
 "Sol tərəfdə bir sevinc çubuğu var: baş barmağınızın altında görünür. Qaçmaq üçün daha da itələyin. Sağda, kameranı çevirmək üçün sürüşdürün.",
 "Düymələr öz-özünə dəyişir: piyada, silahla, sükanda, helikopterdə, təyyarədə, qayıqda. Bir düymədəki məktub işarələrdə adı çəkilən açardır: \"[E] ...\" E hərfi olan düymə deməkdir.",
 "Yaxınlıqda bir şey (bir qapı, bir mağaza, bir iş) olduqda, altındakı adı olan böyük bir düymə görünür.",
-"Avtomobil: sağda qaz və əyləc pedalları, ox arxası əks dişli, yanında əl əyləci var. Sükan: düymələr, sükan və ya telefonu əymək, parametrlərdə seçilir.",
+"Avtomobil: sağda qaz və əyləc pedalları var. Avtomobil dayandıqdan və geriyə doğru getdikdən sonra əyləci tutmağa davam edin; R düyməsi bir anda geriyə doğru gedir. Yanında əl əyləci var. Sükan: düymələr, sükan və ya telefonu əymək, parametrlərdə seçilir.",
 "Helikopter: joystick onu əyir, oxlar onu yuxarı və aşağı götürür. Təyyarə: oxlar itələmədir, joystick burnu və qanadları hərəkət edir, yanında eniş vasitələri və qapaqlar var.",
 "\"... qalanını tutur: radio, dönmə siqnalları, qənaət, söhbət və gözəl şəkillər üçün \"Hər şeyi gizlət\". Ekrana toxunmaq düymələri geri gətirir.",
 "Düymələri hərəkət etdirə və ölçüsünü dəyişə bilərsiniz: Parametrlər → Mobil nəzarət → Düymələrin mövqeyi və ölçüsü.",
@@ -10327,6 +10327,8 @@
 "Yükləmə kəsildi. Oyun heç nəyi dəyişmədi.",
 "Yeniləmə faylı zədələnir: çekmə uyğun gəlmir. Oyun heç nəyi dəyişmədi.",
 "Yeniləmə quraşdırıla bilmədi. Oyun heç nəyi dəyişmədi.",
+"Əks Ötürücü",
+"Telefon: dayandıqdan sonra əyləc pedalı kompüterdə olduğu kimi geriyə doğru gedir; əks düymə daha böyükdür və R hərfini göstərir",
 "Hədəfdə sağ",
 "Raketlər çarpazlıq nöqtələrinin olduğu yerə uçur: uzaq bir avtomobil artıq ehtiyatda deyil və raket əvvəlkindən daha sürətlidir",
 "Fırıldaq pəncərəsi oyunu tərk etdikdən sonra da hər şeyi xatırlayır: olan fırıldaqçılar, seçilmiş avtomobillər və simvollar, nişan",

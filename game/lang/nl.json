@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "Downtown Loop-staat",
 "Kustsprint",
@@ -5128,7 +5128,7 @@
 "Links zit een joystick: die verschijnt onder je duim. Duw het verder om te rennen. Aan de rechterkant veeg je om de camera te draaien.",
 "De knoppen veranderen vanzelf: te voet, met een wapen, aan het stuur, in een helikopter, in een vliegtuig, in een boot. De letter op een knop is de sleutel die in hints wordt genoemd: \"[E] ...\" betekent de knop met de letter E.",
 "Wanneer er iets te doen is in de buurt (een deur, een winkel, een klus), verschijnt er onderaan een grote knop met zijn naam.",
-"Auto: aan de rechterkant zijn de gas- en rempedalen, de pijl terug is de achteruitversnelling, ernaast de handrem. Stuurinrichting: knoppen, een stuur of kantelbare telefoon, gekozen in de instellingen.",
+"Auto: rechts zijn de gas- en rempedalen. Blijf de rem vasthouden nadat de auto is gestopt en deze achteruit gaat; de knop R gaat in één keer achteruit. Daarnaast is de handrem. Stuurinrichting: knoppen, een stuur of kantelbare telefoon, gekozen in de instellingen.",
 "Helikopter: de joystick kantelt het, de pijlen nemen het op en neer. Vlak: de pijlen zijn de stuwkracht, de joystick beweegt de neus en de vleugels, ernaast zijn het landingsgestel en de kleppen.",
 "\"...\" houdt de rest: radio, richtingaanwijzers, sparen, chatten en \"Alles verbergen\" voor mooie foto's. Het aanraken van het scherm brengt de knoppen terug.",
 "U kunt de knoppen verplaatsen en hun grootte wijzigen: Instellingen → Mobiele bedieningselementen → Positie en grootte van de knoppen.",
@@ -10327,6 +10327,8 @@
 "De download werd onderbroken. Het spel is niet veranderd.",
 "Het updatebestand is beschadigd: de checksum komt niet overeen. Het spel is niet veranderd.",
 "De update kon niet worden geïnstalleerd. Het spel is niet veranderd.",
+"Omgekeerde uitrusting",
+"Telefoon: na het stoppen gaat het rempedaal achteruit, net als op een computer; de omgekeerde knop is groter en toont de letter R",
 "Precies op doel",
 "Raketten vliegen waar het vizier wijst: een verre auto wordt niet meer gespaard, en de raket is sneller dan voorheen",
 "Het cheat window onthoudt alles, zelfs nadat je het spel hebt verlaten: de cheats die aan staan, de gekozen auto’s en personages, het tabblad",

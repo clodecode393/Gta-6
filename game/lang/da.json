@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "I nærheden af Downtown Loop",
 "Kystnære Sprint",
@@ -5128,7 +5128,7 @@
 "Til venstre er et joystick: det vises under din tommelfinger. Skub det yderligere til at løbe. Til højre skal du stryge for at dreje kameraet.",
 "Knapperne skifter af sig selv: til fods, med et våben, ved rattet, i en helikopter, i et fly, i en båd. Bogstavet på en knap er nøglen i tip: \"[E] ...\" betyder knappen med bogstavet E.",
 "Når der er noget at gøre i nærheden (en dør, en butik, et job), vises en stor knap med sit navn i bunden.",
-"Bil: til højre er gas- og bremsepedalerne, pilen tilbage er det bagerste gear, ved siden af det håndbremsen. Styring: knapper, et rat eller vippe telefonen, valgt i indstillingerne.",
+"Bil: Til højre er gas- og bremsepedalerne. Fortsæt med at holde bremsen efter bilen er stoppet, og det går baglæns; knappen R går baglæns på én gang. Ved siden af det er håndbremsen. Styre: knapper, et rat eller vippe telefonen, valgt i indstillingerne.",
 "Helikopter: Joysticken vipper det, pilene tager det op og ned. Fly: pilene er stødt, joysticket bevæger næsen og vingerne, ved siden af det er landingssteltet og flapperne.",
 "\"...\" holder resten: radio, sving signaler, gemme, chat og \"Skjul alt\" for smukke billeder. Berøring af skærmen bringer knapperne tilbage.",
 "Du kan flytte knapperne og ændre deres størrelse: Indstillinger → Mobilbetjeninger → Position og størrelse af knapperne.",
@@ -10327,6 +10327,8 @@
 "Downloadet blev afbrudt. Spillet er ikke blevet ændret.",
 "Opdateringsfilen er beskadiget: Tjekummet matcher ikke. Spillet er ikke blevet ændret.",
 "Opdateringen kunne ikke installeres. Spillet er ikke blevet ændret.",
+"Omvendt gear",
+"Telefon: efter stop går bremsepedalen baglæns, ligesom på en computer; den omvendte knap er større og viser bogstavet R",
 "Lige på målet",
 "Raketter flyver, hvor sigtekornet peger: en fjern bil er ikke længere skånet, og raketten er hurtigere end før",
 "Utrovinduet husker alt, selv efter at du forlader spillet: de snyder, der er på, de valgte biler og tegn, fanen",

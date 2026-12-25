@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "Downtown Loop -sinnäppi",
 "Rannikkosprinttä",
@@ -5128,7 +5128,7 @@
 "Vasemmalla on ohjaussauva: se näkyy peukalon alla. Työnnä sitä pidemmälle juoksemaan. Oikealla, käännä kameraa pyyhkäisemällä.",
 "Painikkeet vaihtuvat itsestään: jalan, aseella, ratissa, helikopterissa, lentokoneessa, veneessä. Painikkeen kirjain on avain, joka on nimetty vihjeissä: \"[E] ...\" tarkoittaa painiketta, jossa on E-kirjain.",
 "Kun lähistöllä on jotain tekemistä (ovi, kauppa, työpaikka), pohjaan ilmestyy suuri painike, jonka nimi on.",
-"Auto: oikealla ovat kaasu- ja jarrupolkimet, nuolen takana on peruutusvaihde, sen vieressä käsijarru. Ohjaus: painikkeet, ohjauspyörä tai puhelimen kallistus, valittu asetuksissa.",
+"Auto: oikealla ovat kaasu- ja jarrupolkimet. Pidä jarrua, kun auto on pysähtynyt ja se menee taaksepäin; painike R menee taaksepäin kerralla. Sen vieressä on käsijarru. Ohjaus: painikkeet, ohjauspyörä tai puhelimen kallistus, valittu asetuksissa.",
 "Helikopteri: ohjaussauva kallistaa sitä, nuolet vievät sen ylös ja alas. Lentokone: nuolet ovat työntövoima, ohjaussauva liikuttaa nenää ja siipiä, sen vieressä ovat laskutelineet ja läpät.",
 "\"...\" pitää loput: radio, vuorosignaalit, tallennus, chat ja \"Piilota kaikki\" kauniita kuvia varten. Näytön koskettaminen tuo painikkeet takaisin.",
 "Voit siirtää painikkeita ja muuttaa niiden kokoa: Asetukset → Mobiiliohjaimet → Painikkeiden sijainti ja koko.",
@@ -10327,6 +10327,8 @@
 "Lataus keskeytyi. Peliä ei ole muutettu.",
 "Päivitystiedosto on vaurioitunut: tarkistuspaketti ei täsmää. Peliä ei ole muutettu.",
 "Päivitystä ei voitu asentaa. Peliä ei ole muutettu.",
+"Käänteiset varusteet",
+"Puhelin: pysähtymisen jälkeen jarrupoljin menee taaksepäin, aivan kuten tietokoneella; peruutuspainike on suurempi ja näyttää R-kirjaimen",
 "Suoraan kohteeseen",
 "Raketit lentävät siellä, missä tähtäinpisteet: kaukainen auto ei enää säästy, ja raketti on nopeampi kuin ennen",
 "Huijausikkuna muistaa kaiken, jopa sen jälkeen, kun lähdet pelistä: huijarit, jotka ovat päällä, valitut autot ja hahmot, välilehti",

@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "Hotell nära Downtown Loop",
 "Kustnära sprint",
@@ -5128,7 +5128,7 @@
 "Till vänster finns en joystick: den visas under tummen. Tryck på det längre för att springa. Till höger, svep för att vrida kameran.",
 "Knapparna ändras av sig själva: till fots, med ett vapen, vid ratten, i en helikopter, i ett plan, i en båt. Brevet på en knapp är nyckeln som nämns i tips: \"[E] ...\" betyder knappen med bokstaven E.",
 "När det finns något att göra i närheten (en dörr, en butik, ett jobb), visas en stor knapp med sitt namn längst ner.",
-"Bil: till höger är gas- och bromspedalerna, pilen tillbaka är den omvända växeln, bredvid den handbromsen. Styrning: knappar, en ratt eller lutar telefonen, vald i inställningarna.",
+"Bil: Till höger är gas- och bromspedalerna. Fortsätt att hålla bromsen efter att bilen har stannat och den går bakåt; Knappen R går bakåt på en gång. Bredvid det är handbromsen. Styrning: knappar, en ratt eller lutar telefonen, vald i inställningarna.",
 "Helikopter: joysticken lutar den, pilarna tar den upp och ner. Flygblad: pilarna är dragkraften, joysticken rör näsan och vingarna, bredvid det är landningsstället och klaffarna.",
 "\"...\" håller resten: radio, svängsignaler, spara, chatta och \"Dölj allt\" för vackra bilder. Att trycka på skärmen tar knapparna tillbaka.",
 "Du kan flytta knapparna och ändra deras storlek: Inställningar → Mobila kontroller → Position och storlek på knapparna.",
@@ -10327,6 +10327,8 @@
 "Nedladdningen avbröts. Spelet har inte ändrats.",
 "Uppdateringsfilen är skadad: checksummet stämmer inte överens. Spelet har inte ändrats.",
 "Uppdateringen kunde inte installeras. Spelet har inte ändrats.",
+"Omvänd redskap",
+"Telefon: efter att ha stannat går bromspedalen bakåt, precis som på en dator; den omvända knappen är större och visar bokstaven R",
 "Rätt på mål",
 "Raketer flyger där hårkorset pekar: en avlägsen bil sparas inte längre, och raketen är snabbare än tidigare",
 "Fuskfönstret kommer ihåg allt, även efter att du lämnat spelet: fuskarna som är på, de valda bilarna och tecknen, fliken",

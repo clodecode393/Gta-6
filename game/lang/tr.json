@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "Şehir merkezi Loop",
 "Kıyı Sprint",
@@ -5128,7 +5128,7 @@
 "Solda bir joystick var: başparmağınızın altında görünüyor. Koşmak için daha da itin. Sağda, kamerayı çevirmek için kaydırın.",
 "Düğmeler kendiliğinden değişir: yürüyerek, bir silahla, direksiyonda, bir helikopterde, uçakta, bir teknede. Bir düğmedeki harf, ipuçlarında adlandırılan anahtardır: \"[E] ...\", E harfi ile düğme anlamına gelir.",
 "Yakınlarda (bir kapı, bir dükkan, bir iş) yapacak bir şey olduğunda, adı olan büyük bir düğme altta görünür.",
-"Araba: sağda gaz ve fren pedalları var, ok arkası ters vites, yanındaki el freni. Direksiyon: ayarlarda seçilen düğmeler, bir direksiyon simidi veya telefonu eğmek.",
+"Araba: sağdaki gaz ve fren pedalları var. Araba durduktan ve geriye doğru gittiğinden sonra freni tutmaya devam edin; R düğmesi bir anda geriye doğru gider. Yanında el freni var. Direksiyon: ayarlarda seçilen düğmeler, bir direksiyon simidi veya telefonu eğmek.",
 "Helikopter: joystick onu eğir, oklar yukarı ve aşağı alır. Uçak: oklar itmedir, joystick burun ve kanatları hareket ettirir, yanında iniş takımı ve kanatlar vardır.",
 "\"...... gerisini tutar: radyo, çevirin, sinyaller çevirin, tasarruf edin, sohbet edin ve güzel resimler için \"Her şeyi saklayın\". Ekrana dokunmak düğmeleri geri getirir.",
 "Düğmeleri hareket ettirebilir ve boyutlarını değiştirebilirsiniz: Ayarlar → Mobil kontroller → düğmelerin konumlandırılması ve boyutu.",
@@ -10327,6 +10327,8 @@
 "İndirme kesintiye uğradı. Oyun değişmedi.",
 "Güncelleme dosyası hasar gördü: Checksum uyuşmuyor. Oyun değişmedi.",
 "Güncelleme kurulamadı. Oyun değişmedi.",
+"Ters vites",
+"Telefon: Durdurdıktan sonra, fren pedalı tıpkı bir bilgisayarda olduğu gibi geriye gider; ters düğme daha büyüktür ve R harfi gösterir",
 "Tam hedefte",
 "Roketler çapraz çizginin işaret ettiği yerde uçar: uzak bir araba artık boş değildir ve roket eskisinden daha hızlıdır.",
 "Hile penceresi her şeyi hatırlar, oyundan ayrıldıktan sonra bile: üzerinde olan hileler, seçilen arabalar ve karakterler, sekme",

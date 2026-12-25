@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "Downtown Loop",
 "Sprint Cósta",
@@ -5128,7 +5128,7 @@
 "Ar chlé tá luamhán stiúrtha: feictear é faoi d' ordóg. Brúigh níos faide é chun rith. Ar dheis, sleamhnaigh chun an ceamara a rothlú.",
 "Na cnaipí a athrú leo féin: ar chos, le arm, ag an roth, i héileacaptar, ar eitleán, i mbád.Is é an litir ar an gcnaipe an eochair ainmnithe i leideanna: \"[E] …\" Ciallaíonn an cnaipe leis an litir E.",
 "Nuair a bhíonn rud éigin le déanamh in aice láimhe (doras, siopa, post), tá cnaipe mór lena ainm le feiceáil ag bun an leathanaigh.",
-"Car: ar dheis go bhfuil an gáis agus coscáin pedals, is é an arrow ar ais an fearas droim ar ais, in aice leis an coscán láimhe.Steering: cnaipí, roth stiúrtha nó tilting an fón, a roghnaíodh sna socruithe.",
+"Gluaisteán: ar dheis tá na pedals gáis agus coscáin. Coinnigh an coscán i seilbh tar éis an carr a stopadh agus téann sé siar; téann an cnaipe R siar ag an am céanna. In aice leis an coscán láimhe é. Stiúradh: cnaipí, roth stiúrtha nó an fón a tilting, a roghnaíodh sna socruithe.",
 "Héileacaptar: cuireann an luamhán stiúrtha ar an eitleán, agus bogann na saigheada suas agus síos é. Eitleán: cuireann na saigheada ar an eitleán, agus bogann an luamhán stiúrtha an tsrón agus na sciatháin. Tá an trealamh tuirlingthe agus na flapaí in aice leis.",
 "Tá an chuid eile ar \"…\": raidió, comharthaí cas, sábháil, comhrá agus \"Folaigh gach rud\" le haghaidh pictiúir áille.",
 "Is féidir leat na cnaipí a bhogadh agus a méid a athrú: Socruithe → Rialuithe soghluaiste → Seasamh agus méid na gcnaipí.",
@@ -10327,6 +10327,8 @@
 "Cuireadh deireadh leis an íosluchtú. Níor athraíodh an cluiche.",
 "Tá an comhad nuashonraithe truaillithe: níl an tsuim sheiceáilte comhoiriúnach. Níor athraíodh an cluiche.",
 "Níorbh fhéidir an nuashonrú a shuiteáil. Níor athraíodh an cluiche.",
+"Giar droim ar ais",
+"Fón: tar éis stopadh, téann an coscán coscáin ar ais, díreach cosúil le ríomhaire; tá an cnaipe droim ar ais níos mó agus taispeánann sé an litir R",
 "Ceart ar sprioc",
 "Cuireann roicéid eitilt nuair a bhíonn na pointí crosshair: ní shábhálfar carr i bhfad i gcéin a thuilleadh, agus tá an roicéad níos tapúla ná mar a bhí roimhe seo",
 "Cuimhníonn an fhuinneog cheat gach rud, fiú tar éis duit an cluiche a fhágáil: na cheats atá ar siúl, na gluaisteáin agus na carachtair roghnaithe, an cluaisín",

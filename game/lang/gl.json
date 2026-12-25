@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "Bucle do centro",
 "Sprint costeiro",
@@ -5128,7 +5128,7 @@
 "Á esquerda hai un joystick: aparece baixo o polgar. Empúxao máis para correr. Á dereita, desliza para xirar a cámara.",
 "Os botóns cambian por si mesmos: a pé, cunha arma, ao volante, nun helicóptero, nun avión, nun barco. A letra dun botón é a clave nomeada en insinuacións: \"[E] ...\" significa o botón coa letra E.",
 "Cando hai algo que facer preto (unha porta, unha tenda, un traballo), aparece un botón grande co seu nome na parte inferior.",
-"Coche: á dereita están os pedais de gas e freo, a frecha cara atrás é a marcha atrás, xunto a ela o freo de man. Dirección: botóns, un volante ou inclinar o teléfono, escollido na configuración.",
+"Coche: á dereita están os pedais de gas e freo. Continúa mantendo o freo despois de que o coche se deteña e retrocede; o botón R vai cara atrás á vez. Ao seu carón está o freo de man. Dirección: botóns, un volante ou inclinar o teléfono, escollido na configuración.",
 "Helicóptero: o joystick inclínao, as frechas tómano arriba e abaixo. Avión: as frechas son o empuxe, o joystick move o nariz e as ás, ao seu lado están o tren de aterraxe e as solapas.",
 "\"...\" sostén o resto: radio, sinais de xiro, aforro, chat e \"Ocultar todo\" para fermosas imaxes. Tocar a pantalla trae os botóns de volta.",
 "Podes mover os botóns e cambiar o seu tamaño: Configuración → Controis móbiles → Posición e tamaño dos botóns.",
@@ -10327,6 +10327,8 @@
 "A descarga foi interrompida. O xogo non foi cambiado.",
 "O ficheiro de actualización está danado: a suma de verificación non coincide. O xogo non foi cambiado.",
 "A actualización non se puido instalar. O xogo non foi cambiado.",
+"Equipo inverso",
+"Teléfono: despois de parar, o pedal do freo vai cara atrás, do mesmo xeito que nun ordenador; o botón inverso é máis grande e mostra a letra R",
 "Dereito no obxectivo",
 "Os foguetes voan onde o punto de mira: un coche distante xa non se aforra e o foguete é máis rápido que antes",
 "A xanela de trampas recorda todo, mesmo despois de saír do xogo: os trucos que están acesos, os coches e personaxes escollidos, a pestana",

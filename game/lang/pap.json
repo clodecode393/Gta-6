@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "Downtown Loop na Aruba",
 "Coastal Sprint na Aruba",
@@ -5128,7 +5128,7 @@
 "Na e banda robes tin un joystick: e ta aparece bou di bo pulgar. Push’e mas leu pa core. Na e banda drechi, swipe pa gira e camera.",
 "E botonnan ta cambia di nan mes: a pia, cu un arma, na e rueda, den un helicóptero, den un avion, den un barco.E letra riba un boton ta e tecla cu ta wordo yama den hints: \"[E] …\" ta nifica e boton cu e letra E.",
 "Ora tin algo pa haci na proximidad (un porta, un negoshi, un trabou), un boto grandi cu su nomber ta aparece na e parti inferior.",
-"Car: na e drechi ta e pedal di gas y freno, e flecha atras ta e marcha atras, na su banda e freno di man.Steering: botonnan, un volante of inclinando e telefon, a escohe den e configuracion.",
+"Car: na e drechi ta e pedal di gas y freno. Mantene e freno despues cu e auto a para y e ta bay atras; e botón R ta bay atras inmediatamente. Junto cu e ta e freno di man. Steering: botonnan, un volante of inclinando e telefon, escogi den e configuracion.",
 "Helicóptero: e joystick ta inclina e avion, e flechanan ta hiba e avion sushi y abou. Avion: e flechanan ta e empuhe, e joystick ta move e buelo y e awanan. Abou di e joystick ta e tren di aterrizahe y e flaps.",
 "\"…\" ta tene e resto: radio, indicadornan di direccion, e salvamento, e charla y \"Hide everything\" pa bon foto.Tocando e pantalla ta trece e botonnan bek.",
 "Bo por move e botonnan y cambia nan tamaño: Configuracion → Controlnan di celular → Posicion y tamaño di e botonnan.",
@@ -10327,6 +10327,8 @@
 "E download a keda interrumpi. E wega no a wordo cambia.",
 "E fichero di update ta dañá: e checksum no ta cuadra. E wega no a keda kambia.",
 "E update no por a wordo instala. E wega no a wordo cambia.",
+"Cambio di marcha atras",
+"Telefon: despues di para, e pedal di freno ta bay backwards, manera riba un computer; e botón pa reverse ta mas grandi y ta mustra e letra R",
 "Right on target!",
 "Rockets fly where the crosshair points: un auto distante no ta mas ser spara, y e cohete ta mas lihe cu antes",
 "E ventana di cheat ta recorda tur cos, incluso despues cu bo a sali di e wega: e cheatsnan cu ta activo, e autonan y personahenan escogi, e tab",

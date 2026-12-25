@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "Belvárosi hurk",
 "Tengerparti Sprint",
@@ -5128,7 +5128,7 @@
 "A bal oldalon egy joystick található: a hüvelykujja alatt jelenik meg. Nyomd tovább, hogy fusson. A jobb oldalon húzza el a gombot a fényképezőgép elforgatásához.",
 "A gombok önmagukban változnak: gyalog, fegyverrel, volánnál, helikopterben, repülőgépen, csónakban. A gombon lévő betű a tippekben elnevezett kulcs: \"[E] ...\" az E betűvel ellátott gombot jelenti.",
 "Ha van valami tennivaló a közelben (ajtó, bolt, munka), egy nagy gomb jelenik meg a nevével az alján.",
-"Autó: a jobb oldalon a gáz- és fékpedálok, a nyíl hátoldala a hátrameneti fokozat, mellette a kézifék. Kormányzás: gombok, kormánykerék vagy a telefon megdöntése, a beállításokban kiválasztva.",
+"Autó: a jobb oldali gáz- és fékpedálok. Tartsa a féket, miután az autó megállt, és hátrafelé halad; az R gomb egyszerre hátrafelé megy. Mellette a kézifék. Kormányzás: gombok, kormánykerék vagy a telefon megdöntése, a beállításokban kiválasztva.",
 "Helikopter: a joystick megdönti, a nyilak fel-le veszik. Sík: a nyilak a tolóerő, a joystick mozgatja az orrot és a szárnyakat, mellette a futómű és a szárnyak.",
 "\".....a többit tartja: rádió, irányjelzők, mentés, csevegés és \"Minden elrejtése\" a gyönyörű képekért. A képernyő megérintése visszahozza a gombokat.",
 "Mozgathatja a gombokat, és módosíthatja a méretüket: Beállítások → Mobil vezérlők → A gombok elhelyezése és mérete.",
@@ -10327,6 +10327,8 @@
 "A letöltés megszakadt. A játék nem változott.",
 "A frissítési fájl sérült: az ellenőrző összeg nem egyezik. A játék nem változott.",
 "A frissítést nem lehetett telepíteni. A játék nem változott.",
+"Fordított felszerelés",
+"Telefon: megállás után a fékpedál visszafelé halad, akárcsak a számítógépen; a fordított gomb nagyobb, és az R betűt mutatja",
 "Pont a célponton",
 "A rakéták oda repülnek, ahol a célkereszt pontok: egy távoli autó már nem kíméli, és a rakéta gyorsabb, mint korábban",
 "A csaló ablak mindenre emlékszik, még akkor is, ha elhagyja a játékot: a csalások, amelyek be vannak kapva, a kiválasztott autók és karakterek, a fül",

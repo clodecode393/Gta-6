@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "Centre de la ciutat Loop",
 "Esprint Costaner",
@@ -5128,7 +5128,7 @@
 "A l'esquerra hi ha un joystick: apareix sota el polze. Empènyer-lo més per córrer. A la dreta, llisca per girar la càmera.",
 "Els botons canvien per si mateixos: a peu, amb una arma, al volant, en helicòpter, en avió, en un vaixell. La lletra d'un botó és la clau anomenada en pistes: \"[E] ...\" significa el botó amb la lletra E.",
 "Quan hi ha alguna cosa a fer a prop (una porta, una botiga, un treball), apareix un gran botó amb el seu nom a la part inferior.",
-"Cotxe: a la dreta hi ha els pedals de gas i fre, la fletxa cap enrere és l'engranatge invers, al costat del fre de mà. Direcció: botons, un volant o inclinar el telèfon, escollits a la configuració.",
+"Cotxe: a la dreta hi ha els pedals de gas i fre. Mantingueu el fre després que el cotxe s'hagi aturat i vagi cap enrere; el botó R va cap enrere alhora. Al costat hi ha el fre de mà. Direcció: botons, un volant o inclinar el telèfon, escollits a la configuració.",
 "Helicòpter: el joystick l'inclina, les fletxes l'agafen amunt i avall. Avió: les fletxes són l'empenta, el joystick mou el nas i les ales, al costat hi ha el tren d'aterratge i les solapes.",
 "\"...\" sosté la resta: ràdio, senyals de gir, guardar, xat i \"Ocultar tot\" per a belles imatges. Tocar la pantalla porta els botons de tornada.",
 "Podeu moure els botons i canviar la seva mida: Configuració → Controls mòbils → Posició i mida dels botons.",
@@ -10327,6 +10327,8 @@
 "La descàrrega va ser interrompuda. El joc no ha canviat.",
 "El fitxer d'actualització està danyat: la suma de comprovació no coincideix. El joc no ha canviat.",
 "L'actualització no s'ha pogut instal·lar. El joc no ha canviat.",
+"Engranat invers",
+"Telèfon: després d'aturar-se, el pedal de fre va cap enrere, igual que en un ordinador; el botó invers és més gran i mostra la lletra R",
 "Dret a l'objectiu",
 "Els coets volen on els punts de creu: un cotxe distant ja no s'estalvia, i el coet és més ràpid que abans.",
 "La finestra de trucs ho recorda tot, fins i tot després de sortir del joc: els tramposos que estan encès, els cotxes i personatges escollits, la pestanya",

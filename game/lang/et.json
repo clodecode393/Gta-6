@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "Kesklinna silmus",
 "Ranniku sprint",
@@ -5128,7 +5128,7 @@
 "Vasakul on juhtkang: see ilmub pöidla alla. Lükake seda edasi, et joosta. Paremal, pühkige, et kaamerat keerata.",
 "Nööbid muutuvad iseenesest: jalgsi, relvaga, roolis, helikopteris, lennukis, paadis. Nupul olev täht on klahvi nimi vihjetes: \"[E] ...\" tähendab nuppu tähega E.",
 "Kui läheduses on midagi teha (uks, pood, töö), ilmub allosas suur nupp oma nimega.",
-"Auto: paremal on gaasi- ja piduripedaalid, nool tagasi on tagurpidikäigukas, selle kõrval on käsipidur. Roolimine: seadistustes valitud nupud, rool või telefoni kallutamine.",
+"Auto: paremal on gaasi- ja piduripedaalid. Hoidke pidurit pärast auto peatumist ja see läheb tahapoole; nupp R läheb korraga tahapoole. Selle kõrval on käsipidur. Roolimine: seadistustes valitud nupud, rool või telefoni kallutamine.",
 "Helikopter: juhtkang kallutab seda, nooled võtavad selle üles ja alla. Lennuk: nooled on tõukejõud, juhtkang liigutab nina ja tiivad, selle kõrval on telik ja klapid.",
 "\"...\" hoiab ülejäänud: raadio, suunasignaalid, salvestamine, vestlemine ja \"Peida kõik\" ilusate piltide jaoks. Ekraani puudutamine toob nupud tagasi.",
 "Saate nuppe liigutada ja nende suurust muuta: Seaded → Mobiili juhtelemendid → Nuppude asukoht ja suurus.",
@@ -10327,6 +10327,8 @@
 "Allalaadimine katkes. Mängu ei ole muudetud.",
 "Värskendusfail on kahjustatud: kontrollsumma ei ühti. Mängu ei ole muudetud.",
 "Värskendust ei saanud installida. Mängu ei ole muudetud.",
+"Tagurpidikäigud",
+"Telefon: pärast peatumist läheb piduripedaal tagurpidi, nagu arvutis; tagurpidi nupp on suurem ja näitab tähte R",
 "Õige sihtmärk",
 "Raketid lendavad seal, kus ristkülik osutab: kauget autot enam ei säästeta ja rakett on kiirem kui varem",
 "Pettuse aken mäletab kõike, isegi pärast mängust lahkumist: pettused, mis on sisselülitatud, valitud autod ja tegelased, vahekaart",

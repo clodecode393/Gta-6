@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "Downtown Loop",
 "Sprint ng Baybayin",
@@ -5128,7 +5128,7 @@
 "Sa kaliwa ay isang joystick: lumilitaw ito sa ilalim ng iyong hinlalaki. Itulak pa ito upang tumakbo. Sa kanan, mag-swipe upang i-on ang camera.",
 "Ang mga pindutan ay nagbabago sa pamamagitan ng kanilang sarili: sa paglalakad, na may sandata, sa gulong, sa isang helicopter, sa isang eroplano, sa isang bangka. Ang titik sa isang pindutan ay ang susi na pinangalanan sa mga pahiwatig: \"[E] ...\" ay nangangahulugang ang pindutan na may titik E.",
 "Kapag may isang bagay na dapat gawin sa malapit (isang pinto, isang tindahan, isang trabaho), ang isang malaking pindutan na may pangalan nito ay lilitaw sa ilalim.",
-"Kotse: sa kanan ay ang mga pedal ng gas at preno, ang arrow pabalik ay ang reverse gear, sa tabi nito ang handbrake. Pagpipiloto: mga pindutan, isang manibela o pagkiling sa telepono, na pinili sa mga setting.",
+"Kotse: sa kanan ay ang mga pedal ng gas at preno. Panatilihin ang paghawak ng preno pagkatapos tumigil ang kotse at ito ay paatras; ang pindutan R ay paatras nang sabay-sabay. Sa tabi nito ay ang handbrake. Pagpipiloto: mga pindutan, isang manielo o pagkiling sa telepono, na pinili sa mga setting.",
 "Helicopter: ang joystick tilts ito, ang mga arrow tumagal ito pataas at pababa. Eroplano: ang mga arrow ay ang thrust, ang joystick ay gumagalaw sa ilong at ang mga pakpak, sa tabi nito ay ang landing gear at ang flaps.",
 "\"...\" humahawak sa natitira: radyo, mga signal ng pagliko, pag-save, chat at \"Itago ang lahat\" para sa magagandang larawan. Ang pagpindot sa screen ay nagdadala ng mga pindutan pabalik.",
 "Maaari mong ilipat ang mga pindutan at baguhin ang kanilang laki: Mga setting → Mga kontrol sa mobile → Posisyon at laki ng mga pindutan.",
@@ -10327,6 +10327,8 @@
 "Naputol ang pag-download. Ang laro ay hindi nabago.",
 "Ang file ng pag-update ay nasira: ang checksum ay hindi tumutugma. Ang laro ay hindi nabago.",
 "Hindi mai-install ang pag-update. Ang laro ay hindi nabago.",
+"I-reverse ang gear",
+"Telepono: pagkatapos huminto, ang pedal ng preno ay paatras, tulad ng sa isang computer; ang reverse button ay mas malaki at ipinapakita ang titik R",
 "Tama sa target",
 "Ang mga rocket ay lumilipad kung saan ang mga puntos ng crosshair: ang isang malayong kotse ay hindi na natipid, at ang rocket ay mas mabilis kaysa dati",
 "Naaalala ng window ng cheat ang lahat, kahit na pagkatapos mong umalis sa laro: ang mga cheat na nasa, ang mga napiling kotse at character, ang tab",

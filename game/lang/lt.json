@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "Miesto centras Loop",
 "Pakrantės sprintas",
@@ -5128,7 +5128,7 @@
 "Kairėje yra vairasvirtė: ji pasirodo po nykščiu. Stumkite jį toliau, kad bėgtumėte. Dešinėje, braukite, kad pasuktumėte fotoaparatą.",
 "Mygtukai keičiasi patys: pėsčiomis, su ginklu, prie vairo, sraigtasparniu, lėktuve, valtyje. Laiškas ant mygtuko yra raktas, pavadintas užuominomis: \"[E] ...\" reiškia mygtuką su raide E.",
 "Kai netoliese yra kažkas, ką reikia padaryti (durys, parduotuvė, darbas), apačioje rodomas didelis mygtukas su jo pavadinimu.",
-"Automobilis: dešinėje yra dujų ir stabdžių pedalai, rodyklė atgal yra atbulinė pavara, šalia jo rankinis stabdys. Vairavimas: mygtukai, vairas arba telefono pakreipimas, pasirinkti nustatymuose.",
+"Automobilis: dešinėje yra dujų ir stabdžių pedalai. Laikykite stabdį po to, kai automobilis sustojo ir jis eina atgal; mygtukas R eina atgal vienu metu. Šalia yra rankinis stabdis. Vairavimas: mygtukai, vairas arba telefono pakreipimas, pasirinkti nustatymuose.",
 "Sraigtasparnis: vairasvirtė jį pakreipia, strėlės paima jį aukštyn ir žemyn. Lėktuvas: strėlės yra trauka, vairasvirtė juda nosį ir sparnus, šalia jos yra važiuoklė ir atvartai.",
 "\"...\" turi likusią dalį: radiją, pasukite signalus, taupymą, pokalbius ir \"Slėpti viską\" gražioms nuotraukoms. Palietus ekraną, mygtukai grąžinami.",
 "Galite perkelti mygtukus ir pakeisti jų dydį: Nustatymai → Mobilieji valdikliai → Mygtukų padėtis ir dydis.",
@@ -10327,6 +10327,8 @@
 "Atsisiuntimas buvo nutrauktas. Žaidimas nebuvo pakeistas.",
 "Atnaujinimo failas yra pažeistas: kontrolinė dalis nesutampa. Žaidimas nebuvo pakeistas.",
 "Atnaujinimas negalėjo būti įdiegtas. Žaidimas nebuvo pakeistas.",
+"Atbulinės eigos pavara",
+"Telefonas: sustojus, stabdžių pedalas eina atgal, kaip ir kompiuteryje; atvirkštinis mygtukas yra didesnis ir rodo raidę R",
 "Teisė į taikinį",
 "Raketos skrenda ten, kur yra kryžkelė: tolimas automobilis nebėra išgelbėtas, o raketa yra greitesnė nei anksčiau",
 "Cheat langas prisimena viską, net ir po to, kai paliekate žaidimą: apgaudinėjami, pasirinkti automobiliai ir simboliai, skirtukas",

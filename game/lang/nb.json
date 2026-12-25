@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "Downtown Loop",
 "Kystsprint",
@@ -5128,7 +5128,7 @@
 "Til venstre er en joystick: den vises under tommelen. Press den videre for å løpe. Til høyre, sveip for å snu kameraet.",
 "Knappene endres av seg selv: til fots, med et våpen, bak rattet, i et helikopter, i et fly, i en båt. Bokstaven på en knapp er nøkkelen som er navngitt i hint: \"[E] ...\" betyr knappen med bokstaven E.",
 "Når det er noe å gjøre i nærheten (en dør, en butikk, en jobb), vises en stor knapp med navnet nederst.",
-"Bil: til høyre er gass- og bremsepedaler, pilen tilbake er bakhjulet, ved siden av håndbremsen. Styring: knapper, et ratt eller vippende telefonen, valgt i innstillingene.",
+"Bil: til høyre er gass- og bremsepedaler. Hold bremsen etter at bilen har stoppet og den går bakover; knappen R går bakover på en gang. Ved siden av er håndbremsen. Styring: knapper, et ratt eller vippende telefonen, valgt i innstillingene.",
 "Helikopter: joysticken vipper den, pilene tar den opp og ned. Fly: pilene er skyvekraften, joysticken beveger nesen og vingene, ved siden av det er landingsutstyret og klaffene.",
 "\"...\" holder resten: radio, slå signaler, lagre, chatte og \"Gjemme alt\" for vakre bilder. Å berøre skjermen bringer knappene tilbake.",
 "Du kan flytte knappene og endre størrelsen: Innstillinger → Mobilkontroller → Posisjon og størrelse på knappene.",
@@ -10327,6 +10327,8 @@
 "Nedlastingen ble avbrutt. Spillet har ikke blitt endret.",
 "Oppdateringsfilen er skadet: sjekksummen samsvarer ikke. Spillet har ikke blitt endret.",
 "Oppdateringen kan ikke installeres. Spillet har ikke blitt endret.",
+"Omvendt utstyr",
+"Telefon: Etter å ha stoppet, går bremsepedalen bakover, akkurat som på en datamaskin; baksiden er større og viser bokstaven R",
 "Rett på målet",
 "Raketter flyr der trådkorspunktene: en fjern bil er ikke lenger spart, og raketten er raskere enn før",
 "Jaksevinduet husker alt, selv etter at du forlater spillet: juksene som er på, de utvalgte bilene og tegnene, fanen",

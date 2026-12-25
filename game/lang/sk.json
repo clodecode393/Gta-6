@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "Downtown Loop – reštaurácie v okolí",
 "Pobrežný Šprint",
@@ -5128,7 +5128,7 @@
 "Na ľavej strane je joystick: objaví sa pod palcom. Posúvajte ho ďalej, aby ste bežali. Na pravej strane potiahnite prstom a otočte fotoaparát.",
 "Tlačidlá sa menia samy o sebe: pešo, so zbraňou, za volantom, vo vrtuľníku, v lietadle, na lodi. List na tlačidle je kľúč s nápisom: \"[E] ...\" znamená tlačidlo s písmenom E.",
 "Keď je niečo robiť v blízkosti (dvere, obchod, práca), v spodnej časti sa objaví veľké tlačidlo s jeho menom.",
-"Auto: vpravo sú plynové a brzdové pedále, šípka späť je zadná časť prevodovky, vedľa nej ručná brzda. Riadenie: tlačidlá, volant alebo naklonenie telefónu, zvolené v nastaveniach.",
+"Auto: vpravo sú plynové a brzdové pedále. Držte brzdu po zastavení vozidla a ide dozadu; tlačidlo R ide dozadu naraz. Vedľa nej je ručný brzda. Riadenie: tlačidlá, volant alebo naklonenie telefónu, zvolené v nastaveniach.",
 "Vrtuľník: joystick ho nakloní, šípy ho berú hore a dole. Lietadlo: šípy sú ťahom, joystick pohybuje nosom a krídlami, vedľa neho je pristávacie zariadenie a klapky.",
 "\"...\" drží zvyšok: rádio, otáčanie signálov, ukladanie, chat a \"Skryť všetko\" pre krásne obrázky. Dotyk obrazovky prináša tlačidlá späť.",
 "Tlačidlá môžete presunúť a zmeniť ich veľkosť: Nastavenia → Mobilné ovládacie prvky → Poloha a veľkosť tlačidiel.",
@@ -10327,6 +10327,8 @@
 "Sťahovanie bolo prerušené. Zápas sa nezmenil.",
 "Súbor aktualizácie je poškodený: kontrolné súčet sa nezhoduje. Zápas sa nezmenil.",
 "Aktualizáciu nebolo možné nainštalovať. Zápas sa nezmenil.",
+"Reverzný prevodový stupeň",
+"Telefón: po zastavení sa brzdový pedál vráti dozadu, rovnako ako v počítači; spätné tlačidlo je väčšie a zobrazuje písmeno R",
 "Priamo na cieľ",
 "Rakety lietajú tam, kde krížové body: vzdialené auto už nie je ušetrené a raketa je rýchlejšia ako predtým",
 "Podvádzacie okno si pamätá všetko, dokonca aj po tom, čo opustíte hru: podvody, ktoré sú zapnuté, vybrané autá a postavy, karta",

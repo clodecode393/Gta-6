@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "Downtown Loop",
 "Coastal Sprint",
@@ -5128,7 +5128,7 @@
 "Maldekstre estas stirstango: ĝi aperas sub via dikfingro. Premu ĝin pli por ruli. Dekstre, ŝovi por turni la fotilon.",
 "La butonoj ŝanĝiĝas memstare: piede, per pafilo, ĉe la stirado, en helikoptero, en aviadilo, en boato. La litero sur butono estas la klavo nomata en indikoj: \"[E] …\" signifas la butonon kun la litero E.",
 "Kiam estas io farenda proksime (pordo, vendejo, laboro), granda butono kun ĝia nomo aperas malsupre.",
-"Aŭto: dekstre estas la pedaloj por akceli kaj bremsi, la sago malantaŭen estas la inversa rapido, apud ĝi la manbremso. Stiraĵo: butonoj, stirado aŭ klinado de la telefono, elektebla en la agordoj.",
+"Aŭto: dekstre estas la akcelilo kaj la bremso. Post kiam la aŭto haltas, tenu la bremson kaj ĝi retroiros; la butono R tuj retroiros. Apud ĝi estas la manbremso. Stiraĵo: butonoj, stirilo aŭ klinado de la telefono, elektebla en la agordoj.",
 "Helikoptero: la stirstango klinas ĝin, la sagoj levas kaj malleviĝas ĝin. Aviano: la sagoj estas la puŝo, la stirstango movas la nazon kaj la flugilojn, apud ĝi estas la surteriĝo kaj la klapoj.",
 "\"…\" enhavas la reston: radio, turnsignaloj, sekurigo, babilejo kaj \"Kaŝi ĉion\" por belaj bildoj. Tuŝante la ekranon oni revenas al la butonoj.",
 "Vi povas movi la butonojn kaj ŝanĝi ilian grandecon: Agordo → Moveblaj stiroj → Pozicio kaj grandeco de la butonoj.",
@@ -10327,6 +10327,8 @@
 "La elŝuto estis interrompita. La ludo ne estis ŝanĝita.",
 "La ĝisdatigo- dosiero estas difektita: la kontrolsumo ne kongruas. La ludo ne estis ŝanĝita.",
 "La ĝisdatigo ne povis esti instalita. La ludo ne estis ŝanĝita.",
+"Reverse gear",
+"Telefono: post halti, la bremspedalo iras malantaŭen, same kiel ĉe komputilo; la malantaŭen- butono estas pli granda kaj montras la literon R",
 "Dekstre sur celo",
 "Raketoj flugas tien, kien la krucsigno montras: malproksima aŭto ne plu estas ŝparita, kaj la raketo estas pli rapida ol antaŭe",
 "La ŝercfenestro memoras ĉion, eĉ post kiam vi forlasas la ludon: la ŝercojn kiuj estas aktivaj, la elektitajn aŭtojn kaj rolulojn, la langeton",

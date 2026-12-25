@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "Pętla Śródmieścia",
 "Sprint przybrzeżny",
@@ -5128,7 +5128,7 @@
 "Po lewej stronie znajduje się joystick: pojawia się pod kciukiem. Popchnij go dalej, aby uruchomić. Po prawej, przesuń palcem, aby obrócić kamerę.",
 "Przyciski zmieniają się same: pieszo, z bronią, za kierownicą, helikopterem, w samolocie, w łodzi. Litera na przycisku jest kluczem nazwanym w podpowiedziach: \"[E] ...\" oznacza przycisk z literą E.",
 "Gdy w pobliżu jest coś do zrobienia (drzwi, sklep, praca), na dole pojawia się duży przycisk z jego nazwą.",
-"Samochód: po prawej stronie znajdują się pedały gazu i hamulca, strzałka z powrotem jest biegiem wstecznym, obok hamulca ręcznego. Układ kierowniczy: przyciski, kierownica lub przechylenie telefonu, wybrane w ustawieniach.",
+"Samochód: po prawej stronie znajdują się pedały gazu i hamulca. Trzymaj hamulec po zatrzymaniu samochodu i cofnie się; przycisk R idzie do tyłu na raz. Obok znajduje się hamulec ręczny. Układ kierowniczy: przyciski, kierownica lub przechylenie telefonu, wybrane w ustawieniach.",
 "Helikopter: joystick przechyla go, strzały biorą go w górę i w dół. Płaszczyzna: strzały to ciąg, joystick porusza nosem i skrzydłami, obok są podwozie i klapy.",
 "\"...\" trzyma resztę: radio, kierunkowski, zapis, czat i \"Ukryj wszystko\" dla pięknych zdjęć. Dotknięcie ekranu przywraca przyciski.",
 "Możesz przesunąć przyciski i zmienić ich rozmiar: Ustawienia → Kontrolki mobilne → Pozycja i rozmiar przycisków.",
@@ -10327,6 +10327,8 @@
 "Pobieranie zostało przerwane. Gra nie została zmieniona.",
 "Plik aktualizacji jest uszkodzony: suma kontrolna nie jest zrównana. Gra nie została zmieniona.",
 "Aktualizacja nie mogła zostać zainstalowana. Gra nie została zmieniona.",
+"Sprzęt wsteczny",
+"Telefon: po zatrzymaniu pedał hamulca się cofa, podobnie jak na komputerze; przycisk wsteczny jest większy i pokazuje literę R",
 "Tuż na cel",
 "Rakiety latają tam, gdzie celownik punktuje: odległy samochód nie jest już oszczędzony, a rakieta jest szybsza niż wcześniej",
 "Okno cheata pamięta wszystko, nawet po opuszczeniu gry: cheaty, które są włączone, wybrane samochody i postacie, zakładka",

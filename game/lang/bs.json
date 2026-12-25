@@ -1,6 +1,6 @@
 {
-"n":11054,
-"k":"0b5c7ce8c58cb044a1d2f58b0d2a11e3",
+"n":11056,
+"k":"1a388a91563609140505361abb199574",
 "t":[
 "U centru grada Loop",
 "Obalni Sprint",
@@ -5128,7 +5128,7 @@
 "Sa leve strane je džojstik: pojavljuje se ispod palca. Podstakni je dalje da trči. Sa desne strane, prevucite da okrenete kameru.",
 "Dugmad se menjaju sama: peške, sa oružjem, za volanom, helikopterom, u avionu, u čamcu. Slovo na dugmetu je ključ koji se nagoveštava: \"[E] ...\" znači dugme sa slovom E.",
 "Kada postoji nešto što treba da se uradi u blizini (vrata, prodavnica, posao), na dnu se pojavljuje veliko dugme sa njegovim imenom.",
-"Automobil: sa desne strane su pedale za gas i kočnice, strelica unazad je zaostali stepen prenosa, pored njega ručna kočnica. Upravljanje: dugmad, volan ili nagib telefona, izabran u podešavanjima.",
+"Auto: sa desne strane su pedale za gas i kočnice. Nastavite da držite kočnicu nakon što se automobil zaustavio i on ide unazad; dugme R ide unazad odjednom. Pored njega je ručna kočnica. Upravljanje: dugmad, volan ili naginjanje telefona, izabrano u podešavanjima.",
 "Helikopter: džojstik ga naginje, strele ga uzimaju gore i dole. Avion: strelice su potisak, džojstik pomera nos i krila, pored njega su stajni trap i preklop.",
 "\"...\" drži ostalo: radio, okretanje signala, čuvanje, ćaskanje i \"Sakrij sve\" za prelepe slike. Dodirivanje ekrana vraća dugmad nazad.",
 "Možete da pomerate dugmad i promenite njihovu veličinu: Postavke → Mobilne kontrole → Pozicija i veličina tastera.",
@@ -10327,6 +10327,8 @@
 "Download je prekinut. Utakmica nije promijenjena.",
 "Datoteka za ažuriranje je oštećena: kontrolni sum se ne podudara. Utakmica nije promijenjena.",
 "Ažuriranje nije moglo da se instalira. Utakmica nije promijenjena.",
+"Obrnuta oprema",
+"Telefon: nakon zaustavljanja, kočnica pedala ide unazad, baš kao i na računaru; obrnuto dugme je veće i prikazuje slovo R",
 "Pravo na metu",
 "Rakete lete tamo gde je nišan pokazuje: udaljeni automobil više nije pošteden, a raketa je brža nego ranije",
 "Prozor za varanje pamti sve, čak i nakon što napustite igru: varalice koje su na, odabrani automobili i likovi, tab",
