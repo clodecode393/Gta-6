@@ -222,7 +222,7 @@ func _process(delta: float) -> void:
 				_failed("net")
 		ONLINE:
 			_ws.poll()
-			_seen_t += minf(delta, 0.5)
+			_seen_t += minf(delta, 5.0)        # (what came during a long frame is read below and sets it back)
 			while _ws != null and _ws.get_available_packet_count() > 0:
 				var p := _ws.get_packet()
 				down += p.size()
