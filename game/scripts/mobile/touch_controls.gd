@@ -34,7 +34,7 @@ const NAMES := {"cam": "Камера", "walk": "Шаг", "save": "Сохрани
 
 ## [id, corner, x mm, y mm (from that corner to the middle), diameter mm]
 const TOP := [["pause", "tr", 5.0, 5.0, 8.0], ["phone", "tr", 14.5, 5.0, 8.0], ["map", "tr", 24.0, 5.0, 8.0], ["more", "tr", 33.5, 5.0, 8.0]]
-const WHEELS := [["gas", "br", 9.0, 12.0, 15.0], ["brake", "br", 25.5, 9.5, 12.5], ["hbrake", "br", 9.0, 29.0, 10.0], ["back", "br", 23.5, 23.5, 9.5],
+const WHEELS := [["gas", "br", 9.0, 12.0, 15.0], ["brake", "br", 25.5, 9.5, 12.5], ["hbrake", "br", 9.0, 29.0, 10.0], ["back", "br", 23.5, 23.5, 11.0],
 	["out", "br", 7.5, 41.0, 9.0], ["use", "br", 38.5, 7.5, 9.0], ["cam", "br", 19.5, 35.0, 8.0]]
 const LAY := {
 	"foot": [["stick", "bl", 19.0, 18.0, 25.0], ["jump", "br", 9.0, 11.0, 12.0], ["run", "br", 23.0, 8.0, 10.0], ["use", "br", 21.5, 21.5, 11.0], ["crouch", "br", 7.5, 25.0, 9.0],
@@ -43,7 +43,7 @@ const LAY := {
 		["run", "br", 39.5, 7.5, 9.0], ["crouch", "br", 35.0, 19.5, 8.5], ["use", "br", 20.5, 35.0, 9.5], ["swap", "br", 33.0, 31.5, 8.0], ["car", "br", 8.0, 43.0, 10.0]],
 	"car": WHEELS + [["light", "bl", 8.0, 30.0, 8.0], ["horn", "bl", 18.5, 30.0, 8.0]],
 	"bike": WHEELS + [["lean_b", "bl", 8.0, 30.5, 9.0], ["lean_f", "bl", 19.5, 30.5, 9.0], ["roll_l", "bl", 31.0, 30.5, 8.5], ["roll_r", "bl", 42.0, 30.5, 8.5]],
-	"bicycle": [["gas", "br", 9.0, 12.0, 15.0], ["brake", "br", 25.5, 9.5, 12.5], ["hop", "br", 9.0, 29.0, 11.0], ["back", "br", 23.5, 23.5, 9.5], ["out", "br", 7.5, 42.0, 9.0],
+	"bicycle": [["gas", "br", 9.0, 12.0, 15.0], ["brake", "br", 25.5, 9.5, 12.5], ["hop", "br", 9.0, 29.0, 11.0], ["back", "br", 23.5, 23.5, 11.0], ["out", "br", 7.5, 42.0, 9.0],
 		["use", "br", 38.5, 7.5, 9.0], ["cam", "br", 20.5, 35.5, 8.0], ["lean_b", "bl", 8.0, 30.5, 9.0], ["lean_f", "bl", 19.5, 30.5, 9.0], ["roll_l", "bl", 31.0, 30.5, 8.5], ["roll_r", "bl", 42.0, 30.5, 8.5]],
 	"boat": [["gas", "br", 9.0, 12.0, 15.0], ["brake", "br", 25.5, 9.5, 12.5], ["out", "br", 7.5, 29.0, 9.0], ["cam", "br", 20.0, 23.5, 8.0], ["use", "br", 38.5, 7.5, 9.0],
 		["light", "bl", 8.0, 30.0, 8.0], ["horn", "bl", 18.5, 30.0, 8.0]],
@@ -79,6 +79,8 @@ var _held := {}                        # action -> strength given by the analogu
 var _sig := ""
 var _look := Vector2.ZERO
 var _t := 0.0
+const HOLD := 0.4                     # s, how long the brake holds the car before it goes backwards
+var _rev_t := -1.0                     # how long it has held it; below 0: the brake is not pressed
 var _ease := {}                        # steering and pedals: how far they are pressed
 var _wheel := 0.0
 var tilt := 0.0
@@ -569,10 +571,17 @@ func _steer(delta: float) -> void:
 	var veh := world.player.vehicle
 	if ctx in ["car", "bike", "bicycle", "boat"] and veh != null:
 		_give("move_forward", float(_ease.get("gas", 0.0)))
-		# the brake stops the car and holds it; backwards goes the button beside it (a boat has only the one)
+		# the brake stops the car, holds it for a moment and then goes backwards, like S on a keyboard; pressed while the car
+		# stands it goes backwards at once. The button R does so in any case
 		var brk := float(_ease.get("brake", 0.0))
 		var rev := float(_ease.get("back", 0.0))
-		if brk > 0.0 and ctx != "boat" and veh.speed < 0.6:
+		if brk <= 0.0:
+			_rev_t = -1.0
+		elif _rev_t < 0.0:
+			_rev_t = HOLD if veh.speed < 0.6 else 0.0
+		elif veh.speed < 0.6:
+			_rev_t += delta
+		if brk > 0.0 and ctx != "boat" and veh.speed < 0.6 and _rev_t < HOLD:
 			brk = 0.0
 			if not bool(_of("hbrake").get("down", false)):
 				_give("jump", 1.0) if ctx != "bicycle" else null
@@ -687,7 +696,7 @@ func _draw_pad() -> void:
 				fs -= 1
 				w = UIStyle.body_font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 			pad.draw_string(UIStyle.body_font, at + Vector2(-w * 0.5, r + fs * 1.1), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.95))
-		elif badge and String(c["act"]) != "" and r > Device.mm() * 3.6:
+		elif badge and String(c["act"]) != "" and String(c["id"]) != "back" and r > Device.mm() * 3.6:
 			# the name of the key: hints like «[E] …» mean this button
 			var t := Settings.binding_text(String(c["act"]))
 			if t.length() <= 5 and t != "—":

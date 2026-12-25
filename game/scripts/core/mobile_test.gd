@@ -116,6 +116,8 @@ func _hold(id: String, secs: float, i := 0) -> void:
 
 func _mob_touch() -> void:
 	_quiet()
+	w.god_mode = true            # (part of it takes place on the runway)
+	Vehicle.cheat_god = true
 	Touch.reset()
 	Touch.how = "touch"
 	w.hud.arrange()
@@ -219,12 +221,29 @@ func _mob_drive() -> void:
 	_check("steers_right", wrapf(car.global_rotation.y - h0, -PI, PI) < -0.05, "%.2f" % wrapf(car.global_rotation.y - h0, -PI, PI))
 	# the thumb slides from the gas over to the brake
 	_drag(0, _btn("brake"), _btn("brake") - _btn("gas"))
-	await _secs(4.0)
-	_check("brake_stops", absf(car.speed) < 0.5, "%.2f m/s" % car.speed)
-	await _secs(1.0)
-	_check("brake_is_no_reverse", absf(car.speed) < 0.4, "%.2f m/s" % car.speed)
+	var t0 := Time.get_ticks_msec()
+	while car.speed > 0.6 and Time.get_ticks_msec() - t0 < 60000:
+		await get_tree().process_frame
+	_check("brake_stops", car.speed < 0.6 and car.speed > -1.5, "%.2f m/s" % car.speed)
+	if not Device.real():        # (an emulator needs longer than that for one picture)
+		await _secs(0.25)
+		_check("brake_holds", absf(car.speed) < 0.5, "%.2f m/s" % car.speed)
+	# still pressed: backwards, as with S on a keyboard
+	await _secs(2.5)
+	_check("brake_goes_backwards", car.speed < -1.0, "%.2f m/s" % car.speed)
 	_finger(0, _btn("brake"), false)
-	await _frames(3)
+	await _secs(0.3)
+	_finger(0, _btn("gas"), true)
+	await _secs(2.0)
+	_check("forwards_again", car.speed > 0.5, "%.2f m/s" % car.speed)
+	_finger(0, _btn("gas"), false)
+	await _hold("hbrake", 2.5)
+	# pressed while it stands: at once
+	_finger(0, _btn("brake"), true)
+	await _secs(1.2)
+	_check("brake_from_standing", car.speed < -0.8, "%.2f m/s" % car.speed)
+	_finger(0, _btn("brake"), false)
+	await _hold("hbrake", 2.0)
 	_finger(0, _btn("back"), true)
 	await _secs(1.5)
 	_check("reverse", car.speed < -1.0, "%.1f m/s" % car.speed)

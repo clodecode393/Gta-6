@@ -90,9 +90,11 @@ static func draw(ci: CanvasItem, id: String, c: Vector2, s: float, col: Color) -
 			ci.draw_circle(c + Vector2(0, 0.32) * s, 0.1 * s, col)
 			ci.draw_arc(c, 0.92 * s, -0.7, 0.7, 10, col, w * 0.7, true)
 			ci.draw_arc(c, 0.92 * s, PI - 0.7, PI + 0.7, 10, col, w * 0.7, true)
-		"back":
-			ci.draw_arc(c + Vector2(0, 0.12) * s, 0.48 * s, -PI * 0.5, PI * 0.75, 16, col, w, true)
-			ci.draw_colored_polygon(_p(c, s, [Vector2(0.05, -0.78), Vector2(0.05, 0.02), Vector2(-0.6, -0.38)]), col)
+		"back":              # the reverse gear, by the letter every gearbox has
+			var fs := int(s * 1.75)
+			var fw := UIStyle.title_font.get_string_size("R", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			ci.draw_string(UIStyle.title_font, c + Vector2(-fw * 0.5, s * 0.42), "R", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+			ci.draw_colored_polygon(_p(c, s, [Vector2(-0.42, 0.72), Vector2(0.42, 0.72), Vector2(0.0, 1.22)]), col)
 		"roll_l", "roll_r":
 			var k := -1.0 if id == "roll_l" else 1.0
 			var a0 := -PI * 0.5 - 1.1 * k
