@@ -16,7 +16,7 @@ run() {
   echo "######## $m"
   adb shell am force-stop $P
   adb shell "run-as $P sh -c 'mkdir -p files && echo $m > files/autotest'"
-  rm -f out/.home out/.turn out/.mem out/.off out/.on
+  rm -f out/.heat out/.cool out/.home out/.turn out/.mem out/.off out/.on
   adb logcat -G 8M
   # the log of the test before has to be gone, or its last line would end this one at once
   for i in 1 2 3 4 5 6; do adb logcat -c; sleep 1; adb logcat -d -s godot:V | grep -q "==== .* passed" || break; done
@@ -36,6 +36,8 @@ run() {
     if grep -q "WANT back" out/$m.log && ! grep -q "android_back_button" out/$m.log && [ $((SECONDS%6)) -eq 0 ]; then adb shell input keyevent KEYCODE_BACK; fi
     if grep -q "WANT turn" out/$m.log && [ ! -e out/.turn ]; then touch out/.turn; adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 0; fi
     if grep -q "WANT memory" out/$m.log && [ ! -e out/.mem ]; then touch out/.mem; adb shell am send-trim-memory $P RUNNING_CRITICAL; fi
+    if grep -q "WANT heat" out/$m.log && [ ! -e out/.heat ]; then touch out/.heat; adb shell cmd thermalservice override-status 3; fi
+    if grep -q "WANT cool" out/$m.log && [ ! -e out/.cool ]; then touch out/.cool; adb shell cmd thermalservice override-status 0; fi
     if grep -q "WANT netoff" out/$m.log && [ ! -e out/.off ]; then touch out/.off; echo "network off $(date +%T)"; adb shell cmd connectivity airplane-mode enable; adb shell "svc wifi disable; svc data disable"; echo "done $(date +%T)"; fi
     if grep -q "WANT neton" out/$m.log && [ ! -e out/.on ]; then touch out/.on; echo "network on $(date +%T)"; adb shell cmd connectivity airplane-mode disable; adb shell "svc wifi enable; svc data enable"; echo "done $(date +%T)"; fi
     grep -q "==== .* passed" out/$m.log && break

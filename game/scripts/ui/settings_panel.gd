@@ -176,6 +176,8 @@ func _phone_graphics_tab() -> Control:
 	_row(g, "Подходит этому устройству", UIStyle.label(String(Settings.PRESET_NAMES[Settings.phone_fit()]), 19, UIStyle.ACCENT2))
 	var fps := [30, 45, 60, 90, 120]
 	_row(g, "Ограничение FPS", _option(fps.map(func(x: int) -> String: return str(x)), maxi(fps.find(int(Settings.g("fps_limit"))), 0), func(i: int) -> void: Settings.set_value("fps_limit", fps[i], false)))
+	if Phone.me != null:
+		_row(g, "Нагрев телефона", UIStyle.label(["в норме", "чуть тёплый", "тёплый", "горячий"][clampi(Phone.me.warmth(), 0, 3)], 19, UIStyle.ACCENT2))
 	_row(g, "Беречь батарею и не греться", _option(["Выкл", "Вкл"], 1 if Settings.g("phone_cool") else 0, func(i: int) -> void: Settings.set_value("phone_cool", i == 1, false)))
 	var rs := [0.5, 0.6, 0.7, 0.75, 0.85, 1.0]
 	_row(g, "Чёткость картинки", _option(["50%", "60%", "70%", "75%", "85%", "100%"], maxi(rs.find(snappedf(float(Settings.g("render_scale")), 0.05)), 0), func(i: int) -> void: Settings.set_value("render_scale", rs[i])))

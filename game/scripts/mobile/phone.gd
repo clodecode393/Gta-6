@@ -142,16 +142,56 @@ func _process(delta: float) -> void:
 	if Device.real():
 		DisplayServer.screen_set_keep_on(playing)
 	# menus and the phone on the screen need no 60 pictures a second: the battery and the hand thank for it
-	var lim := int(Settings.g("fps_limit"))
+	_warm_t -= 1
+	if _warm_t <= 0:
+		_warm_t = 5
+		_feel()
+	var lim := Settings.fps_cap()
 	Engine.max_fps = mini(lim, 30) if bool(Settings.g("phone_cool")) and not playing and w != null else lim
 	if playing:
 		watch(fps)
+
+var _warm_t := 0
+var _cooler := 0
+var _power: Object = null
+var _asked := false
+var _said_heat := false
+
+## how warm the device is as the system itself judges it: 0 fine, 1 lightly, 2 warm, 3 and more hot (it slows itself down)
+func warmth() -> int:
+	var e := OS.get_environment("HEAT")            # (tests on a computer)
+	if e != "":
+		return int(e)
+	if OS.get_name() != "Android" or int(OS.get_version().get_slice(".", 0)) < 10:      # (Android tells it since version 10)
+		return 0
+	if not _asked:
+		_asked = true
+		if Engine.has_singleton("AndroidRuntime"):
+			var app: Variant = Engine.get_singleton("AndroidRuntime").getApplicationContext()
+			if app != null:
+				_power = app.getSystemService("power")
+	return int(_power.getCurrentThermalStatus()) if _power != null else 0
+
+## warm: a slightly coarser picture; hot: fewer pictures as well, until it has cooled down. Up at once, down after a minute
+func _feel() -> void:
+	var h := clampi(warmth(), 0, 3) if bool(Settings.g("phone_cool")) else 0
+	if h >= Settings.heat:
+		_cooler = 0
+	elif bool(Settings.g("phone_cool")):
+		_cooler += 1
+		if _cooler < 6:
+			return
+		_cooler = 0
+	if h == 3 and Settings.heat < 3 and not _said_heat:
+		_said_heat = true
+		Game.notify.emit("Телефон нагрелся: игра бережёт его, пока он не остынет.", 5.0)
+	Settings.set_heat(h)
 
 ## „Auto": too slow for half a minute although the picture is as coarse as it may be (a weak or a hot device): one step down
 func watch(fps: float) -> void:
 	if String(Settings.g("preset")) != "phone_auto":
 		return
-	var goal := minf(float(Settings.g("fps_limit")), 60.0) * 0.72
+	var goal := minf(float(Settings.fps_cap()), 60.0) * 0.72
 	_slow = _slow + 2.0 if fps < goal and Settings.dyn_scale < 0.85 else maxf(_slow - 1.0, 0.0)
 	if _slow >= 30.0:
 		_slow = 0.0

@@ -574,6 +574,20 @@ func _mob_dev() -> void:
 		while Device.portrait() and Time.get_ticks_msec() - s0 < 20000:
 			await get_tree().process_frame
 		_check("lying_again", not Device.portrait(), str(get_tree().root.size))
+		# the device says it is hot, then that it is not
+		var sc := Settings.effective_render_scale()
+		var cap := Settings.fps_cap()
+		_check("cool_at_first", Phone.me.warmth() == 0 and Settings.heat == 0, str(Phone.me.warmth()))
+		_want("heat")
+		s0 = Time.get_ticks_msec()
+		while Settings.heat < 3 and Time.get_ticks_msec() - s0 < 90000:
+			await get_tree().process_frame
+		_check("hot_is_felt", Settings.heat == 3 and Settings.fps_cap() < cap or Settings.heat == 3 and cap <= 30, "status %d, scale %.2f > %.2f, fps %d > %d" % [Phone.me.warmth(), sc, Settings.effective_render_scale(), cap, Settings.fps_cap()])
+		_want("cool")
+		s0 = Time.get_ticks_msec()
+		while Settings.heat > 0 and Time.get_ticks_msec() - s0 < 240000:
+			await get_tree().process_frame
+		_check("cooled_down", Settings.heat == 0 and Settings.fps_cap() == cap, str(Phone.me.warmth()))
 		_want("memory")
 		await get_tree().create_timer(5.0, true, false, true).timeout
 	print("LINE memory at the end %d MB, video %d MB" % [OS.get_static_memory_usage() / 1048576, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576])
@@ -649,3 +663,38 @@ func _mob_late() -> void:
 		ph = w.hud.overlay.get_child(0)
 		_check("page_" + String(page), ph.body.get_child_count() > 1, str(ph.body.get_child_count()))
 	w.hud.close_all()
+
+## a warm phone, as far as a computer can play it
+func _mob_heat() -> void:
+	_quiet()
+	Settings.apply_preset("phone_medium")
+	await _secs(1.0)
+	var sc := Settings.effective_render_scale()
+	_check("cool", Settings.heat == 0 and Settings.fps_cap() == 60, "")
+	OS.set_environment("HEAT", "2")
+	Phone.me._feel()
+	_check("warm", Settings.heat == 2 and Settings.effective_render_scale() < sc * 0.9 and Settings.fps_cap() == 60, "%.2f" % Settings.effective_render_scale())
+	OS.set_environment("HEAT", "5")
+	Phone.me._feel()
+	_check("hot", Settings.heat == 3 and Settings.fps_cap() in [30, 40, 45] and Settings.effective_render_scale() >= 0.3, "%d" % Settings.fps_cap())
+	var lv := Settings.phone_level()
+	for i in 30:
+		Phone.me.watch(float(Settings.fps_cap()) - 1.0)
+	_check("fewer_pictures_are_no_reason_for_less", Settings.phone_level() == lv, "")
+	OS.set_environment("HEAT", "0")
+	for i in 5:
+		Phone.me._feel()
+	_check("not_back_at_once", Settings.heat == 3, "")
+	Phone.me._feel()
+	_check("back", Settings.heat == 0 and Settings.fps_cap() == 60 and is_equal_approx(Settings.effective_render_scale(), sc), "")
+	OS.set_environment("HEAT", "5")
+	Settings.data["phone_cool"] = false
+	Phone.me._feel()
+	_check("switched_off", Settings.heat == 0, "")
+	Settings.data["phone_cool"] = true
+	Phone.me._feel()
+	Settings.data["phone_cool"] = false
+	Phone.me._feel()
+	_check("switched_off_while_hot", Settings.heat == 0, "")
+	Settings.data["phone_cool"] = true
+	OS.set_environment("HEAT", "")

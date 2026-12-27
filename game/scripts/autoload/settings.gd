@@ -37,6 +37,25 @@ var _dyn_ft := 0.0
 var _dyn_gpu := 0.0
 var _dyn_n := 0
 var _dyn_hold := 0.0
+## a phone that gets warm (Phone.warmth): 0 cool, 1 lightly, 2 warm, 3 hot
+var heat := 0
+
+## pictures a second a phone may draw now. Hot: fewer, by a whole part of what the screen can show, so that it stays even
+func fps_cap() -> int:
+	var lim := int(g("fps_limit"))
+	if heat < 3:
+		return lim
+	var hz := DisplayServer.screen_get_refresh_rate()
+	var less := 40 if hz >= 110.0 else (45 if hz >= 88.0 else 30)
+	return mini(lim, less) if lim > 0 else less
+
+func set_heat(h: int) -> void:
+	if h == heat:
+		return
+	heat = h
+	_dyn_n = 0
+	_dyn_t = 0.0
+	_apply_render_scale()
 
 func _defaults() -> Dictionary:
 	return {
@@ -176,7 +195,7 @@ func _update_dynamic_resolution(delta: float) -> void:
 	_dyn_ft = 0.0
 	_dyn_gpu = 0.0
 	_dyn_n = 1
-	var lim := int(g("fps_limit"))
+	var lim := fps_cap()
 	var target_ms := 1000.0 / float(mini(lim, 60) if lim > 0 else 60)
 	var rs := maxf(float(g("render_scale")), 0.3)
 	var min_mult := minf(1.0, 0.5 / rs)
@@ -195,7 +214,7 @@ func _update_dynamic_resolution(delta: float) -> void:
 		_apply_render_scale()
 
 func effective_render_scale() -> float:
-	return clampf(float(g("render_scale")) * dyn_scale, 0.3, 1.0)
+	return clampf(float(g("render_scale")) * dyn_scale * [1.0, 0.93, 0.84, 0.76][clampi(heat, 0, 3)], 0.3, 1.0)
 
 func _apply_render_scale() -> void:
 	var vp := get_viewport()
@@ -434,7 +453,7 @@ func apply() -> void:
 			2:
 				win.mode = Window.MODE_EXCLUSIVE_FULLSCREEN
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if g("vsync") else DisplayServer.VSYNC_DISABLED)
-	Engine.max_fps = int(g("fps_limit"))
+	Engine.max_fps = fps_cap()
 	var vp := get_viewport()
 	_apply_render_scale()
 	var aa := int(g("antialiasing"))
