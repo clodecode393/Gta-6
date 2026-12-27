@@ -7,7 +7,7 @@ static var me: Phone = null
 var _shift := 0.0
 var _away_at := 0
 var _slow := 0.0
-var _t := 0.0
+var _t := 0                 # ms, when it was looked at last
 var _n := 0
 var _said_memory := false
 var away := false
@@ -130,12 +130,14 @@ func _input(e: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	_keyboard(delta)
-	_t += delta
+	# by the clock on the wall: below 20 pictures a second the time of the game runs slower than that (three steps of the
+	# physics in a picture at most), and a slow phone took itself for a faster one
 	_n += 1
-	if _t < 2.0:
+	var now := Time.get_ticks_msec()
+	if now - _t < 2000:
 		return
-	var fps := _n / _t
-	_t = 0.0
+	var fps := _n * 1000.0 / (now - _t)
+	_t = now
 	_n = 0
 	var w := world()
 	var playing := w != null and not get_tree().paused and not w.hud.menu_open()

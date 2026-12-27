@@ -38,6 +38,7 @@ var _open := {}                # request → [text, sent at, answer]
 var _want := false
 var _token := ""
 var _ping_t := 0.0
+var _seen_ms := 0
 var _seen_t := 0.0
 var _file := ""
 var _beat := 0.0
@@ -217,12 +218,17 @@ func _process(delta: float) -> void:
 				_ws.set_no_delay(true)
 				state = ONLINE
 				_seen_t = 0.0
+				_seen_ms = Time.get_ticks_msec()
 				_hello()
 			elif _ws.get_ready_state() == WebSocketPeer.STATE_CLOSED or _t > 12.0:
 				_failed("net")
 		ONLINE:
 			_ws.poll()
-			_seen_t += minf(delta, 5.0)        # (what came during a long frame is read below and sets it back)
+			# by the clock on the wall (the time of the game runs slower than that at a low frame rate); what came during a
+			# long frame is read below and sets it back
+			var ms := Time.get_ticks_msec()
+			_seen_t += minf((ms - _seen_ms) / 1000.0, 5.0)
+			_seen_ms = ms
 			while _ws != null and _ws.get_available_packet_count() > 0:
 				var p := _ws.get_packet()
 				down += p.size()

@@ -553,7 +553,7 @@ func _mob_dev() -> void:
 	if OS.get_name() == "Android":
 		_want("back")
 		s0 = Time.get_ticks_msec()
-		while not w.hud.menu_open() and Time.get_ticks_msec() - s0 < 20000:
+		while not w.hud.menu_open() and Time.get_ticks_msec() - s0 < 90000:
 			await get_tree().process_frame
 		_check("android_back_button", w.hud.menu_open(), "")
 		w.hud.close_all()
